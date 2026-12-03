@@ -38,6 +38,10 @@ Nomi delle colonne secondo CLAUDE.md, sezione 5-bis. Ogni tabella ha anche le 4 
 | `ana_sog_age_age_id` | uuid | agente (modulo Agenti), facoltativo, senza foreign key |
 | `ana_sog_stato` | testo | attivo / archiviato |
 | `ana_sog_note` | testo | |
+| `ana_sog_stato_validazione` | testo | da_verificare / verificato / duplicato_rilevato / richiede_revisione (vedi sezione 11-bis) |
+| `ana_sog_validazione_nota` | testo | motivo breve dell'ultimo stato |
+| `ana_sog_validato_il` | timestamptz | momento dell'ultima valutazione |
+| `ana_sog_duplicato_ana_sog_id` | uuid | scheda di cui questo soggetto è doppione (solo con stato duplicato_rilevato) |
 
 **Dati per tipo di soggetto** (decisione del 03/12/2026). La scheda mostra i campi giusti per il tipo, ma **nessun dato è obbligatorio**: si può salvare un soggetto anche incompleto.
 - **Azienda:** ragione sociale, partita IVA, PEC (`ana_sog_pec`), codice SDI, indirizzo di tipo "sede legale". Le persone che lavorano nell'azienda sono i **referenti** (nome, cognome, email, cellulare).
@@ -160,11 +164,14 @@ Collega un contatto ai suoi allegati (un contatto può averne molti).
 - `trova_soggetto_da_email(indirizzo)`
 - `registra_contatto(dati)` — idempotente su `ana_con_id_esterno`
 - `get_soggetto(id)`, `cerca_soggetti(filtri)`
+- `cerca_possibili_duplicati(soggetto_id)`, `compila_campi_vuoti(soggetto_id, campi, autore)`, `imposta_stato_validazione(soggetto_id, stato, nota, autore)` (sezione 11-bis)
 
 ## 9. Eventi pubblicati
 
 - `anagrafiche.soggetto_creato`
-- `anagrafiche.soggetto_modificato`
+- `anagrafiche.soggetto_modificato` — con l'elenco dei campi cambiati
+- `anagrafiche.email_modificata` — email aggiunta o cambiata nei recapiti
+- `anagrafiche.soggetto_verificato` — lo stato di validazione diventa "verificato"
 - `anagrafiche.contatto_registrato`
 - `anagrafiche.appuntamento_fissato`
 
@@ -179,6 +186,17 @@ Collega un contatto ai suoi allegati (un contatto può averne molti).
 - I dati mancanti non bloccano l'import (nessun dato è obbligatorio).
 - Nei test si usa solo un file di esempio, senza dati reali di clienti.
 
+## 11-bis. Validazione dei dati
+
+Richiesta dal modulo Agenti IA (agente "Data Quality", specifica 08), approvata il 03/12/2026.
+
+- Ogni soggetto ha uno **stato di validazione**: `da_verificare` (valore iniziale, anche per l'import), `verificato`, `duplicato_rilevato`, `richiede_revisione`.
+- `cerca_possibili_duplicati`: cerca altri soggetti con stessa partita IVA, stesso codice fiscale, stesso dominio email (esclusi i domini generici come gmail, libero, hotmail e quelli PEC) o ragione sociale/nome simile. La somiglianza si calcola nel programma, senza estensioni del database.
+- `compila_campi_vuoti`: scrive solo nei campi vuoti (ragione sociale, nome, cognome, partita IVA, codice fiscale, codice SDI, PEC), mai nelle note; ogni scrittura va nell'audit con l'autore.
+- `imposta_stato_validazione`: l'operatore può sempre impostare lo stato a mano. Con `duplicato_rilevato` si indica la scheda originale; con gli altri stati il collegamento si svuota.
+- Se cambiano partita IVA, codice fiscale o ragione sociale, lo stato torna `da_verificare`.
+- L'IA propone e non scrive: scrive solo con certezza superiore all'80% (regola del modulo Agenti IA). Niente codice ATECO né settore.
+
 ## 12. Decisioni prese (03/12/2026)
 
 1. Timeline: dal più recente in alto, con pulsante per invertire l'ordine.
@@ -191,6 +209,7 @@ Collega un contatto ai suoi allegati (un contatto può averne molti).
 8. Dati esistenti: import da Excel.
 9. Dati per tipo: azienda (ragione sociale, partita IVA, PEC, sede legale, referenti con nome, cognome, email, cellulare); privato (nome, cognome, codice fiscale, residenza, email, cellulare). Nessun dato è obbligatorio.
 10. Correzioni allo schema: nuova colonna `ana_con_mittente`; indice unico su canale + id esterno; PEC solo in `ana_sog_pec`; tipo di indirizzo "residenza".
+11. Validazione dei dati per l'agente Data Quality (sezione 11-bis): 4 nuove colonne su `soggetti`, 3 funzioni, eventi `email_modificata` e `soggetto_verificato`.
 
 ## 13. Domande aperte
 
