@@ -1,6 +1,6 @@
 # Modulo Core — Specifica
 
-> Stato: BOZZA
+> Stato: APPROVATA (03/12/2026)
 > Codice modulo: `cor` · Schema Postgres: `core`
 > Regole del modulo: `backend/app/core/CLAUDE.md`
 
@@ -84,7 +84,7 @@ Tabella in sola aggiunta: nessuna riga si modifica o si cancella.
 | `cor_aud_dopo` | jsonb | valori dopo la modifica |
 | `cor_aud_data_ora` | timestamptz | |
 
-### core.eventi — prefisso `cor_eve_` (PROPOSTA, da confermare: vedi domanda 1)
+### core.eventi — prefisso `cor_eve_`
 Registro degli eventi tra moduli, così un evento non si perde se il server si riavvia.
 | Colonna | Tipo | Note |
 |---|---|---|
@@ -114,14 +114,14 @@ Registro degli eventi tra moduli, così un evento non si perde se il server si r
 - Gli appuntamenti si creano nel CRM e sono sincronizzati con Outlook (Microsoft 365) in entrambe le direzioni.
 - CRM → Outlook: alla creazione o modifica il Core pubblica un evento; Integrazioni lo riceve e aggiorna Outlook, poi salva `cor_cal_id_esterno`.
 - Outlook → CRM: Integrazioni riceve le modifiche da Outlook e le registra con `calendario.registra_da_esterno(...)`.
-- Proposta da confermare (domanda 2): ogni utente sincronizza il proprio calendario Outlook personale.
+- Ogni utente sincronizza il proprio calendario Outlook personale.
 
 ### 4.4 Audit
 - Ogni creazione, modifica o archiviazione di dati viene registrata con chi, cosa e quando.
 
 ### 4.5 Eventi
 - Un modulo pubblica un evento con `eventi.pubblica(nome, dati)`; gli altri moduli si registrano con `eventi.ascolta(nome, funzione)`.
-- Proposta da confermare (domanda 1): gli eventi si salvano in `core.eventi` e vengono elaborati in ordine; in caso di errore si riprova.
+- Gli eventi si salvano in `core.eventi` e vengono elaborati in ordine; in caso di errore si riprova.
 
 ### 4.6 Base tecnica del backend
 - App FastAPI unica: ogni modulo espone un router in `api.py`, registrato all'avvio.
@@ -188,8 +188,9 @@ Ascoltati
 6. Calendario nel CRM, sincronizzato con Outlook (Microsoft 365) in entrambe le direzioni.
 7. File: dimensione massima 50 MB per file.
 8. Backup di database e documenti ogni giorno, conservati 30 giorni (configurati su Railway).
+9. Eventi tra moduli salvati nella tabella `core.eventi` (prefisso `cor_eve_`).
+10. Outlook: ogni utente sincronizza il proprio calendario personale.
 
 ## 9. Domande aperte
 
-1. **Eventi tra moduli:** si salvano nella tabella `core.eventi` (prefisso `cor_eve_`, da aggiungere al registro in CLAUDE.md)? Proposta: sì.
-2. **Outlook:** ogni utente sincronizza il proprio calendario personale, o c'è un solo calendario aziendale condiviso? Proposta: calendario personale di ogni utente.
+Nessuna.

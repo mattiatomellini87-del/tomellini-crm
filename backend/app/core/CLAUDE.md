@@ -1,6 +1,6 @@
 # Modulo CORE — Regole
 
-> Codice modulo: `cor` · Schema: `core` · Specifica: da scrivere (`docs/specifiche/00-core.md`)
+> Codice modulo: `cor` · Schema: `core` · Specifica: `docs/specifiche/00-core.md`
 > Prima leggi il CLAUDE.md generale nella radice del repository.
 
 ## Di cosa si occupa
@@ -22,6 +22,7 @@
 | core.documenti | `cor_doc_` |
 | core.calendario | `cor_cal_` |
 | core.audit | `cor_aud_` |
+| core.eventi | `cor_eve_` |
 
 ## Dipendenze
 Nessuna. Il core non importa nessun altro modulo.
