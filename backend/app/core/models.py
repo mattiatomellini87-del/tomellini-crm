@@ -56,6 +56,7 @@ class Utente(Base):
     cor_ute_telefono: Mapped[str | None] = mapped_column(Text)
     cor_ute_attivo: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     cor_ute_ultimo_accesso: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    cor_ute_calendario_token: Mapped[str | None] = mapped_column(Text, unique=True)
     cor_ute_creato_il: Mapped[datetime] = _creato_il()
     cor_ute_modificato_il: Mapped[datetime] = _modificato_il()
     cor_ute_creato_da: Mapped[uuid.UUID | None] = _utente()
