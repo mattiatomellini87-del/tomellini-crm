@@ -139,6 +139,51 @@ class AppuntamentoEsterno(BaseModel):
     annullato: bool = False
 
 
+# ---------- Messaggi e firma ----------
+
+
+class CanaleMessaggio(StrEnum):
+    EMAIL = "email"
+    WHATSAPP = "whatsapp"
+
+
+class StatoMessaggio(StrEnum):
+    INVIATO = "inviato"
+    CONSEGNATO = "consegnato"
+    LETTO = "letto"
+    ERRORE = "errore"
+
+
+class RichiestaMessaggio(BaseModel):
+    canale: CanaleMessaggio
+    destinatario: str  # email, oppure cellulare in formato E.164
+    oggetto: str | None = None
+    testo: str = ""
+    allegati: list[uuid.UUID] = []  # cor_doc_id
+    modello_meta: str | None = None  # nome del modello WhatsApp approvato da Meta
+    parametri_modello: list[str] = []
+    modulo_origine: str
+    riferimento_id: uuid.UUID | None = None
+
+
+class RichiestaFirma(BaseModel):
+    cor_doc_id: uuid.UUID  # PDF da firmare
+    nome_firmatario: str
+    cellulare_firmatario: str  # formato E.164
+    scadenza: datetime | None = None
+    modulo_origine: str
+    riferimento_id: uuid.UUID | None = None
+
+
+class DocumentoPerBackup(BaseModel):
+    id: uuid.UUID
+    nome_originale: str
+    percorso_relativo: str
+    sha256: str
+    dimensione: int
+    creato_il: datetime
+
+
 # ---------- Interfacce implementate da Integrazioni ----------
 
 
@@ -173,8 +218,20 @@ class Messaggi(Protocol):
         allegati: list[uuid.UUID] | None = None,
     ) -> str: ...
 
+    def invia_messaggio(self, richiesta: RichiestaMessaggio) -> str:
+        """Invia il messaggio e restituisce il suo id esterno. Gli aggiornamenti di stato
+        arrivano con l'evento core.messaggio_aggiornato."""
+        ...
+
 
 class Firma(Protocol):
     """core.firma: richiesta di firma elettronica di un documento."""
 
     def richiedi_firma(self, documento_id: uuid.UUID, firmatario: str, canale: str) -> str: ...
+
+    def avvia_firma(self, richiesta: RichiestaFirma) -> str:
+        """Avvia la firma e restituisce l'id della richiesta. L'esito arriva con gli eventi
+        core.firma_completata o core.firma_rifiutata."""
+        ...
+
+    def annulla(self, firma_id: str) -> None: ...

@@ -3,7 +3,7 @@
 import uuid
 from datetime import datetime
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, Response, UploadFile, status
 from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 
@@ -12,6 +12,7 @@ from app.core.schemas import (
     AppuntamentoInfo,
     Credenziali,
     DocumentoInfo,
+    DocumentoPerBackup,
     ModificaAppuntamento,
     NuovoAppuntamento,
     NuovoUtente,
@@ -201,3 +202,52 @@ def annulla_appuntamento(
         calendario.annulla_evento(sessione, appuntamento_id, utente.id)
     except ErroreCore as e:
         raise _errore(e) from e
+
+
+@router.get("/calendario/link")
+def link_calendario(
+    request: Request,
+    utente: UtenteInfo = Depends(utente_corrente),
+    sessione: Session = Depends(get_sessione),
+) -> dict:
+    """Link personale da aggiungere al calendario del telefono o di Outlook (sola lettura)."""
+    token = calendario.link_personale(sessione, utente.id)
+    return {"url": str(request.url_for("calendario_ics", token=token))}
+
+
+@router.post("/calendario/link/rigenera")
+def rigenera_link_calendario(
+    request: Request,
+    utente: UtenteInfo = Depends(utente_corrente),
+    sessione: Session = Depends(get_sessione),
+) -> dict:
+    """Crea un nuovo link: quello vecchio smette di funzionare."""
+    token = calendario.rigenera_link(sessione, utente.id)
+    return {"url": str(request.url_for("calendario_ics", token=token))}
+
+
+@router.get("/calendario/ics/{token}.ics", name="calendario_ics", include_in_schema=False)
+def calendario_ics(token: str, sessione: Session = Depends(get_sessione)) -> Response:
+    # Senza login: lo leggono le app di calendario. Il codice segreto nel link fa da accesso.
+    testo = calendario.ics_per_token(sessione, token)
+    if testo is None:
+        raise HTTPException(status_code=404, detail="Calendario non trovato")
+    return Response(
+        content=testo,
+        media_type="text/calendar; charset=utf-8",
+        headers={"Cache-Control": "no-store"},
+    )
+
+
+# ---------- Copia sul server dell'ufficio ----------
+
+
+@router.get("/backup/documenti", response_model=list[DocumentoPerBackup])
+def documenti_per_backup(
+    dal: datetime,
+    limite: int = 1000,
+    _: UtenteInfo = Depends(solo_amministratore),
+    sessione: Session = Depends(get_sessione),
+) -> list[DocumentoPerBackup]:
+    """Documenti creati da `dal` in poi, in ordine. Il file si scarica da /documenti/{id}/file."""
+    return documenti.per_backup(sessione, dal, min(max(limite, 1), 1000))

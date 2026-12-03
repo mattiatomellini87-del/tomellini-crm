@@ -35,6 +35,7 @@ Nomi delle colonne secondo CLAUDE.md, sezione 5-bis. Ogni tabella ha anche le 4 
 | `cor_ute_telefono` | testo | formato E.164 |
 | `cor_ute_attivo` | booleano | un utente non si cancella: si disattiva |
 | `cor_ute_ultimo_accesso` | timestamptz | |
+| `cor_ute_calendario_token` | testo | codice segreto del link personale al calendario (.ics), unico; si rigenera se il link finisce in mani sbagliate |
 
 ### core.documenti — prefisso `cor_doc_`
 | Colonna | Tipo | Note |
@@ -111,10 +112,10 @@ Registro degli eventi tra moduli, così un evento non si perde se il server si r
 - Conversione DWG/DXF → PDF: al salvataggio di un DWG o DXF il Core chiede la conversione tramite `core.conversioni` (implementata da Integrazioni). Il PDF diventa un nuovo documento collegato all'originale con `cor_doc_origine_cor_doc_id`. Se la conversione fallisce, l'originale ha stato `non_riuscita` e resta scaricabile.
 
 ### 4.3 Calendario
-- Gli appuntamenti si creano nel CRM e sono sincronizzati con Outlook (Microsoft 365) in entrambe le direzioni.
-- CRM → Outlook: alla creazione o modifica il Core pubblica un evento; Integrazioni lo riceve e aggiorna Outlook, poi salva `cor_cal_id_esterno`.
-- Outlook → CRM: Integrazioni riceve le modifiche da Outlook e le registra con `calendario.registra_da_esterno(...)`.
-- Ogni utente sincronizza il proprio calendario Outlook personale.
+- Gli appuntamenti si creano e si modificano solo nel CRM.
+- Ogni utente ha un **link personale** (formato .ics) da aggiungere al calendario del telefono o di Outlook: vede gli appuntamenti di cui è organizzatore o partecipante, in sola lettura, dai 90 giorni precedenti ai 12 mesi successivi. Gli appuntamenti annullati compaiono come annullati.
+- Il link contiene un codice segreto (`cor_ute_calendario_token`). L'utente può rigenerarlo: il link vecchio smette di funzionare.
+- Le colonne `cor_cal_origine`, `cor_cal_id_esterno`, `cor_cal_sincronizzato_il` e l'interfaccia `core.calendario_esterno` restano disponibili per un eventuale passaggio futuro a Microsoft 365 (sincronizzazione nei due versi). Finché nessuno registra `core.calendario_esterno`, non si sincronizza nulla.
 
 ### 4.4 Audit
 - Ogni creazione, modifica o archiviazione di dati viene registrata con chi, cosa e quando.
@@ -129,6 +130,24 @@ Registro degli eventi tra moduli, così un evento non si perde se il server si r
 - Alembic: una cartella `migrations/` per modulo e una tabella di versione dentro ogni schema.
 - CI con import-linter: fallisce se un modulo importa `models` o `repository` di un altro.
 - CI con controllo delle colonne (nomi unici, formato `<mod>_<tab>_<nome>`, niente `DROP`/`RENAME`/`ALTER ... TYPE`).
+
+### 4.7 Conservazione e copia sul server dell'ufficio
+- Nel CRM i dati e i file originali si conservano per sempre: nessuna cancellazione fisica, solo archiviazione.
+- Oltre al backup giornaliero su Railway (30 giorni), ogni notte un programma sul server dell'ufficio scarica una copia:
+  - del database completo, letto con un utente Postgres in sola lettura;
+  - dei file nuovi, tramite l'API `GET /api/core/backup/documenti?dal=<data e ora>` (riservata all'Amministratore) e lo scaricamento dei singoli file.
+- Sul server dell'ufficio i file si aggiungono e non si cancellano mai; le copie del database si conservano tutte.
+- Lo scarico parte dall'ufficio: il server non deve essere raggiungibile da internet.
+- Per la copia si usa un utente tecnico dedicato con ruolo Amministratore (es. `backup@…`), con password solo nella configurazione del server.
+- Il server e il programma di copia si installano più avanti; l'API è già disponibile.
+
+### 4.8 Messaggi e firma (interfacce per Integrazioni)
+- Invio: un modulo chiama `messaggi().invia_messaggio(RichiestaMessaggio)` e riceve l'id esterno del messaggio.
+  `RichiestaMessaggio`: canale (email / whatsapp), destinatario, oggetto, testo, allegati (lista di `cor_doc_id`), modello_meta e parametri_modello (per i modelli WhatsApp approvati da Meta), modulo_origine, riferimento_id.
+- Firma: un modulo chiama `firma().avvia_firma(RichiestaFirma)` e riceve l'id della richiesta di firma; `firma().annulla(id)` la annulla.
+  `RichiestaFirma`: cor_doc_id del PDF, nome_firmatario, cellulare_firmatario (E.164), scadenza, modulo_origine, riferimento_id.
+- Gli esiti arrivano come eventi pubblicati da Integrazioni tramite `core.eventi` (vedi sezione 7).
+- Le funzioni `invia` e `richiedi_firma` già presenti restano (le firme approvate non cambiano); quelle nuove sono le preferite.
 
 ## 5. Cosa NON fa questo modulo
 
@@ -153,7 +172,10 @@ Calendario
 - `calendario.crea_evento(inizio, fine, titolo, luogo, partecipanti, modulo, riferimento_id) -> cor_cal_id`
 - `calendario.modifica_evento(id, dati)`, `calendario.annulla_evento(id)`
 - `calendario.eventi_di(modulo, riferimento_id)`
-- `calendario.registra_da_esterno(dati)` — usata solo da Integrazioni, idempotente su `cor_cal_id_esterno`
+- `calendario.registra_da_esterno(dati)` — per un futuro collegamento esterno, idempotente su `cor_cal_id_esterno`
+- `calendario.link_personale(utente_id) -> token`, `calendario.rigenera_link(utente_id) -> token`, `calendario.ics_per_token(token)`
+
+Tutte le funzioni ricevono come primo argomento la sessione del database della richiesta.
 
 Audit
 - `audit.registra(modulo, tabella, record_id, azione, prima, dopo, utente)`
@@ -164,9 +186,9 @@ Eventi
 
 Interfacce (implementate da Integrazioni)
 - `core.conversioni` — conversione DWG/DXF → PDF
-- `core.calendario_esterno` — sincronizzazione con Outlook
-- `core.messaggi` — invio di email e WhatsApp
-- `core.firma` — firma elettronica
+- `core.calendario_esterno` — sincronizzazione con un calendario esterno (non usata per ora)
+- `core.messaggi` — invio di email e WhatsApp (`invia_messaggio`)
+- `core.firma` — firma elettronica (`avvia_firma`, `annulla`)
 
 ## 7. Eventi pubblicati e ascoltati
 
@@ -175,21 +197,31 @@ Pubblicati
 - `core.conversione_completata` (con esito riuscita / non_riuscita)
 - `core.appuntamento_creato`, `core.appuntamento_modificato`, `core.appuntamento_annullato`
 
+Pubblicati da Integrazioni per conto del Core (nomi definiti in `app/core/events.py`)
+- `core.messaggio_aggiornato` — {id_esterno, canale, stato: inviato / consegnato / letto / errore, data_ora, errore, modulo_origine, riferimento_id}
+- `core.firma_completata` — {firma_id, cor_doc_id_firmato, data_ora, modulo_origine, riferimento_id}
+- `core.firma_rifiutata` — {firma_id, motivo, data_ora, modulo_origine, riferimento_id}
+
 Ascoltati
 - Nessuno.
 
-## 8. Decisioni prese (03/12/2026)
+## 8. Decisioni prese
+
+Decisioni del 03/12/2026:
 
 1. Stack: Python 3.12 + FastAPI + SQLAlchemy 2 + Alembic; gestionale React + TypeScript (Vite); app cantiere PWA.
 2. Database PostgreSQL su Railway, regione EU West (Amsterdam). Anche il backend in regione europea.
 3. Login: email e password gestite dal CRM.
 4. Ruoli: Amministratore, Ufficio, Agente, Cantiere.
 5. Utenti iniziali: fino a 10.
-6. Calendario nel CRM, sincronizzato con Outlook (Microsoft 365) in entrambe le direzioni.
+6. ~~Calendario nel CRM, sincronizzato con Outlook (Microsoft 365) in entrambe le direzioni.~~ Superata il 03/12/2026: la posta aziendale è Aruba, non Microsoft 365. Vedi decisione 11.
 7. File: dimensione massima 50 MB per file.
 8. Backup di database e documenti ogni giorno, conservati 30 giorni (configurati su Railway).
 9. Eventi tra moduli salvati nella tabella `core.eventi` (prefisso `cor_eve_`).
-10. Outlook: ogni utente sincronizza il proprio calendario personale.
+10. ~~Outlook: ogni utente sincronizza il proprio calendario personale.~~ Superata il 03/12/2026, vedi decisione 11.
+11. (03/12/2026) Calendario gestito nel CRM; ogni utente lo vede sul telefono o in Outlook tramite un link personale .ics, in sola lettura. Passaggio a Microsoft 365 possibile in futuro.
+12. (03/12/2026) I dati e i file originali si conservano per sempre; copia notturna anche sul server dell'ufficio (da installare più avanti).
+13. (03/12/2026) Interfacce per messaggi e firma richieste dal modulo Preventivi: `invia_messaggio`, `avvia_firma`, `annulla` ed eventi di esito.
 
 ## 9. Domande aperte
 

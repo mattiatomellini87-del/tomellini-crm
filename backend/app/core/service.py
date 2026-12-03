@@ -14,9 +14,10 @@ import json
 import logging
 import mimetypes
 import os
+import secrets
 import uuid
 from collections.abc import Callable, Iterable
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, BinaryIO
@@ -38,6 +39,7 @@ from app.core.schemas import (
     CalendarioEsterno,
     Convertitore,
     DocumentoInfo,
+    DocumentoPerBackup,
     Firma,
     Messaggi,
     ModificaAppuntamento,
@@ -527,7 +529,28 @@ def _documenti_converti_in_sospeso(sessione: Session, limite: int = 10) -> int:
     return fatti
 
 
+def _documenti_per_backup(sessione: Session, dal: datetime, limite: int = 1000) -> list[DocumentoPerBackup]:
+    """Documenti creati da `dal` in poi (tutti, anche archiviati), per la copia sul server dell'ufficio."""
+    radice = impostazioni().cartella_dati
+    risultato = []
+    for d in repository.documenti_creati_dal(sessione, dal, limite):
+        percorso = Path(d.cor_doc_percorso)
+        relativo = percorso.relative_to(radice) if percorso.is_relative_to(radice) else Path(percorso.name)
+        risultato.append(
+            DocumentoPerBackup(
+                id=d.cor_doc_id,
+                nome_originale=d.cor_doc_nome_originale,
+                percorso_relativo=relativo.as_posix(),
+                sha256=d.cor_doc_sha256,
+                dimensione=d.cor_doc_dimensione,
+                creato_il=d.cor_doc_creato_il,
+            )
+        )
+    return risultato
+
+
 documenti = SimpleNamespace(
+    per_backup=_documenti_per_backup,
     salva=_documenti_salva,
     get=_documenti_get,
     scarica=_documenti_scarica,
@@ -697,6 +720,106 @@ def _calendario_registra_da_esterno(sessione: Session, dati: AppuntamentoEsterno
     return a.cor_cal_id
 
 
+GIORNI_ICS_PASSATO = 90
+GIORNI_ICS_FUTURO = 365
+
+
+def _imposta_token_calendario(sessione: Session, u: Utente, autore_id: uuid.UUID | None) -> str:
+    token = secrets.token_urlsafe(32)
+    u.cor_ute_calendario_token = token
+    u.cor_ute_modificato_da = autore_id
+    sessione.flush()
+    # Il codice segreto non si scrive nell'audit: si registra solo che è cambiato.
+    _audit_registra(
+        sessione, "core", "utenti", u.cor_ute_id, AzioneAudit.MODIFICA, None,
+        {"cor_ute_calendario_token": "rigenerato"}, autore_id,
+    )
+    return token
+
+
+def _calendario_link_personale(sessione: Session, utente_id: uuid.UUID) -> str:
+    """Restituisce il codice del link personale al calendario, creandolo se manca."""
+    u = repository.utente_per_id(sessione, utente_id)
+    if not u:
+        raise ErroreCore("Utente non trovato")
+    return u.cor_ute_calendario_token or _imposta_token_calendario(sessione, u, utente_id)
+
+
+def _calendario_rigenera_link(sessione: Session, utente_id: uuid.UUID, autore_id: uuid.UUID | None = None) -> str:
+    """Crea un nuovo codice: il link precedente smette di funzionare."""
+    u = repository.utente_per_id(sessione, utente_id)
+    if not u:
+        raise ErroreCore("Utente non trovato")
+    return _imposta_token_calendario(sessione, u, autore_id or utente_id)
+
+
+def _ics_testo(valore: str) -> str:
+    return (
+        valore.replace("\\", "\\\\").replace(";", "\\;").replace(",", "\\,")
+        .replace("\r\n", "\\n").replace("\n", "\\n")
+    )
+
+
+def _ics_data(valore: datetime) -> str:
+    return valore.astimezone(UTC).strftime("%Y%m%dT%H%M%SZ")
+
+
+def _ics_piega(riga: str) -> list[str]:
+    """Righe al massimo di 75 byte (RFC 5545), continuate con uno spazio."""
+    parti, corrente = [], ""
+    for carattere in riga:
+        limite = 75 if not parti else 74
+        if len((corrente + carattere).encode("utf-8")) > limite:
+            parti.append(corrente)
+            corrente = ""
+        corrente += carattere
+    parti.append(corrente)
+    return [parti[0]] + [" " + p for p in parti[1:]]
+
+
+def _calendario_ics_per_token(sessione: Session, token: str) -> str | None:
+    """Calendario personale in formato .ics, oppure None se il codice non è valido."""
+    if not token:
+        return None
+    u = repository.utente_per_token_calendario(sessione, token)
+    if not u or not u.cor_ute_attivo:
+        return None
+    adesso = _adesso()
+    appuntamenti = repository.appuntamenti_utente(
+        sessione, u.cor_ute_id,
+        adesso - timedelta(days=GIORNI_ICS_PASSATO), adesso + timedelta(days=GIORNI_ICS_FUTURO),
+    )
+    righe = [
+        "BEGIN:VCALENDAR",
+        "VERSION:2.0",
+        "PRODID:-//Tomellini Corp//CRM//IT",
+        "CALSCALE:GREGORIAN",
+        "METHOD:PUBLISH",
+        "X-WR-CALNAME:CRM Tomellini",
+        "X-WR-TIMEZONE:Europe/Rome",
+    ]
+    for a in appuntamenti:
+        righe += [
+            "BEGIN:VEVENT",
+            f"UID:{a.cor_cal_id}@crm.tomellini",
+            f"DTSTAMP:{_ics_data(a.cor_cal_modificato_il or adesso)}",
+            f"LAST-MODIFIED:{_ics_data(a.cor_cal_modificato_il or adesso)}",
+            f"DTSTART:{_ics_data(a.cor_cal_inizio)}",
+            f"DTEND:{_ics_data(a.cor_cal_fine)}",
+            f"SUMMARY:{_ics_testo(a.cor_cal_titolo)}",
+        ]
+        if a.cor_cal_luogo:
+            righe.append(f"LOCATION:{_ics_testo(a.cor_cal_luogo)}")
+        if a.cor_cal_descrizione:
+            righe.append(f"DESCRIPTION:{_ics_testo(a.cor_cal_descrizione)}")
+        righe += [
+            f"STATUS:{'CANCELLED' if a.cor_cal_stato == 'annullato' else 'CONFIRMED'}",
+            "END:VEVENT",
+        ]
+    righe.append("END:VCALENDAR")
+    return "".join(parte + "\r\n" for riga in righe for parte in _ics_piega(riga))
+
+
 calendario = SimpleNamespace(
     crea_evento=_calendario_crea_evento,
     modifica_evento=_calendario_modifica_evento,
@@ -705,6 +828,9 @@ calendario = SimpleNamespace(
     eventi_di=_calendario_eventi_di,
     eventi_utente=_calendario_eventi_utente,
     registra_da_esterno=_calendario_registra_da_esterno,
+    link_personale=_calendario_link_personale,
+    rigenera_link=_calendario_rigenera_link,
+    ics_per_token=_calendario_ics_per_token,
 )
 
 
