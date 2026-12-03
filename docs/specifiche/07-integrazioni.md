@@ -178,6 +178,8 @@ Natura legale: è una **firma elettronica semplice**. Ha valore legale, ma in ca
 
 Il link scade dopo un periodo stabilito dal modulo che chiede la firma (proposta: 30 giorni). La firma può essere annullata dal modulo di origine finché non è completata.
 
+**Altri modi di accettazione.** Il cliente può accettare anche con una **email scritta da lui** o inviando un **PDF firmato da lui**. Questi casi non passano dal codice WhatsApp: l'email (con l'eventuale PDF allegato) arriva come qualsiasi altra email (punto 4.4), si registra nella timeline del cliente e l'allegato si salva in `core.documenti`. Collegarla al preventivo e considerarla come accettazione spetta al modulo Preventivi.
+
 ### 4.7 Calendario esterno (Outlook)
 - Il calendario e il collegamento tra appuntamenti ed eventi Outlook stanno solo in `core.calendario` (decisione del 03/12/2026).
 - Integrazioni si limita a leggere e scrivere gli eventi sul calendario esterno per conto del core, tramite l'interfaccia `core.calendario_esterno`, e passa le modifiche ricevute a `core.calendario.registra_da_esterno(...)`.
@@ -257,6 +259,7 @@ Il 03/12/2026:
 6. Firma: con codice inviato via WhatsApp.
 7. Contabilità e fatturazione: fuori da questa versione.
 8. File: massimo 50 MB ciascuno.
+9. Accettazione anche con email scritta dal cliente o con PDF firmato dal cliente: arrivano come email normali; il collegamento al preventivo spetta a Preventivi.
 
 ## 9. Domande aperte
 
