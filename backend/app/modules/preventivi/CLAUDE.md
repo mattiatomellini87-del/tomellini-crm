@@ -1,6 +1,6 @@
 # Modulo PREVENTIVI — Regole
 
-> Codice modulo: `pre` · Schema: `preventivi` · Specifica: `docs/specifiche/04-preventivi.md` (BOZZA)
+> Codice modulo: `pre` · Schema: `preventivi` · Specifica: `docs/specifiche/04-preventivi.md` (APPROVATA)
 > Prima leggi il CLAUDE.md generale nella radice del repository.
 
 ## Di cosa si occupa
@@ -21,6 +21,7 @@
 | preventivi.righe | `pre_rig_` |
 | preventivi.invii | `pre_inv_` |
 | preventivi.firme | `pre_fir_` |
+| preventivi.testi_modello | `pre_tmo_` |
 
 Ogni nuova tabella va aggiunta al registro in CLAUDE.md generale, previa approvazione.
 
@@ -33,6 +34,9 @@ Ogni nuova tabella va aggiunta al registro in CLAUDE.md generale, previa approva
 - Il cliente accetta in tre modi, tutti validi: codice via WhatsApp, email scritta dal cliente, PDF firmato dal cliente. Email e PDF li registra l'ufficio.
 - Le righe conservano una copia (snapshot) della configurazione e dei prezzi ricevuti dal Configuratore: un preventivo inviato non cambia se cambia il listino.
 - Importi sempre in `numeric(12,2)`, mai in virgola mobile.
+- Sconto massimo 20% rispetto al prezzo del Configuratore (riga e totale); oltre, solo l'Amministratore, con traccia in audit.
+- IVA: 22%, 10% e mista 10/22 per i beni significativi.
+- I testi modello si copiano nella versione: cambiare un modello non tocca i preventivi già fatti.
 
 ## Funzioni pubbliche ed eventi
 Dettagli nella specifica, sezioni 6 e 7.
