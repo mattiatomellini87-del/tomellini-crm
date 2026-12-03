@@ -1,6 +1,6 @@
 # Modulo Integrazioni — Specifica
 
-> Stato: BOZZA
+> Stato: APPROVATA (04/12/2026)
 > Codice modulo: `int` · Schema Postgres: `integrazioni`
 > Regole del modulo: `backend/app/modules/integrazioni/CLAUDE.md`
 > Dipende da: `core` e i `service` pubblici degli altri moduli (oggi: `anagrafiche`)
@@ -127,6 +127,7 @@ Richieste di firma di un documento con codice inviato via WhatsApp.
 - **Niente doppioni.** L'id esterno è unico per canale; anche `registra_contatto` di Anagrafiche è idempotente sull'id esterno.
 - **Dove gira la coda.** Il lavoro in coda gira dentro il servizio backend, non in un servizio separato: su Railway il volume `/data` è collegato a un solo servizio e gli allegati si salvano tramite `core.documenti`. La coda usa PostgreSQL (nessun servizio aggiuntivo).
 - **File oltre 50 MB.** Un allegato più grande del limite non viene salvato: il contatto si registra comunque con la nota "allegato troppo grande", il nome e la dimensione del file.
+- **Invii nella timeline.** Ogni email o messaggio WhatsApp in uscita, una volta partito, viene registrato da Integrazioni nella timeline del cliente con `anagrafiche.service.registra_contatto(...)` (direzione "uscita"); il modulo che chiede l'invio non lo fa.
 - **Credenziali** solo nelle variabili d'ambiente di Railway (vedi 4.8).
 - **Sicurezza dei webhook.** Ogni chiamata in arrivo viene verificata (firma di Meta, token del centralino) prima di essere salvata; quelle non valide vengono rifiutate.
 
@@ -134,7 +135,8 @@ Richieste di firma di un documento con codice inviato via WhatsApp.
 - Il centralino comunica la fine di ogni chiamata con l'evento **NewCdr** della sua API: numero chiamante e chiamato, interno, direzione, data e ora, durata, esito.
 - Si registrano chiamate in entrata, in uscita e **perse in entrata** (esito "persa"). Le chiamate fatte o ricevute dall'app Linkus sul cellulare passano dal centralino e vengono registrate allo stesso modo.
 - I numeri vengono portati in formato E.164 prima di passarli ad Anagrafiche.
-- L'operatore si riconosce dall'interno telefonico (vedi domanda aperta 1).
+- Esiste **un solo interno telefonico**: le telefonate si registrano senza operatore, che si può aggiungere a mano dalla scheda del soggetto.
+- Il centralino è **in ufficio** ed è lui a inviare gli eventi al CRM via internet: non serve aprire porte sul router dell'ufficio. Da verificare quando si scrive il codice: se il CRM non risponde, il centralino rimanda l'evento? Se non lo fa, si prevede un recupero delle chiamate mancanti.
 - Il soggetto lo riconosce Anagrafiche; se il numero non è in anagrafica la chiamata va nella coda "da abbinare" di Anagrafiche.
 
 ### 4.3 WhatsApp (WhatsApp Business Platform)
@@ -142,14 +144,17 @@ Richieste di firma di un documento con codice inviato via WhatsApp.
 - **Coexistence:** lo stesso numero resta utilizzabile anche dall'app WhatsApp Business sul telefono. I messaggi scritti dall'app arrivano comunque al CRM e si registrano come "in uscita".
 - In entrata: testo, foto, documenti, audio. I file si scaricano da Meta e si salvano tramite `core.documenti`.
 - Stati dei messaggi inviati (inviato, consegnato, letto) aggiornano `int_inv_stato`.
-- **Finestra di 24 ore:** fuori dalle 24 ore dall'ultimo messaggio del cliente, Meta permette di scrivere solo con **modelli approvati**. I modelli necessari (es. invio preventivo, codice di firma) si definiscono con i moduli che li usano.
+- **Finestra di 24 ore:** fuori dalle 24 ore dall'ultimo messaggio del cliente, Meta permette di scrivere solo con **modelli approvati**. Modelli da far approvare a Meta:
+  - **invio preventivo**: link di firma e PDF del preventivo in allegato (chiesto da Preventivi);
+  - **promemoria scadenza**: 3 giorni prima della scadenza del preventivo, con il link di firma (chiesto da Preventivi);
+  - **codice di firma**: categoria "autenticazione", vedi 4.6.
 
 ### 4.4 Email (casella condivisa)
 - Una sola casella: `commerciale@tomellini.com`, su **posta Aruba** (non Microsoft 365).
 - **Collegamento:** IMAP di Aruba per leggere e SMTP di Aruba per inviare. Se in futuro la casella passasse a un altro fornitore, cambia solo il collegamento, non le tabelle.
 - Si leggono la posta in arrivo e la posta inviata, così si registrano anche le email scritte dal programma di posta e non dal CRM. Il controllo avviene ogni 2 minuti.
 - Id esterno: il Message-ID dell'email.
-- Le email inviate dal CRM vengono salvate anche nella cartella "Inviata" della casella.
+- Le email inviate dal CRM partono da `commerciale@tomellini.com` (es. invio del preventivo con PDF allegato e link di firma) e vengono salvate anche nella cartella "Inviata" della casella.
 - Gli allegati si salvano tramite `core.documenti`. I DWG/DXF vengono poi convertiti come da 4.5, su richiesta di `core.documenti`.
 
 ### 4.5 Conversione DWG/DXF → PDF
@@ -176,7 +181,7 @@ Prove raccolte e salvate:
 
 Natura legale: è una **firma elettronica semplice**. Ha valore legale, ma in caso di contestazione ha meno forza di una firma elettronica avanzata. Il costo è quello dei messaggi WhatsApp di autenticazione di Meta.
 
-Il link scade dopo un periodo stabilito dal modulo che chiede la firma (proposta: 30 giorni). La firma può essere annullata dal modulo di origine finché non è completata.
+Il link scade alla data passata dal modulo che chiede la firma: per Preventivi è la data di validità della versione (di default 30 giorni). La firma può essere annullata dal modulo di origine finché non è completata: Preventivi la annulla quando crea una nuova versione o archivia il preventivo.
 
 **Altri modi di accettazione.** Il cliente può accettare anche con una **email scritta da lui** o inviando un **PDF firmato da lui**. Questi casi non passano dal codice WhatsApp: l'email (con l'eventuale PDF allegato) arriva come qualsiasi altra email (punto 4.4), si registra nella timeline del cliente e l'allegato si salva in `core.documenti`. Collegarla al preventivo e considerarla come accettazione spetta al modulo Preventivi.
 
@@ -229,7 +234,6 @@ Le firme esatte si decidono nella specifica del Core (`00-core.md`). Qui c'è so
 ### 6.3 Richieste al Core (da portare nella chat [00] Core)
 1. Le interfacce della tabella 6.1, con i nomi e i parametri indicati.
 2. Gli eventi della sezione 7, definiti nel core, così i moduli di business possono ascoltarli senza importare Integrazioni.
-3. Un modo per abbinare l'interno telefonico all'utente (vedi domanda aperta 1).
 
 ## 7. Eventi pubblicati e ascoltati
 
@@ -261,9 +265,14 @@ Il 03/12/2026:
 8. File: massimo 50 MB ciascuno.
 9. Accettazione anche con email scritta dal cliente o con PDF firmato dal cliente: arrivano come email normali; il collegamento al preventivo spetta a Preventivi.
 
+Il 04/12/2026:
+10. Casella email su posta Aruba normale (non Microsoft 365): IMAP/SMTP. Il calendario esterno da sincronizzare lo decide il Core.
+11. Un solo interno telefonico: nessun abbinamento interno → utente.
+12. Centralino in ufficio: è il centralino a inviare gli eventi al CRM.
+13. Dati originali ricevuti (`int_ric_dati`) conservati per sempre; la copia di backup sul server aziendale si decide nella specifica del Core.
+14. Nessun sigillo elettronico sul PDF firmato: basta la pagina di attestazione.
+15. Allineamento con Preventivi: modelli WhatsApp "invio preventivo" e "promemoria scadenza"; scadenza del link passata da Preventivi; annullamento della firma alla nuova versione o all'archiviazione; registrazione degli invii nella timeline fatta da Integrazioni.
+
 ## 9. Domande aperte
 
-1. **Interno telefonico → utente:** per sapere quale operatore ha fatto la chiamata serve abbinare ogni interno del centralino a un utente del CRM. Proposta: una colonna in `core.utenti` (da chiedere al Core).
-2. **Centralino raggiungibile:** il centralino è in ufficio o nel cloud di Yeastar? Il CRM su Railway deve poterlo raggiungere, oppure il centralino deve poter chiamare il CRM. Va verificato anche che l'API sia attivabile sul vostro modello.
-3. **Conservazione dei dati originali** (`int_ric_dati`): per regola non si cancella nulla. Va bene conservarli per sempre, o per il GDPR preferite oscurarli dopo un certo periodo, lasciando intatto il contatto in Anagrafiche?
-4. **PDF firmato:** basta la pagina di attestazione, oppure volete anche un sigillo elettronico aziendale (un certificato a pagamento) che rende evidente ogni modifica successiva al PDF?
+Nessuna.
