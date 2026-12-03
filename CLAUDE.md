@@ -160,6 +160,7 @@ Formato: `<mod>_<tab>_<nome>`, dove `<mod>` e `<tab>` sono codici di 3 lettere.
 | integrazioni.invii | `inv` | `int_inv_` |
 | integrazioni.conversioni | `cnv` | `int_cnv_` |
 | integrazioni.firme | `fir` | `int_fir_` |
+| integrazioni.richieste_ia | `ria` | `int_ria_` |
 
 **Colonne di riferimento**: prefisso della tabella + nome completo della colonna di arrivo.
 - `ana_con_ana_sog_id` → contatto che punta a `ana_sog_id`
