@@ -6,7 +6,7 @@
 ## Di cosa si occupa
 - Collegamenti con servizi esterni: WhatsApp Business Platform, posta, centralino VoIP, firma elettronica, futura contabilità/fatturazione
 - Conversione DWG/DXF → PDF
-- Implementa le interfacce `core.messaggi`, `core.firma`, `core.conversioni`
+- Implementa le interfacce `core.messaggi`, `core.firma`, `core.conversioni`, `core.calendario_esterno`, `core.modello_ia` (Claude di Anthropic) e `core.dati_aziendali` (VIES)
 - Riceve messaggi, chiamate ed email e li passa a `anagrafiche.service.registra_contatto`
 
 ## Di cosa NON si occupa
@@ -20,6 +20,7 @@
 | integrazioni.invii | `int_inv_` | email e messaggi WhatsApp in uscita |
 | integrazioni.conversioni | `int_cnv_` | conversioni DWG/DXF → PDF |
 | integrazioni.firme | `int_fir_` | richieste di firma con codice via WhatsApp |
+| integrazioni.richieste_ia | `int_ria_` | chiamate al modello IA: costo, durata, esito (senza testo inviato né risposta) |
 
 Ogni nuova tabella va aggiunta al registro in CLAUDE.md generale, previa approvazione.
 

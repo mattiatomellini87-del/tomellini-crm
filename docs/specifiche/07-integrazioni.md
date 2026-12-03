@@ -1,6 +1,6 @@
 # Modulo Integrazioni — Specifica
 
-> Stato: APPROVATA (04/12/2026)
+> Stato: APPROVATA (04/12/2026), tranne il punto 4.10 (modello IA): da non sviluppare finché la domanda aperta 1 non è chiusa
 > Codice modulo: `int` · Schema Postgres: `integrazioni`
 > Regole del modulo: `backend/app/modules/integrazioni/CLAUDE.md`
 > Dipende da: `core` e i `service` pubblici degli altri moduli (oggi: `anagrafiche`)
@@ -14,7 +14,9 @@ Il modulo:
 - **invia** email e messaggi WhatsApp per conto degli altri moduli, implementando l'interfaccia `core.messaggi`;
 - **converte** i file DWG/DXF in PDF, implementando l'interfaccia `core.conversioni`;
 - **gestisce la firma** dei documenti con codice inviato via WhatsApp, implementando l'interfaccia `core.firma`;
-- **parla con il calendario esterno** per conto di `core.calendario`, implementando l'interfaccia `core.calendario_esterno`.
+- **parla con il calendario esterno** per conto di `core.calendario`, implementando l'interfaccia `core.calendario_esterno`;
+- **chiama il modello IA** (Claude di Anthropic) per conto degli altri moduli, implementando l'interfaccia `core.modello_ia`;
+- **verifica le partite IVA** con VIES, implementando l'interfaccia `core.dati_aziendali`.
 
 Ogni operazione verso l'esterno ha uno stato, un numero di tentativi e l'eventuale errore: **nessun messaggio va perso e nessun messaggio viene registrato due volte**.
 
@@ -27,6 +29,8 @@ Ogni operazione verso l'esterno ha uno stato, un numero di tentativi e l'eventua
 5. Firma con codice via WhatsApp
 6. Calendario esterno, solo come canale tecnico per `core.calendario`
 7. Code di lavoro, tentativi e pannello di controllo
+8. Modello IA (Claude di Anthropic)
+9. Verifica partita IVA (VIES)
 
 Fuori da questa versione: contabilità e fatturazione (vedi sezione 8).
 
@@ -119,6 +123,24 @@ Richieste di firma di un documento con codice inviato via WhatsApp.
 | `int_fir_user_agent` | testo | browser e dispositivo del firmatario |
 | `int_fir_firmato_cor_doc_id` | uuid | PDF firmato (originale + pagina di attestazione), foreign key verso `core.documenti` |
 
+### integrazioni.richieste_ia — prefisso `int_ria_`
+Una riga per ogni chiamata al modello IA. **Non si salvano** il testo inviato né la risposta: il risultato lo conserva il modulo che l'ha chiesto.
+
+| Colonna | Tipo | Note |
+|---|---|---|
+| `int_ria_id` | uuid | chiave primaria |
+| `int_ria_modulo_origine` | testo | modulo che ha chiesto la chiamata (es. agenti_ia) |
+| `int_ria_riferimento_id` | uuid | oggetto del modulo di origine (es. l'esecuzione dell'agente) |
+| `int_ria_schema` | testo | nome e versione dello schema JSON richiesto |
+| `int_ria_modello` | testo | modello usato |
+| `int_ria_token_entrata` | intero | |
+| `int_ria_token_uscita` | intero | |
+| `int_ria_costo_stimato` | numerico | in dollari, calcolato dai token e dal listino |
+| `int_ria_durata_ms` | intero | |
+| `int_ria_stato` | testo | completata / rifiutata / errore |
+| `int_ria_tentativi` | intero | |
+| `int_ria_errore` | testo | |
+
 ## 4. Schermate e funzionamento
 
 ### 4.1 Regole comuni
@@ -196,10 +218,26 @@ Nomi indicativi, i valori non vanno mai nel repository:
 - `INT_WA_TOKEN`, `INT_WA_NUMERO_ID`, `INT_WA_APP_SECRET`, `INT_WA_VERIFY_TOKEN`
 - `INT_EMAIL_IMAP_HOST`, `INT_EMAIL_SMTP_HOST` (server Aruba), `INT_EMAIL_UTENTE`, `INT_EMAIL_PASSWORD`
 - `INT_FIRMA_URL_PUBBLICO`
+- `INT_IA_CHIAVE`, `INT_IA_MODELLO`
 
 ### 4.9 Schermate
-- **Pannello integrazioni** (solo Amministratore): stato di ogni collegamento (ultimo dato ricevuto, ultimo errore); elenco degli elementi in errore di ricezioni, invii, conversioni e firme, con il pulsante "Riprova".
+- **Pannello integrazioni** (solo Amministratore): stato di ogni collegamento (ultimo dato ricevuto, ultimo errore); elenco degli elementi in errore di ricezioni, invii, conversioni e firme, con il pulsante "Riprova"; riepilogo di chiamate, costo e durata del modello IA per mese e per modulo.
 - **Pagina pubblica di firma** (per il cliente, senza login): PDF, richiesta del codice, inserimento del codice, conferma. Funziona da telefono.
+
+### 4.10 Modello IA (Claude di Anthropic)
+> Da non sviluppare finché la domanda aperta 1 (GDPR) non è chiusa.
+
+- Implementa `core.modello_ia`: riceve istruzioni, dati e lo **schema JSON** atteso dal modulo che chiede (es. Agenti IA) e restituisce una risposta che rispetta sempre quello schema (funzione "structured outputs" dell'API). Una risposta che non rispetta lo schema è un errore, mai un risultato.
+- Si usa l'SDK ufficiale Anthropic per Python. Chiave (`INT_IA_CHIAVE`) e nome del modello (`INT_IA_MODELLO`) solo nelle variabili d'ambiente di Railway: il modello si cambia senza toccare il codice.
+- Ogni chiamata si registra in `integrazioni.richieste_ia` con modulo, modello, token, costo stimato, durata ed esito. Il testo inviato e la risposta non si salvano.
+- Se il modello rifiuta la richiesta, lo stato è "rifiutata" e il modulo che chiede riceve un errore chiaro.
+- Se il servizio non risponde, si riprova come da 4.1; dopo l'ultimo tentativo l'errore torna al modulo che ha chiesto.
+- Integrazioni non decide cosa chiedere al modello né cosa fare del risultato: lo decide il modulo che lo chiede.
+
+### 4.11 Verifica partita IVA (VIES)
+- Implementa `core.dati_aziendali`: dato il codice paese e la partita IVA, interroga **VIES**, il servizio gratuito della Commissione Europea, e restituisce se la partita IVA è valida, la ragione sociale e l'indirizzo registrati.
+- Nessuna tabella: il risultato torna subito al modulo che chiede. Se VIES non risponde (succede quando il servizio del singolo Stato è fermo), si restituisce "non verificabile ora", senza indovinare.
+- Non si usano servizi camerali né codici ATECO (decisione del 04/12/2026).
 
 ## 5. Cosa NON fa questo modulo
 
@@ -224,6 +262,8 @@ Le firme esatte si decidono nella specifica del Core (`00-core.md`). Qui c'è so
 | `core.firma.richiedi(cor_doc_id, firmatario_nome, firmatario_telefono, modulo_origine, riferimento_id, scadenza)` | crea la richiesta in `integrazioni.firme` e invia il link |
 | `core.firma.annulla(firma_id)` | annulla una richiesta non ancora firmata |
 | `core.calendario_esterno` (leggi, crea, modifica, cancella evento) | parla con il calendario esterno per conto di `core.calendario` |
+| `core.modello_ia` (richiesta con schema JSON) | chiama Claude, registra in `integrazioni.richieste_ia` e restituisce il JSON validato |
+| `core.dati_aziendali` (verifica partita IVA) | interroga VIES e restituisce validità, ragione sociale e indirizzo |
 
 ### 6.2 Funzioni di altri moduli usate
 - `anagrafiche.service.registra_contatto(dati)` — per ogni telefonata, messaggio ed email
@@ -272,7 +312,8 @@ Il 04/12/2026:
 13. Dati originali ricevuti (`int_ric_dati`) conservati per sempre; la copia di backup sul server aziendale si decide nella specifica del Core.
 14. Nessun sigillo elettronico sul PDF firmato: basta la pagina di attestazione.
 15. Allineamento con Preventivi: modelli WhatsApp "invio preventivo" e "promemoria scadenza"; scadenza del link passata da Preventivi; annullamento della firma alla nuova versione o all'archiviazione; registrazione degli invii nella timeline fatta da Integrazioni.
+16. Nuovi collegamenti chiesti da Agenti IA: modello IA (Claude di Anthropic) con risposta JSON a schema fisso e registro di costi e durata in `integrazioni.richieste_ia` (senza salvare testo inviato e risposta); verifica partita IVA con VIES. Niente servizi camerali né ATECO.
 
 ## 9. Domande aperte
 
-Nessuna.
+1. **GDPR e modello IA:** si possono inviare i dati dei clienti (nomi, indirizzi, partite IVA, email) al fornitore del modello IA? Va verificato il contratto per il trattamento dei dati con Anthropic (DPA) e se serve aggiornare l'informativa privacy. Finché non è chiusa, il punto 4.10 non si sviluppa.
