@@ -37,9 +37,9 @@ Se anche una sola risposta è "no", fermati e chiedi.
 | Hosting | Railway | deciso |
 | Database | PostgreSQL su Railway | deciso |
 | File e documenti | Railway Volume montato su `/data` | deciso |
-| Backend | Python 3.12 + FastAPI + SQLAlchemy 2 + Alembic | DA CONFERMARE |
-| Frontend gestionale | React + TypeScript (Vite) | DA CONFERMARE |
-| App ragazzi cantiere | PWA (si installa dal browser del telefono) | DA CONFERMARE |
+| Backend | Python 3.12 + FastAPI + SQLAlchemy 2 + Alembic | deciso (03/12/2026) |
+| Frontend gestionale | React + TypeScript (Vite) | deciso (03/12/2026) |
+| App ragazzi cantiere | PWA (si installa dal browser del telefono) | deciso (03/12/2026) |
 
 ---
 
