@@ -1,0 +1,180 @@
+"""Oggetti scambiati con gli altri moduli (PUBBLICO).
+
+Contiene anche le interfacce dei servizi esterni (`conversioni`, `calendario_esterno`,
+`messaggi`, `firma`): il Core le definisce, il modulo Integrazioni le implementa
+e le registra con le funzioni `registra_*` di `app.core.service`.
+"""
+
+import uuid
+from datetime import datetime
+from enum import StrEnum
+from typing import Protocol
+
+from pydantic import BaseModel, ConfigDict, Field
+
+
+class Ruolo(StrEnum):
+    AMMINISTRATORE = "amministratore"
+    UFFICIO = "ufficio"
+    AGENTE = "agente"
+    CANTIERE = "cantiere"
+
+
+class StatoConversione(StrEnum):
+    NESSUNA = "nessuna"
+    IN_CORSO = "in_corso"
+    RIUSCITA = "riuscita"
+    NON_RIUSCITA = "non_riuscita"
+
+
+class AzioneAudit(StrEnum):
+    CREA = "crea"
+    MODIFICA = "modifica"
+    ARCHIVIA = "archivia"
+
+
+# ---------- Utenti ----------
+
+
+class UtenteInfo(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    email: str
+    nome: str
+    cognome: str
+    ruolo: Ruolo
+    telefono: str | None = None
+    attivo: bool
+
+
+class NuovoUtente(BaseModel):
+    email: str
+    password: str = Field(min_length=8)
+    nome: str = ""
+    cognome: str = ""
+    ruolo: Ruolo
+    telefono: str | None = None
+
+
+class Credenziali(BaseModel):
+    email: str
+    password: str
+
+
+class Token(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
+    utente: UtenteInfo
+
+
+# ---------- Documenti ----------
+
+
+class DocumentoInfo(BaseModel):
+    id: uuid.UUID
+    nome_originale: str
+    estensione: str
+    mime: str
+    dimensione: int
+    sha256: str
+    modulo: str
+    riferimento_id: uuid.UUID | None
+    origine_id: uuid.UUID | None
+    stato_conversione: StatoConversione
+    stato: str
+    creato_il: datetime
+
+
+# ---------- Calendario ----------
+
+
+class NuovoAppuntamento(BaseModel):
+    titolo: str
+    inizio: datetime
+    fine: datetime
+    luogo: str | None = None
+    descrizione: str | None = None
+    partecipanti: list[uuid.UUID] = []
+    modulo: str | None = None
+    riferimento_id: uuid.UUID | None = None
+
+
+class ModificaAppuntamento(BaseModel):
+    titolo: str | None = None
+    inizio: datetime | None = None
+    fine: datetime | None = None
+    luogo: str | None = None
+    descrizione: str | None = None
+    partecipanti: list[uuid.UUID] | None = None
+
+
+class AppuntamentoInfo(BaseModel):
+    id: uuid.UUID
+    titolo: str
+    inizio: datetime
+    fine: datetime
+    luogo: str | None
+    descrizione: str | None
+    organizzatore_id: uuid.UUID | None
+    partecipanti: list[uuid.UUID]
+    modulo: str | None
+    riferimento_id: uuid.UUID | None
+    stato: str
+    origine: str
+    id_esterno: str | None
+
+
+class AppuntamentoEsterno(BaseModel):
+    """Appuntamento arrivato da Outlook, registrato da Integrazioni."""
+
+    id_esterno: str
+    titolo: str
+    inizio: datetime
+    fine: datetime
+    luogo: str | None = None
+    descrizione: str | None = None
+    organizzatore_id: uuid.UUID | None = None
+    partecipanti: list[uuid.UUID] = []
+    annullato: bool = False
+
+
+# ---------- Interfacce implementate da Integrazioni ----------
+
+
+class ErroreConversione(Exception):
+    pass
+
+
+class Convertitore(Protocol):
+    """core.conversioni: converte un file (es. DWG/DXF) in PDF."""
+
+    def converti_in_pdf(self, contenuto: bytes, estensione: str) -> bytes: ...
+
+
+class CalendarioEsterno(Protocol):
+    """core.calendario_esterno: sincronizza un appuntamento con il calendario Outlook dell'utente.
+
+    Restituisce l'id dell'evento in Outlook.
+    """
+
+    def sincronizza(self, appuntamento: AppuntamentoInfo) -> str: ...
+
+
+class Messaggi(Protocol):
+    """core.messaggi: invio di email e WhatsApp."""
+
+    def invia(
+        self,
+        canale: str,
+        destinatario: str,
+        oggetto: str | None,
+        testo: str,
+        allegati: list[uuid.UUID] | None = None,
+    ) -> str: ...
+
+
+class Firma(Protocol):
+    """core.firma: richiesta di firma elettronica di un documento."""
+
+    def richiedi_firma(self, documento_id: uuid.UUID, firmatario: str, canale: str) -> str: ...
