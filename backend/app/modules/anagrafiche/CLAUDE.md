@@ -28,14 +28,26 @@
 - `core`
 
 ## Funzioni pubbliche (service.py)
+Tutte ricevono la `sessione` SQLAlchemy come primo argomento (il commit lo fa chi chiama).
 - `trova_soggetto_da_telefono(numero)`
-- `trova_soggetto_da_email(indirizzo)`
-- `registra_contatto(dati)` — idempotente su `ana_con_id_esterno`
+- `trova_soggetto_da_email(indirizzo)` — cerca nei recapiti e poi nella PEC
+- `registra_contatto(dati)` — idempotente su `ana_con_canale` + `ana_con_id_esterno`; riconosce il soggetto dal mittente, altrimenti il contatto va nella coda "da abbinare"
 - `get_soggetto(id)`, `cerca_soggetti(filtri)`
+- `get_contatto(id)`, `timeline(soggetto_id, filtri)`, `coda_da_abbinare()`
+- `crea_soggetto`, `modifica_soggetto`, `archivia_soggetto`, `ripristina_soggetto`
+- `aggiungi_referente` / `modifica_referente`, `aggiungi_indirizzo` / `modifica_indirizzo`, `aggiungi_recapito` / `modifica_recapito`
+- `aggiungi_nota`, `abbina_contatto`, `fissa_appuntamento` (tramite `core.calendario`)
+- `allega_documento`, `salva_documento_soggetto`, `documenti_soggetto` (tramite `core.documenti`)
+- `importa_excel(contenuto, nome_file)` — il file originale resta in `core.documenti`
+- `normalizza_telefono(numero)`, `normalizza_email(indirizzo)`
 
 ## Eventi pubblicati
 - `anagrafiche.soggetto_creato`, `anagrafiche.soggetto_modificato`
 - `anagrafiche.contatto_registrato`, `anagrafiche.appuntamento_fissato`
+
+## Permessi (API)
+- Tutti i ruoli vedono tutti i soggetti.
+- Modificano: Amministratore, Ufficio, Agente. Import da Excel: Amministratore, Ufficio.
 
 ## Regole specifiche
 - La timeline si ordina sempre su `ana_con_data_ora` (momento reale), mai sulla data di inserimento.

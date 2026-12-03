@@ -1,0 +1,254 @@
+"""Oggetti scambiati con gli altri moduli e con il gestionale (PUBBLICO)."""
+
+import uuid
+from datetime import datetime
+from decimal import Decimal
+from enum import StrEnum
+
+from pydantic import BaseModel, Field
+
+
+class TipoSoggetto(StrEnum):
+    AZIENDA = "azienda"
+    PRIVATO = "privato"
+
+
+class RuoloSoggetto(StrEnum):
+    CLIENTE = "cliente"
+    POTENZIALE = "potenziale"
+    FORNITORE = "fornitore"
+    PROGETTISTA = "progettista"
+    ALTRO = "altro"
+
+
+class StatoSoggetto(StrEnum):
+    ATTIVO = "attivo"
+    ARCHIVIATO = "archiviato"
+
+
+class TipoIndirizzo(StrEnum):
+    SEDE_LEGALE = "sede legale"
+    SEDE_OPERATIVA = "sede operativa"
+    RESIDENZA = "residenza"
+    ALTRO = "altro"
+
+
+class TipoRecapito(StrEnum):
+    TELEFONO = "telefono"
+    CELLULARE = "cellulare"
+    EMAIL = "email"
+
+
+class Canale(StrEnum):
+    TELEFONO = "telefono"
+    WHATSAPP = "whatsapp"
+    EMAIL = "email"
+    NOTA = "nota"
+
+
+class Direzione(StrEnum):
+    ENTRATA = "entrata"
+    USCITA = "uscita"
+
+
+ESITO_APPUNTAMENTO_FISSATO = "appuntamento fissato"
+ESITO_PERSA = "persa"
+
+
+# ---------- Soggetti ----------
+# Nessun dato è obbligatorio oltre al tipo (decisione del 03/12/2026).
+
+
+class DatiSoggetto(BaseModel):
+    tipo: TipoSoggetto
+    ruoli: list[RuoloSoggetto] = []
+    ragione_sociale: str | None = None
+    nome: str | None = None
+    cognome: str | None = None
+    partita_iva: str | None = None
+    codice_fiscale: str | None = None
+    codice_sdi: str | None = None
+    pec: str | None = None
+    agente_id: uuid.UUID | None = None
+    note: str | None = None
+
+
+class ModificaSoggetto(BaseModel):
+    """Solo i campi indicati vengono cambiati."""
+
+    tipo: TipoSoggetto | None = None
+    ruoli: list[RuoloSoggetto] | None = None
+    ragione_sociale: str | None = None
+    nome: str | None = None
+    cognome: str | None = None
+    partita_iva: str | None = None
+    codice_fiscale: str | None = None
+    codice_sdi: str | None = None
+    pec: str | None = None
+    agente_id: uuid.UUID | None = None
+    note: str | None = None
+
+
+class SoggettoInfo(DatiSoggetto):
+    id: uuid.UUID
+    denominazione: str
+    stato: StatoSoggetto
+    creato_il: datetime
+    modificato_il: datetime
+
+
+class DatiReferente(BaseModel):
+    nome: str | None = None
+    cognome: str | None = None
+    ruolo: str | None = None
+    note: str | None = None
+
+
+class ReferenteInfo(DatiReferente):
+    id: uuid.UUID
+    soggetto_id: uuid.UUID
+
+
+class DatiIndirizzo(BaseModel):
+    tipo: TipoIndirizzo
+    via: str | None = None
+    cap: str | None = None
+    comune: str | None = None
+    provincia: str | None = None
+    nazione: str | None = None
+    lat: Decimal | None = None
+    lng: Decimal | None = None
+
+
+class IndirizzoInfo(DatiIndirizzo):
+    id: uuid.UUID
+    soggetto_id: uuid.UUID
+
+
+class DatiRecapito(BaseModel):
+    tipo: TipoRecapito
+    valore: str
+    referente_id: uuid.UUID | None = None
+    whatsapp: bool = False
+    principale: bool = False
+
+
+class RecapitoInfo(DatiRecapito):
+    id: uuid.UUID
+    soggetto_id: uuid.UUID
+
+
+class SoggettoDettaglio(SoggettoInfo):
+    referenti: list[ReferenteInfo] = []
+    indirizzi: list[IndirizzoInfo] = []
+    recapiti: list[RecapitoInfo] = []
+
+
+class FiltriSoggetti(BaseModel):
+    testo: str | None = None
+    tipo: TipoSoggetto | None = None
+    ruolo: RuoloSoggetto | None = None
+    stato: StatoSoggetto | None = StatoSoggetto.ATTIVO
+    agente_id: uuid.UUID | None = None
+    limite: int = Field(default=50, ge=1, le=500)
+    salta: int = Field(default=0, ge=0)
+
+
+# ---------- Contatti (timeline) ----------
+
+
+class NuovoContatto(BaseModel):
+    """Dati per `registra_contatto`, usati da Integrazioni e dal gestionale.
+
+    Se `soggetto_id` manca, il soggetto si cerca da `mittente` (telefono o email);
+    se non si trova, il contatto finisce nella coda "da abbinare".
+    `allegati` sono documenti già salvati in core.documenti.
+    """
+
+    canale: Canale
+    direzione: Direzione | None = None
+    data_ora: datetime
+    soggetto_id: uuid.UUID | None = None
+    referente_id: uuid.UUID | None = None
+    operatore_id: uuid.UUID | None = None
+    mittente: str | None = None
+    oggetto: str | None = None
+    testo: str | None = None
+    durata_sec: int | None = Field(default=None, ge=0)
+    esito: str | None = None
+    id_esterno: str | None = None
+    allegati: list[uuid.UUID] = []
+
+
+class AllegatoInfo(BaseModel):
+    documento_id: uuid.UUID
+    nome_originale: str
+    estensione: str
+    dimensione: int
+    stato_conversione: str
+    pdf_id: uuid.UUID | None = None
+
+
+class ContattoInfo(BaseModel):
+    id: uuid.UUID
+    soggetto_id: uuid.UUID | None
+    referente_id: uuid.UUID | None
+    operatore_id: uuid.UUID | None
+    canale: Canale
+    direzione: Direzione | None
+    data_ora: datetime
+    oggetto: str | None
+    testo: str | None
+    durata_sec: int | None
+    esito: str | None
+    id_esterno: str | None
+    mittente: str | None
+    appuntamento_id: uuid.UUID | None
+    allegati: list[AllegatoInfo] = []
+
+
+class FiltriTimeline(BaseModel):
+    canale: Canale | None = None
+    direzione: Direzione | None = None
+    dal: datetime | None = None
+    al: datetime | None = None
+    operatore_id: uuid.UUID | None = None
+    piu_recenti_prima: bool = True
+    limite: int = Field(default=100, ge=1, le=1000)
+    salta: int = Field(default=0, ge=0)
+
+
+class Abbinamento(BaseModel):
+    soggetto_id: uuid.UUID
+    referente_id: uuid.UUID | None = None
+    salva_recapito: bool = False
+
+
+class DatiAppuntamento(BaseModel):
+    titolo: str
+    inizio: datetime
+    fine: datetime
+    luogo: str | None = None
+    partecipanti: list[uuid.UUID] = []
+
+
+# ---------- Import da Excel ----------
+
+
+class RigaDaControllare(BaseModel):
+    """Riga del file da controllare a mano.
+
+    `importata` dice se la riga è stata comunque salvata (es. senza un telefono non valido);
+    `soggetto_id` è il soggetto creato o quello già esistente che sembra un doppione.
+    """
+
+    riga: int
+    motivo: str
+    importata: bool
+    soggetto_id: uuid.UUID | None = None
+
+
+class RisultatoImport(BaseModel):
+    documento_id: uuid.UUID
+    creati: int
+    da_controllare: list[RigaDaControllare]
