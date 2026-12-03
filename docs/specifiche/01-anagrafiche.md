@@ -1,6 +1,6 @@
 # Modulo Anagrafiche — Specifica
 
-> Stato: BOZZA
+> Stato: APPROVATA (03/12/2026)
 > Schema Postgres: `anagrafiche`
 > Dipende da: `core`
 
@@ -39,6 +39,10 @@ Nomi delle colonne secondo CLAUDE.md, sezione 5-bis. Ogni tabella ha anche le 4 
 | `ana_sog_stato` | testo | attivo / archiviato |
 | `ana_sog_note` | testo | |
 
+**Dati per tipo di soggetto** (decisione del 03/12/2026). La scheda mostra i campi giusti per il tipo, ma **nessun dato è obbligatorio**: si può salvare un soggetto anche incompleto.
+- **Azienda:** ragione sociale, partita IVA, PEC (`ana_sog_pec`), codice SDI, indirizzo di tipo "sede legale". Le persone che lavorano nell'azienda sono i **referenti** (nome, cognome, email, cellulare).
+- **Privato:** nome, cognome, codice fiscale, indirizzo di tipo "residenza", email e cellulare (nella tabella recapiti).
+
 ### anagrafiche.referenti — prefisso `ana_ref_`
 | Colonna | Tipo | Note |
 |---|---|---|
@@ -49,12 +53,14 @@ Nomi delle colonne secondo CLAUDE.md, sezione 5-bis. Ogni tabella ha anche le 4 
 | `ana_ref_ruolo` | testo | titolare, tecnico, amministrazione… |
 | `ana_ref_note` | testo | |
 
+Email e cellulare del referente stanno nella tabella `recapiti`, collegati con `ana_rec_ana_ref_id`: così servono anche a riconoscere chi chiama o scrive.
+
 ### anagrafiche.indirizzi — prefisso `ana_ind_`
 | Colonna | Tipo | Note |
 |---|---|---|
 | `ana_ind_id` | uuid | chiave primaria |
 | `ana_ind_ana_sog_id` | uuid | soggetto |
-| `ana_ind_tipo` | testo | sede legale, sede operativa, altro |
+| `ana_ind_tipo` | testo | sede legale, sede operativa, residenza, altro |
 | `ana_ind_via` | testo | |
 | `ana_ind_cap` | testo | |
 | `ana_ind_comune` | testo | |
@@ -69,7 +75,7 @@ Nomi delle colonne secondo CLAUDE.md, sezione 5-bis. Ogni tabella ha anche le 4 
 | `ana_rec_id` | uuid | chiave primaria |
 | `ana_rec_ana_sog_id` | uuid | soggetto |
 | `ana_rec_ana_ref_id` | uuid | referente, facoltativo |
-| `ana_rec_tipo` | testo | telefono, cellulare, email, pec |
+| `ana_rec_tipo` | testo | telefono, cellulare, email (la PEC sta solo in `ana_sog_pec`) |
 | `ana_rec_valore` | testo | telefoni in formato E.164 |
 | `ana_rec_whatsapp` | booleano | |
 | `ana_rec_principale` | booleano | |
@@ -87,9 +93,12 @@ Nomi delle colonne secondo CLAUDE.md, sezione 5-bis. Ogni tabella ha anche le 4 
 | `ana_con_oggetto` | testo | |
 | `ana_con_testo` | testo | |
 | `ana_con_durata_sec` | intero | solo telefonate |
-| `ana_con_esito` | testo | es. "appuntamento fissato" |
-| `ana_con_id_esterno` | testo | id nel sistema di origine, unico per canale: evita doppioni |
+| `ana_con_esito` | testo | es. "appuntamento fissato", "persa" (chiamata in entrata senza risposta) |
+| `ana_con_id_esterno` | testo | id nel sistema di origine: evita doppioni |
+| `ana_con_mittente` | testo | numero (E.164) o email di provenienza: serve per la coda "da abbinare" |
 | `ana_con_cor_cal_id` | uuid | appuntamento creato nel calendario, se c'è |
+
+Indice unico su `ana_con_canale` + `ana_con_id_esterno`: lo stesso messaggio o la stessa chiamata non si registra due volte.
 
 ### anagrafiche.contatti_documenti — prefisso `ana_cdo_`
 Collega un contatto ai suoi allegati (un contatto può averne molti).
@@ -102,32 +111,37 @@ Collega un contatto ai suoi allegati (un contatto può averne molti).
 ## 4. Scheda del soggetto
 
 - Intestazione con dati principali, recapiti, agente.
-- **Timeline unica in ordine cronologico** con tutte le comunicazioni; filtri per canale, direzione, periodo, operatore.
+- **Timeline unica in ordine cronologico, dal più recente in alto**, con un pulsante per invertire l'ordine; contiene tutte le comunicazioni, con filtri per canale, direzione, periodo, operatore.
 - Accanto a ogni elemento: icona del canale, freccia entrata/uscita, allegati scaricabili.
 - Sezione documenti con tutti i file del soggetto.
 
 ## 5. Canali
 
 ### 5.1 Telefonate
-- Si registrano solo le chiamate **in entrata** e **in uscita**.
+- Si registrano le chiamate **in entrata** e **in uscita**, comprese le chiamate **perse in entrata**, con esito "persa".
 - Dati: numero, direzione, data e ora, durata, operatore.
-- Fonte: centralino VoIP con API o webhook (modulo Integrazioni). In mancanza, inserimento manuale.
+- Fonte: centralino VoIP Yeastar serie S con app Linkus, tramite API o webhook (modulo Integrazioni). In mancanza, inserimento manuale.
 - Il soggetto si riconosce dal numero di telefono. Se il numero non è in anagrafica, la chiamata va nella coda "da abbinare".
 - **Appuntamento:** se nella telefonata si fissa un appuntamento, l'operatore sceglie l'esito "appuntamento fissato" e compila data, ora, luogo e partecipanti. Il sistema crea l'evento nel calendario, collegato al soggetto e alla telefonata.
 
 ### 5.2 WhatsApp
 - Si salvano i messaggi in entrata e in uscita e le foto (le foto vanno in `core.documenti`).
-- Fonte: WhatsApp Business Platform, l'API ufficiale di Meta, tramite il modulo Integrazioni.
+- Fonte: **un solo numero aziendale** su WhatsApp Business Platform, l'API ufficiale di Meta, tramite il modulo Integrazioni.
 - Il soggetto si riconosce dal numero; i numeri sconosciuti vanno nella coda "da abbinare".
 
 ### 5.3 Email
 - Si salvano le email in entrata e in uscita con i loro allegati.
+- Fonte: Microsoft 365, **solo la casella condivisa** aziendale, tramite il modulo Integrazioni.
 - Il soggetto si riconosce dall'indirizzo email del mittente o del destinatario.
 - **File DWG e DXF:** vengono convertiti automaticamente in PDF. Nella scheda si vede il PDF e si può scaricare il file originale.
+- Il programma di conversione e le relative licenze si scelgono nella specifica di Integrazioni.
 - Se la conversione non riesce, l'allegato viene segnato come "conversione non riuscita" e l'originale resta scaricabile.
 
 ### 5.4 Note manuali
 - L'operatore può aggiungere note libere alla timeline.
+
+### 5.5 Appuntamenti
+- Gli appuntamenti si salvano nel calendario di `core`, sincronizzato con Outlook in entrambe le direzioni.
 
 ## 6. Documenti
 
@@ -154,13 +168,30 @@ Collega un contatto ai suoi allegati (un contatto può averne molti).
 - `anagrafiche.contatto_registrato`
 - `anagrafiche.appuntamento_fissato`
 
-## 10. Domande aperte
+## 10. Permessi
 
-1. **Ordine della timeline:** dal più recente in alto o dal più vecchio?
-2. **Telefonate:** quale centralino usate (marca o fornitore)? Le chiamate perse vanno registrate o no?
-3. **Calendario:** solo interno al CRM, oppure sincronizzato con Google Calendar o Outlook?
-4. **WhatsApp:** un solo numero aziendale o più numeri? Va bene registrarlo su WhatsApp Business Platform? Quel numero non si può più usare dalla normale app sul telefono, salvo la modalità che permette di usarli insieme, da verificare.
-5. **Email:** quale posta usate (Microsoft 365, Gmail, altro)? Una casella condivisa o le caselle personali degli operatori?
-6. **DWG:** per convertirli serve un programma apposito (ODA File Converter o LibreDWG). Le licenze per l'uso su server sono da verificare.
-7. **Permessi:** un agente vede solo i propri clienti o tutti?
-8. **Dati esistenti:** ci sono anagrafiche da importare da un altro gestionale o da Excel?
+- Amministratore, Ufficio, Agente e Cantiere vedono tutti i soggetti (gli agenti non sono limitati ai propri clienti).
+
+## 11. Importazione da Excel
+
+- Import iniziale dei soggetti esistenti da un file Excel.
+- Controllo dei doppioni su partita IVA, codice fiscale, email e telefono (in E.164). Le righe dubbie finiscono in una lista da controllare a mano.
+- I dati mancanti non bloccano l'import (nessun dato è obbligatorio).
+- Nei test si usa solo un file di esempio, senza dati reali di clienti.
+
+## 12. Decisioni prese (03/12/2026)
+
+1. Timeline: dal più recente in alto, con pulsante per invertire l'ordine.
+2. Telefonate: centralino Yeastar serie S (app Linkus); si registrano anche le chiamate perse in entrata, con esito "persa".
+3. Calendario: nel CRM, sincronizzato con Outlook in entrambe le direzioni.
+4. WhatsApp: un solo numero aziendale su WhatsApp Business Platform.
+5. Email: Microsoft 365, solo la casella condivisa.
+6. DWG/DXF: programma di conversione e licenze si decidono nella specifica di Integrazioni.
+7. Permessi: tutti i ruoli vedono tutti i soggetti.
+8. Dati esistenti: import da Excel.
+9. Dati per tipo: azienda (ragione sociale, partita IVA, PEC, sede legale, referenti con nome, cognome, email, cellulare); privato (nome, cognome, codice fiscale, residenza, email, cellulare). Nessun dato è obbligatorio.
+10. Correzioni allo schema: nuova colonna `ana_con_mittente`; indice unico su canale + id esterno; PEC solo in `ana_sog_pec`; tipo di indirizzo "residenza".
+
+## 13. Domande aperte
+
+Nessuna.
