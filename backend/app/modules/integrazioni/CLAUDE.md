@@ -1,12 +1,12 @@
 # Modulo INTEGRAZIONI — Regole
 
-> Codice modulo: `int` · Schema: `integrazioni` · Specifica: da scrivere (`docs/specifiche/07-integrazioni.md`)
+> Codice modulo: `int` · Schema: `integrazioni` · Specifica: `docs/specifiche/07-integrazioni.md`
 > Prima leggi il CLAUDE.md generale nella radice del repository.
 
 ## Di cosa si occupa
 - Collegamenti con servizi esterni: WhatsApp Business Platform, posta, centralino VoIP, firma elettronica, futura contabilità/fatturazione
 - Conversione DWG/DXF → PDF
-- Implementa le interfacce `core.messaggi`, `core.firma`, `core.conversioni`
+- Implementa le interfacce `core.messaggi`, `core.firma`, `core.conversioni`, `core.calendario_esterno`, `core.modello_ia` (Claude di Anthropic) e `core.dati_aziendali` (VIES)
 - Riceve messaggi, chiamate ed email e li passa a `anagrafiche.service.registra_contatto`
 
 ## Di cosa NON si occupa
@@ -14,7 +14,15 @@
 - Non scrive nelle tabelle degli altri moduli.
 
 ## Tabelle
-Da definire nella specifica (es. log delle chiamate ai servizi, stato delle sincronizzazioni). Codice modulo `int`; ogni nuova tabella va aggiunta al registro in CLAUDE.md generale, previa approvazione.
+| Tabella | Prefisso | Contenuto |
+|---|---|---|
+| integrazioni.ricezioni | `int_ric_` | telefonate, messaggi ed email ricevuti, prima di passarli ad Anagrafiche |
+| integrazioni.invii | `int_inv_` | email e messaggi WhatsApp in uscita |
+| integrazioni.conversioni | `int_cnv_` | conversioni DWG/DXF → PDF |
+| integrazioni.firme | `int_fir_` | richieste di firma con codice via WhatsApp |
+| integrazioni.richieste_ia | `int_ria_` | chiamate al modello IA: costo, durata, esito (senza testo inviato né risposta) |
+
+Ogni nuova tabella va aggiunta al registro in CLAUDE.md generale, previa approvazione.
 
 ## Dipendenze ammesse
 - `core` e i `service` pubblici di tutti gli altri moduli.
