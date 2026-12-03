@@ -29,6 +29,10 @@ DIPENDENZE = {
     "commesse": {"anagrafiche", "preventivi"},
     "cantieri": {"anagrafiche", "commesse"},
     "integrazioni": {"anagrafiche", "agenti", "configuratore", "preventivi", "commesse", "cantieri"},
+    # Agenti IA: come Integrazioni, usa le parti pubbliche di tutti; nessuno lo importa.
+    "agenti_ia": {
+        "anagrafiche", "agenti", "configuratore", "preventivi", "commesse", "cantieri", "integrazioni",
+    },
 }
 PUBBLICI = {"service", "schemas", "events"}
 PRIVATI_CORE = ["models", "repository", "autenticazione"]
@@ -54,7 +58,9 @@ def configurazione() -> str:
     righe = ["[importlinter]", "root_package = app", ""]
     contratti = []
 
-    def contratto(nome: str, sorgente: str, vietati: list[str]) -> None:
+    def contratto(nome: str, sorgente: str, vietati: list[str], indiretti: bool = False) -> None:
+        # indiretti=True: si controllano solo gli import scritti nel modulo stesso. Serve perché
+        # app.core.service (pubblico) importa a sua volta le parti private del Core.
         if not vietati:
             return
         contratti.append(
@@ -66,6 +72,7 @@ def configurazione() -> str:
                     f"source_modules = {sorgente}",
                     "forbidden_modules =",
                     *[f"    {v}" for v in vietati],
+                    *(["allow_indirect_imports = True"] if indiretti else []),
                     "",
                 ]
             )
@@ -82,7 +89,7 @@ def configurazione() -> str:
         for altro in presenti:
             if altro == modulo:
                 continue
-            if altro in DIPENDENZE.get(modulo, set()) or modulo == "integrazioni":
+            if altro in DIPENDENZE.get(modulo, set()) or (modulo == "integrazioni" and altro != "agenti_ia"):
                 vietati += [
                     f"app.modules.{altro}.{s}"
                     for s in sottomoduli(CARTELLA_MODULI / altro)
@@ -90,7 +97,7 @@ def configurazione() -> str:
                 ]
             else:
                 vietati.append(f"app.modules.{altro}")
-        contratto(f"Confini del modulo {modulo}", f"app.modules.{modulo}", vietati)
+        contratto(f"Confini del modulo {modulo}", f"app.modules.{modulo}", vietati, indiretti=True)
 
     return "\n".join(righe + contratti)
 
