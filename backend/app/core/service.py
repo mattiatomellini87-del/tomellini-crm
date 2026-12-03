@@ -39,9 +39,11 @@ from app.core.schemas import (
     CalendarioEsterno,
     Convertitore,
     DocumentoInfo,
+    DatiAziendali,
     DocumentoPerBackup,
     Firma,
     Messaggi,
+    ModelloIA,
     ModificaAppuntamento,
     NuovoUtente,
     Ruolo,
@@ -226,6 +228,22 @@ def _servizio(nome: str):
     return _servizi[nome]
 
 
+def registra_modello_ia(implementazione: ModelloIA) -> None:
+    _servizi["modello_ia"] = implementazione
+
+
+def registra_dati_aziendali(implementazione: DatiAziendali) -> None:
+    _servizi["dati_aziendali"] = implementazione
+
+
+def modello_ia() -> ModelloIA:
+    return _servizio("modello_ia")
+
+
+def dati_aziendali() -> DatiAziendali:
+    return _servizio("dati_aziendali")
+
+
 def messaggi() -> Messaggi:
     return _servizio("messaggi")
 
@@ -284,6 +302,37 @@ def crea_utente(sessione: Session, dati: NuovoUtente, autore_id: uuid.UUID | Non
     return _info_utente(u)
 
 
+UTENTI_TECNICI = {"agente_ia": ("Agente", "IA")}
+_HASH_INUTILIZZABILE = "!nessun-login"  # non è un hash valido: verifica_password restituisce sempre False
+
+
+def utente_tecnico(sessione: Session, codice: str) -> uuid.UUID:
+    """Id dell'utente tecnico (es. "agente_ia"), creato la prima volta. Non può fare login."""
+    if codice not in UTENTI_TECNICI:
+        raise ErroreCore(f"Utente tecnico sconosciuto: {codice}")
+    email = f"{codice.replace('_', '-')}@tecnico.crm"
+    u = repository.utente_per_email(sessione, email)
+    if u:
+        return u.cor_ute_id
+    nome, cognome = UTENTI_TECNICI[codice]
+    u = Utente(
+        cor_ute_id=uuid.uuid4(),
+        cor_ute_email=email,
+        cor_ute_password_hash=_HASH_INUTILIZZABILE,
+        cor_ute_nome=nome,
+        cor_ute_cognome=cognome,
+        cor_ute_ruolo=Ruolo.UFFICIO.value,
+        cor_ute_attivo=True,
+        cor_ute_tecnico=True,
+    )
+    sessione.add(u)
+    sessione.flush()
+    dopo = _riga(u)
+    dopo.pop("cor_ute_password_hash")
+    _audit_registra(sessione, "core", "utenti", u.cor_ute_id, AzioneAudit.CREA, None, dopo, None)
+    return u.cor_ute_id
+
+
 def imposta_attivo(
     sessione: Session, utente_id: uuid.UUID, attivo: bool, autore_id: uuid.UUID | None = None
 ) -> UtenteInfo:
@@ -304,7 +353,7 @@ def imposta_attivo(
 
 def login(sessione: Session, email: str, password: str) -> Token | None:
     u = repository.utente_per_email(sessione, email)
-    if not u or not u.cor_ute_attivo or not verifica_password(password, u.cor_ute_password_hash):
+    if not u or not u.cor_ute_attivo or u.cor_ute_tecnico or not verifica_password(password, u.cor_ute_password_hash):
         return None
     u.cor_ute_ultimo_accesso = _adesso()
     sessione.flush()
@@ -330,7 +379,7 @@ def utente_corrente(
     if utente_id is None:
         raise non_autorizzato
     u = repository.utente_per_id(sessione, utente_id)
-    if not u or not u.cor_ute_attivo:
+    if not u or not u.cor_ute_attivo or u.cor_ute_tecnico:
         raise non_autorizzato
     return _info_utente(u)
 

@@ -184,6 +184,15 @@ class DocumentoPerBackup(BaseModel):
     creato_il: datetime
 
 
+class EsitoPartitaIva(BaseModel):
+    partita_iva: str
+    paese: str = "IT"
+    valida: bool
+    nome: str | None = None
+    indirizzo: str | None = None
+    verificata_il: datetime
+
+
 # ---------- Interfacce implementate da Integrazioni ----------
 
 
@@ -222,6 +231,24 @@ class Messaggi(Protocol):
         """Invia il messaggio e restituisce il suo id esterno. Gli aggiornamenti di stato
         arrivano con l'evento core.messaggio_aggiornato."""
         ...
+
+
+class ErroreModelloIA(Exception):
+    """Il modello non ha risposto, o ha risposto fuori dallo schema richiesto."""
+
+
+class ModelloIA(Protocol):
+    """core.modello_ia: risposta di un modello di IA, validata contro uno schema JSON fisso."""
+
+    def genera_json(self, istruzioni: str, testo: str, schema: dict) -> dict:
+        """Restituisce un oggetto conforme a `schema` (JSON Schema). Fuori schema: ErroreModelloIA."""
+        ...
+
+
+class DatiAziendali(Protocol):
+    """core.dati_aziendali: verifica dei dati di un'azienda (partita IVA su VIES)."""
+
+    def verifica_partita_iva(self, partita_iva: str, paese: str = "IT") -> EsitoPartitaIva: ...
 
 
 class Firma(Protocol):
