@@ -157,6 +157,11 @@ Formato: `<mod>_<tab>_<nome>`, dove `<mod>` e `<tab>` sono codici di 3 lettere.
 | anagrafiche.recapiti | `rec` | `ana_rec_` |
 | anagrafiche.contatti | `con` | `ana_con_` |
 | anagrafiche.contatti_documenti | `cdo` | `ana_cdo_` |
+| preventivi.preventivi | `pre` | `pre_pre_` |
+| preventivi.versioni | `ver` | `pre_ver_` |
+| preventivi.righe | `rig` | `pre_rig_` |
+| preventivi.invii | `inv` | `pre_inv_` |
+| preventivi.firme | `fir` | `pre_fir_` |
 
 **Colonne di riferimento**: prefisso della tabella + nome completo della colonna di arrivo.
 - `ana_con_ana_sog_id` → contatto che punta a `ana_sog_id`
