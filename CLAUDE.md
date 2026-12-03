@@ -37,9 +37,9 @@ Se anche una sola risposta è "no", fermati e chiedi.
 | Hosting | Railway | deciso |
 | Database | PostgreSQL su Railway | deciso |
 | File e documenti | Railway Volume montato su `/data` | deciso |
-| Backend | Python 3.12 + FastAPI + SQLAlchemy 2 + Alembic | DA CONFERMARE |
-| Frontend gestionale | React + TypeScript (Vite) | DA CONFERMARE |
-| App ragazzi cantiere | PWA (si installa dal browser del telefono) | DA CONFERMARE |
+| Backend | Python 3.12 + FastAPI + SQLAlchemy 2 + Alembic | deciso (03/12/2026) |
+| Frontend gestionale | React + TypeScript (Vite) | deciso (03/12/2026) |
+| App ragazzi cantiere | PWA (si installa dal browser del telefono) | deciso (03/12/2026) |
 
 ---
 
@@ -150,6 +150,7 @@ Formato: `<mod>_<tab>_<nome>`, dove `<mod>` e `<tab>` sono codici di 3 lettere.
 | core.documenti | `doc` | `cor_doc_` |
 | core.calendario | `cal` | `cor_cal_` |
 | core.audit | `aud` | `cor_aud_` |
+| core.eventi | `eve` | `cor_eve_` |
 | anagrafiche.soggetti | `sog` | `ana_sog_` |
 | anagrafiche.referenti | `ref` | `ana_ref_` |
 | anagrafiche.indirizzi | `ind` | `ana_ind_` |
