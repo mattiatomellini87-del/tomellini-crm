@@ -13,6 +13,7 @@ Ogni richiesta è assegnata a un solo modulo. Le parti tecniche condivise (invio
 | 05 | Commesse | commessa da preventivo firmato, fasi, costi, documenti | — |
 | 06 | Cantieri | cantieri, squadre, presenze, app ragazzi | app ragazzi cantiere; cantiere riconosciuto per vicinanza tra i cantieri aperti |
 | 07 | Integrazioni | WhatsApp, email, centralino, firma elettronica, conversione file | adattatori verso i servizi esterni |
+| 08 | Agenti IA | agente Data Quality per le anagrafiche; in futuro altri agenti | l'IA propone e non scrive; proposte solo con certezza oltre l'80% |
 | — | Core | utenti e ruoli, documenti, calendario, audit, eventi | documenti su Railway Volume; dati su PostgreSQL |
 
 ## Ordine di lavoro proposto
