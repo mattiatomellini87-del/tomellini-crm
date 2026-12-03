@@ -1,0 +1,32 @@
+# Modulo CORE — Regole
+
+> Codice modulo: `cor` · Schema: `core` · Specifica: da scrivere (`docs/specifiche/00-core.md`)
+> Prima leggi il CLAUDE.md generale nella radice del repository.
+
+## Di cosa si occupa
+- Utenti, ruoli e login
+- Documenti: salvataggio file sul volume Railway (`/data`), metadati, file derivati
+- Calendario (appuntamenti)
+- Audit di tutte le modifiche
+- Sistema di eventi tra moduli
+- Interfacce per servizi esterni (`core.messaggi`, `core.firma`, `core.conversioni`) implementate da Integrazioni
+
+## Di cosa NON si occupa
+- Nessuna logica di business: niente clienti, preventivi, commesse, cantieri.
+- Non chiama direttamente WhatsApp, posta, centralino: definisce solo le interfacce.
+
+## Tabelle (prefissi dal registro)
+| Tabella | Prefisso |
+|---|---|
+| core.utenti | `cor_ute_` |
+| core.documenti | `cor_doc_` |
+| core.calendario | `cor_cal_` |
+| core.audit | `cor_aud_` |
+
+## Dipendenze
+Nessuna. Il core non importa nessun altro modulo.
+
+## Regole specifiche
+- Ogni modifica al core impatta tutti i moduli: elenca sempre quali moduli ne sono toccati prima di chiedere conferma.
+- Solo il core scrive sul volume `/data`.
+- Le interfacce pubbliche del core, una volta approvate, non cambiano firma: si aggiungono nuove funzioni.
