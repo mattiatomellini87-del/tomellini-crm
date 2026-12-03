@@ -1,0 +1,218 @@
+"""Endpoint HTTP del modulo Anagrafiche (prefisso /api/anagrafiche).
+
+Permessi (specifica 01, sezione 10): tutti i ruoli vedono tutti i soggetti.
+Possono modificare Amministratore, Ufficio e Agente; l'import da Excel è riservato a Amministratore e Ufficio.
+"""
+
+import uuid
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
+from sqlalchemy.orm import Session
+
+from app.core.db import get_sessione
+from app.core.schemas import DocumentoInfo, Ruolo, UtenteInfo
+from app.core.service import ErroreCore, FileTroppoGrande, richiede_ruolo, utente_corrente
+from app.modules.anagrafiche import service
+from app.modules.anagrafiche.schemas import (
+    Abbinamento,
+    ContattoInfo,
+    DatiAppuntamento,
+    DatiIndirizzo,
+    DatiRecapito,
+    DatiReferente,
+    DatiSoggetto,
+    DatiValidazione,
+    FiltriSoggetti,
+    FiltriTimeline,
+    IndirizzoInfo,
+    ModificaSoggetto,
+    NuovoContatto,
+    PossibileDuplicato,
+    RecapitoInfo,
+    ReferenteInfo,
+    RisultatoImport,
+    SoggettoDettaglio,
+    SoggettoInfo,
+)
+
+router = APIRouter(prefix="/api/anagrafiche", tags=["anagrafiche"])
+
+Sessione = Annotated[Session, Depends(get_sessione)]
+Lettura = Annotated[UtenteInfo, Depends(utente_corrente)]
+Scrittura = Annotated[UtenteInfo, Depends(richiede_ruolo(Ruolo.UFFICIO, Ruolo.AGENTE))]
+Import = Annotated[UtenteInfo, Depends(richiede_ruolo(Ruolo.UFFICIO))]
+
+
+def _esegui(funzione, *args, **kwargs):
+    """Traduce gli errori del service in risposte HTTP."""
+    try:
+        return funzione(*args, **kwargs)
+    except service.NonTrovato as e:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e)) from e
+    except FileTroppoGrande as e:
+        raise HTTPException(status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, detail=str(e)) from e
+    except (service.ErroreAnagrafiche, ErroreCore) as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e)) from e
+
+
+def _dettaglio(sessione: Session, soggetto_id: uuid.UUID) -> SoggettoDettaglio:
+    s = service.get_soggetto(sessione, soggetto_id)
+    if s is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Soggetto non trovato")
+    return s
+
+
+# ---------- Soggetti ----------
+
+
+@router.get("/soggetti", response_model=list[SoggettoInfo])
+def elenco_soggetti(sessione: Sessione, _u: Lettura, filtri: Annotated[FiltriSoggetti, Query()]):
+    return service.cerca_soggetti(sessione, filtri)
+
+
+@router.post("/soggetti", response_model=SoggettoDettaglio, status_code=status.HTTP_201_CREATED)
+def nuovo_soggetto(dati: DatiSoggetto, sessione: Sessione, utente: Scrittura):
+    s = _esegui(service.crea_soggetto, sessione, dati, utente.id)
+    return _dettaglio(sessione, s.id)
+
+
+@router.get("/soggetti/{soggetto_id}", response_model=SoggettoDettaglio)
+def scheda_soggetto(soggetto_id: uuid.UUID, sessione: Sessione, _u: Lettura):
+    return _dettaglio(sessione, soggetto_id)
+
+
+@router.patch("/soggetti/{soggetto_id}", response_model=SoggettoDettaglio)
+def cambia_soggetto(soggetto_id: uuid.UUID, modifica: ModificaSoggetto, sessione: Sessione, utente: Scrittura):
+    _esegui(service.modifica_soggetto, sessione, soggetto_id, modifica, utente.id)
+    return _dettaglio(sessione, soggetto_id)
+
+
+@router.post("/soggetti/{soggetto_id}/archivia", response_model=SoggettoInfo)
+def archivia(soggetto_id: uuid.UUID, sessione: Sessione, utente: Scrittura):
+    return _esegui(service.archivia_soggetto, sessione, soggetto_id, utente.id)
+
+
+@router.post("/soggetti/{soggetto_id}/ripristina", response_model=SoggettoInfo)
+def ripristina(soggetto_id: uuid.UUID, sessione: Sessione, utente: Scrittura):
+    return _esegui(service.ripristina_soggetto, sessione, soggetto_id, utente.id)
+
+
+# ---------- Validazione dei dati ----------
+
+
+@router.post("/soggetti/{soggetto_id}/validazione", response_model=SoggettoInfo)
+def validazione(soggetto_id: uuid.UUID, dati: DatiValidazione, sessione: Sessione, utente: Scrittura):
+    """L'operatore imposta lo stato di validazione a mano."""
+    return _esegui(service.imposta_validazione, sessione, soggetto_id, dati, utente.id)
+
+
+@router.get("/soggetti/{soggetto_id}/possibili-duplicati", response_model=list[PossibileDuplicato])
+def possibili_duplicati(soggetto_id: uuid.UUID, sessione: Sessione, _u: Lettura):
+    return _esegui(service.cerca_possibili_duplicati, sessione, soggetto_id)
+
+
+# ---------- Referenti, indirizzi, recapiti ----------
+
+
+@router.post("/soggetti/{soggetto_id}/referenti", response_model=ReferenteInfo, status_code=201)
+def nuovo_referente(soggetto_id: uuid.UUID, dati: DatiReferente, sessione: Sessione, utente: Scrittura):
+    return _esegui(service.aggiungi_referente, sessione, soggetto_id, dati, utente.id)
+
+
+@router.put("/referenti/{referente_id}", response_model=ReferenteInfo)
+def cambia_referente(referente_id: uuid.UUID, dati: DatiReferente, sessione: Sessione, utente: Scrittura):
+    return _esegui(service.modifica_referente, sessione, referente_id, dati, utente.id)
+
+
+@router.post("/soggetti/{soggetto_id}/indirizzi", response_model=IndirizzoInfo, status_code=201)
+def nuovo_indirizzo(soggetto_id: uuid.UUID, dati: DatiIndirizzo, sessione: Sessione, utente: Scrittura):
+    return _esegui(service.aggiungi_indirizzo, sessione, soggetto_id, dati, utente.id)
+
+
+@router.put("/indirizzi/{indirizzo_id}", response_model=IndirizzoInfo)
+def cambia_indirizzo(indirizzo_id: uuid.UUID, dati: DatiIndirizzo, sessione: Sessione, utente: Scrittura):
+    return _esegui(service.modifica_indirizzo, sessione, indirizzo_id, dati, utente.id)
+
+
+@router.post("/soggetti/{soggetto_id}/recapiti", response_model=RecapitoInfo, status_code=201)
+def nuovo_recapito(soggetto_id: uuid.UUID, dati: DatiRecapito, sessione: Sessione, utente: Scrittura):
+    return _esegui(service.aggiungi_recapito, sessione, soggetto_id, dati, utente.id)
+
+
+@router.put("/recapiti/{recapito_id}", response_model=RecapitoInfo)
+def cambia_recapito(recapito_id: uuid.UUID, dati: DatiRecapito, sessione: Sessione, utente: Scrittura):
+    return _esegui(service.modifica_recapito, sessione, recapito_id, dati, utente.id)
+
+
+# ---------- Timeline e contatti ----------
+
+
+@router.get("/soggetti/{soggetto_id}/timeline", response_model=list[ContattoInfo])
+def timeline(soggetto_id: uuid.UUID, sessione: Sessione, _u: Lettura, filtri: Annotated[FiltriTimeline, Query()]):
+    return _esegui(service.timeline, sessione, soggetto_id, filtri)
+
+
+@router.post("/contatti", response_model=ContattoInfo, status_code=201)
+def nuovo_contatto(dati: NuovoContatto, sessione: Sessione, utente: Scrittura):
+    """Inserimento manuale di una telefonata, una nota o un altro contatto. L'operatore è chi lo inserisce."""
+    if dati.operatore_id is None:
+        dati = dati.model_copy(update={"operatore_id": utente.id})
+    return _esegui(service.registra_contatto, sessione, dati, utente.id)
+
+
+@router.get("/contatti/da-abbinare", response_model=list[ContattoInfo])
+def da_abbinare(
+    sessione: Sessione,
+    _u: Lettura,
+    limite: Annotated[int, Query(ge=1, le=1000)] = 100,
+    salta: Annotated[int, Query(ge=0)] = 0,
+):
+    return service.coda_da_abbinare(sessione, limite, salta)
+
+
+@router.get("/contatti/{contatto_id}", response_model=ContattoInfo)
+def contatto(contatto_id: uuid.UUID, sessione: Sessione, _u: Lettura):
+    c = service.get_contatto(sessione, contatto_id)
+    if c is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Contatto non trovato")
+    return c
+
+
+@router.post("/contatti/{contatto_id}/abbina", response_model=ContattoInfo)
+def abbina(contatto_id: uuid.UUID, abbinamento: Abbinamento, sessione: Sessione, utente: Scrittura):
+    return _esegui(service.abbina_contatto, sessione, contatto_id, abbinamento, utente.id)
+
+
+@router.post("/contatti/{contatto_id}/appuntamento", response_model=ContattoInfo)
+def appuntamento(contatto_id: uuid.UUID, dati: DatiAppuntamento, sessione: Sessione, utente: Scrittura):
+    return _esegui(service.fissa_appuntamento, sessione, contatto_id, dati, utente.id)
+
+
+@router.post("/contatti/{contatto_id}/allegati", response_model=ContattoInfo, status_code=201)
+def allega(contatto_id: uuid.UUID, sessione: Sessione, utente: Scrittura, file: UploadFile = File(...)):
+    return _esegui(service.allega_documento, sessione, contatto_id, file.file, file.filename or "file", utente.id)
+
+
+# ---------- Documenti del soggetto ----------
+
+
+@router.get("/soggetti/{soggetto_id}/documenti", response_model=list[DocumentoInfo])
+def documenti_soggetto(soggetto_id: uuid.UUID, sessione: Sessione, _u: Lettura):
+    return _esegui(service.documenti_soggetto, sessione, soggetto_id)
+
+
+@router.post("/soggetti/{soggetto_id}/documenti", response_model=DocumentoInfo, status_code=201)
+def carica_documento(soggetto_id: uuid.UUID, sessione: Sessione, utente: Scrittura, file: UploadFile = File(...)):
+    return _esegui(
+        service.salva_documento_soggetto, sessione, soggetto_id, file.file, file.filename or "file", utente.id
+    )
+
+
+# ---------- Import da Excel ----------
+
+
+@router.post("/importa-excel", response_model=RisultatoImport)
+def importa_excel(sessione: Sessione, utente: Import, file: UploadFile = File(...)):
+    contenuto = file.file.read()
+    return _esegui(service.importa_excel, sessione, contenuto, file.filename or "import.xlsx", utente.id)
