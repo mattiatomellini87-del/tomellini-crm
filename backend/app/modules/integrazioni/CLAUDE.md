@@ -1,6 +1,6 @@
 # Modulo INTEGRAZIONI — Regole
 
-> Codice modulo: `int` · Schema: `integrazioni` · Specifica: da scrivere (`docs/specifiche/07-integrazioni.md`)
+> Codice modulo: `int` · Schema: `integrazioni` · Specifica: `docs/specifiche/07-integrazioni.md`
 > Prima leggi il CLAUDE.md generale nella radice del repository.
 
 ## Di cosa si occupa
@@ -14,7 +14,14 @@
 - Non scrive nelle tabelle degli altri moduli.
 
 ## Tabelle
-Da definire nella specifica (es. log delle chiamate ai servizi, stato delle sincronizzazioni). Codice modulo `int`; ogni nuova tabella va aggiunta al registro in CLAUDE.md generale, previa approvazione.
+| Tabella | Prefisso | Contenuto |
+|---|---|---|
+| integrazioni.ricezioni | `int_ric_` | telefonate, messaggi ed email ricevuti, prima di passarli ad Anagrafiche |
+| integrazioni.invii | `int_inv_` | email e messaggi WhatsApp in uscita |
+| integrazioni.conversioni | `int_cnv_` | conversioni DWG/DXF → PDF |
+| integrazioni.firme | `int_fir_` | richieste di firma con codice via WhatsApp |
+
+Ogni nuova tabella va aggiunta al registro in CLAUDE.md generale, previa approvazione.
 
 ## Dipendenze ammesse
 - `core` e i `service` pubblici di tutti gli altri moduli.
