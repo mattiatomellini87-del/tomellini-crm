@@ -35,6 +35,7 @@ Nomi delle colonne secondo CLAUDE.md, sezione 5-bis. Ogni tabella ha anche le 4 
 | `cor_ute_telefono` | testo | formato E.164 |
 | `cor_ute_attivo` | booleano | un utente non si cancella: si disattiva |
 | `cor_ute_ultimo_accesso` | timestamptz | |
+| `cor_ute_tecnico` | booleano | utente tecnico (es. Agente IA): non può fare login, serve come autore delle modifiche automatiche e nell'audit |
 | `cor_ute_calendario_token` | testo | codice segreto del link personale al calendario (.ics), unico; si rigenera se il link finisce in mani sbagliate |
 
 ### core.documenti — prefisso `cor_doc_`
@@ -149,6 +150,11 @@ Registro degli eventi tra moduli, così un evento non si perde se il server si r
 - Gli esiti arrivano come eventi pubblicati da Integrazioni tramite `core.eventi` (vedi sezione 7).
 - Le funzioni `invia` e `richiedi_firma` già presenti restano (le firme approvate non cambiano); quelle nuove sono le preferite.
 
+### 4.9 Agenti IA (interfacce e utente tecnico)
+- `core.modello_ia`: `genera_json(istruzioni, testo, schema) -> dict`. Chiede una risposta a un modello di IA; la risposta deve rispettare lo schema JSON indicato, altrimenti si solleva `ErroreModelloIA`. Implementata da Integrazioni (Claude).
+- `core.dati_aziendali`: `verifica_partita_iva(partita_iva, paese="IT") -> EsitoPartitaIva` (valida, nome e indirizzo se disponibili, data e ora della verifica). Implementata da Integrazioni (VIES).
+- Utenti tecnici: righe di `core.utenti` con `cor_ute_tecnico = vero`, senza password utilizzabile; il login li rifiuta sempre. `utente_tecnico("agente_ia")` restituisce l'id dell'utente "Agente IA", creandolo la prima volta. Si usa come autore (`_creato_da`, `_modificato_da`, `audit.registra(..., utente)`).
+
 ## 5. Cosa NON fa questo modulo
 
 - Nessuna logica di business: niente clienti, preventivi, commesse, cantieri.
@@ -189,6 +195,11 @@ Interfacce (implementate da Integrazioni)
 - `core.calendario_esterno` — sincronizzazione con un calendario esterno (non usata per ora)
 - `core.messaggi` — invio di email e WhatsApp (`invia_messaggio`)
 - `core.firma` — firma elettronica (`avvia_firma`, `annulla`)
+- `core.modello_ia` — risposta di un modello IA a schema JSON fisso (`genera_json`)
+- `core.dati_aziendali` — verifica della partita IVA su VIES (`verifica_partita_iva`)
+
+Utenti tecnici
+- `utente_tecnico(codice) -> cor_ute_id` — es. `utente_tecnico("agente_ia")`
 
 ## 7. Eventi pubblicati e ascoltati
 
@@ -222,6 +233,7 @@ Decisioni del 03/12/2026:
 11. (03/12/2026) Calendario gestito nel CRM; ogni utente lo vede sul telefono o in Outlook tramite un link personale .ics, in sola lettura. Passaggio a Microsoft 365 possibile in futuro.
 12. (03/12/2026) I dati e i file originali si conservano per sempre; copia notturna anche sul server dell'ufficio (da installare più avanti).
 13. (03/12/2026) Interfacce per messaggi e firma richieste dal modulo Preventivi: `invia_messaggio`, `avvia_firma`, `annulla` ed eventi di esito.
+14. (04/12/2026) Per il modulo Agenti IA: interfacce `core.modello_ia` e `core.dati_aziendali`, utente tecnico "Agente IA" senza login (colonna `cor_ute_tecnico`).
 
 ## 9. Domande aperte
 
