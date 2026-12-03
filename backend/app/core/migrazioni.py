@@ -27,6 +27,7 @@ ORDINE_MODULI = [
     "commesse",
     "cantieri",
     "integrazioni",
+    "agenti_ia",
 ]
 
 

@@ -23,6 +23,10 @@ def utente_per_email(sessione: Session, email: str) -> Utente | None:
     )
 
 
+def utente_per_token_calendario(sessione: Session, token: str) -> Utente | None:
+    return sessione.scalar(select(Utente).where(Utente.cor_ute_calendario_token == token))
+
+
 def elenco_utenti(sessione: Session) -> list[Utente]:
     return list(sessione.scalars(select(Utente).order_by(Utente.cor_ute_cognome, Utente.cor_ute_nome)))
 
@@ -44,6 +48,17 @@ def documenti_di(sessione: Session, modulo: str, riferimento_id: uuid.UUID) -> l
                 Documento.cor_doc_stato == "attivo",
             )
             .order_by(Documento.cor_doc_creato_il)
+        )
+    )
+
+
+def documenti_creati_dal(sessione: Session, dal, limite: int) -> list[Documento]:
+    return list(
+        sessione.scalars(
+            select(Documento)
+            .where(Documento.cor_doc_creato_il >= dal)
+            .order_by(Documento.cor_doc_creato_il, Documento.cor_doc_id)
+            .limit(limite)
         )
     )
 
