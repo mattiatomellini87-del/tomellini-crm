@@ -94,6 +94,7 @@ def cerca_soggetti(
     tipo: str | None,
     ruolo: str | None,
     stato: str | None,
+    stato_validazione: str | None,
     agente_id: uuid.UUID | None,
     limite: int,
     salta: int,
@@ -128,6 +129,8 @@ def cerca_soggetti(
         q = q.where(Soggetto.ana_sog_ruoli.any(ruolo))
     if stato:
         q = q.where(Soggetto.ana_sog_stato == stato)
+    if stato_validazione:
+        q = q.where(Soggetto.ana_sog_stato_validazione == stato_validazione)
     if agente_id:
         q = q.where(Soggetto.ana_sog_age_age_id == agente_id)
     q = q.order_by(
@@ -193,3 +196,20 @@ def allegati_di(sessione: Session, contatti_id: Iterable[uuid.UUID]) -> list[Con
 
 def contatti_id_di(sessione: Session, soggetto_id: uuid.UUID) -> list[uuid.UUID]:
     return list(sessione.scalars(select(Contatto.ana_con_id).where(Contatto.ana_con_ana_sog_id == soggetto_id)))
+
+
+def soggetti_con_dominio_email(sessione: Session, domini: Iterable[str]) -> list[tuple[uuid.UUID, str]]:
+    """(soggetto_id, email) dei recapiti email con uno dei domini dati."""
+    condizioni = [Recapito.ana_rec_valore.ilike(f"%@{d}") for d in domini]
+    if not condizioni:
+        return []
+    q = select(Recapito.ana_rec_ana_sog_id, Recapito.ana_rec_valore).where(
+        Recapito.ana_rec_tipo == "email", or_(*condizioni)
+    )
+    return [(r[0], r[1]) for r in sessione.execute(q)]
+
+
+def nomi_soggetti(sessione: Session) -> list[tuple[uuid.UUID, str | None, str | None, str | None]]:
+    """(id, ragione sociale, nome, cognome) di tutti i soggetti, per il confronto dei nomi."""
+    q = select(Soggetto.ana_sog_id, Soggetto.ana_sog_ragione_sociale, Soggetto.ana_sog_nome, Soggetto.ana_sog_cognome)
+    return [tuple(r) for r in sessione.execute(q)]

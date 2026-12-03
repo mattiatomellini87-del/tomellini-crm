@@ -14,6 +14,7 @@ import io
 import re
 import unicodedata
 import uuid
+from difflib import SequenceMatcher
 from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any, BinaryIO
@@ -36,12 +37,14 @@ from app.modules.anagrafiche.schemas import (
     DatiRecapito,
     DatiReferente,
     DatiSoggetto,
+    DatiValidazione,
     Direzione,
     FiltriSoggetti,
     FiltriTimeline,
     IndirizzoInfo,
     ModificaSoggetto,
     NuovoContatto,
+    PossibileDuplicato,
     RecapitoInfo,
     ReferenteInfo,
     RigaDaControllare,
@@ -50,6 +53,7 @@ from app.modules.anagrafiche.schemas import (
     SoggettoDettaglio,
     SoggettoInfo,
     StatoSoggetto,
+    StatoValidazione,
     TipoIndirizzo,
     TipoRecapito,
     TipoSoggetto,
@@ -177,6 +181,10 @@ def _info_soggetto(s: Soggetto) -> SoggettoInfo:
         agente_id=s.ana_sog_age_age_id,
         note=s.ana_sog_note,
         stato=StatoSoggetto(s.ana_sog_stato),
+        stato_validazione=StatoValidazione(s.ana_sog_stato_validazione),
+        validazione_nota=s.ana_sog_validazione_nota,
+        validato_il=s.ana_sog_validato_il,
+        duplicato_di_id=s.ana_sog_duplicato_ana_sog_id,
         creato_il=s.ana_sog_creato_il,
         modificato_il=s.ana_sog_modificato_il,
     )
@@ -262,8 +270,8 @@ def _controlla_referente(sessione: Session, soggetto_id: uuid.UUID, referente_id
         raise ErroreAnagrafiche("Il referente non appartiene a questo soggetto")
 
 
-def _soggetto_modificato(sessione: Session, soggetto_id: uuid.UUID) -> None:
-    eventi.pubblica(sessione, events.SOGGETTO_MODIFICATO, {"soggetto_id": soggetto_id})
+def _soggetto_modificato(sessione: Session, soggetto_id: uuid.UUID, campi: list[str]) -> None:
+    eventi.pubblica(sessione, events.SOGGETTO_MODIFICATO, {"soggetto_id": soggetto_id, "campi": sorted(set(campi))})
 
 
 # =====================================================================
@@ -310,6 +318,45 @@ def crea_soggetto(sessione: Session, dati: DatiSoggetto, utente_id: uuid.UUID | 
     return _info_soggetto(s)
 
 
+# Colonna -> nome del campo pubblico (per l'elenco dei campi cambiati negli eventi).
+_CAMPI_SOGGETTO = {
+    "ana_sog_tipo": "tipo",
+    "ana_sog_ruoli": "ruoli",
+    "ana_sog_ragione_sociale": "ragione_sociale",
+    "ana_sog_nome": "nome",
+    "ana_sog_cognome": "cognome",
+    "ana_sog_partita_iva": "partita_iva",
+    "ana_sog_codice_fiscale": "codice_fiscale",
+    "ana_sog_codice_sdi": "codice_sdi",
+    "ana_sog_pec": "pec",
+    "ana_sog_age_age_id": "agente_id",
+    "ana_sog_note": "note",
+}
+# Se cambia uno di questi campi la validazione riparte da "da_verificare" (sezione 11-bis).
+_CAMPI_IDENTIFICATIVI = {"partita_iva", "codice_fiscale", "ragione_sociale"}
+
+
+def _applica_valori(s: Soggetto, valori: dict) -> list[str]:
+    """Scrive i valori sul soggetto e restituisce i campi che sono davvero cambiati."""
+    cambiati = []
+    for colonna, valore in valori.items():
+        if getattr(s, colonna) != valore:
+            setattr(s, colonna, valore)
+            cambiati.append(_CAMPI_SOGGETTO[colonna])
+    return cambiati
+
+
+def _torna_da_verificare_se_serve(s: Soggetto, cambiati: list[str]) -> list[str]:
+    if not _CAMPI_IDENTIFICATIVI.intersection(cambiati):
+        return []
+    if s.ana_sog_stato_validazione == StatoValidazione.DA_VERIFICARE.value and s.ana_sog_duplicato_ana_sog_id is None:
+        return []
+    s.ana_sog_stato_validazione = StatoValidazione.DA_VERIFICARE.value
+    s.ana_sog_validazione_nota = "Modificati partita IVA, codice fiscale o ragione sociale"
+    s.ana_sog_duplicato_ana_sog_id = None
+    return ["stato_validazione"]
+
+
 def modifica_soggetto(
     sessione: Session, soggetto_id: uuid.UUID, modifica: ModificaSoggetto, utente_id: uuid.UUID | None = None
 ) -> SoggettoInfo:
@@ -321,13 +368,15 @@ def modifica_soggetto(
     if not campi:
         return _info_soggetto(s)
     prima = _riga(s)
-    for colonna, valore in _valori_soggetto(campi).items():
-        setattr(s, colonna, valore)
+    cambiati = _applica_valori(s, _valori_soggetto(campi))
+    if not cambiati:
+        return _info_soggetto(s)
     s.ana_sog_modificato_da = utente_id
+    cambiati += _torna_da_verificare_se_serve(s, cambiati)
     sessione.flush()
     sessione.refresh(s)
     _audit(sessione, "soggetti", s.ana_sog_id, AzioneAudit.MODIFICA, prima, _riga(s), utente_id)
-    _soggetto_modificato(sessione, s.ana_sog_id)
+    _soggetto_modificato(sessione, s.ana_sog_id, cambiati)
     return _info_soggetto(s)
 
 
@@ -341,7 +390,7 @@ def _cambia_stato(sessione: Session, soggetto_id: uuid.UUID, stato: StatoSoggett
     sessione.flush()
     sessione.refresh(s)
     _audit(sessione, "soggetti", s.ana_sog_id, azione, prima, {"ana_sog_stato": stato.value}, utente_id)
-    _soggetto_modificato(sessione, s.ana_sog_id)
+    _soggetto_modificato(sessione, s.ana_sog_id, ["stato"])
     return _info_soggetto(s)
 
 
@@ -384,6 +433,7 @@ def cerca_soggetti(sessione: Session, filtri: FiltriSoggetti | None = None) -> l
         tipo=f.tipo.value if f.tipo else None,
         ruolo=f.ruolo.value if f.ruolo else None,
         stato=f.stato.value if f.stato else None,
+        stato_validazione=f.stato_validazione.value if f.stato_validazione else None,
         agente_id=f.agente_id,
         limite=f.limite,
         salta=f.salta,
@@ -433,6 +483,164 @@ def _trova_da_mittente(sessione: Session, canale: Canale, mittente: str | None) 
 
 
 # =====================================================================
+# Validazione dei dati (specifica 01, sezione 11-bis)
+# =====================================================================
+
+# Campi che compila_campi_vuoti può scrivere: mai le note, lo stato o l'agente.
+CAMPI_COMPILABILI = ("ragione_sociale", "nome", "cognome", "partita_iva", "codice_fiscale", "codice_sdi", "pec")
+
+# Domini email che non dicono nulla sull'azienda (posta gratuita e PEC).
+DOMINI_GENERICI = {
+    "gmail.com", "googlemail.com", "libero.it", "hotmail.com", "hotmail.it", "outlook.com", "outlook.it",
+    "live.com", "live.it", "msn.com", "yahoo.com", "yahoo.it", "icloud.com", "me.com", "alice.it", "tim.it",
+    "tin.it", "virgilio.it", "tiscali.it", "fastwebnet.it", "email.it", "inwind.it", "aruba.it",
+    "pec.it", "legalmail.it", "arubapec.it", "postacert.it", "pec.aruba.it", "registerpec.it", "sicurezzapostale.it",
+}
+SOGLIA_SOMIGLIANZA_NOME = 0.85
+
+_FORME_SOCIETARIE = re.compile(
+    r"\b(s\.?\s?r\.?\s?l\.?s?|s\.?\s?p\.?\s?a\.?|s\.?\s?n\.?\s?c\.?|s\.?\s?a\.?\s?s\.?|"
+    r"s\.?\s?c\.?\s?a\.?\s?r\.?\s?l\.?|soc(ieta)?\.?|coop(erativa)?\.?|ditta|di|e|&|unipersonale)\b"
+)
+
+
+def _nome_confrontabile(ragione_sociale: str | None, nome: str | None, cognome: str | None) -> str:
+    """Nome in minuscolo, senza accenti, punteggiatura e forma societaria. Nome e cognome in ordine alfabetico."""
+    if ragione_sociale:
+        testo = ragione_sociale
+    else:
+        testo = " ".join(sorted(p for p in (nome, cognome) if p))
+    testo = unicodedata.normalize("NFKD", testo).encode("ascii", "ignore").decode().lower()
+    testo = _FORME_SOCIETARIE.sub(" ", testo)
+    testo = re.sub(r"[^a-z0-9]+", " ", testo)
+    return " ".join(testo.split())
+
+
+def _dominio(email: str) -> str | None:
+    dominio = email.rsplit("@", 1)[-1].lower() if "@" in email else None
+    return dominio if dominio and dominio not in DOMINI_GENERICI else None
+
+
+def cerca_possibili_duplicati(sessione: Session, soggetto_id: uuid.UUID, limite: int = 10) -> list[PossibileDuplicato]:
+    """Altri soggetti che sembrano la stessa persona o azienda, dal più probabile.
+
+    Controlla: stessa partita IVA, stesso codice fiscale, stesso dominio email (esclusi i domini generici),
+    ragione sociale o nome simile. Non cambia nulla: propone soltanto.
+    """
+    s = _soggetto_o_errore(sessione, soggetto_id)
+    candidati: dict[uuid.UUID, dict] = {}
+
+    def aggiungi(altro_id: uuid.UUID, motivo: str, punteggio: float) -> None:
+        if altro_id == soggetto_id:
+            return
+        c = candidati.setdefault(altro_id, {"motivi": [], "punteggio": 0.0})
+        if motivo not in c["motivi"]:
+            c["motivi"].append(motivo)
+        c["punteggio"] = max(c["punteggio"], punteggio)
+
+    for altro in repository.soggetti_con_codice(sessione, s.ana_sog_partita_iva, None):
+        aggiungi(altro.ana_sog_id, "stessa partita IVA", 1.0)
+    for altro in repository.soggetti_con_codice(sessione, None, s.ana_sog_codice_fiscale):
+        aggiungi(altro.ana_sog_id, "stesso codice fiscale", 1.0)
+
+    domini = {d for r in repository.recapiti_di(sessione, soggetto_id) if r.ana_rec_tipo == "email" and (d := _dominio(r.ana_rec_valore))}
+    for altro_id, email in repository.soggetti_con_dominio_email(sessione, domini):
+        aggiungi(altro_id, f"stesso dominio email ({email.rsplit('@', 1)[-1]})", 0.6)
+
+    nome = _nome_confrontabile(s.ana_sog_ragione_sociale, s.ana_sog_nome, s.ana_sog_cognome)
+    if len(nome) >= 3:
+        for altro_id, ragione_sociale, altro_nome, altro_cognome in repository.nomi_soggetti(sessione):
+            confronto = _nome_confrontabile(ragione_sociale, altro_nome, altro_cognome)
+            if not confronto or altro_id == soggetto_id:
+                continue
+            somiglianza = 1.0 if confronto == nome else SequenceMatcher(None, nome, confronto).ratio()
+            if somiglianza >= SOGLIA_SOMIGLIANZA_NOME:
+                aggiungi(altro_id, "nome simile" if somiglianza < 1 else "stesso nome", round(0.9 * somiglianza, 2))
+
+    ordinati = sorted(candidati.items(), key=lambda kv: (-kv[1]["punteggio"], -len(kv[1]["motivi"])))[:limite]
+    return [
+        PossibileDuplicato(
+            soggetto=_info_soggetto(repository.soggetto(sessione, altro_id)), motivi=c["motivi"], punteggio=c["punteggio"]
+        )
+        for altro_id, c in ordinati
+    ]
+
+
+def compila_campi_vuoti(
+    sessione: Session, soggetto_id: uuid.UUID, campi: dict[str, str | None], autore: uuid.UUID | None = None
+) -> list[str]:
+    """Scrive solo nei campi ancora vuoti, mai nelle note. Restituisce i campi compilati.
+
+    I campi già pieni restano come sono. Un campo non compilabile (es. note) è un errore.
+    """
+    non_ammessi = set(campi) - set(CAMPI_COMPILABILI)
+    if non_ammessi:
+        raise ErroreAnagrafiche(f"Campi non compilabili: {', '.join(sorted(non_ammessi))}")
+    s = _soggetto_o_errore(sessione, soggetto_id)
+    da_scrivere = {}
+    for colonna, valore in _valori_soggetto({k: v for k, v in campi.items() if _testo(v)}).items():
+        if getattr(s, colonna) in (None, ""):
+            da_scrivere[colonna] = valore
+    if not da_scrivere:
+        return []
+    prima = _riga(s)
+    compilati = _applica_valori(s, da_scrivere)
+    s.ana_sog_modificato_da = autore
+    cambiati = compilati + _torna_da_verificare_se_serve(s, compilati)
+    sessione.flush()
+    sessione.refresh(s)
+    _audit(sessione, "soggetti", s.ana_sog_id, AzioneAudit.MODIFICA, prima, _riga(s), autore)
+    _soggetto_modificato(sessione, s.ana_sog_id, cambiati)
+    return compilati
+
+
+def imposta_stato_validazione(
+    sessione: Session,
+    soggetto_id: uuid.UUID,
+    stato: StatoValidazione,
+    nota: str | None = None,
+    autore: uuid.UUID | None = None,
+    duplicato_di_id: uuid.UUID | None = None,
+) -> SoggettoInfo:
+    """Imposta lo stato di validazione (a mano dall'operatore o dall'agente IA).
+
+    Con "duplicato_rilevato" va indicata la scheda originale; con gli altri stati il collegamento si svuota.
+    """
+    stato = StatoValidazione(stato)
+    s = _soggetto_o_errore(sessione, soggetto_id)
+    if stato == StatoValidazione.DUPLICATO_RILEVATO:
+        if duplicato_di_id is None:
+            raise ErroreAnagrafiche("Indica la scheda di cui questo soggetto è doppione")
+        if duplicato_di_id == soggetto_id:
+            raise ErroreAnagrafiche("Un soggetto non può essere doppione di sé stesso")
+        _soggetto_o_errore(sessione, duplicato_di_id)
+    else:
+        duplicato_di_id = None
+    era_verificato = s.ana_sog_stato_validazione == StatoValidazione.VERIFICATO.value
+    colonne = ("ana_sog_stato_validazione", "ana_sog_validazione_nota", "ana_sog_validato_il", "ana_sog_duplicato_ana_sog_id")
+    prima = {c: getattr(s, c) for c in colonne}
+    s.ana_sog_stato_validazione = stato.value
+    s.ana_sog_validazione_nota = _testo(nota)
+    s.ana_sog_validato_il = datetime.now(UTC)
+    s.ana_sog_duplicato_ana_sog_id = duplicato_di_id
+    s.ana_sog_modificato_da = autore
+    sessione.flush()
+    sessione.refresh(s)
+    _audit(sessione, "soggetti", s.ana_sog_id, AzioneAudit.MODIFICA, prima, {c: getattr(s, c) for c in colonne}, autore)
+    _soggetto_modificato(sessione, s.ana_sog_id, ["stato_validazione"])
+    if stato == StatoValidazione.VERIFICATO and not era_verificato:
+        eventi.pubblica(sessione, events.SOGGETTO_VERIFICATO, {"soggetto_id": s.ana_sog_id})
+    return _info_soggetto(s)
+
+
+def imposta_validazione(
+    sessione: Session, soggetto_id: uuid.UUID, dati: DatiValidazione, autore: uuid.UUID | None = None
+) -> SoggettoInfo:
+    """Come imposta_stato_validazione, con i dati in un unico oggetto (usata dalle API)."""
+    return imposta_stato_validazione(sessione, soggetto_id, dati.stato, dati.nota, autore, dati.duplicato_di_id)
+
+
+# =====================================================================
 # Referenti, indirizzi, recapiti
 # =====================================================================
 
@@ -460,7 +668,7 @@ def aggiungi_referente(
     sessione.add(r)
     sessione.flush()
     _audit(sessione, "referenti", r.ana_ref_id, AzioneAudit.CREA, None, _riga(r), utente_id)
-    _soggetto_modificato(sessione, soggetto_id)
+    _soggetto_modificato(sessione, soggetto_id, ["referenti"])
     return _info_referente(r)
 
 
@@ -476,7 +684,7 @@ def modifica_referente(
     r.ana_ref_modificato_da = utente_id
     sessione.flush()
     _audit(sessione, "referenti", r.ana_ref_id, AzioneAudit.MODIFICA, prima, _riga(r), utente_id)
-    _soggetto_modificato(sessione, r.ana_ref_ana_sog_id)
+    _soggetto_modificato(sessione, r.ana_ref_ana_sog_id, ["referenti"])
     return _info_referente(r)
 
 
@@ -507,7 +715,7 @@ def aggiungi_indirizzo(
     sessione.add(i)
     sessione.flush()
     _audit(sessione, "indirizzi", i.ana_ind_id, AzioneAudit.CREA, None, _riga(i), utente_id)
-    _soggetto_modificato(sessione, soggetto_id)
+    _soggetto_modificato(sessione, soggetto_id, ["indirizzi"])
     return _info_indirizzo(i)
 
 
@@ -523,8 +731,16 @@ def modifica_indirizzo(
     i.ana_ind_modificato_da = utente_id
     sessione.flush()
     _audit(sessione, "indirizzi", i.ana_ind_id, AzioneAudit.MODIFICA, prima, _riga(i), utente_id)
-    _soggetto_modificato(sessione, i.ana_ind_ana_sog_id)
+    _soggetto_modificato(sessione, i.ana_ind_ana_sog_id, ["indirizzi"])
     return _info_indirizzo(i)
+
+
+def _email_modificata(sessione: Session, r: Recapito, prima: str | None) -> None:
+    eventi.pubblica(
+        sessione,
+        events.EMAIL_MODIFICATA,
+        {"soggetto_id": r.ana_rec_ana_sog_id, "recapito_id": r.ana_rec_id, "prima": prima, "dopo": r.ana_rec_valore},
+    )
 
 
 def _togli_principale(sessione: Session, r: Recapito, utente_id) -> None:
@@ -561,7 +777,9 @@ def aggiungi_recapito(
     if r.ana_rec_principale:
         _togli_principale(sessione, r, utente_id)
     _audit(sessione, "recapiti", r.ana_rec_id, AzioneAudit.CREA, None, _riga(r), utente_id)
-    _soggetto_modificato(sessione, soggetto_id)
+    _soggetto_modificato(sessione, soggetto_id, ["recapiti"])
+    if r.ana_rec_tipo == TipoRecapito.EMAIL.value:
+        _email_modificata(sessione, r, None)
     sessione.flush()
     return _info_recapito(r)
 
@@ -574,6 +792,7 @@ def modifica_recapito(
         raise NonTrovato("Recapito non trovato")
     _controlla_referente(sessione, r.ana_rec_ana_sog_id, dati.referente_id)
     prima = _riga(r)
+    email_prima = r.ana_rec_valore if r.ana_rec_tipo == TipoRecapito.EMAIL.value else None
     r.ana_rec_ana_ref_id = dati.referente_id
     r.ana_rec_tipo = TipoRecapito(dati.tipo).value
     r.ana_rec_valore = _normalizza_recapito(dati.tipo, dati.valore)
@@ -584,7 +803,9 @@ def modifica_recapito(
     if r.ana_rec_principale:
         _togli_principale(sessione, r, utente_id)
     _audit(sessione, "recapiti", r.ana_rec_id, AzioneAudit.MODIFICA, prima, _riga(r), utente_id)
-    _soggetto_modificato(sessione, r.ana_rec_ana_sog_id)
+    _soggetto_modificato(sessione, r.ana_rec_ana_sog_id, ["recapiti"])
+    if r.ana_rec_tipo == TipoRecapito.EMAIL.value and r.ana_rec_valore != email_prima:
+        _email_modificata(sessione, r, email_prima)
     sessione.flush()
     return _info_recapito(r)
 
@@ -886,7 +1107,7 @@ def salva_documento_soggetto(
     """Documento caricato direttamente nella scheda del soggetto (non legato a un contatto)."""
     _soggetto_o_errore(sessione, soggetto_id)
     documento_id = documenti.salva(sessione, file, MODULO, nome_originale, soggetto_id, utente_id)
-    _soggetto_modificato(sessione, soggetto_id)
+    _soggetto_modificato(sessione, soggetto_id, ["documenti"])
     return documenti.get(sessione, documento_id)
 
 

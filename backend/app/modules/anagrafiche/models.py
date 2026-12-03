@@ -9,7 +9,7 @@ import uuid
 from datetime import datetime
 from decimal import Decimal
 
-from sqlalchemy import ARRAY, Boolean, DateTime, ForeignKey, Index, Integer, Numeric, Text, Uuid, func
+from sqlalchemy import ARRAY, Boolean, DateTime, ForeignKey, Index, Integer, Numeric, Text, Uuid, func, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.db import crea_base
@@ -51,6 +51,15 @@ class Soggetto(Base):
     ana_sog_age_age_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, index=True)
     ana_sog_stato: Mapped[str] = mapped_column(Text, nullable=False, default="attivo")
     ana_sog_note: Mapped[str | None] = mapped_column(Text)
+    # Validazione dei dati (specifica 01, sezione 11-bis)
+    ana_sog_stato_validazione: Mapped[str] = mapped_column(
+        Text, nullable=False, default="da_verificare", server_default=text("'da_verificare'"), index=True
+    )
+    ana_sog_validazione_nota: Mapped[str | None] = mapped_column(Text)
+    ana_sog_validato_il: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    ana_sog_duplicato_ana_sog_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid, ForeignKey("anagrafiche.soggetti.ana_sog_id")
+    )
     ana_sog_creato_il: Mapped[datetime] = _creato_il()
     ana_sog_modificato_il: Mapped[datetime] = _modificato_il()
     ana_sog_creato_da: Mapped[uuid.UUID | None] = _utente()

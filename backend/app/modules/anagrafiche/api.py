@@ -22,11 +22,13 @@ from app.modules.anagrafiche.schemas import (
     DatiRecapito,
     DatiReferente,
     DatiSoggetto,
+    DatiValidazione,
     FiltriSoggetti,
     FiltriTimeline,
     IndirizzoInfo,
     ModificaSoggetto,
     NuovoContatto,
+    PossibileDuplicato,
     RecapitoInfo,
     ReferenteInfo,
     RisultatoImport,
@@ -94,6 +96,20 @@ def archivia(soggetto_id: uuid.UUID, sessione: Sessione, utente: Scrittura):
 @router.post("/soggetti/{soggetto_id}/ripristina", response_model=SoggettoInfo)
 def ripristina(soggetto_id: uuid.UUID, sessione: Sessione, utente: Scrittura):
     return _esegui(service.ripristina_soggetto, sessione, soggetto_id, utente.id)
+
+
+# ---------- Validazione dei dati ----------
+
+
+@router.post("/soggetti/{soggetto_id}/validazione", response_model=SoggettoInfo)
+def validazione(soggetto_id: uuid.UUID, dati: DatiValidazione, sessione: Sessione, utente: Scrittura):
+    """L'operatore imposta lo stato di validazione a mano."""
+    return _esegui(service.imposta_validazione, sessione, soggetto_id, dati, utente.id)
+
+
+@router.get("/soggetti/{soggetto_id}/possibili-duplicati", response_model=list[PossibileDuplicato])
+def possibili_duplicati(soggetto_id: uuid.UUID, sessione: Sessione, _u: Lettura):
+    return _esegui(service.cerca_possibili_duplicati, sessione, soggetto_id)
 
 
 # ---------- Referenti, indirizzi, recapiti ----------

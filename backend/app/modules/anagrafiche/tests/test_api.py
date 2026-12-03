@@ -112,3 +112,20 @@ def test_coda_e_allegato(client, token_di):
     assert r.status_code == 201 and r.json()["allegati"][0]["nome_originale"] == "foto.jpg"
     docs = client.get(f"/api/anagrafiche/soggetti/{s['id']}/documenti", headers=ufficio).json()
     assert len(docs) == 1
+
+
+def test_validazione_via_api(client, token_di):
+    ufficio = token_di(client, Ruolo.UFFICIO, "ufficio@esempio.test")
+    cantiere = token_di(client, Ruolo.CANTIERE, "cantiere@esempio.test")
+    a = client.post("/api/anagrafiche/soggetti", json={"tipo": "azienda", "ragione_sociale": "Doppia Finta Srl"}, headers=ufficio).json()
+    b = client.post("/api/anagrafiche/soggetti", json={"tipo": "azienda", "ragione_sociale": "Doppia Finta S.r.l."}, headers=ufficio).json()
+
+    r = client.get(f"/api/anagrafiche/soggetti/{b['id']}/possibili-duplicati", headers=cantiere)
+    assert r.status_code == 200 and [d["soggetto"]["id"] for d in r.json()] == [a["id"]]
+
+    corpo = {"stato": "duplicato_rilevato", "nota": "stessa ditta", "duplicato_di_id": a["id"]}
+    assert client.post(f"/api/anagrafiche/soggetti/{b['id']}/validazione", json=corpo, headers=cantiere).status_code == 403
+    r = client.post(f"/api/anagrafiche/soggetti/{b['id']}/validazione", json=corpo, headers=ufficio)
+    assert r.status_code == 200 and r.json()["duplicato_di_id"] == a["id"]
+    r = client.post(f"/api/anagrafiche/soggetti/{b['id']}/validazione", json={"stato": "duplicato_rilevato"}, headers=ufficio)
+    assert r.status_code == 400

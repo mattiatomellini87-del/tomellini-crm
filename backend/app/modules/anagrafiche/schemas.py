@@ -26,6 +26,13 @@ class StatoSoggetto(StrEnum):
     ARCHIVIATO = "archiviato"
 
 
+class StatoValidazione(StrEnum):
+    DA_VERIFICARE = "da_verificare"
+    VERIFICATO = "verificato"
+    DUPLICATO_RILEVATO = "duplicato_rilevato"
+    RICHIEDE_REVISIONE = "richiede_revisione"
+
+
 class TipoIndirizzo(StrEnum):
     SEDE_LEGALE = "sede legale"
     SEDE_OPERATIVA = "sede operativa"
@@ -93,6 +100,10 @@ class SoggettoInfo(DatiSoggetto):
     id: uuid.UUID
     denominazione: str
     stato: StatoSoggetto
+    stato_validazione: StatoValidazione = StatoValidazione.DA_VERIFICARE
+    validazione_nota: str | None = None
+    validato_il: datetime | None = None
+    duplicato_di_id: uuid.UUID | None = None
     creato_il: datetime
     modificato_il: datetime
 
@@ -149,9 +160,25 @@ class FiltriSoggetti(BaseModel):
     tipo: TipoSoggetto | None = None
     ruolo: RuoloSoggetto | None = None
     stato: StatoSoggetto | None = StatoSoggetto.ATTIVO
+    stato_validazione: StatoValidazione | None = None
     agente_id: uuid.UUID | None = None
     limite: int = Field(default=50, ge=1, le=500)
     salta: int = Field(default=0, ge=0)
+
+
+# ---------- Validazione dei dati (specifica 01, sezione 11-bis) ----------
+
+
+class DatiValidazione(BaseModel):
+    stato: StatoValidazione
+    nota: str | None = None
+    duplicato_di_id: uuid.UUID | None = None  # obbligatorio con stato duplicato_rilevato
+
+
+class PossibileDuplicato(BaseModel):
+    soggetto: SoggettoInfo
+    motivi: list[str]
+    punteggio: float  # da 0 a 1: 1 = stessa partita IVA o codice fiscale
 
 
 # ---------- Contatti (timeline) ----------

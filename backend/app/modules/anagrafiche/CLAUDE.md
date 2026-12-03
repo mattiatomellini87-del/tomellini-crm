@@ -40,9 +40,11 @@ Tutte ricevono la `sessione` SQLAlchemy come primo argomento (il commit lo fa ch
 - `allega_documento`, `salva_documento_soggetto`, `documenti_soggetto` (tramite `core.documenti`)
 - `importa_excel(contenuto, nome_file)` — il file originale resta in `core.documenti`
 - `normalizza_telefono(numero)`, `normalizza_email(indirizzo)`
+- Validazione (per l'agente Data Quality del modulo Agenti IA): `cerca_possibili_duplicati(soggetto_id)`, `compila_campi_vuoti(soggetto_id, campi, autore)` (solo campi vuoti, mai le note), `imposta_stato_validazione(soggetto_id, stato, nota, autore, duplicato_di_id)`
 
 ## Eventi pubblicati
-- `anagrafiche.soggetto_creato`, `anagrafiche.soggetto_modificato`
+- `anagrafiche.soggetto_creato`, `anagrafiche.soggetto_modificato` (con l'elenco dei campi cambiati)
+- `anagrafiche.email_modificata`, `anagrafiche.soggetto_verificato`
 - `anagrafiche.contatto_registrato`, `anagrafiche.appuntamento_fissato`
 
 ## Permessi (API)
@@ -53,3 +55,4 @@ Tutte ricevono la `sessione` SQLAlchemy come primo argomento (il commit lo fa ch
 - La timeline si ordina sempre su `ana_con_data_ora` (momento reale), mai sulla data di inserimento.
 - Telefoni sempre in formato E.164 prima di salvarli o cercarli.
 - Un soggetto non si cancella: si archivia (`ana_sog_stato = archiviato`).
+- Se cambiano partita IVA, codice fiscale o ragione sociale, `ana_sog_stato_validazione` torna `da_verificare`.
