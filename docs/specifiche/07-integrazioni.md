@@ -1,6 +1,6 @@
 # Modulo Integrazioni — Specifica
 
-> Stato: APPROVATA (04/12/2026), tranne il punto 4.10 (modello IA): da non sviluppare finché la domanda aperta 1 non è chiusa
+> Stato: APPROVATA (04/12/2026)
 > Codice modulo: `int` · Schema Postgres: `integrazioni`
 > Regole del modulo: `backend/app/modules/integrazioni/CLAUDE.md`
 > Dipende da: `core` e i `service` pubblici degli altri moduli (oggi: `anagrafiche`)
@@ -225,7 +225,7 @@ Nomi indicativi, i valori non vanno mai nel repository:
 - **Pagina pubblica di firma** (per il cliente, senza login): PDF, richiesta del codice, inserimento del codice, conferma. Funziona da telefono.
 
 ### 4.10 Modello IA (Claude di Anthropic)
-> Da non sviluppare finché la domanda aperta 1 (GDPR) non è chiusa.
+> Si possono inviare al modello i dati dei clienti (decisione 17). Prima dell'uso in produzione: accettare l'accordo sul trattamento dei dati (DPA) di Anthropic e aggiornare l'informativa privacy.
 
 - Implementa `core.modello_ia`: riceve istruzioni, dati e lo **schema JSON** atteso dal modulo che chiede (es. Agenti IA) e restituisce una risposta che rispetta sempre quello schema (funzione "structured outputs" dell'API). Una risposta che non rispetta lo schema è un errore, mai un risultato.
 - Si usa l'SDK ufficiale Anthropic per Python. Chiave (`INT_IA_CHIAVE`) e nome del modello (`INT_IA_MODELLO`) solo nelle variabili d'ambiente di Railway: il modello si cambia senza toccare il codice.
@@ -313,7 +313,8 @@ Il 04/12/2026:
 14. Nessun sigillo elettronico sul PDF firmato: basta la pagina di attestazione.
 15. Allineamento con Preventivi: modelli WhatsApp "invio preventivo" e "promemoria scadenza"; scadenza del link passata da Preventivi; annullamento della firma alla nuova versione o all'archiviazione; registrazione degli invii nella timeline fatta da Integrazioni.
 16. Nuovi collegamenti chiesti da Agenti IA: modello IA (Claude di Anthropic) con risposta JSON a schema fisso e registro di costi e durata in `integrazioni.richieste_ia` (senza salvare testo inviato e risposta); verifica partita IVA con VIES. Niente servizi camerali né ATECO.
+17. GDPR e modello IA: si possono inviare al fornitore del modello i dati dei clienti necessari al lavoro richiesto. Prima dell'uso in produzione si accetta il DPA di Anthropic e si aggiorna l'informativa privacy.
 
 ## 9. Domande aperte
 
-1. **GDPR e modello IA:** si possono inviare i dati dei clienti (nomi, indirizzi, partite IVA, email) al fornitore del modello IA? Va verificato il contratto per il trattamento dei dati con Anthropic (DPA) e se serve aggiornare l'informativa privacy. Finché non è chiusa, il punto 4.10 non si sviluppa.
+Nessuna.
