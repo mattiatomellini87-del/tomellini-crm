@@ -14,7 +14,7 @@ Il modulo:
 - **invia** email e messaggi WhatsApp per conto degli altri moduli, implementando l'interfaccia `core.messaggi`;
 - **converte** i file DWG/DXF in PDF, implementando l'interfaccia `core.conversioni`;
 - **gestisce la firma** dei documenti con codice inviato via WhatsApp, implementando l'interfaccia `core.firma`;
-- **parla con il calendario esterno** (Outlook) per conto di `core.calendario`, implementando l'interfaccia `core.calendario_esterno`.
+- **parla con il calendario esterno** per conto di `core.calendario`, implementando l'interfaccia `core.calendario_esterno`.
 
 Ogni operazione verso l'esterno ha uno stato, un numero di tentativi e l'eventuale errore: **nessun messaggio va perso e nessun messaggio viene registrato due volte**.
 
@@ -25,7 +25,7 @@ Ogni operazione verso l'esterno ha uno stato, un numero di tentativi e l'eventua
 3. Email (casella condivisa `commerciale@tomellini.com`)
 4. Conversione DWG/DXF → PDF
 5. Firma con codice via WhatsApp
-6. Calendario esterno (Outlook), solo come canale tecnico per `core.calendario`
+6. Calendario esterno, solo come canale tecnico per `core.calendario`
 7. Code di lavoro, tentativi e pannello di controllo
 
 Fuori da questa versione: contabilità e fatturazione (vedi sezione 8).
@@ -134,7 +134,7 @@ Richieste di firma di un documento con codice inviato via WhatsApp.
 - Il centralino comunica la fine di ogni chiamata con l'evento **NewCdr** della sua API: numero chiamante e chiamato, interno, direzione, data e ora, durata, esito.
 - Si registrano chiamate in entrata, in uscita e **perse in entrata** (esito "persa"). Le chiamate fatte o ricevute dall'app Linkus sul cellulare passano dal centralino e vengono registrate allo stesso modo.
 - I numeri vengono portati in formato E.164 prima di passarli ad Anagrafiche.
-- L'operatore si riconosce dall'interno telefonico (vedi domanda aperta 2).
+- L'operatore si riconosce dall'interno telefonico (vedi domanda aperta 1).
 - Il soggetto lo riconosce Anagrafiche; se il numero non è in anagrafica la chiamata va nella coda "da abbinare" di Anagrafiche.
 
 ### 4.3 WhatsApp (WhatsApp Business Platform)
@@ -145,9 +145,9 @@ Richieste di firma di un documento con codice inviato via WhatsApp.
 - **Finestra di 24 ore:** fuori dalle 24 ore dall'ultimo messaggio del cliente, Meta permette di scrivere solo con **modelli approvati**. I modelli necessari (es. invio preventivo, codice di firma) si definiscono con i moduli che li usano.
 
 ### 4.4 Email (casella condivisa)
-- Una sola casella: `commerciale@tomellini.com`, creata con Aruba.
-- **Collegamento:** IMAP per leggere e SMTP per inviare, che funzionano sia con la posta Aruba sia con Microsoft 365. Se la casella risulta essere Microsoft 365, si può passare a Microsoft Graph senza cambiare le tabelle (vedi domanda aperta 1).
-- Si leggono la posta in arrivo e la posta inviata, così si registrano anche le email scritte da Outlook e non dal CRM. Il controllo avviene ogni 2 minuti.
+- Una sola casella: `commerciale@tomellini.com`, su **posta Aruba** (non Microsoft 365).
+- **Collegamento:** IMAP di Aruba per leggere e SMTP di Aruba per inviare. Se in futuro la casella passasse a un altro fornitore, cambia solo il collegamento, non le tabelle.
+- Si leggono la posta in arrivo e la posta inviata, così si registrano anche le email scritte dal programma di posta e non dal CRM. Il controllo avviene ogni 2 minuti.
 - Id esterno: il Message-ID dell'email.
 - Le email inviate dal CRM vengono salvate anche nella cartella "Inviata" della casella.
 - Gli allegati si salvano tramite `core.documenti`. I DWG/DXF vengono poi convertiti come da 4.5, su richiesta di `core.documenti`.
@@ -180,16 +180,16 @@ Il link scade dopo un periodo stabilito dal modulo che chiede la firma (proposta
 
 **Altri modi di accettazione.** Il cliente può accettare anche con una **email scritta da lui** o inviando un **PDF firmato da lui**. Questi casi non passano dal codice WhatsApp: l'email (con l'eventuale PDF allegato) arriva come qualsiasi altra email (punto 4.4), si registra nella timeline del cliente e l'allegato si salva in `core.documenti`. Collegarla al preventivo e considerarla come accettazione spetta al modulo Preventivi.
 
-### 4.7 Calendario esterno (Outlook)
-- Il calendario e il collegamento tra appuntamenti ed eventi Outlook stanno solo in `core.calendario` (decisione del 03/12/2026).
+### 4.7 Calendario esterno
+- Il calendario e il collegamento tra appuntamenti ed eventi esterni stanno solo in `core.calendario` (decisione del 03/12/2026).
 - Integrazioni si limita a leggere e scrivere gli eventi sul calendario esterno per conto del core, tramite l'interfaccia `core.calendario_esterno`, e passa le modifiche ricevute a `core.calendario.registra_da_esterno(...)`.
-- Il canale tecnico (Microsoft Graph o altro) dipende dalla risposta alla domanda aperta 1.
+- La casella è posta Aruba, quindi non c'è un calendario Microsoft 365 da collegare con Microsoft Graph. Quale calendario esterno sincronizzare e con quale canale tecnico (es. CalDAV) lo decide la specifica del Core; Integrazioni implementerà quello che verrà scelto.
 
 ### 4.8 Variabili d'ambiente (Railway)
 Nomi indicativi, i valori non vanno mai nel repository:
 - `INT_YEASTAR_URL`, `INT_YEASTAR_UTENTE`, `INT_YEASTAR_PASSWORD`, `INT_YEASTAR_TOKEN_WEBHOOK`
 - `INT_WA_TOKEN`, `INT_WA_NUMERO_ID`, `INT_WA_APP_SECRET`, `INT_WA_VERIFY_TOKEN`
-- `INT_EMAIL_IMAP_HOST`, `INT_EMAIL_SMTP_HOST`, `INT_EMAIL_UTENTE`, `INT_EMAIL_PASSWORD`
+- `INT_EMAIL_IMAP_HOST`, `INT_EMAIL_SMTP_HOST` (server Aruba), `INT_EMAIL_UTENTE`, `INT_EMAIL_PASSWORD`
 - `INT_FIRMA_URL_PUBBLICO`
 
 ### 4.9 Schermate
@@ -202,7 +202,7 @@ Nomi indicativi, i valori non vanno mai nel repository:
 - Non riconosce il soggetto da numero o email: lo fa Anagrafiche in `registra_contatto`.
 - Non scrive nelle tabelle degli altri moduli e non scrive direttamente sul disco: i file passano da `core.documenti`.
 - Non decide quando inviare un preventivo o chiedere una firma: lo decide il modulo che lo chiede.
-- Non salva il collegamento tra appuntamenti ed eventi Outlook: sta in `core.calendario`.
+- Non salva il collegamento tra appuntamenti ed eventi esterni: sta in `core.calendario`.
 - Non gestisce contabilità e fatturazione (fuori da questa versione).
 
 ## 6. Funzioni pubbliche
@@ -218,18 +218,18 @@ Le firme esatte si decidono nella specifica del Core (`00-core.md`). Qui c'è so
 | `core.conversioni.converti(cor_doc_id, formato)` | mette in coda in `integrazioni.conversioni` |
 | `core.firma.richiedi(cor_doc_id, firmatario_nome, firmatario_telefono, modulo_origine, riferimento_id, scadenza)` | crea la richiesta in `integrazioni.firme` e invia il link |
 | `core.firma.annulla(firma_id)` | annulla una richiesta non ancora firmata |
-| `core.calendario_esterno` (leggi, crea, modifica, cancella evento) | parla con Outlook per conto di `core.calendario` |
+| `core.calendario_esterno` (leggi, crea, modifica, cancella evento) | parla con il calendario esterno per conto di `core.calendario` |
 
 ### 6.2 Funzioni di altri moduli usate
 - `anagrafiche.service.registra_contatto(dati)` — per ogni telefonata, messaggio ed email
 - `core.documenti` — salvataggio di allegati, PDF convertiti e PDF firmati
-- `core.calendario.registra_da_esterno(...)` — modifiche arrivate da Outlook
+- `core.calendario.registra_da_esterno(...)` — modifiche arrivate dal calendario esterno
 - `core.audit` — registrazione delle modifiche
 
 ### 6.3 Richieste al Core (da portare nella chat [00] Core)
 1. Le interfacce della tabella 6.1, con i nomi e i parametri indicati.
 2. Gli eventi della sezione 7, definiti nel core, così i moduli di business possono ascoltarli senza importare Integrazioni.
-3. Un modo per abbinare l'interno telefonico all'utente (vedi domanda aperta 2).
+3. Un modo per abbinare l'interno telefonico all'utente (vedi domanda aperta 1).
 
 ## 7. Eventi pubblicati e ascoltati
 
@@ -253,8 +253,8 @@ Proposta: i nomi e i dati degli eventi sono definiti nel core, insieme alle inte
 Il 03/12/2026:
 1. Centralino: Yeastar serie S con app Linkus, tramite API (evento NewCdr). Le chiamate perse in entrata si registrano con esito "persa".
 2. WhatsApp: un solo numero aziendale su WhatsApp Business Platform; lo stesso numero si usa anche dall'app sul telefono (coexistence).
-3. Email: solo la casella condivisa `commerciale@tomellini.com`, creata con Aruba.
-4. Calendario: nel CRM, sincronizzato con Outlook in entrambe le direzioni; il collegamento tra appuntamenti ed eventi Outlook sta solo in `core.calendario`.
+3. Email: solo la casella condivisa `commerciale@tomellini.com`, su posta Aruba normale (non Microsoft 365), collegata con IMAP/SMTP.
+4. Calendario: il collegamento tra appuntamenti ed eventi esterni sta solo in `core.calendario`. Con la posta Aruba la sincronizzazione con Outlook va ridefinita nella specifica del Core.
 5. Conversione DWG/DXF: per ora LibreDWG.
 6. Firma: con codice inviato via WhatsApp.
 7. Contabilità e fatturazione: fuori da questa versione.
@@ -263,8 +263,7 @@ Il 03/12/2026:
 
 ## 9. Domande aperte
 
-1. **Casella `commerciale@tomellini.com`:** è posta Aruba normale (si apre da webmail.aruba.it) o Microsoft 365 comprato tramite Aruba (si apre da outlook.office.com)? Con la posta Aruba, la sincronizzazione del calendario con Outlook va ripensata nella chat Core, perché manca un calendario Microsoft 365 da collegare.
-2. **Interno telefonico → utente:** per sapere quale operatore ha fatto la chiamata serve abbinare ogni interno del centralino a un utente del CRM. Proposta: una colonna in `core.utenti` (da chiedere al Core).
-3. **Centralino raggiungibile:** il centralino è in ufficio o nel cloud di Yeastar? Il CRM su Railway deve poterlo raggiungere, oppure il centralino deve poter chiamare il CRM. Va verificato anche che l'API sia attivabile sul vostro modello.
-4. **Conservazione dei dati originali** (`int_ric_dati`): per regola non si cancella nulla. Va bene conservarli per sempre, o per il GDPR preferite oscurarli dopo un certo periodo, lasciando intatto il contatto in Anagrafiche?
-5. **PDF firmato:** basta la pagina di attestazione, oppure volete anche un sigillo elettronico aziendale (un certificato a pagamento) che rende evidente ogni modifica successiva al PDF?
+1. **Interno telefonico → utente:** per sapere quale operatore ha fatto la chiamata serve abbinare ogni interno del centralino a un utente del CRM. Proposta: una colonna in `core.utenti` (da chiedere al Core).
+2. **Centralino raggiungibile:** il centralino è in ufficio o nel cloud di Yeastar? Il CRM su Railway deve poterlo raggiungere, oppure il centralino deve poter chiamare il CRM. Va verificato anche che l'API sia attivabile sul vostro modello.
+3. **Conservazione dei dati originali** (`int_ric_dati`): per regola non si cancella nulla. Va bene conservarli per sempre, o per il GDPR preferite oscurarli dopo un certo periodo, lasciando intatto il contatto in Anagrafiche?
+4. **PDF firmato:** basta la pagina di attestazione, oppure volete anche un sigillo elettronico aziendale (un certificato a pagamento) che rende evidente ogni modifica successiva al PDF?
