@@ -1,6 +1,6 @@
 # Modulo CONFIGURATORE — Regole
 
-> Codice modulo: `cfg` · Schema: `configuratore` · Specifica: da scrivere (`docs/specifiche/03-configuratore.md`)
+> Codice modulo: `cfg` · Schema: `configuratore` · Specifica: `docs/specifiche/03-configuratore.md` (BOZZA)
 > Prima leggi il CLAUDE.md generale nella radice del repository.
 
 ## Di cosa si occupa
@@ -14,7 +14,7 @@
 - Non salva dati del cliente.
 
 ## Tabelle
-Da definire nella specifica. Codice modulo `cfg`; ogni nuova tabella va aggiunta al registro in CLAUDE.md generale, previa approvazione.
+Descritte nella specifica, sezione 3: categorie, prodotti, opzioni, valori, regole, materiali, prezzi_materiali, distinte, listini, prezzi, configurazioni, configurazioni_righe, configurazioni_distinte. Ogni nuova tabella va aggiunta al registro in CLAUDE.md generale, previa approvazione.
 
 ## Dipendenze ammesse
 - `core`, `anagrafiche`
@@ -24,4 +24,7 @@ Da definire nella specifica. Codice modulo `cfg`; ogni nuova tabella va aggiunta
 - I listini hanno data di validità: un prezzo passato non si sovrascrive.
 
 ## Funzioni pubbliche ed eventi
-Da definire nella specifica.
+Vedi la specifica, sezioni 6 e 7.
+
+## Agente tecnico
+L'agente IA tecnico non sta in questo modulo: vive in `agenti_ia` (specifica 08) e usa solo le funzioni di `service.py`. Al preventivo passa sempre il prezzo di listino; il prezzo consigliato dall'agente è solo un suggerimento.
