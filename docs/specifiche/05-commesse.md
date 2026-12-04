@@ -1,6 +1,6 @@
 # Modulo Commesse — Specifica
 
-> Stato: BOZZA
+> Stato: APPROVATA (04/12/2026)
 > Codice modulo: `com` · Schema Postgres: `commesse`
 > Regole del modulo: `backend/app/modules/commesse/CLAUDE.md`
 > Dipende da: `core`, `anagrafiche`, `preventivi`
@@ -206,9 +206,10 @@ Ascoltati:
 - 04/12/2026: tariffa ore officina e ore cantiere 35 €/ora ciascuna; costi generali 10% del costo diretto; utile obiettivo 20% sui costi totali. Eccezioni per commessa solo dall'Amministratore.
 - 04/12/2026: prezzi dei materiali dai prezzari regionali o dalle email dei fornitori con i prezzi.
 - 04/12/2026: acconti, SAL e saldo per ora non gestiti.
-- 04/12/2026: varianti come nuovo preventivo firmato collegato all'originale (proposta di Claude, da confermare).
+- 04/12/2026: varianti come nuovo preventivo firmato collegato all'originale, proposta di Claude confermata da Mattia.
 - 04/12/2026: un solo cantiere per commessa.
 - 04/12/2026: costi e margini visibili a tutti tranne il ruolo Cantiere.
+- 04/12/2026: specifica approvata da Mattia.
 
 ## 10. Domande aperte
 
