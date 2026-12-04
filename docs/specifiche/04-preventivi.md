@@ -84,7 +84,7 @@ Un **preventivo** è la pratica (numero, cliente, agente). Ha una o più **versi
 | `pre_rig_pre_ver_id` | uuid | versione |
 | `pre_rig_ordine` | intero | posizione nel PDF |
 | `pre_rig_tipo` | testo | prodotto_configurato / libera / sezione / testo / sconto |
-| `pre_rig_cfg_configurazione_id` | uuid | configurazione del Configuratore; nome definitivo quando la specifica 03 fissa la sua tabella |
+| `pre_rig_cfg_cnf_id` | uuid | configurazione del Configuratore (`configuratore.configurazioni`, `cfg_cnf_id`), senza foreign key |
 | `pre_rig_configurazione_snapshot` | jsonb | copia di opzioni e prezzi ricevuti dal Configuratore |
 | `pre_rig_codice` | testo | |
 | `pre_rig_descrizione` | testo | |
@@ -289,6 +289,7 @@ Il cliente può accettare in tre modi, tutti validi allo stesso modo per il CRM:
 - 04/12/2026 — Su WhatsApp si mandano sia il PDF sia il link per firmare.
 - 04/12/2026 — L'import dei preventivi esistenti si farà più avanti, fuori da questa versione.
 - 04/12/2026 — Sulla versione in bozza c'è il controllo del margine previsto dell'agente IA (specifica 08 §4.2): solo avviso, non blocca l'invio.
+- 04/12/2026 — Il riferimento alla configurazione si chiama `pre_rig_cfg_cnf_id` (tabella `configuratore.configurazioni`); il nome provvisorio non è mai arrivato nel database.
 
 ## 9. Domande aperte
 
@@ -297,6 +298,6 @@ Nessuna.
 ### Punti da concordare con gli altri moduli (non si modificano da qui)
 - **Core (00):** firme di `core.messaggi.invia` e `core.firma.richiedi_firma`, e gli eventi con cui comunicano esito della firma e stato dei messaggi.
 - **Integrazioni (07):** modelli di messaggio WhatsApp approvati da Meta per invio del preventivo e promemoria di scadenza (il codice di firma è già previsto in 07).
-- **Configuratore (03):** funzioni per aprire e prezzare una configurazione, nome della tabella delle configurazioni.
+- **Configuratore (03):** funzioni `salva_configurazione`, `get_configurazione` (prezzo di listino) e `segna_in_uso` da chiamare all'invio; tabella `configuratore.configurazioni` (`cfg_cnf_id`).
 - **Agenti (02):** funzione che restituisce l'agente del cliente; ascolto di `preventivo_firmato` per le provvigioni.
 - **Commesse (05):** ascolto di `preventivo_firmato` e uso di `get_versione_firmata`.
