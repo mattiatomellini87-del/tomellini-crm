@@ -218,7 +218,7 @@ Le percentuali nelle frasi si prendono dai parametri usati nel calcolo, così re
 
 **Scopo**: traduce le scelte tecniche dell'utente nel Configuratore in una distinta base valorizzata (materiali, materia prima, ore officina, ore cantiere), controlla le compatibilità e calcola costo industriale e prezzo di vendita consigliato.
 
-**Trigger**: pulsante "Calcola distinta" sulla configurazione (nessun avvio automatico).
+**Trigger**: pulsante "Calcola distinta" sulla configurazione, che nel Configuratore pubblica `configuratore.distinta_richiesta` (`cfg_cnf_id`); l'agente ascolta questo evento. Nessun avvio automatico.
 
 **Chi fa cosa**
 | Passo | Chi |
@@ -239,7 +239,7 @@ Esempio: materia 4.000 €, 30 h officina, 40 h cantiere → costo diretto 6.450
 **Esito**
 - `OK`: nessuna incompatibilità, tutti i codici esistono, tutte le stime con certezza superiore all'80%.
 - `RICHIEDE_REVISIONE`: incompatibilità, codice materiale inesistente (scartato dal codice, mai usato) o stima incerta. Il motivo va in `alert_attivi`.
-- `FUORI_STANDARD`: misure o varianti oltre i limiti del prodotto. Serve la validazione di un utente con ruolo **Ufficio** (o Amministratore) prima di usare la configurazione in un preventivo.
+- `FUORI_STANDARD`: misure o varianti oltre i limiti del prodotto. Serve la validazione di un utente con ruolo **Ufficio** (o Amministratore), con `configuratore.service.valida_fuori_standard(...)`, prima di usare la configurazione in un preventivo.
 
 **Prezzo consigliato**: è solo un **suggerimento** mostrato accanto al prezzo di listino; non cambia il listino né il prezzo del preventivo.
 
@@ -308,7 +308,6 @@ Esempio: materia 4.000 €, 30 h officina, 40 h cantiere → costo diretto 6.450
 - `controlla_margine_preventivo(pre_ver_id)`, `ricalcola_margine_commessa(com_com_id)`
 - `analisi_di(com_com_id=None, pre_ver_id=None)` — analisi attuale e storico
 - `calcola_margine_commessa(prodotti, parametri)` — solo calcolo, senza IA né database
-- `calcola_distinta_tecnica(cfg_cnf_id, utente)` — avvia l'agente tecnico dal pulsante
 
 ## 9. Eventi pubblicati e ascoltati
 
@@ -319,6 +318,7 @@ Pubblicati
 Ascoltati
 - `anagrafiche.soggetto_creato`, `anagrafiche.soggetto_modificato`, `anagrafiche.email_modificata`
 - `commesse.commessa_creata`, `commesse.commessa_chiusa`
+- `configuratore.distinta_richiesta`
 
 ## 10. Decisioni prese
 
