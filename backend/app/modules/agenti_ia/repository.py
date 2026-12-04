@@ -1,0 +1,84 @@
+"""Accesso al database del modulo Agenti IA (PRIVATO)."""
+
+import uuid
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.modules.agenti_ia.models import Duplicato, Esecuzione, Modifica
+
+
+def esecuzione(sessione: Session, esecuzione_id: uuid.UUID) -> Esecuzione | None:
+    return sessione.get(Esecuzione, esecuzione_id)
+
+
+def modifica(sessione: Session, modifica_id: uuid.UUID) -> Modifica | None:
+    return sessione.get(Modifica, modifica_id)
+
+
+def duplicato(sessione: Session, duplicato_id: uuid.UUID) -> Duplicato | None:
+    return sessione.get(Duplicato, duplicato_id)
+
+
+def esecuzioni_di(sessione: Session, modulo: str, riferimento_id: uuid.UUID, limite: int = 50) -> list[Esecuzione]:
+    q = (
+        select(Esecuzione)
+        .where(Esecuzione.aia_ese_modulo == modulo, Esecuzione.aia_ese_riferimento_id == riferimento_id)
+        .order_by(Esecuzione.aia_ese_creato_il.desc(), Esecuzione.aia_ese_id)
+        .limit(limite)
+    )
+    return list(sessione.scalars(q))
+
+
+def ultima_esecuzione(sessione: Session, agente: str, modulo: str, riferimento_id: uuid.UUID) -> Esecuzione | None:
+    q = (
+        select(Esecuzione)
+        .where(
+            Esecuzione.aia_ese_agente == agente,
+            Esecuzione.aia_ese_modulo == modulo,
+            Esecuzione.aia_ese_riferimento_id == riferimento_id,
+        )
+        .order_by(Esecuzione.aia_ese_creato_il.desc())
+        .limit(1)
+    )
+    return sessione.scalars(q).first()
+
+
+def modifiche_di(sessione: Session, esecuzione_id: uuid.UUID) -> list[Modifica]:
+    return list(sessione.scalars(select(Modifica).where(Modifica.aia_mod_aia_ese_id == esecuzione_id)))
+
+
+def modifiche_con_esecuzione(sessione: Session, stato: str, limite: int = 200) -> list[tuple[Modifica, Esecuzione]]:
+    q = (
+        select(Modifica, Esecuzione)
+        .join(Esecuzione, Esecuzione.aia_ese_id == Modifica.aia_mod_aia_ese_id)
+        .where(Modifica.aia_mod_stato == stato)
+        .order_by(Modifica.aia_mod_creato_il)
+        .limit(limite)
+    )
+    return [(m, e) for m, e in sessione.execute(q)]
+
+
+def duplicati_per_stato(sessione: Session, stato: str, limite: int = 200) -> list[Duplicato]:
+    q = select(Duplicato).where(Duplicato.aia_dup_stato == stato).order_by(Duplicato.aia_dup_creato_il).limit(limite)
+    return list(sessione.scalars(q))
+
+
+def duplicati_aperti_di(sessione: Session, riferimento_id: uuid.UUID) -> list[Duplicato]:
+    q = select(Duplicato).where(
+        Duplicato.aia_dup_riferimento_id == riferimento_id, Duplicato.aia_dup_stato == "da_valutare"
+    )
+    return list(sessione.scalars(q))
+
+
+def modifiche_aperte_di(sessione: Session, modulo: str, riferimento_id: uuid.UUID) -> list[Modifica]:
+    q = (
+        select(Modifica)
+        .join(Esecuzione, Esecuzione.aia_ese_id == Modifica.aia_mod_aia_ese_id)
+        .where(
+            Esecuzione.aia_ese_modulo == modulo,
+            Esecuzione.aia_ese_riferimento_id == riferimento_id,
+            Modifica.aia_mod_stato == "da_confermare",
+        )
+    )
+    return list(sessione.scalars(q))

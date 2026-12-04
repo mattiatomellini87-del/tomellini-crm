@@ -1,0 +1,73 @@
+"""Iscrizione degli agenti agli eventi degli altri moduli (specifica 08, §9).
+
+Si importa da events.py, che app/main.py carica all'avvio.
+Gli ascoltatori ricevono i dati dell'evento in JSON: gli id arrivano come testo.
+"""
+
+import uuid
+
+from sqlalchemy.orm import Session
+
+from app.core import service as core
+from app.modules.agenti_ia import data_quality, events, repository
+from app.modules.agenti_ia.schemas import FonteModifica, StatoModifica
+from app.modules.anagrafiche import events as anagrafiche_events
+from app.modules.anagrafiche import service as anagrafiche
+
+# Campi della scheda che fanno ripartire il controllo (specifica 08, §4.1).
+CAMPI_DA_CONTROLLARE = {"partita_iva", "codice_fiscale", "ragione_sociale"}
+
+
+def _id(valore) -> uuid.UUID:
+    return valore if isinstance(valore, uuid.UUID) else uuid.UUID(str(valore))
+
+
+def _scritti_dall_agente(sessione: Session, soggetto_id: uuid.UUID, campi: set[str]) -> bool:
+    """True se tutti i `campi` hanno il valore appena compilato dall'ultima esecuzione dell'agente.
+
+    Evita che l'agente riparta sulle modifiche che ha fatto lui stesso (es. ragione sociale da VIES).
+    Se l'operatore ha poi cambiato il valore, il controllo riparte.
+    """
+    ultima = repository.ultima_esecuzione(sessione, data_quality.AGENTE, data_quality.MODULO, soggetto_id)
+    if ultima is None:
+        return False
+    applicate = {
+        m.aia_mod_campo: m.aia_mod_valore_nuovo
+        for m in repository.modifiche_di(sessione, ultima.aia_ese_id)
+        if m.aia_mod_stato == StatoModifica.APPLICATA.value and m.aia_mod_fonte != FonteModifica.IA.value
+    }
+    scheda = anagrafiche.get_soggetto(sessione, soggetto_id)
+    if scheda is None:
+        return True
+    return all(
+        f"ana_sog_{c}" in applicate and applicate[f"ana_sog_{c}"] == getattr(scheda, c) for c in campi
+    )
+
+
+def soggetto_creato(sessione: Session, dati: dict) -> None:
+    data_quality.esegui(sessione, _id(dati["soggetto_id"]), anagrafiche_events.SOGGETTO_CREATO)
+
+
+def soggetto_modificato(sessione: Session, dati: dict) -> None:
+    campi = CAMPI_DA_CONTROLLARE.intersection(dati.get("campi") or [])
+    if not campi:
+        return  # es. solo stato di validazione, note o ruoli: niente da ricontrollare
+    soggetto_id = _id(dati["soggetto_id"])
+    if _scritti_dall_agente(sessione, soggetto_id, campi):
+        return
+    data_quality.esegui(sessione, soggetto_id, anagrafiche_events.SOGGETTO_MODIFICATO)
+
+
+def email_modificata(sessione: Session, dati: dict) -> None:
+    data_quality.esegui(sessione, _id(dati["soggetto_id"]), anagrafiche_events.EMAIL_MODIFICATA)
+
+
+def ricontrollo_richiesto(sessione: Session, dati: dict) -> None:
+    if dati.get("agente") == data_quality.AGENTE:
+        data_quality.esegui(sessione, _id(dati["riferimento_id"]), dati.get("origine") or "ricontrollo")
+
+
+core.eventi.ascolta(anagrafiche_events.SOGGETTO_CREATO, soggetto_creato)
+core.eventi.ascolta(anagrafiche_events.SOGGETTO_MODIFICATO, soggetto_modificato)
+core.eventi.ascolta(anagrafiche_events.EMAIL_MODIFICATA, email_modificata)
+core.eventi.ascolta(events.RICONTROLLO_RICHIESTO, ricontrollo_richiesto)
