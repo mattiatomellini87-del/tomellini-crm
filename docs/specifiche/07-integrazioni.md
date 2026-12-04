@@ -12,7 +12,7 @@ Il modulo:
 
 - **riceve** dall'esterno telefonate (centralino), messaggi WhatsApp ed email, li salva in una propria coda e li passa ad Anagrafiche con `anagrafiche.service.registra_contatto(...)`;
 - **invia** email e messaggi WhatsApp per conto degli altri moduli, implementando l'interfaccia `core.messaggi`;
-- **converte** i file DWG/DXF in PDF, implementando l'interfaccia `core.conversioni`;
+- **converte** i file DWG/DXF in PDF quando il Core lo segnala con l'evento `core.documento_salvato`;
 - **gestisce la firma** dei documenti con codice inviato via WhatsApp, implementando l'interfaccia `core.firma`;
 - **parla con il calendario esterno** per conto di `core.calendario`, implementando l'interfaccia `core.calendario_esterno`;
 - **chiama il modello IA** (Claude di Anthropic) per conto degli altri moduli, implementando l'interfaccia `core.modello_ia`;
@@ -73,7 +73,7 @@ Email e messaggi WhatsApp in uscita, chiesti dagli altri moduli tramite `core.me
 | `int_inv_allegati_cor_doc_id` | uuid[] | documenti allegati, in `core.documenti` |
 | `int_inv_modulo_origine` | testo | modulo che ha chiesto l'invio (es. preventivi) |
 | `int_inv_riferimento_id` | uuid | oggetto del modulo di origine (es. il preventivo) |
-| `int_inv_chiave_idempotenza` | testo | data dal modulo che chiede l'invio: la stessa richiesta non parte due volte |
+| `int_inv_chiave_idempotenza` | testo | dal campo `chiave_idempotenza` di `RichiestaMessaggio`: la stessa richiesta non parte due volte. Se il modulo non la passa, la genera Integrazioni |
 | `int_inv_stato` | testo | in_coda / inviato / consegnato / letto / errore |
 | `int_inv_tentativi` | intero | |
 | `int_inv_prossimo_tentativo_il` | timestamptz | |
@@ -85,7 +85,7 @@ Email e messaggi WhatsApp in uscita, chiesti dagli altri moduli tramite `core.me
 Indice unico su `int_inv_chiave_idempotenza`.
 
 ### integrazioni.conversioni — prefisso `int_cnv_`
-Conversioni di file chieste da `core.documenti` tramite `core.conversioni`.
+Conversioni di file segnalate dal Core con l'evento `core.documento_salvato` (`da_convertire` = vero).
 
 | Colonna | Tipo | Note |
 |---|---|---|
@@ -182,8 +182,13 @@ Una riga per ogni chiamata al modello IA. **Non si salvano** il testo inviato n�
 ### 4.5 Conversione DWG/DXF → PDF
 - Programma: **LibreDWG** (gratuito, open source) per leggere i DWG e trasformarli in DXF, poi **ezdxf** (libreria Python gratuita) per disegnare il DXF in PDF. I DXF passano direttamente a ezdxf.
 - I programmi vengono installati nell'immagine del backend e chiamati come programmi esterni.
-- Il PDF viene salvato tramite `core.documenti` come file derivato, collegato all'originale con `cor_doc_origine_cor_doc_id`. L'originale resta sempre scaricabile.
-- Se la conversione non riesce: stato "non_riuscita", l'allegato viene segnato come "conversione non riuscita" e l'originale resta scaricabile.
+- **Giro completo:**
+  1. Al salvataggio di un DWG/DXF il Core segna il documento "in corso" e pubblica `core.documento_salvato` {documento_id, modulo, riferimento_id, estensione, da_convertire}.
+  2. Integrazioni ascolta l'evento e, se `da_convertire` è vero, mette la conversione in coda in `integrazioni.conversioni`.
+  3. Legge il file con `documenti.leggi(sessione, documento_id)` e lo converte.
+  4. Consegna il risultato con `documenti.registra_conversione(sessione, documento_id, pdf, errore)`: il PDF se è riuscita, l'errore se non è riuscita dopo l'ultimo tentativo. Il Core salva il PDF collegato all'originale con `cor_doc_origine_cor_doc_id`, restituisce il suo id (salvato in `int_cnv_risultato_cor_doc_id`) e pubblica `core.conversione_completata` {documento_id, pdf_id, esito: riuscita / non_riuscita}.
+- Integrazioni non scrive mai il file sul disco e non pubblica eventi sulla conversione: lo fa il Core.
+- Se la conversione non riesce, l'originale resta scaricabile e il Core lo segna "conversione non riuscita".
 - La resa di LibreDWG non è perfetta su tutti i disegni. Il programma si potrà cambiare in futuro (es. ODA File Converter) senza toccare gli altri moduli: cambia solo il valore di `int_cnv_programma`.
 
 ### 4.6 Firma con codice via WhatsApp
@@ -257,40 +262,37 @@ Le firme esatte si decidono nella specifica del Core (`00-core.md`). Qui c'è so
 
 | Interfaccia | Cosa fa Integrazioni |
 |---|---|
-| `core.messaggi.invia(canale, destinatario, testo, allegati, modello, modulo_origine, riferimento_id, chiave_idempotenza)` | mette in coda in `integrazioni.invii` e restituisce l'id dell'invio |
-| `core.conversioni.converti(cor_doc_id, formato)` | mette in coda in `integrazioni.conversioni` |
-| `core.firma.richiedi(cor_doc_id, firmatario_nome, firmatario_telefono, modulo_origine, riferimento_id, scadenza)` | crea la richiesta in `integrazioni.firme` e invia il link |
-| `core.firma.annulla(firma_id)` | annulla una richiesta non ancora firmata |
+| `messaggi().invia_messaggio(RichiestaMessaggio)` — campi: canale, destinatario, oggetto, testo, allegati (lista di `cor_doc_id`), modello_meta, parametri_modello, modulo_origine, riferimento_id, chiave_idempotenza (facoltativa) | mette in coda in `integrazioni.invii` e restituisce subito l'id dell'invio nel CRM (`int_inv_id`, come testo). L'id esterno (WhatsApp o Message-ID dell'email) esiste solo dopo la partenza e arriva con `core.messaggio_aggiornato` |
+| `firma().avvia_firma(RichiestaFirma)` — campi: cor_doc_id, nome_firmatario, cellulare_firmatario (E.164), scadenza, modulo_origine, riferimento_id | crea la richiesta in `integrazioni.firme`, invia il link e restituisce l'id della richiesta (`int_fir_id`) |
+| `firma().annulla(id)` | annulla una richiesta non ancora firmata |
 | `core.calendario_esterno` (leggi, crea, modifica, cancella evento) | parla con il calendario esterno per conto di `core.calendario` |
 | `core.modello_ia` (richiesta con schema JSON) | chiama Claude, registra in `integrazioni.richieste_ia` e restituisce il JSON validato |
 | `core.dati_aziendali` (verifica partita IVA) | interroga VIES e restituisce validità, ragione sociale e indirizzo |
 
+Le vecchie funzioni `invia` e `richiedi_firma`, che il Core mantiene per non cambiare firme già approvate, passano alle nuove `invia_messaggio` e `avvia_firma`.
+
 ### 6.2 Funzioni di altri moduli usate
 - `anagrafiche.service.registra_contatto(dati)` — per ogni telefonata, messaggio ed email
-- `core.documenti` — salvataggio di allegati, PDF convertiti e PDF firmati
+- `core.documenti` — salvataggio di allegati e PDF firmati; `documenti.leggi` e `documenti.registra_conversione` per la conversione DWG/DXF
 - `core.calendario.registra_da_esterno(...)` — modifiche arrivate dal calendario esterno
 - `core.audit` — registrazione delle modifiche
-
-### 6.3 Richieste al Core (da portare nella chat [00] Core)
-1. Le interfacce della tabella 6.1, con i nomi e i parametri indicati.
-2. Gli eventi della sezione 7, definiti nel core, così i moduli di business possono ascoltarli senza importare Integrazioni.
 
 ## 7. Eventi pubblicati e ascoltati
 
 ### Pubblicati (tramite `core.eventi`)
-Proposta: i nomi e i dati degli eventi sono definiti nel core, insieme alle interfacce; Integrazioni li pubblica.
+I nomi e i dati degli eventi sono definiti nel Core (`app/core/events.py`); Integrazioni li pubblica.
 
 | Evento | Quando |
 |---|---|
-| `core.messaggi.inviato` | un invio è partito (con id esterno) |
-| `core.messaggi.consegnato` / `core.messaggi.letto` | aggiornamento di stato da WhatsApp |
-| `core.messaggi.non_riuscito` | invio in errore dopo l'ultimo tentativo |
-| `core.conversioni.completata` / `core.conversioni.non_riuscita` | fine conversione |
-| `core.firma.firmata` | il cliente ha firmato (con id del PDF firmato) |
-| `core.firma.scaduta` / `core.firma.annullata` | la richiesta non è più valida |
+| `core.messaggio_aggiornato` | ogni cambio di stato di un invio: inviato, consegnato, letto, errore (dopo l'ultimo tentativo). Dati: {invio_id, id_esterno, canale, stato, data_ora, errore, modulo_origine, riferimento_id} |
+| `core.firma_completata` | il cliente ha firmato (con l'id del PDF firmato) |
+| `core.firma_rifiutata` | la richiesta non è più firmabile: motivo "scaduta" (link scaduto) o "rifiutata" (rifiuto del cliente) |
+
+Per l'annullamento (`firma().annulla`) non si pubblica nessun evento: lo chiede il modulo stesso.
 
 ### Ascoltati
-- Nessuno per ora: le richieste arrivano tramite le interfacce del core.
+- `core.documento_salvato` — per avviare la conversione dei DWG/DXF (punto 4.5).
+- Le altre richieste arrivano tramite le interfacce del Core.
 
 ## 8. Decisioni prese
 
@@ -314,6 +316,7 @@ Il 04/12/2026:
 15. Allineamento con Preventivi: modelli WhatsApp "invio preventivo" e "promemoria scadenza"; scadenza del link passata da Preventivi; annullamento della firma alla nuova versione o all'archiviazione; registrazione degli invii nella timeline fatta da Integrazioni.
 16. Nuovi collegamenti chiesti da Agenti IA: modello IA (Claude di Anthropic) con risposta JSON a schema fisso e registro di costi e durata in `integrazioni.richieste_ia` (senza salvare testo inviato e risposta); verifica partita IVA con VIES. Niente servizi camerali né ATECO.
 17. GDPR e modello IA: si possono inviare al fornitore del modello i dati dei clienti necessari al lavoro richiesto. Prima dell'uso in produzione si accetta il DPA di Anthropic e si aggiorna l'informativa privacy.
+18. Allineamento con il Core approvato (04/12/2026): messaggi e firma usano i nomi del Core (`invia_messaggio`, `avvia_firma`, `annulla`, `core.messaggio_aggiornato`, `core.firma_completata`, `core.firma_rifiutata`). `invia_messaggio` restituisce l'id dell'invio nel CRM e accetta una `chiave_idempotenza` facoltativa. La conversione DWG/DXF resta in coda: parte da `core.documento_salvato`, si chiude con `documenti.registra_conversione` e l'evento di fine lo pubblica il Core (`core.conversione_completata`).
 
 ## 9. Domande aperte
 
