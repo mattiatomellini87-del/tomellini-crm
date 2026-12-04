@@ -110,7 +110,12 @@ Registro degli eventi tra moduli, così un evento non si perde se il server si r
 - Solo il Core scrive sul volume `/data`.
 - Dimensione massima: 50 MB per file. I file più grandi vengono rifiutati con un messaggio chiaro.
 - I file non si sovrascrivono e non si cancellano fisicamente: si archiviano.
-- Conversione DWG/DXF → PDF: al salvataggio di un DWG o DXF il Core chiede la conversione tramite `core.conversioni` (implementata da Integrazioni). Il PDF diventa un nuovo documento collegato all'originale con `cor_doc_origine_cor_doc_id`. Se la conversione fallisce, l'originale ha stato `non_riuscita` e resta scaricabile.
+- Conversione DWG/DXF → PDF (in coda, dal 04/12/2026):
+  1. al caricamento di un DWG o DXF il Core salva il file, imposta `cor_doc_stato_conversione = in_corso` e pubblica `core.documento_salvato` con `da_convertire = vero`; non converte nulla durante il caricamento;
+  2. Integrazioni ascolta l'evento, mette la conversione nella sua coda (`integrazioni.conversioni`), legge il file con `documenti.leggi(id)` e gestisce i tentativi;
+  3. alla fine Integrazioni chiama `documenti.registra_conversione(id, pdf, errore)`: se c'è il PDF, il Core lo salva come nuovo documento collegato all'originale con `cor_doc_origine_cor_doc_id` e imposta `riuscita`; altrimenti imposta `non_riuscita`. L'originale resta sempre scaricabile;
+  4. il Core pubblica `core.conversione_completata` con l'esito.
+- `Convertitore.converti_in_pdf` e `documenti.converti_in_sospeso` (conversione eseguita dal Core): **DEPRECATE il 04/12/2026**. Restano nel codice ma il Core non le usa più.
 
 ### 4.3 Calendario
 - Gli appuntamenti si creano e si modificano solo nel CRM.
@@ -143,8 +148,8 @@ Registro degli eventi tra moduli, così un evento non si perde se il server si r
 - Il server e il programma di copia si installano più avanti; l'API è già disponibile.
 
 ### 4.8 Messaggi e firma (interfacce per Integrazioni)
-- Invio: un modulo chiama `messaggi().invia_messaggio(RichiestaMessaggio)` e riceve l'id esterno del messaggio.
-  `RichiestaMessaggio`: canale (email / whatsapp), destinatario, oggetto, testo, allegati (lista di `cor_doc_id`), modello_meta e parametri_modello (per i modelli WhatsApp approvati da Meta), modulo_origine, riferimento_id.
+- Invio: un modulo chiama `messaggi().invia_messaggio(RichiestaMessaggio)` e riceve subito l'id dell'invio registrato nel CRM (`int_inv_id`, come testo). L'id esterno (WhatsApp, posta) arriva dopo nell'evento `core.messaggio_aggiornato`.
+  `RichiestaMessaggio`: canale (email / whatsapp), destinatario, oggetto, testo, allegati (lista di `cor_doc_id`), modello_meta e parametri_modello (per i modelli WhatsApp approvati da Meta), modulo_origine, riferimento_id, chiave_idempotenza (facoltativa: la stessa chiave non genera un secondo invio).
 - Firma: un modulo chiama `firma().avvia_firma(RichiestaFirma)` e riceve l'id della richiesta di firma; `firma().annulla(id)` la annulla.
   `RichiestaFirma`: cor_doc_id del PDF, nome_firmatario, cellulare_firmatario (E.164), scadenza, modulo_origine, riferimento_id.
 - Gli esiti arrivano come eventi pubblicati da Integrazioni tramite `core.eventi` (vedi sezione 7).
@@ -172,6 +177,8 @@ Documenti
 - `documenti.salva(file, modulo, nome_originale, riferimento_id=None) -> cor_doc_id` — avvia la conversione per DWG/DXF
 - `documenti.get(id)`, `documenti.scarica(id)`
 - `documenti.di(modulo, riferimento_id)` — elenco dei documenti di un oggetto, con i PDF convertiti
+- `documenti.leggi(id) -> bytes` — contenuto del file (per Integrazioni, che converte)
+- `documenti.registra_conversione(id, pdf, errore) -> cor_doc_id del PDF | None` — esito della conversione, chiamata da Integrazioni
 - `documenti.archivia(id)`
 
 Calendario
@@ -191,7 +198,7 @@ Eventi
 - `eventi.ascolta(nome, funzione)`
 
 Interfacce (implementate da Integrazioni)
-- `core.conversioni` — conversione DWG/DXF → PDF
+- `core.conversioni` — conversione DWG/DXF → PDF (`converti_in_pdf`, DEPRECATA il 04/12/2026: ora la conversione passa dalla coda di Integrazioni, vedi 4.2)
 - `core.calendario_esterno` — sincronizzazione con un calendario esterno (non usata per ora)
 - `core.messaggi` — invio di email e WhatsApp (`invia_messaggio`)
 - `core.firma` — firma elettronica (`avvia_firma`, `annulla`)
@@ -204,12 +211,12 @@ Utenti tecnici
 ## 7. Eventi pubblicati e ascoltati
 
 Pubblicati
-- `core.documento_salvato`
-- `core.conversione_completata` (con esito riuscita / non_riuscita)
+- `core.documento_salvato` — {documento_id, modulo, riferimento_id, estensione, da_convertire}
+- `core.conversione_completata` — {documento_id, pdf_id, esito: riuscita / non_riuscita}
 - `core.appuntamento_creato`, `core.appuntamento_modificato`, `core.appuntamento_annullato`
 
 Pubblicati da Integrazioni per conto del Core (nomi definiti in `app/core/events.py`)
-- `core.messaggio_aggiornato` — {id_esterno, canale, stato: inviato / consegnato / letto / errore, data_ora, errore, modulo_origine, riferimento_id}
+- `core.messaggio_aggiornato` — {invio_id, id_esterno, canale, stato: inviato / consegnato / letto / errore, data_ora, errore, modulo_origine, riferimento_id}
 - `core.firma_completata` — {firma_id, cor_doc_id_firmato, data_ora, modulo_origine, riferimento_id}
 - `core.firma_rifiutata` — {firma_id, motivo, data_ora, modulo_origine, riferimento_id}
 
@@ -234,6 +241,7 @@ Decisioni del 03/12/2026:
 12. (03/12/2026) I dati e i file originali si conservano per sempre; copia notturna anche sul server dell'ufficio (da installare più avanti).
 13. (03/12/2026) Interfacce per messaggi e firma richieste dal modulo Preventivi: `invia_messaggio`, `avvia_firma`, `annulla` ed eventi di esito.
 14. (04/12/2026) Per il modulo Agenti IA: interfacce `core.modello_ia` e `core.dati_aziendali`, utente tecnico "Agente IA" senza login (colonna `cor_ute_tecnico`).
+15. (04/12/2026) Dal controllo generale: la conversione DWG/DXF va in coda presso Integrazioni (sezione 4.2); `RichiestaMessaggio` ha il campo facoltativo `chiave_idempotenza`; `invia_messaggio` restituisce l'id dell'invio nel CRM e `core.messaggio_aggiornato` porta anche `invio_id`.
 
 ## 9. Domande aperte
 
