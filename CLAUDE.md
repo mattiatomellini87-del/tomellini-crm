@@ -190,6 +190,12 @@ Formato: `<mod>_<tab>_<nome>`, dove `<mod>` e `<tab>` sono codici di 3 lettere.
 | configuratore.configurazioni | `cnf` | `cfg_cnf_` |
 | configuratore.configurazioni_righe | `cri` | `cfg_cri_` |
 | configuratore.configurazioni_distinte | `cdi` | `cfg_cdi_` |
+| commesse.commesse | `com` | `com_com_` |
+| commesse.mancanze | `man` | `com_man_` |
+| commesse.costi | `cos` | `com_cos_` |
+| commesse.ricavi | `ric` | `com_ric_` |
+| commesse.documenti | `doc` | `com_doc_` |
+| commesse.impostazioni | `imp` | `com_imp_` |
 
 **Colonne di riferimento**: prefisso della tabella + nome completo della colonna di arrivo.
 - `ana_con_ana_sog_id` → contatto che punta a `ana_sog_id`
