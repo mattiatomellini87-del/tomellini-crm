@@ -219,7 +219,7 @@ Distinta valorizzata della singola configurazione (copia bloccata con la configu
 2. Si inseriscono quantità, larghezza e altezza.
 3. Si compilano le opzioni nell'ordine previsto. Le scelte incompatibili vengono nascoste o segnalate subito, con il messaggio della regola.
 4. Il prezzo di listino si aggiorna a ogni scelta.
-5. Al salvataggio la configurazione è in stato `bozza` ed `esito_tecnico = da_controllare`. Il controllo dell'agente tecnico parte con il pulsante **"Calcola distinta"** (vedi 4.3).
+5. Al salvataggio la configurazione è in stato `bozza` ed `esito_tecnico = da_controllare`. Il controllo dell'agente tecnico parte **in automatico** a ogni salvataggio (vedi 4.3); se la configurazione è identica all'ultima analizzata, l'agente non richiama l'IA. Il pulsante **"Ricalcola distinta"** lo rifà a mano. Una configurazione `in_uso` non viene ricalcolata.
 6. Si vede l'esito: **OK**, oppure **RICHIEDE REVISIONE** con gli avvisi (es. "Larghezza 1.700 mm oltre il massimo di 1.500 mm del sistema: serve la validazione dell'ufficio"). Un fuori standard lo valida un utente con ruolo **Ufficio**, che porta l'esito a OK con una nota.
 7. Accanto al prezzo di listino si vede il **prezzo consigliato** dall'agente: è solo un suggerimento e non passa al preventivo.
 
@@ -268,8 +268,8 @@ Il PDF dell'offerta lo compone Preventivi. Il Configuratore gli consegna ogni co
 ## 7. Eventi pubblicati e ascoltati
 
 Pubblicati:
-- `configuratore.distinta_richiesta` (cfg_cnf_id) — pubblicato dal pulsante "Calcola distinta"; l'agente tecnico lo ascolta e fa il controllo
-- `configuratore.configurazione_salvata` (cfg_cnf_id)
+- `configuratore.configurazione_salvata` (cfg_cnf_id) — a ogni salvataggio; l'agente tecnico lo ascolta e fa il controllo
+- `configuratore.distinta_richiesta` (cfg_cnf_id) — pubblicato dal pulsante "Ricalcola distinta"; l'agente tecnico lo ascolta e rifà il controllo
 - `configuratore.esito_tecnico_registrato` (cfg_cnf_id, esito)
 - `configuratore.listino_pubblicato` (cfg_lis_id, valido_dal)
 
@@ -284,7 +284,7 @@ Ascoltati: nessuno.
 - 04/12/2026 — Gli sconti (massimo 20%) sono in Preventivi.
 - 04/12/2026 — Al preventivo passa il prezzo di listino; il prezzo consigliato dall'agente è solo un suggerimento.
 - 04/12/2026 — I fuori standard li valida il ruolo Ufficio.
-- 04/12/2026 — L'agente tecnico parte con il pulsante "Calcola distinta", non a ogni salvataggio.
+- 04/12/2026 — L'agente tecnico parte in automatico a ogni salvataggio, con un pulsante "Ricalcola distinta" per rifarlo a mano.
 - 04/12/2026 — I tempi di riferimento per stimare le ore stanno in `agenti_ia.tempi_riferimento` (scelta di Mattia nella chat [08]); la distinta del prodotto nel Configuratore ha la precedenza sulla stima.
 
 ## 9. Domande aperte
