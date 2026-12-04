@@ -196,6 +196,13 @@ Formato: `<mod>_<tab>_<nome>`, dove `<mod>` e `<tab>` sono codici di 3 lettere.
 | commesse.ricavi | `ric` | `com_ric_` |
 | commesse.documenti | `doc` | `com_doc_` |
 | commesse.impostazioni | `imp` | `com_imp_` |
+| cantieri.cantieri | `can` | `can_can_` |
+| cantieri.squadre | `squ` | `can_squ_` |
+| cantieri.squadre_membri | `sme` | `can_sme_` |
+| cantieri.pianificazioni | `pia` | `can_pia_` |
+| cantieri.presenze | `prs` | `can_prs_` |
+| cantieri.diario | `dia` | `can_dia_` |
+| cantieri.diario_documenti | `ddo` | `can_ddo_` |
 
 **Colonne di riferimento**: prefisso della tabella + nome completo della colonna di arrivo.
 - `ana_con_ana_sog_id` → contatto che punta a `ana_sog_id`
