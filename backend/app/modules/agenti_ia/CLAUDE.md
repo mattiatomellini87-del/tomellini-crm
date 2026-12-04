@@ -5,7 +5,9 @@
 
 ## Di cosa si occupa
 - Agenti di intelligenza artificiale che lavorano sui dati degli altri moduli
-- Primo agente: Data Quality sulle Anagrafiche (duplicati, formati, verifica P.IVA, proposte)
+- Agente Data Quality sulle Anagrafiche (duplicati, formati, verifica P.IVA, proposte)
+- Agente Controllo economico sulle Commesse (stima di materia prima e ore, margine contro l'obiettivo del 20%)
+- Agente Tecnico sul Configuratore (compatibilità, distinta valorizzata, prezzo consigliato; solo codici materiale del catalogo)
 - Log delle esecuzioni, proposte di modifica, possibili duplicati
 
 ## Di cosa NON si occupa
@@ -19,8 +21,10 @@
 | agenti_ia.esecuzioni | `aia_ese_` |
 | agenti_ia.modifiche | `aia_mod_` |
 | agenti_ia.duplicati | `aia_dup_` |
+| agenti_ia.analisi_economiche | `aia_ane_` |
+| agenti_ia.tempi_riferimento | `aia_tem_` |
 
-Le tabelle sono comuni a tutti gli agenti. Una tabella nuova per un agente va aggiunta al registro in CLAUDE.md generale, previa approvazione.
+Esecuzioni, modifiche e duplicati sono comuni a tutti gli agenti. Una tabella nuova per un agente va aggiunta al registro in CLAUDE.md generale, previa approvazione.
 
 ## Dipendenze ammesse
 - `core` e i `service` pubblici degli altri moduli.
@@ -30,6 +34,7 @@ Le tabelle sono comuni a tutti gli agenti. Una tabella nuova per un agente va ag
 - Un agente nuovo si aggiunge prima come sezione della specifica 08, poi nel codice.
 - L'IA non scrive mai da sola: propone, e solo con certezza superiore all'80%. L'operatore conferma.
 - Mai inventare dati fiscali (P.IVA, codice fiscale, SDI, PEC).
+- I calcoli economici li fa solo il codice; l'IA stima, non calcola. Tariffe e percentuali si leggono da Commesse e non si cambiano mai.
 - Codice e fonti ufficiali compilano solo campi vuoti; mai sovrascrivere valori dell'operatore né toccare le note.
 - Il modello IA risponde sempre in JSON a schema fisso; una risposta che non rispetta lo schema è un errore, non si interpreta.
 - Ogni modifica passa dal `service` del modulo proprietario e finisce in `core.audit`.

@@ -55,7 +55,7 @@ Se anche una sola risposta è "no", fermati e chiedi.
 | `cantieri` | Cantieri | `cantieri` | cantieri, squadre, app ragazzi, geolocalizzazione |
 | `agenti` | Agenti | `agenti` | agenti, zone, clienti assegnati, provvigioni |
 | `integrazioni` | Integrazioni | `integrazioni` | WhatsApp, email, centralino, firma, conversioni file |
-| `agenti_ia` | Agenti IA | `agenti_ia` | agenti di intelligenza artificiale (primo: qualità dei dati delle anagrafiche) |
+| `agenti_ia` | Agenti IA | `agenti_ia` | agenti di intelligenza artificiale (qualità dei dati delle anagrafiche, controllo economico delle commesse, distinta tecnica del configuratore) |
 
 Il `core` non è un modulo di business: contiene solo servizi comuni a tutti.
 
@@ -161,6 +161,12 @@ Formato: `<mod>_<tab>_<nome>`, dove `<mod>` e `<tab>` sono codici di 3 lettere.
 | anagrafiche.recapiti | `rec` | `ana_rec_` |
 | anagrafiche.contatti | `con` | `ana_con_` |
 | anagrafiche.contatti_documenti | `cdo` | `ana_cdo_` |
+| preventivi.preventivi | `pre` | `pre_pre_` |
+| preventivi.versioni | `ver` | `pre_ver_` |
+| preventivi.righe | `rig` | `pre_rig_` |
+| preventivi.invii | `inv` | `pre_inv_` |
+| preventivi.firme | `fir` | `pre_fir_` |
+| preventivi.testi_modello | `tmo` | `pre_tmo_` |
 | integrazioni.ricezioni | `ric` | `int_ric_` |
 | integrazioni.invii | `inv` | `int_inv_` |
 | integrazioni.conversioni | `cnv` | `int_cnv_` |
@@ -169,6 +175,8 @@ Formato: `<mod>_<tab>_<nome>`, dove `<mod>` e `<tab>` sono codici di 3 lettere.
 | agenti_ia.esecuzioni | `ese` | `aia_ese_` |
 | agenti_ia.modifiche | `mod` | `aia_mod_` |
 | agenti_ia.duplicati | `dup` | `aia_dup_` |
+| agenti_ia.analisi_economiche | `ane` | `aia_ane_` |
+| agenti_ia.tempi_riferimento | `tem` | `aia_tem_` |
 | configuratore.categorie | `cat` | `cfg_cat_` |
 | configuratore.prodotti | `prd` | `cfg_prd_` |
 | configuratore.opzioni | `opz` | `cfg_opz_` |
