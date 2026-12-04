@@ -51,6 +51,10 @@ Nuovi codici tabella da aggiungere al registro di CLAUDE.md (previa approvazione
 | `com_com_data_accettazione` | date | data di accettazione del preventivo |
 | `com_com_data_chiusura` | date | |
 | `com_com_importo_contratto` | numerico | totale imponibile della versione firmata, copiato alla creazione |
+| `com_com_tariffa_officina` | numerico | eccezione per questa commessa, vuota = valore delle impostazioni; solo Amministratore |
+| `com_com_tariffa_cantiere` | numerico | come sopra |
+| `com_com_perc_costi_generali` | numerico | come sopra |
+| `com_com_perc_utile_target` | numerico | come sopra |
 | `com_com_note` | testo | |
 
 ### commesse.mancanze — prefisso `com_man_`
@@ -69,14 +73,14 @@ Le cose che mancano per finire il lavoro, di solito segnalate dal cliente.
 |---|---|---|
 | `com_cos_id` | uuid | chiave primaria |
 | `com_cos_com_com_id` | uuid | commessa |
-| `com_cos_categoria` | testo | manodopera / materiali / subappalto / trasporti / noleggi / altro |
+| `com_cos_categoria` | testo | ore_officina / ore_cantiere / materiali / subappalto / trasporti / noleggi / altro |
 | `com_cos_descrizione` | testo | |
 | `com_cos_data` | date | data di competenza |
 | `com_cos_quantita` | numerico | es. ore, pezzi, metri |
 | `com_cos_unita` | testo | h, pz, m, mq… |
-| `com_cos_prezzo_unitario` | numerico | salvato sulla riga: se il costo orario cambia, i costi passati restano uguali |
+| `com_cos_prezzo_unitario` | numerico | salvato sulla riga: se la tariffa cambia, i costi passati restano uguali |
 | `com_cos_importo` | numerico | totale della riga |
-| `com_cos_fonte_prezzo` | testo | costo_orario / prezzario_regionale / offerta_fornitore / manuale |
+| `com_cos_fonte_prezzo` | testo | tariffa_oraria / prezzario_regionale / offerta_fornitore / manuale |
 | `com_cos_riferimento_prezzo` | testo | es. "Prezzario Veneto 2026, voce …" |
 | `com_cos_ana_con_id` | uuid | email del fornitore con il prezzo (timeline di Anagrafiche), facoltativo |
 | `com_cos_fornitore_ana_sog_id` | uuid | fornitore (Anagrafiche), facoltativo |
@@ -111,7 +115,10 @@ Una sola riga con i parametri del modulo, modificabili dall'Amministratore.
 | Colonna | Tipo | Note |
 |---|---|---|
 | `com_imp_id` | uuid | chiave primaria |
-| `com_imp_costo_orario` | numerico | costo orario unico della manodopera, iniziale 35,00 € |
+| `com_imp_tariffa_officina` | numerico | €/ora officina, iniziale 35,00 |
+| `com_imp_tariffa_cantiere` | numerico | €/ora cantiere, iniziale 35,00 |
+| `com_imp_perc_costi_generali` | numerico | % costi generali sul costo diretto, iniziale 10 |
+| `com_imp_perc_utile_target` | numerico | % utile obiettivo sui costi totali, iniziale 20 |
 
 ## 4. Schermate e funzionamento
 
@@ -137,7 +144,9 @@ Una sola riga con i parametri del modulo, modificabili dall'Amministratore.
 - Quando tutte le mancanze sono fatte, il sistema propone la chiusura; la chiusura la conferma l'ufficio.
 
 ### 4.4 Economia
-- **Manodopera:** le ore che arrivano dai cantieri diventano costi al costo orario delle impostazioni (35 €/ora).
+- **Manodopera:** le ore che arrivano dai cantieri diventano costi `ore_cantiere` alla tariffa cantiere (35 €/ora); le ore di officina si inseriscono come `ore_officina` alla tariffa officina (35 €/ora).
+- **Parametri economici:** tariffe officina e cantiere, % costi generali (10% del costo diretto) e % utile obiettivo (20% sui costi totali) stanno nelle impostazioni. Per una singola commessa l'Amministratore può impostare valori diversi; se vuoti valgono quelli generali.
+- **Controllo economico IA:** l'agente di controllo economico (modulo Agenti IA, spec 08 §4.2) stima costi e utile e li confronta con l'obiettivo. Commesse non fa questi calcoli: gli fornisce solo parametri e dati tramite `service.py`.
 - **Materiali e altri costi:** inseriti dall'ufficio, indicando da dove viene il prezzo: prezzario regionale (con anno e voce) oppure offerta di un fornitore (collegando l'email del fornitore dalla timeline).
 - **Varianti:** una variante è un nuovo preventivo firmato dal cliente, collegato al preventivo originale. Quando arriva firmato, Commesse non apre una nuova commessa ma aggiunge una riga di ricavo `variante` a quella esistente (richiede il collegamento in Preventivi, vedi sezione 8).
 - **Riepilogo:** ricavi (contratto + varianti), costi per categoria, margine reale in euro e in percentuale.
@@ -150,7 +159,7 @@ Una sola riga con i parametri del modulo, modificabili dall'Amministratore.
 
 ### 4.6 Permessi
 - Amministratore, Ufficio e Agente vedono tutto, economia compresa, e possono modificare.
-- Solo l'Amministratore cambia il costo orario.
+- Solo l'Amministratore cambia tariffe e percentuali, generali o della singola commessa.
 - Cantiere: nessun accesso al modulo (le ore le registra dall'app di Cantieri).
 
 ## 5. Cosa NON fa questo modulo
@@ -168,12 +177,14 @@ Una sola riga con i parametri del modulo, modificabili dall'Amministratore.
 - `elenco_commesse_aperte()` — usata da Cantieri per collegare il cantiere alla commessa (stati `aperta` e `da_finire`)
 - `crea_da_preventivo(pre_pre_id)` — idempotente
 - `registra_costo(dati)` — idempotente su `com_cos_id_esterno`
-- `riepilogo_economico(com_com_id)`
+- `riepilogo_economico(com_com_id)` — ricavi, costi reali per categoria, margine
+- `parametri_economici(com_com_id=None)` — tariffe e percentuali in vigore per la commessa (generali se `None`)
+- `storico_commesse_chiuse(filtri)` — commesse chiuse con importi e costi per categoria, per le medie usate nelle stime
 
 ## 7. Eventi pubblicati e ascoltati
 
 Pubblicati:
-- `commesse.commessa_creata`
+- `commesse.commessa_creata` — con `com_com_id`, `pre_pre_id`, `pre_ver_id`, `ana_sog_id`
 - `commesse.commessa_stato_cambiato`
 - `commesse.commessa_chiusa`
 
@@ -192,7 +203,7 @@ Ascoltati:
 - 04/12/2026: la commessa nasce solo da un preventivo accettato.
 - 04/12/2026: numerazione `anno/progressivo` (es. `2026/001`), riparte ogni anno.
 - 04/12/2026: niente fasi; stati aperta, da finire (con l'elenco di cosa manca, segnalato dal cliente per telefono, email o WhatsApp) e chiusa.
-- 04/12/2026: costo orario della manodopera unico, 35 €/ora.
+- 04/12/2026: tariffa ore officina e ore cantiere 35 €/ora ciascuna; costi generali 10% del costo diretto; utile obiettivo 20% sui costi totali. Eccezioni per commessa solo dall'Amministratore.
 - 04/12/2026: prezzi dei materiali dai prezzari regionali o dalle email dei fornitori con i prezzi.
 - 04/12/2026: acconti, SAL e saldo per ora non gestiti.
 - 04/12/2026: varianti come nuovo preventivo firmato collegato all'originale (proposta di Claude, da confermare).
