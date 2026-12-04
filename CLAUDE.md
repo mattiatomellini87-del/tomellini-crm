@@ -55,7 +55,7 @@ Se anche una sola risposta è "no", fermati e chiedi.
 | `cantieri` | Cantieri | `cantieri` | cantieri, squadre, app ragazzi, geolocalizzazione |
 | `agenti` | Agenti | `agenti` | agenti, zone, clienti assegnati, provvigioni |
 | `integrazioni` | Integrazioni | `integrazioni` | WhatsApp, email, centralino, firma, conversioni file |
-| `agenti_ia` | Agenti IA | `agenti_ia` | agenti di intelligenza artificiale (qualità dei dati delle anagrafiche, controllo economico delle commesse) |
+| `agenti_ia` | Agenti IA | `agenti_ia` | agenti di intelligenza artificiale (qualità dei dati delle anagrafiche, controllo economico delle commesse, distinta tecnica del configuratore) |
 
 Il `core` non è un modulo di business: contiene solo servizi comuni a tutti.
 

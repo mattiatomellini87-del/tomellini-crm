@@ -10,14 +10,15 @@
 Raccoglie gli agenti di intelligenza artificiale del CRM. Ogni agente lavora su un modulo ascoltando i suoi eventi e chiamando le sue funzioni pubbliche.
 Questo modulo è distinto da 02 Agenti, che riguarda gli agenti commerciali (zone, clienti, provvigioni).
 
-Agenti previsti: **Data Quality** sulle Anagrafiche (§4.1) e **Controllo economico** delle Commesse (§4.2). Gli altri agenti si aggiungono come nuove sezioni di questa specifica (§4.2, §4.3…).
+Agenti previsti: **Data Quality** sulle Anagrafiche (§4.1) **Controllo economico** delle Commesse (§4.2) e **Tecnico** del Configuratore (§4.3). Gli altri agenti si aggiungono come nuove sezioni di questa specifica (§4.2, §4.3…).
 
 ## 2. Sottosezioni
 
 1. Motore comune degli agenti: esecuzioni, log, proposte di modifica, duplicati
 2. Agente Data Quality Anagrafiche
 3. Agente Controllo economico Commesse
-4. Schermata delle proposte da confermare
+4. Agente Tecnico Configuratore
+5. Schermata delle proposte da confermare
 
 ## 3. Dati
 
@@ -213,12 +214,54 @@ Le percentuali nelle frasi si prendono dai parametri usati nel calcolo, così re
 
 **Risultato** (salvato in `aia_ese_uscita` e in `analisi_economiche`): scomposizione dei costi per prodotto e riepilogo economico della commessa, con parametri usati, livello di rischio e voce critica.
 
+### 4.3 Tecnico Configuratore (`tecnico_configuratore`)
+
+**Scopo**: traduce le scelte tecniche dell'utente nel Configuratore in una distinta base valorizzata (materiali, materia prima, ore officina, ore cantiere), controlla le compatibilità e calcola costo industriale e prezzo di vendita consigliato.
+
+**Trigger**: pulsante "Calcola distinta" sulla configurazione (nessun avvio automatico).
+
+**Chi fa cosa**
+| Passo | Chi |
+|---|---|
+| Compatibilità tra misure, materiali e accessori (`validate_technical_rules`) | regole del Configuratore, con `configuratore.service.valida_configurazione(...)`; l'IA spiega il problema in `alert_attivi` |
+| Distinta e materia prima (`calculate_bom_and_hours`) | `configuratore.service.calcola_distinta(...)` se il prodotto ha la distinta; altrimenti l'IA propone materiali e quantità scegliendo **solo codici restituiti da `configuratore.service.elenca_materiali(...)`**, con prezzi d'acquisto dal catalogo del Configuratore |
+| Ore officina e cantiere | distinta del prodotto se c'è; altrimenti `tempi_riferimento`, adattati dall'IA a misure e varianti, con certezza |
+| Valorizzazione (`apply_standard_pricing`) | **solo codice**, la stessa funzione `calcola_margine_commessa` dell'agente §4.2 |
+
+**Calcolo**
+- Costo diretto = Materia prima + (Ore officina × tariffa officina) + (Ore cantiere × tariffa cantiere)
+- Costo industriale = Costo diretto + 10% spese generali
+- Prezzo di vendita consigliato = Costo industriale + 20% utile
+- Tariffe (35 €/h) e percentuali lette dai parametri di Commesse, mai cambiate dall'agente.
+
+Esempio: materia 4.000 €, 30 h officina, 40 h cantiere → costo diretto 6.450 €, costo industriale 7.095 €, prezzo consigliato 8.514 €.
+
+**Esito**
+- `OK`: nessuna incompatibilità, tutti i codici esistono, tutte le stime con certezza superiore all'80%.
+- `RICHIEDE_REVISIONE`: incompatibilità, codice materiale inesistente (scartato dal codice, mai usato) o stima incerta. Il motivo va in `alert_attivi`.
+- `FUORI_STANDARD`: misure o varianti oltre i limiti del prodotto. Serve la validazione di un utente con ruolo **Ufficio** (o Amministratore) prima di usare la configurazione in un preventivo.
+
+**Prezzo consigliato**: è solo un **suggerimento** mostrato accanto al prezzo di listino; non cambia il listino né il prezzo del preventivo.
+
+**Dove va il risultato**: esito, alert, distinta, ore, costo industriale e prezzo consigliato appartengono alla configurazione e li salva il Configuratore con `configuratore.service.registra_esito_tecnico(...)`, collegati all'esecuzione (`aia_ese_id`). In Agenti IA resta il log in `esecuzioni`. La distinta confermata viene poi letta dall'agente §4.2 con `distinta_configurazione(...)` al posto della propria stima.
+
+**Schema della risposta JSON del modello** (mai il calcolo)
+```json
+{
+  "materiali": [ { "codice": "codice dal catalogo", "quantita": 2.5, "unita": "m", "certezza": 90 } ],
+  "ore_officina": { "valore": 6.5, "certezza": 85, "spiegazione": "..." },
+  "ore_cantiere": { "valore": 8, "certezza": 82, "spiegazione": "..." },
+  "alert_attivi": [ "testo breve per l'ufficio" ]
+}
+```
+
 ## 5. Schermate e funzionamento
 
 - **Proposte da confermare**: elenco delle modifiche `da_confermare` e dei duplicati `da_valutare`, con pulsanti Conferma / Rifiuta. Una conferma applica il valore tramite il `service` del modulo proprietario.
 - **Log nella scheda**: nella scheda del soggetto un riquadro mostra le esecuzioni dell'agente con il log leggibile.
 - Se un servizio esterno non risponde, l'esecuzione va in `errore` e si riprova (come gli eventi di `core`). Se VIES non è raggiungibile l'esito è `richiede_revisione` con il motivo "P.IVA non verificabile ora".
 - **Controllo economico**: sul preventivo un riquadro "Margine previsto" con il pulsante "Controlla margine"; sulla commessa il riepilogo dell'ultima analisi, lo storico delle analisi superate e, a commessa chiusa, il confronto con i costi reali. Visibile a Amministratore, Ufficio e Agente (non al ruolo Cantiere, come l'economia di Commesse).
+- **Distinta tecnica**: sulla configurazione il pulsante "Calcola distinta", l'esito con gli alert, la distinta e il prezzo consigliato accanto al listino; per `FUORI_STANDARD` il pulsante "Valida" per Ufficio e Amministratore.
 - **Ricontrollo una tantum** (solo Amministratore): pulsante "Ricontrolla tutte le schede" che mette in coda tutte le schede `da_verificare` e le elabora una alla volta; mostra avanzamento e costo stimato prima di partire.
 
 ## 6. Richieste agli altri moduli (da approvare nelle loro chat)
@@ -246,7 +289,8 @@ Le percentuali nelle frasi si prendono dai parametri usati nel calcolo, così re
 - Nel gestionale, sul preventivo, spazio per il riquadro "Margine previsto" (i dati arrivano dalle API di Agenti IA).
 
 ### [03] Configuratore
-- Se il prodotto ha una distinta (materiali, ore officina, ore posa), una funzione per leggerla: l'agente la usa al posto della stima IA.
+- Distinta facoltativa per prodotto (decisa nella chat Configuratore) e `distinta_configurazione(cfg_cnf_id)`, usata dall'agente §4.2 al posto della stima IA.
+- Per l'agente §4.3: catalogo materiali con prezzi d'acquisto (fonte e data, senza sovrascrivere i prezzi passati), regole tecniche e limiti di misura, `valida_configurazione`, `calcola_distinta`, `elenca_materiali`, `registra_esito_tecnico(cfg_cnf_id, esito, alert, distinta, ore_officina, ore_cantiere, costo_industriale, prezzo_consigliato, aia_ese_id)`, validazione dei fuori standard da parte dell'Ufficio. Nomi dalla bozza della specifica 03, da confermare alla sua approvazione.
 
 ## 7. Cosa NON fa questo modulo
 
@@ -264,6 +308,7 @@ Le percentuali nelle frasi si prendono dai parametri usati nel calcolo, così re
 - `controlla_margine_preventivo(pre_ver_id)`, `ricalcola_margine_commessa(com_com_id)`
 - `analisi_di(com_com_id=None, pre_ver_id=None)` — analisi attuale e storico
 - `calcola_margine_commessa(prodotti, parametri)` — solo calcolo, senza IA né database
+- `calcola_distinta_tecnica(cfg_cnf_id, utente)` — avvia l'agente tecnico dal pulsante
 
 ## 9. Eventi pubblicati e ascoltati
 
@@ -290,6 +335,7 @@ Ascoltati
 11. (04/12/2026) Stime IA con certezza ≤ 80%: commessa `da_verificare`. Livelli di rischio basso / medio / alto. Ogni livello ha nell'interfaccia un colore e una descrizione del significato.
 12. (04/12/2026) Controllo anche sul preventivo prima dell'invio (solo avviso) e confronto con i costi reali alla chiusura.
 13. (04/12/2026) Nessun modulo ha ore di officina e di cantiere per prodotto: si usa una tabella di tempi di riferimento ricercata da Claude, modificabile dall'Amministratore e corretta dallo storico.
+14. (04/12/2026) Terzo agente: Tecnico Configuratore (§4.3). Prezzo consigliato solo come suggerimento; i fuori standard li valida il ruolo Ufficio; si avvia solo con il pulsante "Calcola distinta". Il risultato lo salva il Configuratore.
 
 ## 11. Domande aperte
 

@@ -7,6 +7,7 @@
 - Agenti di intelligenza artificiale che lavorano sui dati degli altri moduli
 - Agente Data Quality sulle Anagrafiche (duplicati, formati, verifica P.IVA, proposte)
 - Agente Controllo economico sulle Commesse (stima di materia prima e ore, margine contro l'obiettivo del 20%)
+- Agente Tecnico sul Configuratore (compatibilità, distinta valorizzata, prezzo consigliato; solo codici materiale del catalogo)
 - Log delle esecuzioni, proposte di modifica, possibili duplicati
 
 ## Di cosa NON si occupa
