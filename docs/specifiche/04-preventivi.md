@@ -1,24 +1,302 @@
 # Modulo Preventivi — Specifica
 
-> Stato: BOZZA
+> Stato: APPROVATA (04/12/2026)
 > Codice modulo: `pre` · Schema Postgres: `preventivi`
 > Regole del modulo: `backend/app/modules/preventivi/CLAUDE.md`
+> Dipende da: `core`, `anagrafiche`, `configuratore`, `agenti`
 
 ## 1. Scopo
 
+Preparare l'offerta al cliente partendo dai prodotti del Configuratore, generarne il PDF, inviarla via email o WhatsApp e raccogliere la firma (o il rifiuto) del cliente. Quando il cliente firma, il preventivo diventa definitivo e il modulo lo annuncia con un evento, così Commesse può aprire il lavoro e Agenti può calcolare la provvigione.
+
 ## 2. Sottosezioni
 
+1. Elenco preventivi (filtri per stato, cliente, agente, periodo)
+2. Scheda preventivo con le sue versioni (rev. 1, rev. 2…)
+3. Righe dell'offerta (prodotti configurati, righe libere, testi, sconti)
+4. Generazione del PDF
+5. Invio via email e WhatsApp, con lo storico degli invii
+6. Firma o rifiuto del cliente
+7. Scadenze e promemoria
+8. Testi modello (introduzioni, condizioni, pagamenti, messaggi di invio)
+
 ## 3. Dati
-Nomi delle colonne secondo CLAUDE.md, sezione 5-bis. Ogni nuova tabella va aggiunta al registro dei codici, previa approvazione.
+
+Nomi delle colonne secondo CLAUDE.md, sezione 5-bis. Ogni tabella ha anche le 4 colonne standard (`_creato_il`, `_modificato_il`, `_creato_da`, `_modificato_da`) con il proprio prefisso. Importi in `numeric(12,2)`, mai in virgola mobile.
+
+**Codici tabella nel registro di CLAUDE.md** (approvati dal titolare il 03/12/2026 e il 04/12/2026):
+
+| Schema.tabella | Codice | Prefisso colonne |
+|---|---|---|
+| preventivi.preventivi | `pre` | `pre_pre_` |
+| preventivi.versioni | `ver` | `pre_ver_` |
+| preventivi.righe | `rig` | `pre_rig_` |
+| preventivi.invii | `inv` | `pre_inv_` |
+| preventivi.firme | `fir` | `pre_fir_` |
+| preventivi.testi_modello | `tmo` | `pre_tmo_` |
+
+### Come stanno insieme
+Un **preventivo** è la pratica (numero, cliente, agente). Ha una o più **versioni**: ogni versione è un'offerta completa con le sue **righe**, il suo PDF, i suoi **invii** e la sua eventuale **firma**. Quando una versione viene inviata si blocca: per cambiare qualcosa si crea la versione successiva, copiando le righe.
+
+### preventivi.preventivi — prefisso `pre_pre_`
+| Colonna | Tipo | Note |
+|---|---|---|
+| `pre_pre_id` | uuid | chiave primaria |
+| `pre_pre_numero` | testo | es. `2026/0001`, unico |
+| `pre_pre_anno` | intero | anno della numerazione |
+| `pre_pre_progressivo` | intero | progressivo nell'anno |
+| `pre_pre_ana_sog_id` | uuid | cliente (Anagrafiche), senza foreign key |
+| `pre_pre_ana_ref_id` | uuid | referente, facoltativo |
+| `pre_pre_ana_ind_id` | uuid | indirizzo del lavoro, facoltativo |
+| `pre_pre_age_age_id` | uuid | agente (Agenti), facoltativo, senza foreign key |
+| `pre_pre_cor_ute_id` | uuid | responsabile interno |
+| `pre_pre_oggetto` | testo | titolo breve dell'offerta |
+| `pre_pre_stato` | testo | bozza / inviato / firmato / rifiutato / scaduto / archiviato |
+| `pre_pre_corrente_pre_ver_id` | uuid | versione in vigore |
+| `pre_pre_note_interne` | testo | non vanno nel PDF |
+
+### preventivi.versioni — prefisso `pre_ver_`
+| Colonna | Tipo | Note |
+|---|---|---|
+| `pre_ver_id` | uuid | chiave primaria |
+| `pre_ver_pre_pre_id` | uuid | preventivo |
+| `pre_ver_numero` | intero | 1, 2, 3… (rev.) |
+| `pre_ver_stato` | testo | bozza / inviata / firmata / rifiutata / scaduta / superata |
+| `pre_ver_data_emissione` | data | |
+| `pre_ver_valida_fino` | data | dopo questa data la versione diventa scaduta |
+| `pre_ver_cliente_snapshot` | jsonb | copia dei dati del cliente al momento dell'invio: il PDF resta fedele anche se l'anagrafica cambia |
+| `pre_ver_testo_introduttivo` | testo | |
+| `pre_ver_condizioni` | testo | tempi, garanzia, note finali |
+| `pre_ver_pagamento` | testo | condizioni di pagamento (es. acconto alla firma) |
+| `pre_ver_sconto_percentuale` | numerico | sconto sul totale, facoltativo |
+| `pre_ver_totale_imponibile` | numerico(12,2) | |
+| `pre_ver_totale_iva` | numerico(12,2) | |
+| `pre_ver_riepilogo_iva` | jsonb | imponibile e imposta per aliquota (22%, 10%), compresa la ripartizione dei beni significativi |
+| `pre_ver_totale` | numerico(12,2) | |
+| `pre_ver_cor_doc_id` | uuid | PDF generato (core.documenti) |
+| `pre_ver_bloccata_il` | timestamptz | momento del primo invio; da lì la versione non si modifica |
+| `pre_ver_promemoria_inviato_il` | timestamptz | invio del promemoria di scadenza al cliente: evita di mandarlo due volte |
+
+### preventivi.righe — prefisso `pre_rig_`
+| Colonna | Tipo | Note |
+|---|---|---|
+| `pre_rig_id` | uuid | chiave primaria |
+| `pre_rig_pre_ver_id` | uuid | versione |
+| `pre_rig_ordine` | intero | posizione nel PDF |
+| `pre_rig_tipo` | testo | prodotto_configurato / libera / sezione / testo / sconto |
+| `pre_rig_cfg_configurazione_id` | uuid | configurazione del Configuratore; nome definitivo quando la specifica 03 fissa la sua tabella |
+| `pre_rig_configurazione_snapshot` | jsonb | copia di opzioni e prezzi ricevuti dal Configuratore |
+| `pre_rig_codice` | testo | |
+| `pre_rig_descrizione` | testo | |
+| `pre_rig_unita_misura` | testo | |
+| `pre_rig_quantita` | numerico(12,3) | |
+| `pre_rig_prezzo_listino` | numerico(12,2) | prezzo proposto dal Configuratore |
+| `pre_rig_prezzo_unitario` | numerico(12,2) | prezzo applicato |
+| `pre_rig_sconto_percentuale` | numerico | |
+| `pre_rig_regime_iva` | testo | ordinaria_22 / ridotta_10 / mista_10_22 |
+| `pre_rig_aliquota_iva` | numerico(5,2) | 22 o 10; vuota per la mista |
+| `pre_rig_bene_significativo` | booleano | riga con un bene significativo (es. serramenti) |
+| `pre_rig_valore_bene_significativo` | numerico(12,2) | valore del bene, base per la ripartizione 10/22 |
+| `pre_rig_totale` | numerico(12,2) | |
+
+### preventivi.invii — prefisso `pre_inv_`
+| Colonna | Tipo | Note |
+|---|---|---|
+| `pre_inv_id` | uuid | chiave primaria |
+| `pre_inv_pre_ver_id` | uuid | versione inviata |
+| `pre_inv_tipo` | testo | preventivo / promemoria_scadenza |
+| `pre_inv_canale` | testo | email / whatsapp / a_mano |
+| `pre_inv_destinatario` | testo | email o numero E.164 |
+| `pre_inv_ana_rec_id` | uuid | recapito usato, facoltativo |
+| `pre_inv_messaggio` | testo | testo di accompagnamento |
+| `pre_inv_stato` | testo | in_coda / inviato / consegnato / letto / errore |
+| `pre_inv_data_ora` | timestamptz | |
+| `pre_inv_id_esterno` | testo | id restituito da `core.messaggi` |
+| `pre_inv_errore` | testo | |
+
+### preventivi.firme — prefisso `pre_fir_`
+| Colonna | Tipo | Note |
+|---|---|---|
+| `pre_fir_id` | uuid | chiave primaria |
+| `pre_fir_pre_ver_id` | uuid | versione |
+| `pre_fir_metodo` | testo | codice_whatsapp / email_cliente / pdf_firmato_cliente |
+| `pre_fir_stato` | testo | richiesta / firmata / rifiutata / annullata / scaduta |
+| `pre_fir_richiesta_il` | timestamptz | |
+| `pre_fir_esito_il` | timestamptz | |
+| `pre_fir_firmatario_nome` | testo | |
+| `pre_fir_firmatario_cognome` | testo | |
+| `pre_fir_firmatario_recapito` | testo | numero WhatsApp (E.164) a cui è arrivato il codice, oppure email da cui il cliente ha scritto |
+| `pre_fir_motivo_rifiuto` | testo | |
+| `pre_fir_id_esterno` | testo | id della richiesta in `core.firma` |
+| `pre_fir_cor_doc_id` | uuid | documento di accettazione definitivo: PDF firmato oppure email del cliente salvata come file |
+| `pre_fir_prova_cor_doc_id` | uuid | prova separata, se c'è; per la firma con codice WhatsApp resta vuota perché le prove sono nella pagina di attestazione del PDF firmato |
+| `pre_fir_ana_con_id` | uuid | contatto della timeline (Anagrafiche) da cui arriva l'email o il PDF del cliente, facoltativo |
+
+### preventivi.testi_modello — prefisso `pre_tmo_`
+Testi standard da scegliere quando si prepara una versione. Il testo scelto viene **copiato** nella versione: se il modello cambia, i preventivi già fatti restano com'erano.
+| Colonna | Tipo | Note |
+|---|---|---|
+| `pre_tmo_id` | uuid | chiave primaria |
+| `pre_tmo_nome` | testo | nome breve, es. "Acconto 30% alla firma" |
+| `pre_tmo_tipo` | testo | introduzione / condizioni / pagamento / messaggio_invio / messaggio_promemoria |
+| `pre_tmo_testo` | testo | |
+| `pre_tmo_predefinito` | booleano | proposto in automatico per il suo tipo (uno solo per tipo) |
+| `pre_tmo_stato` | testo | attivo / archiviato |
 
 ## 4. Schermate e funzionamento
 
+### 4.1 Creazione
+- Da elenco o dalla scheda del cliente in Anagrafiche: "Nuovo preventivo".
+- Il numero si assegna al primo salvataggio (`anno/progressivo`, riparte ogni anno).
+- L'agente si propone in automatico dall'agente del cliente (`agenti.service`), modificabile.
+
+### 4.2 Righe
+- "Aggiungi prodotto" apre il Configuratore; al ritorno arriva una configurazione prezzata (`configuratore.service`), salvata come riga con la sua copia (snapshot).
+- Righe libere, titoli di sezione e righe di solo testo per voci fuori catalogo.
+- Il prezzo proposto dal Configuratore si può cambiare: restano visibili sia il prezzo di listino sia quello applicato.
+- Totali, sconti e IVA si ricalcolano a ogni modifica.
+- **Margine previsto:** sulla versione in bozza c'è il riquadro "Margine previsto" con il pulsante "Controlla margine". Il gestionale chiede l'analisi all'agente IA di controllo economico (specifica 08, §4.2) tramite le API di `agenti_ia` e mostra costi stimati, utile e livello di rischio. È solo un avviso: non blocca mai l'invio. Il backend di Preventivi non importa nulla da `agenti_ia`.
+- Introduzione, condizioni e pagamento si scelgono dai testi modello (proposto quello predefinito) e si possono ritoccare nella singola versione.
+
+### 4.2-bis Sconti
+- Tutti i ruoli che preparano preventivi possono fare sconti fino al **20%**.
+- Il 20% si misura rispetto al prezzo del Configuratore, sia sulla singola riga (prezzo applicato e sconto riga insieme) sia sul totale della versione (righe e sconto sul totale insieme).
+- Oltre il 20% il salvataggio è bloccato; solo l'Amministratore può superarlo, e la deroga finisce in `core.audit`.
+- Le righe libere non hanno un prezzo del Configuratore: per loro vale solo il limite sullo sconto percentuale.
+
+### 4.2-ter IVA
+- Aliquote usate: **22%**, **10%** e **mista 10/22** per i beni significativi negli interventi sulle abitazioni (es. serramenti). Il 4% non si usa.
+- Per la mista la riga si segna come bene significativo indicando il valore del bene. Il sistema applica il 10% al valore del bene fino alla differenza tra il totale dell'intervento al 10% e il valore del bene stesso; la parte che supera va al 22%.
+- Il PDF mostra il riepilogo per aliquota (`pre_ver_riepilogo_iva`).
+
+### 4.3 Stati
+```
+bozza ──invio──▶ inviato ──firma──▶ firmato
+                   │  ├──rifiuto──▶ rifiutato
+                   │  └──data di validità passata──▶ scaduto
+                   └──modifica──▶ nuova versione in bozza (la precedente diventa "superata")
+qualsiasi stato non firmato ──▶ archiviato (cancellazione logica)
+```
+- Una versione inviata non si modifica più. "Modifica" crea la versione successiva copiando le righe.
+- Quando si invia una nuova versione, una richiesta di firma ancora aperta sulla precedente viene annullata.
+- Un preventivo firmato non si modifica e non si archivia.
+- Validità standard: **30 giorni** dalla data di emissione, modificabile sulla singola versione.
+- Ogni notte un controllo segna come scadute le versioni oltre `pre_ver_valida_fino`.
+- **Promemoria al cliente:** 3 giorni prima della scadenza, se la versione è inviata e non ancora firmata o rifiutata, il cliente riceve un promemoria sugli stessi canali dell'invio (WhatsApp ed email) con il link per firmare. Si manda una sola volta (`pre_ver_promemoria_inviato_il`) e resta nello storico degli invii come `promemoria_scadenza`.
+
+### 4.4 PDF
+- Generato dal modulo con un modello HTML convertito in PDF; salvato con `documenti.salva(file, modulo="preventivi", nome_originale, riferimento_id=pre_ver_id)` (`/data/documenti/preventivi/<anno>/<mese>/<uuid>.pdf`).
+- Finché non arriva il modello grafico dell'azienda si usa un'impaginazione semplice e provvisoria; cambiarla non tocca la specifica.
+- Contenuto: intestazione aziendale e logo, numero e revisione, data e validità, cliente e indirizzo del lavoro, righe, totali con riepilogo IVA per aliquota, condizioni e pagamento, spazio per la firma.
+- Il PDF di una versione bloccata non si rigenera.
+- Il PDF firmato (o il file di accettazione del cliente) è un documento nuovo, salvato con `riferimento_id` = la versione; il collegamento sta in `pre_fir_cor_doc_id`. Non sostituisce mai il PDF originale (`pre_ver_cor_doc_id`).
+
+### 4.5 Invio
+- Dalla scheda: "Invia" → scelta del canale (email, WhatsApp o entrambi) e del recapito tra quelli del cliente.
+- L'invio passa da `core.messaggi.invia(...)`, implementato da Integrazioni. Il modulo non parla mai direttamente con la posta o con WhatsApp.
+- Email: PDF in allegato più il link per firmare, inviata dalla casella `commerciale@tomellini.com` (Aruba).
+- WhatsApp: messaggio con il link per firmare **e** il PDF in allegato. Meta richiede un **modello di messaggio approvato** per scrivere a chi non ci ha scritto nelle ultime 24 ore: il modello va registrato da Integrazioni.
+- Ogni invio resta nello storico con il suo stato (in coda, inviato, consegnato, letto, errore).
+- "Consegnato a mano": si registra l'invio senza spedire nulla (es. preventivo stampato).
+
+### 4.6 Firma
+- Insieme all'invio si apre una richiesta di firma tramite `core.firma`, implementata da Integrazioni (specifica 07, punto 4.6), con nome e cellulare del firmatario. La pagina di firma è del CRM, senza servizi esterni.
+- Il link personale arriva su WhatsApp e scade insieme alla validità della versione (`pre_ver_valida_fino`).
+- Il cliente apre il link, legge il PDF, preme "Ricevi il codice" e riceve su WhatsApp un **codice di 6 cifre** valido 10 minuti (massimo 5 tentativi); lo inserisce e conferma con "Accetto e firmo". Oppure rifiuta indicando un motivo.
+- Integrazioni crea il **PDF firmato**: il documento originale più una pagina di attestazione con le prove (impronta SHA-256 del PDF, date e ore, cellulare, id del messaggio WhatsApp, IP e browser, dichiarazione accettata). Lo salva in `core.documenti` e lo manda al cliente su WhatsApp.
+- Natura legale: **firma elettronica semplice**.
+- Ricevuto l'esito, il modulo collega il PDF firmato in `pre_fir_cor_doc_id`, segna versione e preventivo come firmati e pubblica `preventivi.preventivo_firmato`.
+- Quando si crea una nuova versione o si archivia il preventivo, una richiesta di firma ancora aperta viene annullata tramite `core.firma`.
+
+Il cliente può accettare in tre modi, tutti validi allo stesso modo per il CRM:
+
+| Metodo | Come funziona | Cosa resta come prova |
+|---|---|---|
+| `codice_whatsapp` | firma dal link con il codice via WhatsApp (sopra) | PDF firmato + registro del codice |
+| `email_cliente` | il cliente risponde per email scrivendo che accetta il preventivo | l'email salvata come file (.eml) con il PDF che accetta |
+| `pdf_firmato_cliente` | il cliente rimanda il PDF firmato a mano (scansione o foto) o con firma digitale, per email, WhatsApp o di persona | il PDF del cliente, così com'è |
+
+- Per email e PDF del cliente l'ufficio apre la versione e preme "Registra accettazione": sceglie il metodo, indica chi ha firmato e collega il messaggio ricevuto (dalla timeline del cliente) oppure carica il file.
+- Il messaggio arrivato su commerciale@tomellini.com o su WhatsApp resta anche nella timeline del cliente, come ogni altro contatto.
+- L'accettazione si registra solo sulla versione in vigore e non ancora scaduta. Se il cliente accetta una versione superata o scaduta, il sistema lo segnala e chiede conferma prima di registrarla.
+- Qualunque sia il metodo, il modulo segna versione e preventivo come firmati, chiude un'eventuale richiesta di firma via WhatsApp ancora aperta e pubblica `preventivi.preventivo_firmato`. Il file del cliente non si sostituisce mai.
+- Il codice arriva sempre via WhatsApp (decisione del 03/12/2026), anche se il preventivo è stato inviato per email.
+- Non è prevista la firma sul tablet dell'agente durante la visita.
+- Il cliente firma sempre il preventivo intero: non ci sono voci opzionali.
+
+### 4.7 Permessi
+- Amministratore e Ufficio: tutti i preventivi; gestiscono anche i testi modello.
+- Agente: vede, crea e invia tutti i preventivi (come per i clienti).
+- cantiere: nessun accesso.
+- Ogni modifica finisce in `core.audit`.
+
 ## 5. Cosa NON fa questo modulo
+
+- Non calcola i prezzi dei prodotti configurati: li riceve da `configuratore.service`.
+- Non invia email o WhatsApp e non gestisce la firma: usa `core.messaggi` e `core.firma`, implementati da Integrazioni.
+- Non crea la commessa: pubblica `preventivi.preventivo_firmato`, che Commesse ascolta.
+- Non calcola le provvigioni: le calcola Agenti ascoltando gli eventi.
+- Non registra l'invio nella timeline del cliente: lo fa Integrazioni tramite `anagrafiche.service.registra_contatto(...)`, come per ogni messaggio in uscita.
+- Non scrive sul disco: i file passano da `core.documenti`.
+- Non importa preventivi da altri gestionali: l'import si farà in una fase successiva.
 
 ## 6. Funzioni pubbliche (service.py)
 
+- `get_preventivo(pre_pre_id)` — dati del preventivo e versione corrente
+- `get_versione(pre_ver_id)` — versione con righe, totali e documenti
+- `cerca_preventivi(filtri)` — per stato, cliente, agente, periodo
+- `elenca_preventivi_soggetto(ana_sog_id)` — per la scheda del cliente
+- `get_versione_firmata(pre_pre_id)` — per Commesse: righe, importi, metodo e documento di accettazione
+- In entrambe, ogni riga contiene almeno: `pre_rig_id`, tipo, descrizione, quantità, unità di misura, prezzo applicato, imponibile della riga e copia della configurazione (snapshot). Servono anche all'agente IA di controllo economico (specifica 08).
+
+### Usa da altri moduli
+- `anagrafiche.service`: `get_soggetto`, recapiti e indirizzi del cliente, lettura di un contatto della timeline per collegare l'email o il PDF di accettazione
+- `agenti.service`: agente del cliente (nome della funzione da fissare in 02)
+- `configuratore.service`: apertura e prezzatura della configurazione (nomi da fissare in 03)
+- `core.documenti`, `core.messaggi`, `core.firma`, `core.eventi`, `core.audit`
+
 ## 7. Eventi pubblicati e ascoltati
+
+### Pubblicati
+| Evento | Quando | Dati principali |
+|---|---|---|
+| `preventivi.preventivo_creato` | primo salvataggio | pre_pre_id, ana_sog_id, age_age_id |
+| `preventivi.preventivo_inviato` | invio di una versione | pre_pre_id, pre_ver_id, canale, totale |
+| `preventivi.preventivo_firmato` | firma o accettazione registrata | pre_pre_id, pre_ver_id, ana_sog_id, age_age_id, metodo, totale imponibile, totale, cor_doc_id del documento di accettazione |
+| `preventivi.preventivo_rifiutato` | rifiuto del cliente | pre_pre_id, pre_ver_id, motivo |
+| `preventivi.preventivo_scaduto` | validità superata | pre_pre_id, pre_ver_id |
+
+### Ascoltati (da definire con Core)
+- esito della firma (firmata / rifiutata) pubblicato tramite `core.firma`
+- aggiornamento di stato dei messaggi inviati tramite `core.messaggi`
 
 ## 8. Decisioni prese
 
+- 03/12/2026 — La firma del cliente avviene con un codice usa e getta inviato via WhatsApp.
+- 04/12/2026 — Il cliente può accettare anche con un'email scritta da lui o rimandando il PDF firmato; l'ufficio la registra sul preventivo.
+- 03/12/2026 — Le email partono dalla casella `commerciale@tomellini.com` (Aruba); WhatsApp usa il numero aziendale già in uso.
+- 03/12/2026 — La contabilità e la fatturazione restano fuori: il modulo non invia nulla a gestionali contabili.
+- 04/12/2026 — La pagina di firma è del CRM (Integrazioni): link e codice di 6 cifre via WhatsApp, prove nella pagina di attestazione del PDF firmato, firma elettronica semplice.
+- 04/12/2026 — Niente firma sul tablet durante la visita.
+- 04/12/2026 — Numerazione `2026/0001`, revisioni `rev. 2`, `rev. 3`…; il progressivo riparte ogni anno.
+- 04/12/2026 — Validità standard 30 giorni; promemoria al cliente 3 giorni prima della scadenza.
+- 04/12/2026 — Aliquote IVA: 22%, 10% e mista 10/22 per i beni significativi.
+- 04/12/2026 — Tutti possono fare sconti fino al 20% rispetto al prezzo del Configuratore; oltre, solo l'Amministratore.
+- 04/12/2026 — Il cliente firma sempre il preventivo intero, senza voci opzionali.
+- 04/12/2026 — Introduzione, condizioni, pagamenti e messaggi si gestiscono come testi modello.
+- 04/12/2026 — PDF con impaginazione provvisoria finché non arriva il modello grafico aziendale.
+- 04/12/2026 — Gli agenti vedono tutti i preventivi.
+- 04/12/2026 — Su WhatsApp si mandano sia il PDF sia il link per firmare.
+- 04/12/2026 — L'import dei preventivi esistenti si farà più avanti, fuori da questa versione.
+- 04/12/2026 — Sulla versione in bozza c'è il controllo del margine previsto dell'agente IA (specifica 08 §4.2): solo avviso, non blocca l'invio.
+
 ## 9. Domande aperte
+
+Nessuna.
+
+### Punti da concordare con gli altri moduli (non si modificano da qui)
+- **Core (00):** firme di `core.messaggi.invia` e `core.firma.richiedi_firma`, e gli eventi con cui comunicano esito della firma e stato dei messaggi.
+- **Integrazioni (07):** modelli di messaggio WhatsApp approvati da Meta per invio del preventivo e promemoria di scadenza (il codice di firma è già previsto in 07).
+- **Configuratore (03):** funzioni per aprire e prezzare una configurazione, nome della tabella delle configurazioni.
+- **Agenti (02):** funzione che restituisce l'agente del cliente; ascolto di `preventivo_firmato` per le provvigioni.
+- **Commesse (05):** ascolto di `preventivo_firmato` e uso di `get_versione_firmata`.

@@ -161,6 +161,12 @@ Formato: `<mod>_<tab>_<nome>`, dove `<mod>` e `<tab>` sono codici di 3 lettere.
 | anagrafiche.recapiti | `rec` | `ana_rec_` |
 | anagrafiche.contatti | `con` | `ana_con_` |
 | anagrafiche.contatti_documenti | `cdo` | `ana_cdo_` |
+| preventivi.preventivi | `pre` | `pre_pre_` |
+| preventivi.versioni | `ver` | `pre_ver_` |
+| preventivi.righe | `rig` | `pre_rig_` |
+| preventivi.invii | `inv` | `pre_inv_` |
+| preventivi.firme | `fir` | `pre_fir_` |
+| preventivi.testi_modello | `tmo` | `pre_tmo_` |
 | integrazioni.ricezioni | `ric` | `int_ric_` |
 | integrazioni.invii | `inv` | `int_inv_` |
 | integrazioni.conversioni | `cnv` | `int_cnv_` |
