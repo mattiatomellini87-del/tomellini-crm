@@ -91,7 +91,7 @@ Regole tecniche del prodotto, scritte come dati (condizione + effetto in JSON), 
 | `cfg_reg_tipo` | testo | incompatibilita / obbligo / limite_misura / limite_peso |
 | `cfg_reg_condizione` | jsonb | es. `{"APERTURA": "SCORREVOLE", "larghezza_mm": {">": 1500}}` |
 | `cfg_reg_effetto` | jsonb | es. `{"vieta": {"VETRO": ["TRIPLO"]}}` |
-| `cfg_reg_gravita` | testo | blocca / richiede_revisione / avviso |
+| `cfg_reg_gravita` | testo | blocca / richiede_revisione / fuori_standard (limiti di misura e di peso) / avviso |
 | `cfg_reg_messaggio` | testo | spiegazione mostrata all'operatore |
 | `cfg_reg_stato` | testo | attiva / archiviata |
 
@@ -174,7 +174,7 @@ La configurazione salvata e prezzata: è quella che Preventivi collega alla riga
 | `cfg_cnf_ore_cantiere` | numerico | stimate dall'agente tecnico |
 | `cfg_cnf_costo_industriale` | numerico | (materia prima + ore × 35 €) + 10% spese generali |
 | `cfg_cnf_prezzo_consigliato` | numerico | costo industriale + 20% utile; solo suggerimento |
-| `cfg_cnf_esito_tecnico` | testo | da_controllare / ok / richiede_revisione / validata_ufficio |
+| `cfg_cnf_esito_tecnico` | testo | da_controllare / ok / richiede_revisione / fuori_standard / validata_ufficio (dopo la validazione di un fuori standard) |
 | `cfg_cnf_validata_da_cor_ute_id` | uuid | utente Ufficio che ha validato un fuori standard |
 | `cfg_cnf_validata_il` | timestamptz | |
 | `cfg_cnf_nota_validazione` | testo | |
@@ -220,7 +220,10 @@ Distinta valorizzata della singola configurazione (copia bloccata con la configu
 3. Si compilano le opzioni nell'ordine previsto. Le scelte incompatibili vengono nascoste o segnalate subito, con il messaggio della regola.
 4. Il prezzo di listino si aggiorna a ogni scelta.
 5. Al salvataggio la configurazione è in stato `bozza` ed `esito_tecnico = da_controllare`. Il controllo dell'agente tecnico parte **in automatico** a ogni salvataggio (vedi 4.3); se la configurazione è identica all'ultima analizzata, l'agente non richiama l'IA. Non c'è un pulsante di ricalcolo: per rifare il calcolo si salva di nuovo la configurazione. Una configurazione `in_uso` non viene ricalcolata.
-6. Si vede l'esito: **OK**, oppure **RICHIEDE REVISIONE** con gli avvisi (es. "Larghezza 1.700 mm oltre il massimo di 1.500 mm del sistema: serve la validazione dell'ufficio"). Un fuori standard lo valida un utente con ruolo **Ufficio**, che porta l'esito a OK con una nota.
+6. Si vede l'esito, con gli avvisi:
+   - **OK**;
+   - **RICHIEDE REVISIONE**: incompatibilità, codice materiale inesistente o stima incerta;
+   - **FUORI STANDARD**: misure o varianti oltre i limiti del prodotto (es. "Larghezza 1.700 mm oltre il massimo di 1.500 mm del sistema"). Un utente con ruolo **Ufficio** o **Amministratore** la valida con il pulsante **"Valida"** e una nota; l'esito diventa `validata_ufficio`. Finché non è validata, la configurazione non si può usare in un preventivo.
 7. Accanto al prezzo di listino si vede il **prezzo consigliato** dall'agente: è solo un suggerimento e non passa al preventivo.
 
 ### 4.2 Calcolo del prezzo di listino
@@ -228,10 +231,10 @@ Prezzo base del prodotto dal listino in vigore (a pezzo, al mq con superficie mi
 
 ### 4.3 Controllo tecnico, distinta e costi (agente tecnico)
 L'agente tecnico del Configuratore è un agente IA. Come tutti gli agenti IA vive nel modulo `agenti_ia` (specifica 08, nuova sezione 4.x da scrivere nella chat [08] Agenti IA) e usa il Configuratore solo tramite le sue funzioni pubbliche. Regole indicate da Mattia il 04/12/2026:
-1. **Validazione tecnica**: applica le regole del prodotto (`valida_configurazione`). Se c'è un'incompatibilità → `esito = RICHIEDE_REVISIONE`, spiegazione negli alert.
+1. **Validazione tecnica**: applica le regole del prodotto (`valida_configurazione`). Se c'è un'incompatibilità → `esito = RICHIEDE_REVISIONE`; se misure o varianti sono oltre i limiti del prodotto → `esito = FUORI_STANDARD`. Spiegazione negli alert. Valori uguali alla specifica 08, §4.3.
 2. **Distinta e tempi**: calcola la materia prima dalla distinta del prodotto e dal prezziario aggiornato (`calcola_distinta`). Se il prodotto non ha distinta, stima la materia prima (righe con origine `stima_ia`). Stima le ore di officina e di cantiere.
 3. **Valorizzazione**: costo industriale = (materia prima + ore officina × 35 € + ore cantiere × 35 €) + 10% spese generali; prezzo consigliato = costo industriale + 20% utile.
-4. **Vincoli**: non usa codici materiale che non esistono in `configuratore.materiali`; se una variante è fuori standard (es. misure oltre i limiti) chiede la validazione dell'ufficio tecnico.
+4. **Vincoli**: non usa codici materiale che non esistono in `configuratore.materiali`; se una variante è fuori standard (es. misure oltre i limiti) imposta `FUORI_STANDARD`, che richiede la validazione dell'Ufficio o dell'Amministratore. Un codice inesistente o una stima con certezza fino all'80% danno `RICHIEDE_REVISIONE`.
 5. Salva il risultato con `registra_esito_tecnico(...)`.
 
 ### 4.4 Versioni
@@ -261,8 +264,8 @@ Il PDF dell'offerta lo compone Preventivi. Il Configuratore gli consegna ogni co
 - `distinta_configurazione(cfg_cnf_id)` → distinta salvata, ore officina e cantiere, costi (per l'agente di controllo economico)
 - `elenca_materiali(filtro)` → codici materiale esistenti (per l'agente tecnico)
 - `registra_esito_tecnico(cfg_cnf_id, esito, alert, distinta, ore_officina, ore_cantiere, costo_industriale, prezzo_consigliato, aia_ese_id)`
-- `valida_fuori_standard(cfg_cnf_id, nota)` — solo ruolo Ufficio
-- `segna_in_uso(cfg_cnf_id)` — chiamata da Preventivi all'invio; da quel momento la configurazione è bloccata
+- `valida_fuori_standard(cfg_cnf_id, nota)` — solo ruoli Ufficio e Amministratore, solo per esito `fuori_standard`; porta l'esito a `validata_ufficio`
+- `segna_in_uso(cfg_cnf_id)` — chiamata da Preventivi all'invio; da quel momento la configurazione è bloccata. Rifiuta una configurazione con esito `fuori_standard` non ancora validata.
 - `nuova_versione(cfg_cnf_id)` → `cfg_cnf_id` della nuova versione
 
 ## 7. Eventi pubblicati e ascoltati
@@ -283,6 +286,7 @@ Ascoltati: nessuno.
 - 04/12/2026 — Gli sconti (massimo 20%) sono in Preventivi.
 - 04/12/2026 — Al preventivo passa il prezzo di listino; il prezzo consigliato dall'agente è solo un suggerimento.
 - 04/12/2026 — I fuori standard li valida il ruolo Ufficio.
+- 04/12/2026 — Esito tecnico `fuori_standard` distinto da `richiede_revisione`, con gli stessi valori della specifica 08; validabile da Ufficio e Amministratore, poi `validata_ufficio`.
 - 04/12/2026 — L'agente tecnico parte solo in automatico a ogni salvataggio; nessun pulsante di ricalcolo (scelta di Mattia).
 - 04/12/2026 — I tempi di riferimento per stimare le ore stanno in `agenti_ia.tempi_riferimento` (scelta di Mattia nella chat [08]); la distinta del prodotto nel Configuratore ha la precedenza sulla stima.
 
