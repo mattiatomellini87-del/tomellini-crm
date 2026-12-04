@@ -218,7 +218,7 @@ Le percentuali nelle frasi si prendono dai parametri usati nel calcolo, così re
 
 **Scopo**: traduce le scelte tecniche dell'utente nel Configuratore in una distinta base valorizzata (materiali, materia prima, ore officina, ore cantiere), controlla le compatibilità e calcola costo industriale e prezzo di vendita consigliato.
 
-**Trigger**: **automatico** a ogni salvataggio della configurazione (`configuratore.configurazione_salvata`). Resta il pulsante "Ricalcola distinta", che pubblica `configuratore.distinta_richiesta` (`cfg_cnf_id`). Se la configurazione salvata è identica all'ultima analizzata, l'agente non richiama il modello IA e riusa il risultato.
+**Trigger**: **automatico** a ogni salvataggio della configurazione (`configuratore.configurazione_salvata`). Nessun pulsante per rifarla a mano: per ricalcolare basta salvare di nuovo la configurazione. Se la configurazione salvata è identica all'ultima analizzata, l'agente non richiama il modello IA e riusa il risultato.
 
 **Chi fa cosa**
 | Passo | Chi |
@@ -261,7 +261,7 @@ Esempio: materia 4.000 €, 30 h officina, 40 h cantiere → costo diretto 6.450
 - **Log nella scheda**: nella scheda del soggetto un riquadro mostra le esecuzioni dell'agente con il log leggibile.
 - Se un servizio esterno non risponde, l'esecuzione va in `errore` e si riprova (come gli eventi di `core`). Se VIES non è raggiungibile l'esito è `richiede_revisione` con il motivo "P.IVA non verificabile ora".
 - **Controllo economico**: sul preventivo un riquadro "Margine previsto" con il pulsante "Controlla margine"; sulla commessa il riepilogo dell'ultima analisi, lo storico delle analisi superate e, a commessa chiusa, il confronto con i costi reali. Visibile a Amministratore, Ufficio e Agente (non al ruolo Cantiere, come l'economia di Commesse).
-- **Distinta tecnica**: sulla configurazione il calcolo automatico al salvataggio e il pulsante "Ricalcola distinta", l'esito con gli alert, la distinta e il prezzo consigliato accanto al listino; per `FUORI_STANDARD` il pulsante "Valida" per Ufficio e Amministratore.
+- **Distinta tecnica**: sulla configurazione il calcolo automatico al salvataggio, l'esito con gli alert, la distinta e il prezzo consigliato accanto al listino; per `FUORI_STANDARD` il pulsante "Valida" per Ufficio e Amministratore.
 - **Ricontrollo una tantum** (solo Amministratore): pulsante "Ricontrolla tutte le schede" che mette in coda tutte le schede `da_verificare` e le elabora una alla volta; mostra avanzamento e costo stimato prima di partire.
 
 ## 6. Richieste agli altri moduli (da approvare nelle loro chat)
@@ -318,7 +318,7 @@ Pubblicati
 Ascoltati
 - `anagrafiche.soggetto_creato`, `anagrafiche.soggetto_modificato`, `anagrafiche.email_modificata`
 - `commesse.commessa_creata`, `commesse.commessa_chiusa`
-- `configuratore.configurazione_salvata`, `configuratore.distinta_richiesta`
+- `configuratore.configurazione_salvata`
 
 ## 10. Decisioni prese
 
@@ -335,7 +335,7 @@ Ascoltati
 11. (04/12/2026) Stime IA con certezza ≤ 80%: commessa `da_verificare`. Livelli di rischio basso / medio / alto. Ogni livello ha nell'interfaccia un colore e una descrizione del significato.
 12. (04/12/2026) Controllo anche sul preventivo prima dell'invio (solo avviso) e confronto con i costi reali alla chiusura.
 13. (04/12/2026) Nessun modulo ha ore di officina e di cantiere per prodotto: si usa una tabella di tempi di riferimento ricercata da Claude, modificabile dall'Amministratore e corretta dallo storico.
-14. (04/12/2026) Terzo agente: Tecnico Configuratore (§4.3). Prezzo consigliato solo come suggerimento; i fuori standard li valida il ruolo Ufficio; si avvia in automatico a ogni salvataggio della configurazione (deciso 04/12/2026, al posto del solo pulsante), con il pulsante "Ricalcola distinta" per rifarlo a mano. Il risultato lo salva il Configuratore.
+14. (04/12/2026) Terzo agente: Tecnico Configuratore (§4.3). Prezzo consigliato solo come suggerimento; i fuori standard li valida il ruolo Ufficio; si avvia in automatico a ogni salvataggio della configurazione (deciso 04/12/2026, al posto del solo pulsante); nessun pulsante per ricalcolarla a mano. Il risultato lo salva il Configuratore.
 
 ## 11. Domande aperte
 
