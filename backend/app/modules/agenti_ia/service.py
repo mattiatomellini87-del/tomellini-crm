@@ -1,0 +1,284 @@
+"""Funzioni pubbliche del modulo Agenti IA (specifica 08, §8).
+
+Nessun modulo di business importa agenti_ia: queste funzioni servono alle API del modulo.
+Ogni decisione dell'operatore finisce in core.audit; i valori si applicano solo tramite il service
+del modulo proprietario della scheda.
+"""
+
+import uuid
+from collections.abc import Callable
+from datetime import UTC, datetime
+
+from sqlalchemy.orm import Session
+
+from app.core import service as core
+from app.core.schemas import AzioneAudit
+from app.modules.agenti_ia import data_quality, events, repository
+from app.modules.agenti_ia.models import Duplicato, Esecuzione, Modifica
+from app.modules.agenti_ia.schemas import (
+    Agente,
+    DuplicatoInfo,
+    EsecuzioneInfo,
+    ModificaInfo,
+    ProposteDaConfermare,
+    StatoDuplicato,
+    StatoModifica,
+    StimaRicontrollo,
+)
+from app.modules.anagrafiche import service as anagrafiche
+from app.modules.anagrafiche.schemas import (
+    FiltriSoggetti,
+    ModificaSoggetto,
+    StatoValidazione,
+)
+
+MODULO = "agenti_ia"
+COSTO_STIMATO_PER_SCHEDA = 0.01  # euro, stima prudente: il modello IA si chiama solo per i casi dubbi
+PAGINA = 500
+
+
+class ErroreAgentiIA(Exception):
+    """Operazione non ammessa (es. proposta già decisa)."""
+
+
+class NonTrovato(ErroreAgentiIA):
+    pass
+
+
+# Agenti che si possono rilanciare a mano su una scheda: agente → (modulo della scheda, funzione).
+_AGENTI: dict[Agente, tuple[str, Callable[[Session, uuid.UUID, str], Esecuzione | None]]] = {
+    Agente.DATA_QUALITY_ANAGRAFICHE: (data_quality.MODULO, data_quality.esegui),
+}
+
+
+def _adesso() -> datetime:
+    return datetime.now(UTC)
+
+
+def _riga(oggetto) -> dict:
+    return {c.key: getattr(oggetto, c.key) for c in oggetto.__table__.columns}
+
+
+# ---------------------------------------------------------------------
+# Conversioni negli oggetti pubblici
+# ---------------------------------------------------------------------
+
+
+def _info_esecuzione(e: Esecuzione) -> EsecuzioneInfo:
+    return EsecuzioneInfo(
+        id=e.aia_ese_id,
+        agente=e.aia_ese_agente,
+        modulo=e.aia_ese_modulo,
+        riferimento_id=e.aia_ese_riferimento_id,
+        stato=e.aia_ese_stato,
+        esito=e.aia_ese_esito,
+        log=e.aia_ese_log,
+        uscita=e.aia_ese_uscita,
+        modello=e.aia_ese_modello,
+        durata_ms=e.aia_ese_durata_ms,
+        errore=e.aia_ese_errore,
+        creato_il=e.aia_ese_creato_il,
+    )
+
+
+def _info_modifica(m: Modifica, e: Esecuzione) -> ModificaInfo:
+    return ModificaInfo(
+        id=m.aia_mod_id,
+        esecuzione_id=e.aia_ese_id,
+        agente=e.aia_ese_agente,
+        modulo=e.aia_ese_modulo,
+        riferimento_id=e.aia_ese_riferimento_id,
+        campo=m.aia_mod_campo,
+        valore_prima=m.aia_mod_valore_prima,
+        valore_nuovo=m.aia_mod_valore_nuovo,
+        fonte=m.aia_mod_fonte,
+        certezza=m.aia_mod_certezza,
+        stato=m.aia_mod_stato,
+        deciso_da=m.aia_mod_deciso_da,
+        deciso_il=m.aia_mod_deciso_il,
+        creato_il=m.aia_mod_creato_il,
+    )
+
+
+def _info_duplicato(d: Duplicato) -> DuplicatoInfo:
+    return DuplicatoInfo(
+        id=d.aia_dup_id,
+        esecuzione_id=d.aia_dup_aia_ese_id,
+        riferimento_id=d.aia_dup_riferimento_id,
+        simile_riferimento_id=d.aia_dup_simile_riferimento_id,
+        motivo=d.aia_dup_motivo,
+        punteggio=d.aia_dup_punteggio,
+        certo=d.aia_dup_certo,
+        stato=d.aia_dup_stato,
+        deciso_da=d.aia_dup_deciso_da,
+        creato_il=d.aia_dup_creato_il,
+    )
+
+
+# ---------------------------------------------------------------------
+# Consultazione
+# ---------------------------------------------------------------------
+
+
+def esecuzioni_di(sessione: Session, modulo: str, riferimento_id: uuid.UUID, limite: int = 50) -> list[EsecuzioneInfo]:
+    """Storico delle esecuzioni degli agenti su una scheda, dalla più recente, con il log leggibile."""
+    return [_info_esecuzione(e) for e in repository.esecuzioni_di(sessione, modulo, riferimento_id, limite)]
+
+
+def proposte_da_confermare(sessione: Session, modulo: str | None = None, limite: int = 200) -> ProposteDaConfermare:
+    """Modifiche proposte dall'IA ancora da confermare e possibili doppioni da valutare."""
+    modifiche = [
+        _info_modifica(m, e)
+        for m, e in repository.modifiche_con_esecuzione(sessione, StatoModifica.DA_CONFERMARE.value, limite)
+        if modulo is None or e.aia_ese_modulo == modulo
+    ]
+    duplicati = []
+    for d in repository.duplicati_per_stato(sessione, StatoDuplicato.DA_VALUTARE.value, limite):
+        e = repository.esecuzione(sessione, d.aia_dup_aia_ese_id)
+        if modulo is None or e.aia_ese_modulo == modulo:
+            duplicati.append(_info_duplicato(d))
+    return ProposteDaConfermare(modifiche=modifiche, duplicati=duplicati)
+
+
+# ---------------------------------------------------------------------
+# Decisioni dell'operatore
+# ---------------------------------------------------------------------
+
+
+def _modifica_da_decidere(sessione: Session, modifica_id: uuid.UUID) -> tuple[Modifica, Esecuzione]:
+    m = repository.modifica(sessione, modifica_id)
+    if m is None:
+        raise NonTrovato("Proposta non trovata")
+    if m.aia_mod_stato != StatoModifica.DA_CONFERMARE.value:
+        raise ErroreAgentiIA("La proposta è già stata decisa")
+    return m, repository.esecuzione(sessione, m.aia_mod_aia_ese_id)
+
+
+def _decidi_modifica(sessione: Session, m: Modifica, stato: StatoModifica, utente_id: uuid.UUID | None) -> None:
+    prima = _riga(m)
+    m.aia_mod_stato = stato.value
+    m.aia_mod_deciso_da = utente_id
+    m.aia_mod_deciso_il = _adesso()
+    m.aia_mod_modificato_da = utente_id
+    sessione.flush()
+    core.audit.registra(sessione, MODULO, "modifiche", m.aia_mod_id, AzioneAudit.MODIFICA, prima, _riga(m), utente_id)
+
+
+def conferma_proposta(sessione: Session, modifica_id: uuid.UUID, utente_id: uuid.UUID | None = None) -> ModificaInfo:
+    """L'operatore conferma una proposta: il valore si applica tramite il service del modulo proprietario.
+
+    Se nel frattempo il campo è stato cambiato a mano, la proposta non si applica (mai sovrascrivere l'operatore).
+    """
+    m, e = _modifica_da_decidere(sessione, modifica_id)
+    if e.aia_ese_modulo != "anagrafiche":
+        raise ErroreAgentiIA(f"Conferma non prevista per il modulo {e.aia_ese_modulo}")
+    campo = m.aia_mod_campo.removeprefix("ana_sog_")
+    scheda = anagrafiche.get_soggetto(sessione, e.aia_ese_riferimento_id)
+    if scheda is None:
+        raise NonTrovato("Scheda non trovata")
+    if getattr(scheda, campo, None) != m.aia_mod_valore_prima:
+        raise ErroreAgentiIA("Il campo è stato cambiato dopo la proposta: rilancia l'agente sulla scheda")
+    anagrafiche.modifica_soggetto(
+        sessione, e.aia_ese_riferimento_id, ModificaSoggetto(**{campo: m.aia_mod_valore_nuovo}), utente_id
+    )
+    _decidi_modifica(sessione, m, StatoModifica.CONFERMATA, utente_id)
+    return _info_modifica(m, e)
+
+
+def rifiuta_proposta(sessione: Session, modifica_id: uuid.UUID, utente_id: uuid.UUID | None = None) -> ModificaInfo:
+    """L'operatore rifiuta una proposta: la scheda non cambia."""
+    m, e = _modifica_da_decidere(sessione, modifica_id)
+    _decidi_modifica(sessione, m, StatoModifica.RIFIUTATA, utente_id)
+    return _info_modifica(m, e)
+
+
+def _duplicato_da_decidere(sessione: Session, duplicato_id: uuid.UUID) -> Duplicato:
+    d = repository.duplicato(sessione, duplicato_id)
+    if d is None:
+        raise NonTrovato("Possibile doppione non trovato")
+    if d.aia_dup_stato != StatoDuplicato.DA_VALUTARE.value:
+        raise ErroreAgentiIA("Il possibile doppione è già stato valutato")
+    return d
+
+
+def _decidi_duplicato(sessione: Session, d: Duplicato, stato: StatoDuplicato, utente_id: uuid.UUID | None) -> None:
+    prima = _riga(d)
+    d.aia_dup_stato = stato.value
+    d.aia_dup_deciso_da = utente_id
+    d.aia_dup_modificato_da = utente_id
+    sessione.flush()
+    core.audit.registra(sessione, MODULO, "duplicati", d.aia_dup_id, AzioneAudit.MODIFICA, prima, _riga(d), utente_id)
+
+
+def conferma_duplicato(sessione: Session, duplicato_id: uuid.UUID, utente_id: uuid.UUID | None = None) -> DuplicatoInfo:
+    """L'operatore conferma il doppione: la scheda passa a "duplicato rilevato" (in Anagrafiche)."""
+    d = _duplicato_da_decidere(sessione, duplicato_id)
+    anagrafiche.imposta_stato_validazione(
+        sessione,
+        d.aia_dup_riferimento_id,
+        StatoValidazione.DUPLICATO_RILEVATO,
+        "Doppione confermato dall'operatore",
+        utente_id,
+        d.aia_dup_simile_riferimento_id,
+    )
+    _decidi_duplicato(sessione, d, StatoDuplicato.CONFERMATO, utente_id)
+    return _info_duplicato(d)
+
+
+def escludi_duplicato(sessione: Session, duplicato_id: uuid.UUID, utente_id: uuid.UUID | None = None) -> DuplicatoInfo:
+    """L'operatore dice che non è un doppione. Lo stato della scheda lo decide l'operatore in Anagrafiche."""
+    d = _duplicato_da_decidere(sessione, duplicato_id)
+    _decidi_duplicato(sessione, d, StatoDuplicato.ESCLUSO, utente_id)
+    return _info_duplicato(d)
+
+
+# ---------------------------------------------------------------------
+# Esecuzioni a mano
+# ---------------------------------------------------------------------
+
+
+def rilancia(sessione: Session, agente: Agente, riferimento_id: uuid.UUID) -> EsecuzioneInfo:
+    """Riesegue subito un agente su una scheda (pulsante "Rilancia")."""
+    agente = Agente(agente)
+    if agente not in _AGENTI:
+        raise ErroreAgentiIA(f"L'agente {agente.value} non si rilancia a mano")
+    _modulo, esegui = _AGENTI[agente]
+    e = esegui(sessione, riferimento_id, "rilancio manuale")
+    if e is None:
+        raise NonTrovato("Scheda non trovata o archiviata")
+    return _info_esecuzione(e)
+
+
+def _schede_da_verificare(sessione: Session) -> list[uuid.UUID]:
+    ids: list[uuid.UUID] = []
+    salta = 0
+    while True:
+        pagina = anagrafiche.cerca_soggetti(
+            sessione, FiltriSoggetti(stato_validazione=StatoValidazione.DA_VERIFICARE, limite=PAGINA, salta=salta)
+        )
+        ids.extend(s.id for s in pagina)
+        if len(pagina) < PAGINA:
+            return ids
+        salta += PAGINA
+
+
+def stima_ricontrollo(sessione: Session, agente: Agente = Agente.DATA_QUALITY_ANAGRAFICHE) -> StimaRicontrollo:
+    """Quante schede verrebbero ricontrollate e il costo massimo stimato, da mostrare prima di partire."""
+    agente = Agente(agente)
+    if agente != Agente.DATA_QUALITY_ANAGRAFICHE:
+        raise ErroreAgentiIA(f"Ricontrollo non previsto per l'agente {agente.value}")
+    schede = len(_schede_da_verificare(sessione))
+    return StimaRicontrollo(agente=agente, schede=schede, costo_stimato_euro=round(schede * COSTO_STIMATO_PER_SCHEDA, 2))
+
+
+def ricontrolla_tutti(sessione: Session, agente: Agente = Agente.DATA_QUALITY_ANAGRAFICHE) -> StimaRicontrollo:
+    """Ricontrollo una tantum: mette in coda tutte le schede "da verificare", elaborate una alla volta."""
+    agente = Agente(agente)
+    stima = stima_ricontrollo(sessione, agente)
+    for soggetto_id in _schede_da_verificare(sessione):
+        core.eventi.pubblica(
+            sessione,
+            events.RICONTROLLO_RICHIESTO,
+            {"agente": agente.value, "riferimento_id": soggetto_id, "origine": "ricontrollo una tantum"},
+        )
+    return stima

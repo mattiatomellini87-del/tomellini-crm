@@ -1,0 +1,160 @@
+"""Oggetti pubblici del modulo Agenti IA (PUBBLICO)."""
+
+import uuid
+from datetime import datetime
+from enum import StrEnum
+
+from pydantic import BaseModel, Field
+
+
+class Agente(StrEnum):
+    DATA_QUALITY_ANAGRAFICHE = "data_quality_anagrafiche"
+
+
+class StatoEsecuzione(StrEnum):
+    IN_CORSO = "in_corso"
+    COMPLETATA = "completata"
+    ERRORE = "errore"
+
+
+class FonteModifica(StrEnum):
+    CALCOLO = "calcolo"
+    VIES = "vies"
+    IA = "ia"
+
+
+class StatoModifica(StrEnum):
+    APPLICATA = "applicata"
+    DA_CONFERMARE = "da_confermare"
+    CONFERMATA = "confermata"
+    RIFIUTATA = "rifiutata"
+
+
+class StatoDuplicato(StrEnum):
+    DA_VALUTARE = "da_valutare"
+    CONFERMATO = "confermato"
+    ESCLUSO = "escluso"
+
+
+class EsecuzioneInfo(BaseModel):
+    id: uuid.UUID
+    agente: str
+    modulo: str
+    riferimento_id: uuid.UUID
+    stato: StatoEsecuzione
+    esito: str | None = None
+    log: str | None = None
+    uscita: dict | None = None
+    modello: str | None = None
+    durata_ms: int | None = None
+    errore: str | None = None
+    creato_il: datetime
+
+
+class ModificaInfo(BaseModel):
+    id: uuid.UUID
+    esecuzione_id: uuid.UUID
+    agente: str
+    modulo: str
+    riferimento_id: uuid.UUID
+    campo: str
+    valore_prima: str | None = None
+    valore_nuovo: str | None = None
+    fonte: FonteModifica
+    certezza: int | None = None
+    stato: StatoModifica
+    deciso_da: uuid.UUID | None = None
+    deciso_il: datetime | None = None
+    creato_il: datetime
+
+
+class DuplicatoInfo(BaseModel):
+    id: uuid.UUID
+    esecuzione_id: uuid.UUID
+    riferimento_id: uuid.UUID
+    simile_riferimento_id: uuid.UUID
+    motivo: str | None = None
+    punteggio: int
+    certo: bool
+    stato: StatoDuplicato
+    deciso_da: uuid.UUID | None = None
+    creato_il: datetime
+
+
+class ProposteDaConfermare(BaseModel):
+    modifiche: list[ModificaInfo] = []
+    duplicati: list[DuplicatoInfo] = []
+
+
+class RichiestaRilancio(BaseModel):
+    agente: Agente = Agente.DATA_QUALITY_ANAGRAFICHE
+    riferimento_id: uuid.UUID
+
+
+class StimaRicontrollo(BaseModel):
+    agente: Agente
+    schede: int
+    costo_stimato_euro: float = Field(description="Stima indicativa del costo del modello IA")
+
+
+# ---------- Risposta del modello IA per l'agente Data Quality (specifica 08, §4.1) ----------
+
+
+class PropostaIA(BaseModel):
+    campo: str
+    valore: str
+    certezza: int = Field(ge=0, le=100)
+    spiegazione: str | None = None
+
+
+class DuplicatoIA(BaseModel):
+    soggetto_id: uuid.UUID
+    certezza: int = Field(ge=0, le=100)
+    motivo: str | None = None
+
+
+class RispostaDataQuality(BaseModel):
+    esito: str
+    certezza_esito: int = Field(ge=0, le=100)
+    motivo: str
+    proposte: list[PropostaIA] = []
+    duplicati: list[DuplicatoIA] = []
+
+
+SCHEMA_RISPOSTA_DATA_QUALITY: dict = {
+    "type": "object",
+    "additionalProperties": False,
+    "required": ["esito", "certezza_esito", "motivo", "proposte", "duplicati"],
+    "properties": {
+        "esito": {"type": "string", "enum": ["verificato", "duplicato_rilevato", "richiede_revisione"]},
+        "certezza_esito": {"type": "integer", "minimum": 0, "maximum": 100},
+        "motivo": {"type": "string"},
+        "proposte": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "additionalProperties": False,
+                "required": ["campo", "valore", "certezza", "spiegazione"],
+                "properties": {
+                    "campo": {"type": "string", "enum": ["ragione_sociale", "nome", "cognome"]},
+                    "valore": {"type": "string"},
+                    "certezza": {"type": "integer", "minimum": 0, "maximum": 100},
+                    "spiegazione": {"type": "string"},
+                },
+            },
+        },
+        "duplicati": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "additionalProperties": False,
+                "required": ["soggetto_id", "certezza", "motivo"],
+                "properties": {
+                    "soggetto_id": {"type": "string"},
+                    "certezza": {"type": "integer", "minimum": 0, "maximum": 100},
+                    "motivo": {"type": "string"},
+                },
+            },
+        },
+    },
+}

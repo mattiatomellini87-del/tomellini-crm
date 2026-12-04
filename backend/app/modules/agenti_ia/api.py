@@ -1,0 +1,90 @@
+"""Endpoint HTTP del modulo Agenti IA (prefisso /api/agenti-ia).
+
+Permessi:
+- log delle esecuzioni: tutti i ruoli (come la scheda del soggetto);
+- proposte, doppioni e rilancio: Amministratore, Ufficio e Agente (chi può modificare le anagrafiche);
+- ricontrollo una tantum di tutte le schede: solo Amministratore.
+"""
+
+import uuid
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy.orm import Session
+
+from app.core.db import get_sessione
+from app.core.schemas import Ruolo, UtenteInfo
+from app.core.service import ErroreCore, richiede_ruolo, utente_corrente
+from app.modules.agenti_ia import service
+from app.modules.agenti_ia.schemas import (
+    Agente,
+    DuplicatoInfo,
+    EsecuzioneInfo,
+    ModificaInfo,
+    ProposteDaConfermare,
+    RichiestaRilancio,
+    StimaRicontrollo,
+)
+from app.modules.anagrafiche import service as anagrafiche
+
+router = APIRouter(prefix="/api/agenti-ia", tags=["agenti_ia"])
+
+Sessione = Annotated[Session, Depends(get_sessione)]
+Lettura = Annotated[UtenteInfo, Depends(utente_corrente)]
+Operatore = Annotated[UtenteInfo, Depends(richiede_ruolo(Ruolo.UFFICIO, Ruolo.AGENTE))]
+Amministratore = Annotated[UtenteInfo, Depends(richiede_ruolo())]
+
+
+def _esegui(funzione, *args, **kwargs):
+    """Traduce gli errori del service in risposte HTTP."""
+    try:
+        return funzione(*args, **kwargs)
+    except (service.NonTrovato, anagrafiche.NonTrovato) as e:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e)) from e
+    except (service.ErroreAgentiIA, anagrafiche.ErroreAnagrafiche, ErroreCore) as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e)) from e
+
+
+@router.get("/esecuzioni/{modulo}/{riferimento_id}", response_model=list[EsecuzioneInfo])
+def esecuzioni(modulo: str, riferimento_id: uuid.UUID, sessione: Sessione, _u: Lettura):
+    return service.esecuzioni_di(sessione, modulo, riferimento_id)
+
+
+@router.get("/proposte", response_model=ProposteDaConfermare)
+def proposte(sessione: Sessione, _u: Operatore, modulo: str | None = None):
+    return service.proposte_da_confermare(sessione, modulo)
+
+
+@router.post("/proposte/{modifica_id}/conferma", response_model=ModificaInfo)
+def conferma(modifica_id: uuid.UUID, sessione: Sessione, utente: Operatore):
+    return _esegui(service.conferma_proposta, sessione, modifica_id, utente.id)
+
+
+@router.post("/proposte/{modifica_id}/rifiuta", response_model=ModificaInfo)
+def rifiuta(modifica_id: uuid.UUID, sessione: Sessione, utente: Operatore):
+    return _esegui(service.rifiuta_proposta, sessione, modifica_id, utente.id)
+
+
+@router.post("/duplicati/{duplicato_id}/conferma", response_model=DuplicatoInfo)
+def conferma_doppione(duplicato_id: uuid.UUID, sessione: Sessione, utente: Operatore):
+    return _esegui(service.conferma_duplicato, sessione, duplicato_id, utente.id)
+
+
+@router.post("/duplicati/{duplicato_id}/escludi", response_model=DuplicatoInfo)
+def escludi_doppione(duplicato_id: uuid.UUID, sessione: Sessione, utente: Operatore):
+    return _esegui(service.escludi_duplicato, sessione, duplicato_id, utente.id)
+
+
+@router.post("/rilancia", response_model=EsecuzioneInfo)
+def rilancia(richiesta: RichiestaRilancio, sessione: Sessione, _u: Operatore):
+    return _esegui(service.rilancia, sessione, richiesta.agente, richiesta.riferimento_id)
+
+
+@router.get("/ricontrollo/stima", response_model=StimaRicontrollo)
+def stima_ricontrollo(sessione: Sessione, _u: Amministratore, agente: Agente = Agente.DATA_QUALITY_ANAGRAFICHE):
+    return _esegui(service.stima_ricontrollo, sessione, agente)
+
+
+@router.post("/ricontrollo", response_model=StimaRicontrollo, status_code=status.HTTP_202_ACCEPTED)
+def ricontrolla_tutti(sessione: Sessione, _u: Amministratore, agente: Agente = Agente.DATA_QUALITY_ANAGRAFICHE):
+    return _esegui(service.ricontrolla_tutti, sessione, agente)
