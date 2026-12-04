@@ -151,7 +151,9 @@ Testi standard da scegliere quando si prepara una versione. Il testo scelto vien
 - L'agente si propone in automatico dall'agente del cliente (`agenti.service`), modificabile.
 
 ### 4.2 Righe
-- "Aggiungi prodotto" apre il Configuratore; al ritorno arriva una configurazione prezzata (`configuratore.service`), salvata come riga con la sua copia (snapshot).
+- "Aggiungi prodotto" apre il Configuratore, che crea o riapre la configurazione con `configuratore.service.salva_configurazione(dati)`. Preventivi legge poi la configurazione prezzata a listino con `get_configurazione(cfg_cnf_id)` e la salva come riga, con la sua copia (snapshot) e il riferimento `pre_rig_cfg_cnf_id`.
+- Al primo invio della versione, per ogni configurazione usata si chiama `segna_in_uso(cfg_cnf_id)`: da lì la configurazione non si modifica più (si cambia solo creandone una nuova versione nel Configuratore).
+- Il prezzo consigliato dall'agente IA del Configuratore è solo un suggerimento: nella riga entra sempre il prezzo di listino.
 - Righe libere, titoli di sezione e righe di solo testo per voci fuori catalogo.
 - Il prezzo proposto dal Configuratore si può cambiare: restano visibili sia il prezzo di listino sia quello applicato.
 - Totali, sconti e IVA si ricalcolano a ogni modifica.
@@ -193,20 +195,20 @@ qualsiasi stato non firmato ──▶ archiviato (cancellazione logica)
 
 ### 4.5 Invio
 - Dalla scheda: "Invia" → scelta del canale (email, WhatsApp o entrambi) e del recapito tra quelli del cliente.
-- L'invio passa da `core.messaggi.invia(...)`, implementato da Integrazioni. Il modulo non parla mai direttamente con la posta o con WhatsApp.
+- L'invio passa da `core.service.messaggi().invia_messaggio(RichiestaMessaggio)` (schema in `core.schemas`: canale, destinatario, oggetto, testo, allegati come `cor_doc_id`, modello Meta e parametri, `modulo_origine="preventivi"`, `riferimento_id=pre_ver_id`), implementato da Integrazioni; restituisce l'id esterno salvato in `pre_inv_id_esterno`. Il modulo non parla mai direttamente con la posta o con WhatsApp.
 - Email: PDF in allegato più il link per firmare, inviata dalla casella `commerciale@tomellini.com` (Aruba).
 - WhatsApp: messaggio con il link per firmare **e** il PDF in allegato. Meta richiede un **modello di messaggio approvato** per scrivere a chi non ci ha scritto nelle ultime 24 ore: il modello va registrato da Integrazioni.
 - Ogni invio resta nello storico con il suo stato (in coda, inviato, consegnato, letto, errore).
 - "Consegnato a mano": si registra l'invio senza spedire nulla (es. preventivo stampato).
 
 ### 4.6 Firma
-- Insieme all'invio si apre una richiesta di firma tramite `core.firma`, implementata da Integrazioni (specifica 07, punto 4.6), con nome e cellulare del firmatario. La pagina di firma è del CRM, senza servizi esterni.
+- Insieme all'invio si apre una richiesta di firma con `core.service.firma().avvia_firma(RichiestaFirma)` (schema in `core.schemas`: `cor_doc_id` del PDF, nome e cellulare del firmatario, scadenza, `modulo_origine="preventivi"`, `riferimento_id=pre_ver_id`), implementata da Integrazioni; l'id restituito va in `pre_fir_id_esterno` (specifica 07, punto 4.6), con nome e cellulare del firmatario. La pagina di firma è del CRM, senza servizi esterni.
 - Il link personale arriva su WhatsApp e scade insieme alla validità della versione (`pre_ver_valida_fino`).
 - Il cliente apre il link, legge il PDF, preme "Ricevi il codice" e riceve su WhatsApp un **codice di 6 cifre** valido 10 minuti (massimo 5 tentativi); lo inserisce e conferma con "Accetto e firmo". Oppure rifiuta indicando un motivo.
 - Integrazioni crea il **PDF firmato**: il documento originale più una pagina di attestazione con le prove (impronta SHA-256 del PDF, date e ore, cellulare, id del messaggio WhatsApp, IP e browser, dichiarazione accettata). Lo salva in `core.documenti` e lo manda al cliente su WhatsApp.
 - Natura legale: **firma elettronica semplice**.
 - Ricevuto l'esito, il modulo collega il PDF firmato in `pre_fir_cor_doc_id`, segna versione e preventivo come firmati e pubblica `preventivi.preventivo_firmato`.
-- Quando si crea una nuova versione o si archivia il preventivo, una richiesta di firma ancora aperta viene annullata tramite `core.firma`.
+- Quando si crea una nuova versione o si archivia il preventivo, una richiesta di firma ancora aperta viene annullata con `core.service.firma().annulla(pre_fir_id_esterno)`.
 
 Il cliente può accettare in tre modi, tutti validi allo stesso modo per il CRM:
 
@@ -251,9 +253,9 @@ Il cliente può accettare in tre modi, tutti validi allo stesso modo per il CRM:
 
 ### Usa da altri moduli
 - `anagrafiche.service`: `get_soggetto`, recapiti e indirizzi del cliente, lettura di un contatto della timeline per collegare l'email o il PDF di accettazione
-- `agenti.service`: agente del cliente (nome della funzione da fissare in 02)
-- `configuratore.service`: apertura e prezzatura della configurazione (nomi da fissare in 03)
-- `core.documenti`, `core.messaggi`, `core.firma`, `core.eventi`, `core.audit`
+- `agenti.service`: `agente_del_cliente(ana_sog_id)`, facoltativo; finché il modulo Agenti è in pausa non si chiama e l'agente si sceglie a mano
+- `configuratore.service`: `salva_configurazione(dati)`, `get_configurazione(cfg_cnf_id)`, `segna_in_uso(cfg_cnf_id)`
+- `core.service`: `documenti`, `messaggi().invia_messaggio`, `firma().avvia_firma` / `firma().annulla`, `eventi`, `audit`; schemi `RichiestaMessaggio` e `RichiestaFirma` da `core.schemas`
 
 ## 7. Eventi pubblicati e ascoltati
 
@@ -266,9 +268,13 @@ Il cliente può accettare in tre modi, tutti validi allo stesso modo per il CRM:
 | `preventivi.preventivo_rifiutato` | rifiuto del cliente | pre_pre_id, pre_ver_id, motivo |
 | `preventivi.preventivo_scaduto` | validità superata | pre_pre_id, pre_ver_id |
 
-### Ascoltati (da definire con Core)
-- esito della firma (firmata / rifiutata) pubblicato tramite `core.firma`
-- aggiornamento di stato dei messaggi inviati tramite `core.messaggi`
+### Ascoltati
+Costanti in `core.events`, pubblicati da Integrazioni per conto del Core. Preventivi considera solo quelli con `modulo_origine = "preventivi"`.
+| Evento | Dati | Cosa fa Preventivi |
+|---|---|---|
+| `core.firma_completata` | firma_id, cor_doc_id_firmato, data_ora, modulo_origine, riferimento_id | collega il PDF firmato in `pre_fir_cor_doc_id`, segna versione e preventivo come firmati, pubblica `preventivo_firmato` |
+| `core.firma_rifiutata` | firma_id, motivo, data_ora, modulo_origine, riferimento_id | salva il motivo, segna versione e preventivo come rifiutati, pubblica `preventivo_rifiutato` |
+| `core.messaggio_aggiornato` | id_esterno, canale, stato (inviato / consegnato / letto / errore), data_ora, errore, modulo_origine, riferimento_id | aggiorna `pre_inv_stato` ed eventualmente `pre_inv_errore` dell'invio con quell'id esterno |
 
 ## 8. Decisioni prese
 
@@ -289,6 +295,7 @@ Il cliente può accettare in tre modi, tutti validi allo stesso modo per il CRM:
 - 04/12/2026 — Su WhatsApp si mandano sia il PDF sia il link per firmare.
 - 04/12/2026 — L'import dei preventivi esistenti si farà più avanti, fuori da questa versione.
 - 04/12/2026 — Sulla versione in bozza c'è il controllo del margine previsto dell'agente IA (specifica 08 §4.2): solo avviso, non blocca l'invio.
+- 04/12/2026 — Allineati i nomi di funzioni ed eventi a Core (in main) e Configuratore (specifica 03).
 - 04/12/2026 — Il riferimento alla configurazione si chiama `pre_rig_cfg_cnf_id` (tabella `configuratore.configurazioni`); il nome provvisorio non è mai arrivato nel database.
 
 ## 9. Domande aperte
@@ -296,8 +303,6 @@ Il cliente può accettare in tre modi, tutti validi allo stesso modo per il CRM:
 Nessuna.
 
 ### Punti da concordare con gli altri moduli (non si modificano da qui)
-- **Core (00):** firme di `core.messaggi.invia` e `core.firma.richiedi_firma`, e gli eventi con cui comunicano esito della firma e stato dei messaggi.
 - **Integrazioni (07):** modelli di messaggio WhatsApp approvati da Meta per invio del preventivo e promemoria di scadenza (il codice di firma è già previsto in 07).
-- **Configuratore (03):** funzioni `salva_configurazione`, `get_configurazione` (prezzo di listino) e `segna_in_uso` da chiamare all'invio; tabella `configuratore.configurazioni` (`cfg_cnf_id`).
 - **Agenti (02):** funzione che restituisce l'agente del cliente; ascolto di `preventivo_firmato` per le provvigioni.
 - **Commesse (05):** ascolto di `preventivo_firmato` e uso di `get_versione_firmata`.
