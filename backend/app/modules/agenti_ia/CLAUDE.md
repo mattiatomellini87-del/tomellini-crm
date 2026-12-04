@@ -21,6 +21,7 @@
 | agenti_ia.modifiche | `aia_mod_` |
 | agenti_ia.duplicati | `aia_dup_` |
 | agenti_ia.analisi_economiche | `aia_ane_` |
+| agenti_ia.tempi_riferimento | `aia_tem_` |
 
 Esecuzioni, modifiche e duplicati sono comuni a tutti gli agenti. Una tabella nuova per un agente va aggiunta al registro in CLAUDE.md generale, previa approvazione.
 

@@ -170,6 +170,7 @@ Formato: `<mod>_<tab>_<nome>`, dove `<mod>` e `<tab>` sono codici di 3 lettere.
 | agenti_ia.modifiche | `mod` | `aia_mod_` |
 | agenti_ia.duplicati | `dup` | `aia_dup_` |
 | agenti_ia.analisi_economiche | `ane` | `aia_ane_` |
+| agenti_ia.tempi_riferimento | `tem` | `aia_tem_` |
 
 **Colonne di riferimento**: prefisso della tabella + nome completo della colonna di arrivo.
 - `ana_con_ana_sog_id` → contatto che punta a `ana_sog_id`

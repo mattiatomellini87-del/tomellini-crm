@@ -97,6 +97,21 @@ Stima economica di un preventivo o di una commessa, e confronto con i costi real
 | `aia_ane_scostamenti` | jsonb | solo per `chiusura`: stima contro costi reali, per voce |
 | `aia_ane_stato` | testo | attuale / superata |
 
+### agenti_ia.tempi_riferimento — prefisso `aia_tem_`
+Tempi tipici di officina e di cantiere per tipo di prodotto, usati dall'agente di controllo economico. Valori iniziali ricercati da Claude su prezzari regionali e fonti pubbliche; modificabili dall'Amministratore; corretti nel tempo con i costi reali delle commesse chiuse. Una riga non si cancella: si archivia.
+| Colonna | Tipo | Note |
+|---|---|---|
+| `aia_tem_id` | uuid | chiave primaria |
+| `aia_tem_categoria` | testo | es. serramento alluminio, cancello, scala |
+| `aia_tem_descrizione` | testo | cosa comprende (lavorazioni, posa) |
+| `aia_tem_unita` | testo | m², m, pz… |
+| `aia_tem_ore_officina` | numerico(10,2) | ore per unità |
+| `aia_tem_ore_cantiere` | numerico(10,2) | ore per unità |
+| `aia_tem_fonte` | testo | ricerca_iniziale / amministratore / storico |
+| `aia_tem_riferimento` | testo | da dove viene il valore (es. prezzario e voce) |
+| `aia_tem_campioni` | intero | commesse chiuse usate per correggere il valore |
+| `aia_tem_stato` | testo | attivo / archiviato |
+
 ## 4. Agenti
 
 ### 4.1 Data Quality Anagrafiche (`data_quality_anagrafiche`)
@@ -148,7 +163,7 @@ Stima economica di un preventivo o di una commessa, e confronto con i costi real
 | Passo | Chi |
 |---|---|
 | Prodotti venduti, quantità e ricavo | codice, da `preventivi.service.get_versione` / `get_versione_firmata` |
-| Materia prima, ore officina, ore cantiere di ogni prodotto | prima i dati certi (distinta del Configuratore, se esiste; media delle commesse chiuse simili); **l'IA stima solo quello che manca**, in base al preventivo, con una certezza 0-100 per ogni valore |
+| Materia prima, ore officina, ore cantiere di ogni prodotto | prima i dati certi (distinta del Configuratore, se esiste); poi i **tempi di riferimento** (`tempi_riferimento`) per la categoria del prodotto; **l'IA** sceglie la categoria, adatta i tempi alla descrizione e alle misure del preventivo e stima la materia prima, con una certezza 0-100 per ogni valore |
 | Calcolo (`calcola_margine_commessa`) | **solo codice**, mai l'IA |
 | Livello di rischio e voce critica | codice |
 | Spiegazione per l'ufficio | IA |
@@ -183,7 +198,7 @@ Le percentuali nelle frasi si prendono dai parametri usati nel calcolo, così re
 
 **Parametri**: tariffa officina 35 €/h, tariffa cantiere 35 €/h, costi generali 10%, utile target 20% sui costi totali. L'agente non li cambia mai: li legge da `commesse.service.parametri_economici(...)` (impostazioni generali di Commesse, con eventuale eccezione sulla singola commessa autorizzata dall'Amministratore) e li salva in `aia_ane_parametri`. Per il preventivo non ancora firmato si usano le impostazioni generali.
 
-**Confronto alla chiusura**: materia prima stimata contro costi `materiali` reali, ore cantiere stimate contro costi `manodopera` reali; le ore officina non sono registrate da nessun modulo e restano solo stimate. Gli scostamenti alimentano lo storico usato per le stime successive.
+**Confronto alla chiusura**: materia prima stimata contro costi `materiali` reali, ore cantiere stimate contro costi `manodopera` reali; le ore officina non sono registrate da nessun modulo e restano solo stimate. Gli scostamenti alimentano lo storico: le ore di cantiere reali correggono i tempi di riferimento della categoria (media pesata, `aia_tem_fonte = storico`), visibile e modificabile dall'Amministratore.
 
 **Schema della risposta JSON del modello** (solo stime e spiegazione, mai il calcolo)
 ```json
@@ -274,6 +289,7 @@ Ascoltati
 10. (04/12/2026) Obiettivo: utile pari al 20% dei costi totali della commessa; costi generali 10% del costo diretto.
 11. (04/12/2026) Stime IA con certezza ≤ 80%: commessa `da_verificare`. Livelli di rischio basso / medio / alto. Ogni livello ha nell'interfaccia un colore e una descrizione del significato.
 12. (04/12/2026) Controllo anche sul preventivo prima dell'invio (solo avviso) e confronto con i costi reali alla chiusura.
+13. (04/12/2026) Nessun modulo ha ore di officina e di cantiere per prodotto: si usa una tabella di tempi di riferimento ricercata da Claude, modificabile dall'Amministratore e corretta dallo storico.
 
 ## 11. Domande aperte
 
