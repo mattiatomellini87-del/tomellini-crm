@@ -177,6 +177,19 @@ Formato: `<mod>_<tab>_<nome>`, dove `<mod>` e `<tab>` sono codici di 3 lettere.
 | agenti_ia.duplicati | `dup` | `aia_dup_` |
 | agenti_ia.analisi_economiche | `ane` | `aia_ane_` |
 | agenti_ia.tempi_riferimento | `tem` | `aia_tem_` |
+| configuratore.categorie | `cat` | `cfg_cat_` |
+| configuratore.prodotti | `prd` | `cfg_prd_` |
+| configuratore.opzioni | `opz` | `cfg_opz_` |
+| configuratore.valori | `val` | `cfg_val_` |
+| configuratore.regole | `reg` | `cfg_reg_` |
+| configuratore.materiali | `mat` | `cfg_mat_` |
+| configuratore.prezzi_materiali | `pma` | `cfg_pma_` |
+| configuratore.distinte | `dst` | `cfg_dst_` |
+| configuratore.listini | `lis` | `cfg_lis_` |
+| configuratore.prezzi | `prz` | `cfg_prz_` |
+| configuratore.configurazioni | `cnf` | `cfg_cnf_` |
+| configuratore.configurazioni_righe | `cri` | `cfg_cri_` |
+| configuratore.configurazioni_distinte | `cdi` | `cfg_cdi_` |
 
 **Colonne di riferimento**: prefisso della tabella + nome completo della colonna di arrivo.
 - `ana_con_ana_sog_id` → contatto che punta a `ana_sog_id`
