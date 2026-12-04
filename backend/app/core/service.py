@@ -492,7 +492,13 @@ def _salva(
     _eventi_pubblica(
         sessione,
         events.DOCUMENTO_SALVATO,
-        {"documento_id": d.cor_doc_id, "modulo": modulo, "riferimento_id": riferimento_id},
+        {
+            "documento_id": d.cor_doc_id,
+            "modulo": modulo,
+            "riferimento_id": riferimento_id,
+            "estensione": estensione,
+            "da_convertire": stato_conversione == StatoConversione.IN_CORSO,
+        },
     )
     return d
 
@@ -508,7 +514,8 @@ def _documenti_salva(
 ) -> uuid.UUID:
     """Salva un file sul volume e ne registra i metadati. Restituisce cor_doc_id.
 
-    I file DWG e DXF vengono messi in coda per la conversione in PDF.
+    I file DWG e DXF restano "in_corso": li converte Integrazioni dalla sua coda,
+    partendo dall'evento core.documento_salvato (da_convertire = True).
     """
     return _salva(sessione, file, modulo, nome_originale, riferimento_id, utente_id, mime, None).cor_doc_id
 
@@ -546,8 +553,66 @@ def _documenti_archivia(sessione: Session, documento_id: uuid.UUID, utente_id: u
     )
 
 
+def _documenti_leggi(sessione: Session, documento_id: uuid.UUID) -> bytes:
+    """Contenuto del file. Serve a Integrazioni per convertirlo: solo il Core accede al volume."""
+    d = repository.documento_per_id(sessione, documento_id)
+    if not d:
+        raise ErroreCore("Documento non trovato")
+    return Path(d.cor_doc_percorso).read_bytes()
+
+
+def _documenti_registra_conversione(
+    sessione: Session,
+    documento_id: uuid.UUID,
+    pdf: bytes | None,
+    errore: str | None = None,
+    utente_id: uuid.UUID | None = None,
+) -> uuid.UUID | None:
+    """Esito della conversione in PDF, chiamata da Integrazioni. Restituisce il cor_doc_id del PDF.
+
+    Con `pdf` il Core salva il PDF collegato all'originale e imposta "riuscita";
+    senza `pdf` imposta "non_riuscita". Se l'esito è già registrato non fa nulla
+    e restituisce il PDF esistente (o None), così Integrazioni può riprovare senza doppioni.
+    """
+    d = repository.documento_per_id(sessione, documento_id)
+    if not d:
+        raise ErroreCore("Documento non trovato")
+    if d.cor_doc_stato_conversione != StatoConversione.IN_CORSO:
+        esistente = repository.pdf_convertito(sessione, d.cor_doc_id)
+        return esistente.cor_doc_id if esistente else None
+
+    prima = {"cor_doc_stato_conversione": d.cor_doc_stato_conversione}
+    pdf_id = None
+    if pdf:
+        nome_pdf = Path(d.cor_doc_nome_originale).stem + ".pdf"
+        pdf_id = _salva(
+            sessione, pdf, d.cor_doc_modulo, nome_pdf, d.cor_doc_riferimento_id,
+            utente_id, "application/pdf", d.cor_doc_id,
+        ).cor_doc_id
+        esito = StatoConversione.RIUSCITA
+    else:
+        esito = StatoConversione.NON_RIUSCITA
+    d.cor_doc_stato_conversione = esito.value
+    d.cor_doc_modificato_da = utente_id
+    sessione.flush()
+    dopo = {"cor_doc_stato_conversione": esito.value}
+    if errore:
+        dopo["errore"] = errore[:2000]
+    _audit_registra(sessione, "core", "documenti", d.cor_doc_id, AzioneAudit.MODIFICA, prima, dopo, utente_id)
+    _eventi_pubblica(
+        sessione,
+        events.CONVERSIONE_COMPLETATA,
+        {"documento_id": d.cor_doc_id, "pdf_id": pdf_id, "esito": esito.value},
+    )
+    return pdf_id
+
+
 def _documenti_converti_in_sospeso(sessione: Session, limite: int = 10) -> int:
-    """Converte in PDF i documenti in attesa, se Integrazioni ha registrato il convertitore."""
+    """DEPRECATA il 04/12/2026: la conversione passa dalla coda di Integrazioni
+    (documenti.leggi e documenti.registra_conversione). Il Core non la chiama più.
+
+    Converte in PDF i documenti in attesa, se è registrato un convertitore.
+    """
     if "conversioni" not in _servizi:
         return 0
     convertitore: Convertitore = _servizi["conversioni"]
@@ -605,6 +670,8 @@ documenti = SimpleNamespace(
     scarica=_documenti_scarica,
     di=_documenti_di,
     archivia=_documenti_archivia,
+    leggi=_documenti_leggi,
+    registra_conversione=_documenti_registra_conversione,
     converti_in_sospeso=_documenti_converti_in_sospeso,
 )
 
@@ -900,17 +967,18 @@ for _nome in (events.APPUNTAMENTO_CREATO, events.APPUNTAMENTO_MODIFICATO, events
 
 
 # =====================================================================
-# Elaborazione in sottofondo (eventi e conversioni)
+# Elaborazione in sottofondo (eventi)
 # =====================================================================
 
 
 def elabora_in_sottofondo() -> int:
-    """Un giro di elaborazione: conversioni in attesa ed eventi in sospeso. Usata dall'app all'avvio."""
+    """Un giro di elaborazione degli eventi in sospeso. Usata dall'app all'avvio.
+
+    Le conversioni non si fanno più qui: le gestisce Integrazioni dalla sua coda.
+    """
     sessione = nuova_sessione()
     try:
-        fatti = _documenti_converti_in_sospeso(sessione)
-        sessione.commit()
-        fatti += _eventi_elabora(sessione)
+        fatti = _eventi_elabora(sessione)
         sessione.commit()
         return fatti
     except Exception:

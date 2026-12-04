@@ -135,7 +135,7 @@ Collega un contatto ai suoi allegati (un contatto può averne molti).
 
 ### 5.3 Email
 - Si salvano le email in entrata e in uscita con i loro allegati.
-- Fonte: Microsoft 365, **solo la casella condivisa** aziendale, tramite il modulo Integrazioni.
+- Fonte: posta Aruba via IMAP/SMTP, **solo la casella condivisa** aziendale, tramite il modulo Integrazioni.
 - Il soggetto si riconosce dall'indirizzo email del mittente o del destinatario.
 - **File DWG e DXF:** vengono convertiti automaticamente in PDF. Nella scheda si vede il PDF e si può scaricare il file originale.
 - Il programma di conversione e le relative licenze si scelgono nella specifica di Integrazioni.
@@ -145,7 +145,7 @@ Collega un contatto ai suoi allegati (un contatto può averne molti).
 - L'operatore può aggiungere note libere alla timeline.
 
 ### 5.5 Appuntamenti
-- Gli appuntamenti si salvano nel calendario di `core`, sincronizzato con Outlook in entrambe le direzioni.
+- Gli appuntamenti si salvano nel calendario di `core`, consultabile da ogni utente con il suo link .ics personale.
 
 ## 6. Documenti
 
@@ -201,9 +201,9 @@ Richiesta dal modulo Agenti IA (agente "Data Quality", specifica 08), approvata 
 
 1. Timeline: dal più recente in alto, con pulsante per invertire l'ordine.
 2. Telefonate: centralino Yeastar serie S (app Linkus); si registrano anche le chiamate perse in entrata, con esito "persa".
-3. Calendario: nel CRM, sincronizzato con Outlook in entrambe le direzioni.
+3. Calendario: nel CRM, con link .ics personale per ogni utente (aggiornato il 04/12/2026).
 4. WhatsApp: un solo numero aziendale su WhatsApp Business Platform.
-5. Email: Microsoft 365, solo la casella condivisa.
+5. Email: posta Aruba via IMAP/SMTP, solo la casella condivisa (aggiornato il 04/12/2026).
 6. DWG/DXF: programma di conversione e licenze si decidono nella specifica di Integrazioni.
 7. Permessi: tutti i ruoli vedono tutti i soggetti.
 8. Dati esistenti: import da Excel.

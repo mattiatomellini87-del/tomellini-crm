@@ -119,3 +119,42 @@ def test_api_carica_e_scarica(client, token_di):
     assert r.status_code == 200
     assert r.content == b"jpeg-finto"
     assert client.get(f"/api/core/documenti/{doc_id}/file").status_code == 401
+
+
+def test_dwg_in_coda_evento_per_integrazioni(sessione):
+    doc_id = service.documenti.salva(sessione, b"dwg", "anagrafiche", "pianta.dwg")
+    evento = sessione.scalars(
+        select(Evento).where(Evento.cor_eve_nome == events.DOCUMENTO_SALVATO).order_by(Evento.cor_eve_data_ora.desc())
+    ).first()
+    assert evento.cor_eve_dati["documento_id"] == str(doc_id)
+    assert evento.cor_eve_dati["estensione"] == "dwg"
+    assert evento.cor_eve_dati["da_convertire"] is True
+    assert service.documenti.leggi(sessione, doc_id) == b"dwg"
+    # Al caricamento non si converte nulla, nemmeno con un convertitore registrato
+    service.registra_convertitore(ConvertitoreFinto())
+    assert service.documenti.get(sessione, doc_id).stato_conversione == "in_corso"
+
+
+def test_registra_conversione_riuscita_e_idempotente(sessione):
+    riferimento = uuid.uuid4()
+    doc_id = service.documenti.salva(sessione, b"dxf", "anagrafiche", "sezione.dxf", riferimento)
+    pdf_id = service.documenti.registra_conversione(sessione, doc_id, b"%PDF-finto")
+    assert pdf_id is not None
+    assert service.documenti.get(sessione, doc_id).stato_conversione == "riuscita"
+    pdf = service.documenti.get(sessione, pdf_id)
+    assert pdf.origine_id == doc_id and pdf.nome_originale == "sezione.pdf"
+    # Integrazioni riprova: nessun doppione
+    assert service.documenti.registra_conversione(sessione, doc_id, b"%PDF-altro") == pdf_id
+    eventi = sessione.scalars(
+        select(Evento).where(Evento.cor_eve_nome == events.CONVERSIONE_COMPLETATA)
+    ).all()
+    assert len(eventi) == 1
+    assert eventi[0].cor_eve_dati == {"documento_id": str(doc_id), "pdf_id": str(pdf_id), "esito": "riuscita"}
+
+
+def test_registra_conversione_non_riuscita(sessione):
+    doc_id = service.documenti.salva(sessione, b"dwg", "anagrafiche", "rotto.dwg")
+    assert service.documenti.registra_conversione(sessione, doc_id, None, "file danneggiato") is None
+    assert service.documenti.get(sessione, doc_id).stato_conversione == "non_riuscita"
+    assert service.documenti.leggi(sessione, doc_id) == b"dwg"  # l'originale resta
+    assert service.audit.storico(sessione, doc_id)[-1]["dopo"]["errore"] == "file danneggiato"

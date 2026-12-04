@@ -63,6 +63,15 @@ def documenti_creati_dal(sessione: Session, dal, limite: int) -> list[Documento]
     )
 
 
+def pdf_convertito(sessione: Session, origine_id: uuid.UUID) -> Documento | None:
+    return sessione.scalar(
+        select(Documento)
+        .where(Documento.cor_doc_origine_cor_doc_id == origine_id)
+        .order_by(Documento.cor_doc_creato_il.desc())
+        .limit(1)
+    )
+
+
 def documenti_da_convertire(sessione: Session, limite: int) -> list[Documento]:
     return list(
         sessione.scalars(

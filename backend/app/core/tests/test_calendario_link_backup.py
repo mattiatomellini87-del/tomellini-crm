@@ -145,3 +145,12 @@ def test_interfacce_messaggi_e_firma(sessione):
     )
     assert firma_id == f"firma-{documento}"
     service.firma().annulla(firma_id)
+
+
+def test_richiesta_messaggio_chiave_idempotenza():
+    r = RichiestaMessaggio(canale="email", destinatario="a@esempio.test", modulo_origine="preventivi")
+    assert r.chiave_idempotenza is None
+    r = RichiestaMessaggio(
+        canale="email", destinatario="a@esempio.test", modulo_origine="preventivi", chiave_idempotenza="pre-1"
+    )
+    assert r.chiave_idempotenza == "pre-1"

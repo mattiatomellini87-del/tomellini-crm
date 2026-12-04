@@ -164,6 +164,7 @@ class RichiestaMessaggio(BaseModel):
     parametri_modello: list[str] = []
     modulo_origine: str
     riferimento_id: uuid.UUID | None = None
+    chiave_idempotenza: str | None = None  # la stessa chiave non genera un secondo invio
 
 
 class RichiestaFirma(BaseModel):
@@ -201,7 +202,11 @@ class ErroreConversione(Exception):
 
 
 class Convertitore(Protocol):
-    """core.conversioni: converte un file (es. DWG/DXF) in PDF."""
+    """core.conversioni: converte un file (es. DWG/DXF) in PDF.
+
+    DEPRECATA il 04/12/2026: la conversione passa dalla coda di Integrazioni
+    (evento core.documento_salvato -> documenti.leggi -> documenti.registra_conversione).
+    """
 
     def converti_in_pdf(self, contenuto: bytes, estensione: str) -> bytes: ...
 
@@ -228,8 +233,8 @@ class Messaggi(Protocol):
     ) -> str: ...
 
     def invia_messaggio(self, richiesta: RichiestaMessaggio) -> str:
-        """Invia il messaggio e restituisce il suo id esterno. Gli aggiornamenti di stato
-        arrivano con l'evento core.messaggio_aggiornato."""
+        """Registra e invia il messaggio; restituisce subito l'id dell'invio nel CRM (int_inv_id).
+        L'id esterno e gli aggiornamenti di stato arrivano con l'evento core.messaggio_aggiornato."""
         ...
 
 
