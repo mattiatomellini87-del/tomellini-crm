@@ -54,6 +54,7 @@ Un **preventivo** è la pratica (numero, cliente, agente). Ha una o più **versi
 | `pre_pre_stato` | testo | bozza / inviato / firmato / rifiutato / scaduto / archiviato |
 | `pre_pre_corrente_pre_ver_id` | uuid | versione in vigore |
 | `pre_pre_note_interne` | testo | non vanno nel PDF |
+| `pre_pre_variante_di_pre_pre_id` | uuid | facoltativo: preventivo originale di cui questo è una variante in corso d'opera |
 
 ### preventivi.versioni — prefisso `pre_ver_`
 | Colonna | Tipo | Note |
@@ -148,6 +149,7 @@ Testi standard da scegliere quando si prepara una versione. Il testo scelto vien
 ### 4.1 Creazione
 - Da elenco o dalla scheda del cliente in Anagrafiche: "Nuovo preventivo".
 - Il numero si assegna al primo salvataggio (`anno/progressivo`, riparte ogni anno).
+- **Variante in corso d'opera:** su un preventivo firmato c'è il pulsante "Nuova variante". Crea un nuovo preventivo, con numero proprio, per lo stesso cliente e indirizzo del lavoro, con `pre_pre_variante_di_pre_pre_id` = il preventivo originale. Si prepara, invia e firma come ogni altro preventivo. La scheda dell'originale mostra l'elenco delle sue varianti; la scheda della variante mostra il collegamento all'originale.
 - L'agente si propone in automatico dall'agente del cliente (`agenti.service`), modificabile.
 
 ### 4.2 Righe
@@ -248,6 +250,7 @@ Il cliente può accettare in tre modi, tutti validi allo stesso modo per il CRM:
 - `get_versione(pre_ver_id)` — versione con righe, totali e documenti
 - `cerca_preventivi(filtri)` — per stato, cliente, agente, periodo
 - `elenca_preventivi_soggetto(ana_sog_id)` — per la scheda del cliente
+- `get_preventivo` restituisce anche `pre_pre_variante_di_pre_pre_id` e l'elenco delle varianti collegate
 - `get_versione_firmata(pre_pre_id)` — per Commesse: righe, importi, metodo e documento di accettazione
 - In entrambe, ogni riga contiene almeno: `pre_rig_id`, tipo, descrizione, quantità, unità di misura, prezzo applicato, imponibile della riga e copia della configurazione (snapshot). Servono anche all'agente IA di controllo economico (specifica 08).
 
@@ -264,7 +267,7 @@ Il cliente può accettare in tre modi, tutti validi allo stesso modo per il CRM:
 |---|---|---|
 | `preventivi.preventivo_creato` | primo salvataggio | pre_pre_id, ana_sog_id, age_age_id |
 | `preventivi.preventivo_inviato` | invio di una versione | pre_pre_id, pre_ver_id, canale, totale |
-| `preventivi.preventivo_firmato` | firma o accettazione registrata | pre_pre_id, pre_ver_id, ana_sog_id, age_age_id, metodo, totale imponibile, totale, cor_doc_id del documento di accettazione |
+| `preventivi.preventivo_firmato` | firma o accettazione registrata | pre_pre_id, pre_ver_id, ana_sog_id, age_age_id, variante_di_pre_pre_id (vuoto se non è una variante), metodo, totale imponibile, totale, cor_doc_id del documento di accettazione |
 | `preventivi.preventivo_rifiutato` | rifiuto del cliente | pre_pre_id, pre_ver_id, motivo |
 | `preventivi.preventivo_scaduto` | validità superata | pre_pre_id, pre_ver_id |
 
@@ -295,6 +298,7 @@ Costanti in `core.events`, pubblicati da Integrazioni per conto del Core. Preven
 - 04/12/2026 — Su WhatsApp si mandano sia il PDF sia il link per firmare.
 - 04/12/2026 — L'import dei preventivi esistenti si farà più avanti, fuori da questa versione.
 - 04/12/2026 — Sulla versione in bozza c'è il controllo del margine previsto dell'agente IA (specifica 08 §4.2): solo avviso, non blocca l'invio.
+- 04/12/2026 — Una variante in corso d'opera è un nuovo preventivo firmato collegato all'originale (`pre_pre_variante_di_pre_pre_id`); `preventivo_firmato` porta il collegamento, così Commesse aggiunge il ricavo alla commessa esistente.
 - 04/12/2026 — Allineati i nomi di funzioni ed eventi a Core (in main) e Configuratore (specifica 03).
 - 04/12/2026 — Il riferimento alla configurazione si chiama `pre_rig_cfg_cnf_id` (tabella `configuratore.configurazioni`); il nome provvisorio non è mai arrivato nel database.
 
@@ -305,4 +309,4 @@ Nessuna.
 ### Punti da concordare con gli altri moduli (non si modificano da qui)
 - **Integrazioni (07):** modelli di messaggio WhatsApp approvati da Meta per invio del preventivo e promemoria di scadenza (il codice di firma è già previsto in 07).
 - **Agenti (02):** funzione che restituisce l'agente del cliente; ascolto di `preventivo_firmato` per le provvigioni.
-- **Commesse (05):** ascolto di `preventivo_firmato` e uso di `get_versione_firmata`.
+- **Commesse (05):** ascolto di `preventivo_firmato` e uso di `get_versione_firmata`; con `variante_di_pre_pre_id` pieno aggiunge un ricavo "variante" alla commessa esistente.
