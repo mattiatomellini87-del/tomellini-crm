@@ -1,11 +1,11 @@
 # Modulo CANTIERI — Regole
 
-> Codice modulo: `can` · Schema: `cantieri` · Specifica: `docs/specifiche/06-cantieri.md` (BOZZA)
+> Codice modulo: `can` · Schema: `cantieri` · Specifica: `docs/specifiche/06-cantieri.md` (APPROVATA 04/12/2026)
 > Prima leggi il CLAUDE.md generale nella radice del repository.
 
 ## Di cosa si occupa
 - Cantieri collegati alle commesse, con posizione (lat/lng) e stato (aperto/chiuso)
-- Squadre, presenze, foto e note dal cantiere
+- Squadre, presenze (ore per persona, cantiere e giorno), foto e note dal cantiere
 - App ragazzi cantiere (cartella `/app-cantiere`): riconoscimento del cantiere per vicinanza tra quelli aperti
 
 ## Di cosa NON si occupa
@@ -38,10 +38,11 @@ Ogni nuova tabella va aggiunta al registro in CLAUDE.md generale, previa approva
 
 ## Funzioni pubbliche (service.py)
 - `get_cantiere(id)`, `cerca_cantieri(filtri)`
-- `cantieri_di_commessa(com_com_id)`
+- `cantiere_di_commessa(com_com_id)`
 - `crea_cantiere_da_commessa(com_com_id, dati)`
 - `ore_confermate(com_com_id, dal, al)`
 
 ## Eventi
-- Pubblicati: `cantieri.cantiere_creato`, `cantieri.cantiere_aperto`, `cantieri.cantiere_chiuso`, `cantieri.presenza_confermata`, `cantieri.problema_segnalato`, `cantieri.fine_lavori_segnalata`
+- Pubblicati: `cantieri.cantiere_creato`, `cantieri.cantiere_aperto`, `cantieri.cantiere_chiuso`, `cantieri.ore_registrate`, `cantieri.problema_segnalato`, `cantieri.fine_lavori_segnalata`
 - Ascoltati: `commesse.commessa_creata`, `commesse.commessa_chiusa`
+- Usa: `commesse.service.elenco_commesse_aperte()`

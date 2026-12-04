@@ -1,6 +1,6 @@
 # Modulo Cantieri — Specifica
 
-> Stato: BOZZA
+> Stato: APPROVATA (04/12/2026)
 > Codice modulo: `can` · Schema Postgres: `cantieri`
 > Regole del modulo: `backend/app/modules/cantieri/CLAUDE.md`
 > Dipende da: `core`, `anagrafiche`, `commesse`
@@ -14,7 +14,7 @@ Gestire il lavoro sul posto: i cantieri collegati alle commesse, le squadre che 
 1. Cantieri (anagrafica del cantiere, posizione, stato)
 2. Squadre e membri
 3. Pianificazione: quale squadra va su quale cantiere e quando
-4. Presenze e ore (entrata/uscita per persona e cantiere)
+4. Presenze e ore (ore lavorate per persona, cantiere e giorno)
 5. Diario di cantiere: note, foto, problemi, fine lavori
 6. App ragazzi cantiere (PWA, cartella `/app-cantiere`)
 
@@ -40,7 +40,7 @@ Nomi delle colonne secondo CLAUDE.md, sezione 5-bis. Ogni tabella ha anche le 4 
 | `can_can_id` | uuid | chiave primaria |
 | `can_can_codice` | testo | codice leggibile, unico (es. `C-2027-0012`) |
 | `can_can_nome` | testo | nome breve mostrato nell'app (es. "Rossi – Villa Verona") |
-| `can_can_com_com_id` | uuid | commessa (modulo Commesse), senza foreign key |
+| `can_can_com_com_id` | uuid | commessa (modulo Commesse), senza foreign key; unico: una commessa ha un solo cantiere |
 | `can_can_ana_sog_id` | uuid | cliente (modulo Anagrafiche), senza foreign key |
 | `can_can_ana_ind_id` | uuid | indirizzo del cliente da cui è partito, facoltativo |
 | `can_can_via` | testo | indirizzo del cantiere (può essere diverso dalla sede del cliente) |
@@ -89,17 +89,18 @@ Nomi delle colonne secondo CLAUDE.md, sezione 5-bis. Ogni tabella ha anche le 4 
 | `can_pia_note` | testo | |
 
 ### cantieri.presenze — prefisso `can_prs_`
-Una riga per persona, cantiere e ingresso. L'id viene generato dall'app sul telefono: così una presenza registrata senza rete e inviata più volte non crea doppioni.
+Una riga per persona, cantiere e giorno: si registrano le ore lavorate, senza orari di entrata e uscita. Se una persona lavora su due cantieri nello stesso giorno, ci sono due righe. L'id viene generato dall'app sul telefono: così una presenza registrata senza rete e inviata più volte non crea doppioni.
 | Colonna | Tipo | Note |
 |---|---|---|
 | `can_prs_id` | uuid | chiave primaria, generata dall'app |
 | `can_prs_can_can_id` | uuid | cantiere |
 | `can_prs_cor_ute_id` | uuid | persona |
-| `can_prs_entrata_il` | timestamptz | ora reale sul telefono |
-| `can_prs_uscita_il` | timestamptz | vuota finché è in cantiere |
-| `can_prs_pausa_min` | intero | |
+| `can_prs_registrata_da_cor_ute_id` | uuid | chi l'ha registrata, se diverso dalla persona (caposquadra per chi non ha il telefono, o ufficio) |
+| `can_prs_data` | data | giorno lavorato |
+| `can_prs_arrivo_il` | timestamptz | momento del tocco su "Sono arrivato" (solo informativo, non serve a calcolare le ore) |
+| `can_prs_ore` | numerico | ore lavorate quel giorno su quel cantiere (es. 7,5) |
 | `can_prs_modo` | testo | proposto_vicinanza / scelto_a_mano / inserito_ufficio |
-| `can_prs_distanza_m` | intero | distanza dal cantiere al momento dell'entrata (solo il numero, non la posizione) |
+| `can_prs_distanza_m` | intero | distanza dal cantiere al tocco su "Sono arrivato" (solo il numero, non la posizione) |
 | `can_prs_stato` | testo | da_confermare / confermata / corretta |
 | `can_prs_note` | testo | |
 | `can_prs_sincronizzata_il` | timestamptz | quando è arrivata al server |
@@ -112,6 +113,7 @@ Una riga per persona, cantiere e ingresso. L'id viene generato dall'app sul tele
 | `can_dia_cor_ute_id` | uuid | autore |
 | `can_dia_data_ora` | timestamptz | momento reale; il diario si ordina su questo |
 | `can_dia_tipo` | testo | nota / foto / problema / materiale_mancante / fine_lavori |
+| `can_dia_fase` | testo | per le foto: prima / durante / dopo |
 | `can_dia_testo` | testo | |
 | `can_dia_sincronizzata_il` | timestamptz | |
 
@@ -126,12 +128,15 @@ Una riga per persona, cantiere e ingresso. L'id viene generato dall'app sul tele
 
 ### 4.1 Gestionale (ufficio)
 - **Elenco cantieri** con filtri per stato, comune, squadra; mappa con i cantieri aperti.
+- **Nuovo cantiere:** si sceglie la commessa tra quelle aperte (`commesse.service.elenco_commesse_aperte()`); una commessa ha un solo cantiere.
 - **Scheda cantiere:** dati, posizione sulla mappa (si può spostare il segnaposto a mano), commessa e cliente collegati (letti tramite i `service`), squadre pianificate, presenze, diario con foto.
 - **Posizione:** proposta automaticamente dall'indirizzo (geocodifica tramite Integrazioni) e da confermare a mano sulla mappa. Senza posizione confermata un cantiere non può passare ad "aperto".
 - **Squadre e pianificazione:** calendario settimanale squadre × cantieri.
-- **Presenze:** riepilogo per persona/cantiere/periodo, conferma o correzione da parte dell'ufficio (ogni correzione finisce in `core.audit`), esportazione per le paghe.
+- **Presenze:** riepilogo delle ore per persona/cantiere/periodo, conferma o correzione da parte dell'ufficio (ogni correzione finisce in `core.audit`), esportazione. Alla conferma parte l'evento `cantieri.ore_registrate` verso Commesse.
+- **Foto:** visibili solo a ufficio e amministratore, divise in prima / durante / dopo.
 
 ### 4.2 App ragazzi cantiere (PWA)
+- I ragazzi usano il **proprio telefono personale** (Android o iPhone): l'app si installa dal browser, non chiede accesso a contatti, file o altro, solo fotocamera e posizione al momento dell'uso.
 - Login con l'utente di `core` (ruolo "cantiere"); la sessione resta attiva sul telefono.
 - Il ruolo "cantiere" vede tutti i cantieri (decisione del 03/12/2026).
 - **Schermata principale:** un solo grande pulsante "Sono arrivato".
@@ -141,8 +146,9 @@ Una riga per persona, cantiere e ingresso. L'id viene generato dall'app sul tele
   3. Il calcolo della distanza si fa **sul telefono**: la posizione del ragazzo non viene inviata al server.
   4. L'app mostra i cantieri ordinati per distanza: quello entro il raggio è già selezionato, il ragazzo conferma con un tocco. In cima compaiono quelli pianificati per la sua squadra oggi.
   5. Se nessun cantiere è entro il raggio, o il GPS non risponde, o il permesso è negato: elenco completo con ricerca, scelta a mano (`modo = scelto_a_mano`).
-- **Uscita:** pulsante "Esco" (con pausa in minuti). Se ci si dimentica, l'ufficio la corregge; nessun rilevamento automatico.
-- **Diario:** nota, foto dalla fotocamera, segnalazione problema o materiale mancante, "fine lavori".
+- **Ore:** dopo "Sono arrivato" il ragazzo inserisce le ore lavorate oggi su quel cantiere (anche a fine giornata). Se nella stessa giornata passa a un altro cantiere, preme di nuovo "Sono arrivato" e inserisce le ore anche lì. Nessun rilevamento automatico.
+- **Caposquadra:** può registrare la presenza e le ore anche per i ragazzi della sua squadra che non hanno il telefono (`can_prs_registrata_da_cor_ute_id`).
+- **Diario:** nota, foto dalla fotocamera (con fase prima / durante / dopo), segnalazione problema o materiale mancante, "fine lavori". I materiali usati non si registrano.
 - **Senza rete:** presenze, note e foto vengono salvate sul telefono e inviate appena torna la connessione; un'icona mostra quante cose sono in attesa.
 - L'app usa solo gli endpoint di questo modulo (`/api/cantieri/app/...`).
 
@@ -154,15 +160,17 @@ Una riga per persona, cantiere e ingresso. L'id viene generato dall'app sul tele
 ## 5. Cosa NON fa questo modulo
 
 - Non calcola costi e ricavi: comunica le ore confermate a Commesse tramite evento.
+- Non registra i materiali usati: solo la segnalazione di materiale mancante.
+- Non gestisce mezzi e attrezzature.
 - Non gestisce i dati del cliente: li legge da `anagrafiche.service`.
 - Non salva file sul disco: foto e documenti passano da `core.documenti`.
 - Non crea utenti: i ragazzi sono utenti di `core` con ruolo "cantiere".
-- Non calcola le paghe: esporta le presenze confermate.
+- Non calcola le paghe.
 
 ## 6. Funzioni pubbliche (service.py)
 
 - `get_cantiere(id)`, `cerca_cantieri(filtri)`
-- `cantieri_di_commessa(com_com_id)`
+- `cantiere_di_commessa(com_com_id)` — una commessa ha un solo cantiere
 - `crea_cantiere_da_commessa(com_com_id, dati)`
 - `ore_confermate(com_com_id, dal, al)` — riepilogo ore per commessa
 
@@ -170,27 +178,32 @@ Una riga per persona, cantiere e ingresso. L'id viene generato dall'app sul tele
 
 **Pubblicati**
 - `cantieri.cantiere_creato`, `cantieri.cantiere_aperto`, `cantieri.cantiere_chiuso`
-- `cantieri.presenza_confermata` — con ore e cantiere/commessa: Commesse lo usa per il costo della manodopera
+- `cantieri.ore_registrate` — pubblicato quando l'ufficio conferma una presenza; dati: id univoco dell'evento, `com_com_id`, `can_can_id`, data, ore, persona (`cor_ute_id`). Commesse lo usa per il costo della manodopera (salva l'id in `com_cos_id_esterno` per evitare doppioni). Se una presenza confermata viene poi corretta, parte un nuovo evento con un nuovo id e la differenza di ore.
 - `cantieri.problema_segnalato`
 - `cantieri.fine_lavori_segnalata`
 
 **Ascoltati**
 - `commesse.commessa_creata` — propone all'ufficio di creare il cantiere (non lo crea da solo)
+
+**Usati da altri moduli**
+- `commesse.service.elenco_commesse_aperte()` — per scegliere la commessa del nuovo cantiere
 - `commesse.commessa_chiusa` — avvisa se ci sono cantieri ancora aperti
 
 ## 8. Decisioni prese
 
 - 03/12/2026 — Il ruolo "cantiere" vede tutti i cantieri (non solo quelli della propria squadra). Nell'app l'elenco per vicinanza comprende tutti i cantieri aperti; quelli pianificati per la squadra compaiono solo in cima.
+- 04/12/2026 — Una commessa ha un solo cantiere (decisione presa nella specifica 05-commesse).
+- 04/12/2026 — Presenze: solo le ore lavorate nel giorno, senza orari di entrata e uscita.
+- 04/12/2026 — Una persona può lavorare su due cantieri nello stesso giorno: una presenza per ciascun cantiere.
+- 04/12/2026 — Ogni ragazzo registra la propria presenza; il caposquadra può registrarla anche per chi non ha il telefono.
+- 04/12/2026 — Raggio di vicinanza: 300 m di default, modificabile per ogni cantiere.
+- 04/12/2026 — Telefoni personali dei ragazzi.
+- 04/12/2026 — Verifica con il consulente del lavoro: non serve (decisione del titolare). Restano le misure del punto 4.3.
+- 04/12/2026 — Foto visibili solo a ufficio e amministratore, divise in prima / durante / dopo.
+- 04/12/2026 — I materiali usati non si registrano; resta la segnalazione di materiale mancante. Nessun evento `cantieri.materiale_registrato`.
+- 04/12/2026 — Mezzi e attrezzature non servono.
+- 04/12/2026 — Evento verso Commesse: `cantieri.ore_registrate` (nome concordato con la specifica 05).
 
 ## 9. Domande aperte
 
-1. **Commessa e cantiere:** una commessa ha sempre un solo cantiere, o può averne più di uno (es. più edifici o lotti)? Può esistere un cantiere senza commessa (es. assistenza, sopralluogo)?
-2. **Presenze:** serve la timbratura entrata/uscita con orari, o basta "ore lavorate oggi su questo cantiere"? Le presenze servono anche per le paghe (consulente del lavoro) o solo per il costo della commessa?
-3. **Cambio cantiere in giornata:** capita che una squadra vada su due cantieri nello stesso giorno?
-4. **Chi registra:** ogni ragazzo registra la propria presenza, o il caposquadra registra per tutta la squadra?
-5. **Raggio di vicinanza:** va bene 300 m di default, modificabile per cantiere?
-6. **Telefoni:** sono aziendali o personali dei ragazzi? Android, iPhone o entrambi?
-7. **Accordo e informativa:** la lettura della posizione al solo momento dell'arrivo va comunque verificata con il consulente del lavoro (art. 4 Statuto dei lavoratori). Vi occupate voi di questo passaggio?
-8. **Diario e foto:** chi vede le foto del cantiere (solo ufficio, anche agente, anche cliente)? Servono categorie di foto (prima/durante/dopo)?
-9. **Materiali:** i ragazzi devono registrare anche i materiali usati, o resta fuori da questo modulo?
-10. **Mezzi e attrezzature:** serve sapere quali furgoni o attrezzature sono su ciascun cantiere?
+Nessuna. Specifica approvata il 04/12/2026.
