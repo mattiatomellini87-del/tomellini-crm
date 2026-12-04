@@ -9,7 +9,8 @@
 - Calendario (appuntamenti)
 - Audit di tutte le modifiche
 - Sistema di eventi tra moduli
-- Interfacce per servizi esterni (`core.messaggi`, `core.firma`, `core.conversioni`) implementate da Integrazioni
+- Interfacce per servizi esterni implementate da Integrazioni: `core.messaggi`, `core.firma`, `core.conversioni` (DEPRECATA: la conversione passa dalla coda di Integrazioni), `core.calendario_esterno` (non usata per ora), `core.modello_ia`, `core.dati_aziendali`
+- Utenti tecnici senza login (es. Agente IA)
 
 ## Di cosa NON si occupa
 - Nessuna logica di business: niente clienti, preventivi, commesse, cantieri.
