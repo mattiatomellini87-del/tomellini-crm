@@ -55,6 +55,7 @@ Se anche una sola risposta è "no", fermati e chiedi.
 | `cantieri` | Cantieri | `cantieri` | cantieri, squadre, app ragazzi, geolocalizzazione |
 | `agenti` | Agenti | `agenti` | agenti, zone, clienti assegnati, provvigioni |
 | `integrazioni` | Integrazioni | `integrazioni` | WhatsApp, email, centralino, firma, conversioni file |
+| `agenti_ia` | Agenti IA | `agenti_ia` | agenti di intelligenza artificiale (primo: qualità dei dati delle anagrafiche) |
 
 Il `core` non è un modulo di business: contiene solo servizi comuni a tutti.
 
@@ -102,8 +103,10 @@ Il `core` non è un modulo di business: contiene solo servizi comuni a tutti.
    | commesse | core, anagrafiche, preventivi |
    | cantieri | core, anagrafiche, commesse |
    | integrazioni | core e i `service` di tutti gli altri |
+   | agenti_ia | core e i `service` di tutti gli altri |
 
    Nessun modulo di business importa `integrazioni`: per inviare un messaggio o una firma usa le interfacce definite in `core` (es. `core.messaggi.invia(...)`), che `integrazioni` implementa.
+   Nessun modulo importa `agenti_ia`: lavora solo ascoltando eventi e chiamando i `service` degli altri moduli. Le chiamate esterne (modello IA, VIES) passano dalle interfacce di `core`, implementate da `integrazioni`.
    Se serve una dipendenza nel verso opposto, si usa un evento.
 6. **Migrazioni separate:** ogni modulo ha la sua cartella `migrations/` e la sua tabella di versione Alembic dentro il proprio schema.
 7. **Modifiche a più moduli:** proponi prima l'elenco dei file per modulo, aspetta l'approvazione, poi fai un commit separato per ogni modulo.
@@ -141,6 +144,7 @@ Formato: `<mod>_<tab>_<nome>`, dove `<mod>` e `<tab>` sono codici di 3 lettere.
 | commesse | `com` |
 | cantieri | `can` |
 | integrazioni | `int` |
+| agenti_ia | `aia` |
 
 **Codici delle tabelle** (registro unico: ogni nuova tabella va aggiunta qui, previa approvazione)
 
@@ -162,6 +166,9 @@ Formato: `<mod>_<tab>_<nome>`, dove `<mod>` e `<tab>` sono codici di 3 lettere.
 | integrazioni.conversioni | `cnv` | `int_cnv_` |
 | integrazioni.firme | `fir` | `int_fir_` |
 | integrazioni.richieste_ia | `ria` | `int_ria_` |
+| agenti_ia.esecuzioni | `ese` | `aia_ese_` |
+| agenti_ia.modifiche | `mod` | `aia_mod_` |
+| agenti_ia.duplicati | `dup` | `aia_dup_` |
 
 **Colonne di riferimento**: prefisso della tabella + nome completo della colonna di arrivo.
 - `ana_con_ana_sog_id` → contatto che punta a `ana_sog_id`
