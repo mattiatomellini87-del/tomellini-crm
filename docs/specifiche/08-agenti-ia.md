@@ -169,6 +169,16 @@ Esempio: ricavo 10.000 €, materia 4.000 €, 30 h officina, 40 h cantiere → 
 - `alto`: utile stimato zero o negativo.
 - `da_verificare`: almeno una stima dell'IA ha certezza ≤ 80% (o il modello IA non è disponibile). Il calcolo si fa lo stesso e si mostra, ma con l'indicazione dei prodotti da controllare.
 
+Nell'interfaccia ogni livello si mostra con un colore e una frase che ne spiega il significato, sempre visibile accanto al livello (non solo al passaggio del mouse):
+| Livello | Colore | Descrizione mostrata |
+|---|---|---|
+| Basso | verde | "Margine in linea: l'utile previsto raggiunge o supera l'obiettivo del 20% sui costi totali." |
+| Medio | giallo | "Margine sotto obiettivo: il lavoro è in utile, ma guadagna meno del 20% sui costi totali." |
+| Alto | rosso | "Lavoro in perdita o a pareggio: i costi previsti uguagliano o superano il ricavo." |
+| Da verificare | grigio | "Stima incerta: alcuni costi o ore sono stimati con poca sicurezza. Controlla i prodotti segnati prima di fidarti del risultato." |
+
+Le percentuali nelle frasi si prendono dai parametri usati nel calcolo, così restano giuste se cambiano.
+
 **Voce critica**: per i prodotti sotto obiettivo, la voce (materia prima, ore officina, ore cantiere) con il peso più alto sul ricavo del prodotto, confrontato con la media delle commesse chiuse quando c'è lo storico.
 
 **Parametri**: tariffa officina 35 €/h, tariffa cantiere 35 €/h, costi generali 10%, utile target 20% sui costi totali. L'agente non li cambia mai: li legge da `commesse.service.parametri_economici(...)` (impostazioni generali di Commesse, con eventuale eccezione sulla singola commessa autorizzata dall'Amministratore) e li salva in `aia_ane_parametri`. Per il preventivo non ancora firmato si usano le impostazioni generali.
@@ -262,7 +272,7 @@ Ascoltati
 8. (04/12/2026) Secondo agente: Controllo economico Commesse (§4.2). I conti li fa solo il codice; l'IA stima solo materia prima e ore mancanti.
 9. (04/12/2026) Tariffe 35 €/h per officina e cantiere; ore stimate in base al preventivo; ore officina solo stimate (nessun modulo le registra).
 10. (04/12/2026) Obiettivo: utile pari al 20% dei costi totali della commessa; costi generali 10% del costo diretto.
-11. (04/12/2026) Stime IA con certezza ≤ 80%: commessa `da_verificare`. Livelli di rischio basso / medio / alto.
+11. (04/12/2026) Stime IA con certezza ≤ 80%: commessa `da_verificare`. Livelli di rischio basso / medio / alto. Ogni livello ha nell'interfaccia un colore e una descrizione del significato.
 12. (04/12/2026) Controllo anche sul preventivo prima dell'invio (solo avviso) e confronto con i costi reali alla chiusura.
 
 ## 11. Domande aperte
