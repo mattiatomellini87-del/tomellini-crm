@@ -10,18 +10,20 @@
 Raccoglie gli agenti di intelligenza artificiale del CRM. Ogni agente lavora su un modulo ascoltando i suoi eventi e chiamando le sue funzioni pubbliche.
 Questo modulo è distinto da 02 Agenti, che riguarda gli agenti commerciali (zone, clienti, provvigioni).
 
-Primo agente: **Data Quality** sulle Anagrafiche. Gli altri agenti si aggiungono come nuove sezioni di questa specifica (§4.2, §4.3…).
+Agenti previsti: **Data Quality** sulle Anagrafiche (§4.1) **Controllo economico** delle Commesse (§4.2) e **Tecnico** del Configuratore (§4.3). Gli altri agenti si aggiungono come nuove sezioni di questa specifica (§4.2, §4.3…).
 
 ## 2. Sottosezioni
 
 1. Motore comune degli agenti: esecuzioni, log, proposte di modifica, duplicati
 2. Agente Data Quality Anagrafiche
-3. Schermata delle proposte da confermare
+3. Agente Controllo economico Commesse
+4. Agente Tecnico Configuratore
+5. Schermata delle proposte da confermare
 
 ## 3. Dati
 
 Nomi delle colonne secondo CLAUDE.md, sezione 5-bis. Ogni tabella ha anche le 4 colonne standard (`_creato_il`, `_modificato_il`, `_creato_da`, `_modificato_da`) con il proprio prefisso.
-Le tabelle sono comuni a tutti gli agenti: ogni riga dice quale agente l'ha prodotta.
+Le tabelle `esecuzioni`, `modifiche` e `duplicati` sono comuni a tutti gli agenti: ogni riga dice quale agente l'ha prodotta. `analisi_economiche` serve all'agente di controllo economico.
 
 ### agenti_ia.esecuzioni — prefisso `aia_ese_`
 Un lavoro di un agente su una scheda.
@@ -71,6 +73,46 @@ Possibili doppioni trovati.
 | `aia_dup_stato` | testo | da_valutare / confermato / escluso |
 | `aia_dup_deciso_da` | uuid | `cor_ute_id` |
 
+### agenti_ia.analisi_economiche — prefisso `aia_ane_`
+Stima economica di un preventivo o di una commessa, e confronto con i costi reali alla chiusura. Un ricalcolo non cancella l'analisi precedente: la segna `superata`.
+| Colonna | Tipo | Note |
+|---|---|---|
+| `aia_ane_id` | uuid | chiave primaria |
+| `aia_ane_aia_ese_id` | uuid | esecuzione |
+| `aia_ane_tipo` | testo | preventivo / commessa / chiusura |
+| `aia_ane_pre_ver_id` | uuid | versione del preventivo analizzata (Preventivi), senza foreign key |
+| `aia_ane_com_com_id` | uuid | commessa (Commesse), vuota per l'analisi di un preventivo non ancora firmato, senza foreign key |
+| `aia_ane_ricavo` | numerico(12,2) | imponibile |
+| `aia_ane_materia_prima` | numerico(12,2) | |
+| `aia_ane_ore_officina` | numerico(10,2) | |
+| `aia_ane_ore_cantiere` | numerico(10,2) | |
+| `aia_ane_costo_diretto` | numerico(12,2) | |
+| `aia_ane_costi_generali` | numerico(12,2) | |
+| `aia_ane_costo_totale` | numerico(12,2) | |
+| `aia_ane_utile_target` | numerico(12,2) | |
+| `aia_ane_utile_stimato` | numerico(12,2) | per il tipo `chiusura`: utile reale |
+| `aia_ane_livello_rischio` | testo | basso / medio / alto / da_verificare |
+| `aia_ane_voce_critica` | testo | materia_prima / ore_officina / ore_cantiere, se c'è |
+| `aia_ane_parametri` | jsonb | tariffe e percentuali usate nel calcolo |
+| `aia_ane_prodotti` | jsonb | scomposizione per prodotto, con fonte e certezza di ogni stima |
+| `aia_ane_scostamenti` | jsonb | solo per `chiusura`: stima contro costi reali, per voce |
+| `aia_ane_stato` | testo | attuale / superata |
+
+### agenti_ia.tempi_riferimento — prefisso `aia_tem_`
+Tempi tipici di officina e di cantiere per tipo di prodotto, usati dall'agente di controllo economico. Valori iniziali ricercati da Claude su prezzari regionali e fonti pubbliche; modificabili dall'Amministratore; corretti nel tempo con i costi reali delle commesse chiuse. Una riga non si cancella: si archivia.
+| Colonna | Tipo | Note |
+|---|---|---|
+| `aia_tem_id` | uuid | chiave primaria |
+| `aia_tem_categoria` | testo | es. serramento alluminio, cancello, scala |
+| `aia_tem_descrizione` | testo | cosa comprende (lavorazioni, posa) |
+| `aia_tem_unita` | testo | m², m, pz… |
+| `aia_tem_ore_officina` | numerico(10,2) | ore per unità |
+| `aia_tem_ore_cantiere` | numerico(10,2) | ore per unità |
+| `aia_tem_fonte` | testo | ricerca_iniziale / amministratore / storico |
+| `aia_tem_riferimento` | testo | da dove viene il valore (es. prezzario e voce) |
+| `aia_tem_campioni` | intero | commesse chiuse usate per correggere il valore |
+| `aia_tem_stato` | testo | attivo / archiviato |
+
 ## 4. Agenti
 
 ### 4.1 Data Quality Anagrafiche (`data_quality_anagrafiche`)
@@ -108,11 +150,118 @@ Possibili doppioni trovati.
 }
 ```
 
+### 4.2 Controllo economico Commesse (`controllo_economico_commesse`)
+
+**Scopo**: per ogni prodotto venduto stima materia prima, ore officina e ore cantiere, calcola l'utile netto previsto e lo confronta con l'obiettivo aziendale del 20% sui costi totali. Segnala il rischio e la voce che erode il margine.
+
+**Trigger**
+- Pulsante "Controlla margine" sul preventivo, prima dell'invio al cliente (analisi di tipo `preventivo`, solo avviso: non blocca l'invio).
+- `commesse.commessa_creata`: analisi di tipo `commessa` sulla versione firmata.
+- Pulsante "Ricalcola" sulla commessa (es. dopo una variante): l'analisi precedente diventa `superata`.
+- `commesse.commessa_chiusa`: analisi di tipo `chiusura`, confronto tra stima e costi reali.
+
+**Chi fa cosa**
+| Passo | Chi |
+|---|---|
+| Prodotti venduti, quantità e ricavo | codice, da `preventivi.service.get_versione` / `get_versione_firmata` |
+| Materia prima, ore officina, ore cantiere di ogni prodotto | prima i dati certi (distinta del Configuratore, se esiste); poi i **tempi di riferimento** (`tempi_riferimento`) per la categoria del prodotto; **l'IA** sceglie la categoria, adatta i tempi alla descrizione e alle misure del preventivo e stima la materia prima, con una certezza 0-100 per ogni valore |
+| Calcolo (`calcola_margine_commessa`) | **solo codice**, mai l'IA |
+| Livello di rischio e voce critica | codice |
+| Spiegazione per l'ufficio | IA |
+
+**Calcolo** (per ogni prodotto e per la commessa intera)
+- Costo diretto = Materia prima + (Ore officina × tariffa officina) + (Ore cantiere × tariffa cantiere)
+- Costi generali = 10% del Costo diretto
+- Costo totale = Costo diretto + Costi generali
+- Utile target = 20% del Costo totale
+- Utile netto stimato = Ricavo − Costo totale
+- Arrotondamento al centesimo solo sul risultato finale di ogni voce.
+
+Esempio: ricavo 10.000 €, materia 4.000 €, 30 h officina, 40 h cantiere → costo diretto 6.450 €, generali 645 €, costo totale 7.095 €, utile target 1.419 €, utile stimato 2.905 € → rischio basso.
+
+**Livello di rischio**
+- `basso`: utile stimato ≥ utile target.
+- `medio`: utile stimato positivo ma sotto il target.
+- `alto`: utile stimato zero o negativo.
+- `da_verificare`: almeno una stima dell'IA ha certezza ≤ 80% (o il modello IA non è disponibile). Il calcolo si fa lo stesso e si mostra, ma con l'indicazione dei prodotti da controllare.
+
+Nell'interfaccia ogni livello si mostra con un colore e una frase che ne spiega il significato, sempre visibile accanto al livello (non solo al passaggio del mouse):
+| Livello | Colore | Descrizione mostrata |
+|---|---|---|
+| Basso | verde | "Margine in linea: l'utile previsto raggiunge o supera l'obiettivo del 20% sui costi totali." |
+| Medio | giallo | "Margine sotto obiettivo: il lavoro è in utile, ma guadagna meno del 20% sui costi totali." |
+| Alto | rosso | "Lavoro in perdita o a pareggio: i costi previsti uguagliano o superano il ricavo." |
+| Da verificare | grigio | "Stima incerta: alcuni costi o ore sono stimati con poca sicurezza. Controlla i prodotti segnati prima di fidarti del risultato." |
+
+Le percentuali nelle frasi si prendono dai parametri usati nel calcolo, così restano giuste se cambiano.
+
+**Voce critica**: per i prodotti sotto obiettivo, la voce (materia prima, ore officina, ore cantiere) con il peso più alto sul ricavo del prodotto, confrontato con la media delle commesse chiuse quando c'è lo storico.
+
+**Parametri**: tariffa officina 35 €/h, tariffa cantiere 35 €/h, costi generali 10%, utile target 20% sui costi totali. L'agente non li cambia mai: li legge da `commesse.service.parametri_economici(...)` (impostazioni generali di Commesse, con eventuale eccezione sulla singola commessa autorizzata dall'Amministratore) e li salva in `aia_ane_parametri`. Per il preventivo non ancora firmato si usano le impostazioni generali.
+
+**Confronto alla chiusura**: materia prima stimata contro costi `materiali` reali, ore cantiere stimate contro costi `manodopera` reali; le ore officina non sono registrate da nessun modulo e restano solo stimate. Gli scostamenti alimentano lo storico: le ore di cantiere reali correggono i tempi di riferimento della categoria (media pesata, `aia_tem_fonte = storico`), visibile e modificabile dall'Amministratore.
+
+**Schema della risposta JSON del modello** (solo stime e spiegazione, mai il calcolo)
+```json
+{
+  "prodotti": [
+    { "riga_id": "uuid", "materia_prima": 1234.50, "ore_officina": 6.5, "ore_cantiere": 8,
+      "certezza": 85, "spiegazione": "..." }
+  ],
+  "commento": "testo breve per l'ufficio"
+}
+```
+
+**Risultato** (salvato in `aia_ese_uscita` e in `analisi_economiche`): scomposizione dei costi per prodotto e riepilogo economico della commessa, con parametri usati, livello di rischio e voce critica.
+
+### 4.3 Tecnico Configuratore (`tecnico_configuratore`)
+
+**Scopo**: traduce le scelte tecniche dell'utente nel Configuratore in una distinta base valorizzata (materiali, materia prima, ore officina, ore cantiere), controlla le compatibilità e calcola costo industriale e prezzo di vendita consigliato.
+
+**Trigger**: **automatico** a ogni salvataggio della configurazione (`configuratore.configurazione_salvata`). Nessun pulsante per rifarla a mano: per ricalcolare basta salvare di nuovo la configurazione. Se la configurazione salvata è identica all'ultima analizzata, l'agente non richiama il modello IA e riusa il risultato.
+
+**Chi fa cosa**
+| Passo | Chi |
+|---|---|
+| Compatibilità tra misure, materiali e accessori (`validate_technical_rules`) | regole del Configuratore, con `configuratore.service.valida_configurazione(...)`; l'IA spiega il problema in `alert_attivi` |
+| Distinta e materia prima (`calculate_bom_and_hours`) | `configuratore.service.calcola_distinta(...)` se il prodotto ha la distinta; altrimenti l'IA propone materiali e quantità scegliendo **solo codici restituiti da `configuratore.service.elenca_materiali(...)`**, con prezzi d'acquisto dal catalogo del Configuratore |
+| Ore officina e cantiere | distinta del prodotto se c'è; altrimenti `tempi_riferimento`, adattati dall'IA a misure e varianti, con certezza |
+| Valorizzazione (`apply_standard_pricing`) | **solo codice**, la stessa funzione `calcola_margine_commessa` dell'agente §4.2 |
+
+**Calcolo**
+- Costo diretto = Materia prima + (Ore officina × tariffa officina) + (Ore cantiere × tariffa cantiere)
+- Costo industriale = Costo diretto + 10% spese generali
+- Prezzo di vendita consigliato = Costo industriale + 20% utile
+- Tariffe (35 €/h) e percentuali lette dai parametri di Commesse, mai cambiate dall'agente.
+
+Esempio: materia 4.000 €, 30 h officina, 40 h cantiere → costo diretto 6.450 €, costo industriale 7.095 €, prezzo consigliato 8.514 €.
+
+**Esito**
+- `OK`: nessuna incompatibilità, tutti i codici esistono, tutte le stime con certezza superiore all'80%.
+- `RICHIEDE_REVISIONE`: incompatibilità, codice materiale inesistente (scartato dal codice, mai usato) o stima incerta. Il motivo va in `alert_attivi`.
+- `FUORI_STANDARD`: misure o varianti oltre i limiti del prodotto. Serve la validazione di un utente con ruolo **Ufficio** (o Amministratore), con `configuratore.service.valida_fuori_standard(...)`, prima di usare la configurazione in un preventivo.
+
+**Prezzo consigliato**: è solo un **suggerimento** mostrato accanto al prezzo di listino; non cambia il listino né il prezzo del preventivo.
+
+**Dove va il risultato**: esito, alert, distinta, ore, costo industriale e prezzo consigliato appartengono alla configurazione e li salva il Configuratore con `configuratore.service.registra_esito_tecnico(...)`, collegati all'esecuzione (`aia_ese_id`). In Agenti IA resta il log in `esecuzioni`. La distinta confermata viene poi letta dall'agente §4.2 con `distinta_configurazione(...)` al posto della propria stima.
+
+**Schema della risposta JSON del modello** (mai il calcolo)
+```json
+{
+  "materiali": [ { "codice": "codice dal catalogo", "quantita": 2.5, "unita": "m", "certezza": 90 } ],
+  "ore_officina": { "valore": 6.5, "certezza": 85, "spiegazione": "..." },
+  "ore_cantiere": { "valore": 8, "certezza": 82, "spiegazione": "..." },
+  "alert_attivi": [ "testo breve per l'ufficio" ]
+}
+```
+
 ## 5. Schermate e funzionamento
 
 - **Proposte da confermare**: elenco delle modifiche `da_confermare` e dei duplicati `da_valutare`, con pulsanti Conferma / Rifiuta. Una conferma applica il valore tramite il `service` del modulo proprietario.
 - **Log nella scheda**: nella scheda del soggetto un riquadro mostra le esecuzioni dell'agente con il log leggibile.
 - Se un servizio esterno non risponde, l'esecuzione va in `errore` e si riprova (come gli eventi di `core`). Se VIES non è raggiungibile l'esito è `richiede_revisione` con il motivo "P.IVA non verificabile ora".
+- **Controllo economico**: sul preventivo un riquadro "Margine previsto" con il pulsante "Controlla margine"; sulla commessa il riepilogo dell'ultima analisi, lo storico delle analisi superate e, a commessa chiusa, il confronto con i costi reali. Visibile a Amministratore, Ufficio e Agente (non al ruolo Cantiere, come l'economia di Commesse).
+- **Distinta tecnica**: sulla configurazione il calcolo automatico al salvataggio, l'esito con gli alert, la distinta e il prezzo consigliato accanto al listino; per `FUORI_STANDARD` il pulsante "Valida" per Ufficio e Amministratore.
 - **Ricontrollo una tantum** (solo Amministratore): pulsante "Ricontrolla tutte le schede" che mette in coda tutte le schede `da_verificare` e le elabora una alla volta; mostra avanzamento e costo stimato prima di partire.
 
 ## 6. Richieste agli altri moduli (da approvare nelle loro chat)
@@ -130,6 +279,19 @@ Possibili doppioni trovati.
 ### [07] Integrazioni
 - Adattatori verso l'API del modello IA (Claude) e verso VIES.
 
+### [05] Commesse
+- Nelle impostazioni: tariffa officina, tariffa cantiere (35 €/h), % costi generali (10%), % utile target sui costi totali (20%); eccezione facoltativa sulla singola commessa, modificabile solo dall'Amministratore.
+- Funzioni: `parametri_economici(com_com_id=None)`, `riepilogo_economico(com_com_id)` (costi reali per categoria), `storico_commesse_chiuse(filtri)`.
+- Eventi `commessa_creata` (con `pre_pre_id` e `pre_ver_id`) e `commessa_chiusa`.
+
+### [04] Preventivi
+- `get_versione(pre_ver_id)` e `get_versione_firmata(pre_pre_id)` con righe, quantità, prezzi applicati e copia della configurazione.
+- Nel gestionale, sul preventivo, spazio per il riquadro "Margine previsto" (i dati arrivano dalle API di Agenti IA).
+
+### [03] Configuratore
+- Distinta facoltativa per prodotto (decisa nella chat Configuratore) e `distinta_configurazione(cfg_cnf_id)`, usata dall'agente §4.2 al posto della stima IA.
+- Per l'agente §4.3: catalogo materiali con prezzi d'acquisto (fonte e data, senza sovrascrivere i prezzi passati), regole tecniche e limiti di misura, `valida_configurazione`, `calcola_distinta`, `elenca_materiali`, `registra_esito_tecnico(cfg_cnf_id, esito, alert, distinta, ore_officina, ore_cantiere, costo_industriale, prezzo_consigliato, aia_ese_id)`, validazione dei fuori standard da parte dell'Ufficio. Nomi dalla bozza della specifica 03, da confermare alla sua approvazione.
+
 ## 7. Cosa NON fa questo modulo
 
 - Non legge né scrive le tabelle degli altri moduli: usa solo i loro `service` ed eventi.
@@ -143,14 +305,20 @@ Possibili doppioni trovati.
 - `conferma_proposta(id, utente)`, `rifiuta_proposta(id, utente)`
 - `rilancia(agente, modulo, riferimento_id)` — riesegue un agente a mano su una scheda
 - `ricontrolla_tutti(agente, modulo)` — ricontrollo una tantum di tutte le schede, solo Amministratore
+- `controlla_margine_preventivo(pre_ver_id)`, `ricalcola_margine_commessa(com_com_id)`
+- `analisi_di(com_com_id=None, pre_ver_id=None)` — analisi attuale e storico
+- `calcola_margine_commessa(prodotti, parametri)` — solo calcolo, senza IA né database
 
 ## 9. Eventi pubblicati e ascoltati
 
 Pubblicati
 - `agenti_ia.esecuzione_completata` (agente, modulo, riferimento, esito)
+- `agenti_ia.margine_a_rischio` (commessa o preventivo, livello `medio` o `alto`)
 
 Ascoltati
 - `anagrafiche.soggetto_creato`, `anagrafiche.soggetto_modificato`, `anagrafiche.email_modificata`
+- `commesse.commessa_creata`, `commesse.commessa_chiusa`
+- `configuratore.configurazione_salvata`
 
 ## 10. Decisioni prese
 
@@ -158,10 +326,16 @@ Ascoltati
 2. (04/12/2026) L'IA propone e non scrive: solo proposte con certezza superiore all'80%, da confermare dall'operatore.
 3. (04/12/2026) Codice ATECO e settore non servono: niente servizio camerale a pagamento.
 4. (04/12/2026) Lo stato di validazione sta nella scheda del soggetto (modulo Anagrafiche); il log dettagliato sta in questo modulo.
-
 5. (04/12/2026) GDPR: sì all'invio dei dati dei clienti al modello IA (Anthropic, Claude). Prima della produzione vanno accettati il DPA di Anthropic e aggiornata l'informativa privacy.
 6. (04/12/2026) Dopo l'import da Excel l'agente ricontrolla una volta tutte le schede.
 7. (04/12/2026) Allineamento alle funzioni approvate in Anagrafiche (§11-bis di 01-anagrafiche.md): evento `email_modificata`; l'agente non modifica i recapiti.
+8. (04/12/2026) Secondo agente: Controllo economico Commesse (§4.2). I conti li fa solo il codice; l'IA stima solo materia prima e ore mancanti.
+9. (04/12/2026) Tariffe 35 €/h per officina e cantiere; ore stimate in base al preventivo; ore officina solo stimate (nessun modulo le registra).
+10. (04/12/2026) Obiettivo: utile pari al 20% dei costi totali della commessa; costi generali 10% del costo diretto.
+11. (04/12/2026) Stime IA con certezza ≤ 80%: commessa `da_verificare`. Livelli di rischio basso / medio / alto. Ogni livello ha nell'interfaccia un colore e una descrizione del significato.
+12. (04/12/2026) Controllo anche sul preventivo prima dell'invio (solo avviso) e confronto con i costi reali alla chiusura.
+13. (04/12/2026) Nessun modulo ha ore di officina e di cantiere per prodotto: si usa una tabella di tempi di riferimento ricercata da Claude, modificabile dall'Amministratore e corretta dallo storico.
+14. (04/12/2026) Terzo agente: Tecnico Configuratore (§4.3). Prezzo consigliato solo come suggerimento; i fuori standard li valida il ruolo Ufficio; si avvia in automatico a ogni salvataggio della configurazione (deciso 04/12/2026, al posto del solo pulsante); nessun pulsante per ricalcolarla a mano. Il risultato lo salva il Configuratore.
 
 ## 11. Domande aperte
 
