@@ -155,6 +155,7 @@ Testi standard da scegliere quando si prepara una versione. Il testo scelto vien
 - Righe libere, titoli di sezione e righe di solo testo per voci fuori catalogo.
 - Il prezzo proposto dal Configuratore si può cambiare: restano visibili sia il prezzo di listino sia quello applicato.
 - Totali, sconti e IVA si ricalcolano a ogni modifica.
+- **Margine previsto:** sulla versione in bozza c'è il riquadro "Margine previsto" con il pulsante "Controlla margine". Il gestionale chiede l'analisi all'agente IA di controllo economico (specifica 08, §4.2) tramite le API di `agenti_ia` e mostra costi stimati, utile e livello di rischio. È solo un avviso: non blocca mai l'invio. Il backend di Preventivi non importa nulla da `agenti_ia`.
 - Introduzione, condizioni e pagamento si scelgono dai testi modello (proposto quello predefinito) e si possono ritoccare nella singola versione.
 
 ### 4.2-bis Sconti
@@ -246,6 +247,7 @@ Il cliente può accettare in tre modi, tutti validi allo stesso modo per il CRM:
 - `cerca_preventivi(filtri)` — per stato, cliente, agente, periodo
 - `elenca_preventivi_soggetto(ana_sog_id)` — per la scheda del cliente
 - `get_versione_firmata(pre_pre_id)` — per Commesse: righe, importi, metodo e documento di accettazione
+- In entrambe, ogni riga contiene almeno: `pre_rig_id`, tipo, descrizione, quantità, unità di misura, prezzo applicato, imponibile della riga e copia della configurazione (snapshot). Servono anche all'agente IA di controllo economico (specifica 08).
 
 ### Usa da altri moduli
 - `anagrafiche.service`: `get_soggetto`, recapiti e indirizzi del cliente, lettura di un contatto della timeline per collegare l'email o il PDF di accettazione
@@ -286,6 +288,7 @@ Il cliente può accettare in tre modi, tutti validi allo stesso modo per il CRM:
 - 04/12/2026 — Gli agenti vedono tutti i preventivi.
 - 04/12/2026 — Su WhatsApp si mandano sia il PDF sia il link per firmare.
 - 04/12/2026 — L'import dei preventivi esistenti si farà più avanti, fuori da questa versione.
+- 04/12/2026 — Sulla versione in bozza c'è il controllo del margine previsto dell'agente IA (specifica 08 §4.2): solo avviso, non blocca l'invio.
 
 ## 9. Domande aperte
 
