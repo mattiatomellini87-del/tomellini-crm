@@ -10,12 +10,15 @@ from app.core.schemas import NuovoUtente, Ruolo
 @pytest.fixture(autouse=True)
 def pulizia():
     servizi = dict(service._servizi)
+    lavori = dict(service._lavori)
     yield
     service._servizi.clear()
     service._servizi.update(servizi)
+    service._lavori.clear()
+    service._lavori.update(lavori)
     with motore().begin() as conn:
         conn.execute(
-            text("TRUNCATE core.calendario, core.documenti, core.audit, core.eventi, core.utenti CASCADE")
+            text("TRUNCATE core.calendario, core.documenti, core.audit, core.eventi, core.lavori, core.utenti CASCADE")
         )
 
 

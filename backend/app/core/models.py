@@ -5,12 +5,13 @@ Ogni tabella ha le 4 colonne standard _creato_il, _modificato_il, _creato_da, _m
 """
 
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 
 from sqlalchemy import (
     ARRAY,
     BigInteger,
     Boolean,
+    Date,
     DateTime,
     ForeignKey,
     Integer,
@@ -157,3 +158,22 @@ class Evento(Base):
     cor_eve_modificato_il: Mapped[datetime] = _modificato_il()
     cor_eve_creato_da: Mapped[uuid.UUID | None] = _utente()
     cor_eve_modificato_da: Mapped[uuid.UUID | None] = _utente()
+
+
+class Lavoro(Base):
+    """Lavoro a orario (es. controllo notturno). Una riga per lavoro."""
+
+    __tablename__ = "lavori"
+
+    cor_lav_id: Mapped[uuid.UUID] = _id()
+    cor_lav_nome: Mapped[str] = mapped_column(Text, nullable=False, unique=True)
+    cor_lav_orario: Mapped[str] = mapped_column(Text, nullable=False)
+    cor_lav_giorno: Mapped[date | None] = mapped_column(Date)
+    cor_lav_ultima_esecuzione_il: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    cor_lav_esito: Mapped[str | None] = mapped_column(Text)
+    cor_lav_errore: Mapped[str | None] = mapped_column(Text)
+    cor_lav_tentativi: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    cor_lav_creato_il: Mapped[datetime] = _creato_il()
+    cor_lav_modificato_il: Mapped[datetime] = _modificato_il()
+    cor_lav_creato_da: Mapped[uuid.UUID | None] = _utente()
+    cor_lav_modificato_da: Mapped[uuid.UUID | None] = _utente()

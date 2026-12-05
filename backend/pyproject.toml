@@ -16,6 +16,7 @@ dependencies = [
     "argon2-cffi>=23.1",
     "pyjwt>=2.9",
     "python-multipart>=0.0.9",
+    "tzdata>=2024.1",  # fusi orari (Europe/Rome) anche dove il sistema non li ha
     "openpyxl>=3.1",
 ]
 

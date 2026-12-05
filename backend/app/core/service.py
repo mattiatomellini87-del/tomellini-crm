@@ -14,6 +14,7 @@ import json
 import logging
 import mimetypes
 import os
+import re
 import secrets
 import uuid
 from collections.abc import Callable, Iterable
@@ -21,6 +22,7 @@ from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, BinaryIO
+from zoneinfo import ZoneInfo
 
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
@@ -967,12 +969,99 @@ for _nome in (events.APPUNTAMENTO_CREATO, events.APPUNTAMENTO_MODIFICATO, events
 
 
 # =====================================================================
-# Elaborazione in sottofondo (eventi)
+# Lavori a orario
+# =====================================================================
+
+FUSO_ITALIA = ZoneInfo("Europe/Rome")
+MAX_TENTATIVI_LAVORO = 3
+ATTESA_TRA_TENTATIVI = timedelta(minutes=5)
+_ORARIO = re.compile(r"^([01][0-9]|2[0-3]):[0-5][0-9]$")
+
+FunzioneLavoro = Callable[[Session], None]
+_lavori: dict[str, tuple[str, FunzioneLavoro]] = {}
+
+
+def _lavori_pianifica(nome: str, orario: str, funzione: FunzioneLavoro) -> None:
+    """Registra un lavoro da eseguire una volta al giorno dopo `orario` ("HH:MM", ora italiana).
+
+    Da chiamare all'avvio del modulo (es. in events.py). `funzione(sessione)` deve poter
+    essere ripetuta senza danni: in caso di errore si riprova.
+    """
+    if not _ORARIO.match(orario):
+        raise ErroreCore(f"Orario non valido: {orario} (formato HH:MM)")
+    _lavori[nome] = (orario, funzione)
+
+
+def _lavoro_da_eseguire(lavoro, oggi: date, ora: str, adesso: datetime) -> bool:
+    if ora < lavoro.cor_lav_orario:
+        return False
+    if lavoro.cor_lav_giorno != oggi:
+        return True
+    if lavoro.cor_lav_esito != "errore" or lavoro.cor_lav_tentativi >= MAX_TENTATIVI_LAVORO:
+        return False
+    ultima = lavoro.cor_lav_ultima_esecuzione_il
+    return ultima is None or adesso - ultima >= ATTESA_TRA_TENTATIVI
+
+
+def _lavori_elabora(sessione: Session, adesso: datetime | None = None) -> int:
+    """Esegue i lavori arrivati all'orario. Ognuno nella sua transazione. Restituisce quanti ne ha eseguiti."""
+    adesso = adesso or _adesso()
+    locale = adesso.astimezone(FUSO_ITALIA)
+    oggi, ora = locale.date(), locale.strftime("%H:%M")
+    eseguiti = 0
+    for nome, (orario, funzione) in sorted(_lavori.items()):
+        repository.crea_lavoro_se_manca(sessione, nome, orario)
+        sessione.commit()
+        lavoro = repository.lavoro_bloccato(sessione, nome)
+        if lavoro is not None and lavoro.cor_lav_orario != orario:
+            lavoro.cor_lav_orario = orario  # orario cambiato nel codice
+        if lavoro is None or not _lavoro_da_eseguire(lavoro, oggi, ora, adesso):
+            sessione.commit()  # rilascia il blocco (e salva un eventuale nuovo orario)
+            continue
+        if lavoro.cor_lav_giorno != oggi:
+            lavoro.cor_lav_giorno = oggi
+            lavoro.cor_lav_tentativi = 0
+        lavoro.cor_lav_tentativi += 1
+        lavoro.cor_lav_ultima_esecuzione_il = adesso
+        try:
+            with sessione.begin_nested():
+                funzione(sessione)
+            lavoro.cor_lav_esito = "riuscito"
+            lavoro.cor_lav_errore = None
+        except Exception as errore:  # noqa: BLE001 - l'errore resta registrato sul lavoro
+            log.exception("Errore nel lavoro a orario %s", nome)
+            lavoro.cor_lav_esito = "errore"
+            lavoro.cor_lav_errore = f"{type(errore).__name__}: {errore}"[:2000]
+        sessione.commit()
+        eseguiti += 1
+    return eseguiti
+
+
+def _lavori_stato(sessione: Session) -> list[dict]:
+    return [
+        {
+            "nome": l.cor_lav_nome,
+            "orario": l.cor_lav_orario,
+            "giorno": l.cor_lav_giorno,
+            "ultima_esecuzione_il": l.cor_lav_ultima_esecuzione_il,
+            "esito": l.cor_lav_esito,
+            "errore": l.cor_lav_errore,
+            "tentativi": l.cor_lav_tentativi,
+        }
+        for l in repository.elenco_lavori(sessione)
+    ]
+
+
+lavori = SimpleNamespace(pianifica=_lavori_pianifica, elabora=_lavori_elabora, stato=_lavori_stato)
+
+
+# =====================================================================
+# Elaborazione in sottofondo (eventi e lavori a orario)
 # =====================================================================
 
 
 def elabora_in_sottofondo() -> int:
-    """Un giro di elaborazione degli eventi in sospeso. Usata dall'app all'avvio.
+    """Un giro di elaborazione: eventi in sospeso e lavori a orario. Usata dall'app all'avvio.
 
     Le conversioni non si fanno più qui: le gestisce Integrazioni dalla sua coda.
     """
@@ -980,6 +1069,7 @@ def elabora_in_sottofondo() -> int:
     try:
         fatti = _eventi_elabora(sessione)
         sessione.commit()
+        fatti += _lavori_elabora(sessione)
         return fatti
     except Exception:
         sessione.rollback()
