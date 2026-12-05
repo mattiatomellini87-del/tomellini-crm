@@ -5,7 +5,7 @@ import uuid
 from sqlalchemy import any_, func, or_, select
 from sqlalchemy.orm import Session
 
-from app.core.models import Appuntamento, Audit, Documento, Evento, Utente
+from app.core.models import Appuntamento, Audit, Documento, Evento, Lavoro, Utente
 
 MAX_TENTATIVI_EVENTO = 5
 
@@ -155,3 +155,27 @@ def eventi_da_elaborare(sessione: Session, limite: int) -> list[Evento]:
             .with_for_update(skip_locked=True)
         )
     )
+
+
+# ---------- Lavori a orario ----------
+
+
+def crea_lavoro_se_manca(sessione: Session, nome: str, orario: str) -> None:
+    from sqlalchemy.dialects.postgresql import insert
+
+    sessione.execute(
+        insert(Lavoro)
+        .values(cor_lav_id=uuid.uuid4(), cor_lav_nome=nome, cor_lav_orario=orario, cor_lav_tentativi=0)
+        .on_conflict_do_nothing(index_elements=[Lavoro.cor_lav_nome])
+    )
+
+
+def lavoro_bloccato(sessione: Session, nome: str) -> Lavoro | None:
+    """La riga del lavoro, bloccata; None se un'altra copia del server la sta già usando."""
+    return sessione.scalar(
+        select(Lavoro).where(Lavoro.cor_lav_nome == nome).with_for_update(skip_locked=True)
+    )
+
+
+def elenco_lavori(sessione: Session) -> list[Lavoro]:
+    return list(sessione.scalars(select(Lavoro).order_by(Lavoro.cor_lav_nome)))

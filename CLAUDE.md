@@ -155,6 +155,7 @@ Formato: `<mod>_<tab>_<nome>`, dove `<mod>` e `<tab>` sono codici di 3 lettere.
 | core.calendario | `cal` | `cor_cal_` |
 | core.audit | `aud` | `cor_aud_` |
 | core.eventi | `eve` | `cor_eve_` |
+| core.lavori | `lav` | `cor_lav_` |
 | anagrafiche.soggetti | `sog` | `ana_sog_` |
 | anagrafiche.referenti | `ref` | `ana_ref_` |
 | anagrafiche.indirizzi | `ind` | `ana_ind_` |

@@ -98,6 +98,19 @@ Registro degli eventi tra moduli, così un evento non si perde se il server si r
 | `cor_eve_tentativi` | intero | |
 | `cor_eve_errore` | testo | ultimo errore, se c'è |
 
+### core.lavori — prefisso `cor_lav_`
+Lavori a orario (sezione 4.10). Una riga per lavoro.
+| Colonna | Tipo | Note |
+|---|---|---|
+| `cor_lav_id` | uuid | chiave primaria |
+| `cor_lav_nome` | testo | unico, es. `preventivi.scadenze` |
+| `cor_lav_orario` | testo | `HH:MM`, ora italiana |
+| `cor_lav_giorno` | data | giorno (ora italiana) a cui si riferiscono esito e tentativi |
+| `cor_lav_ultima_esecuzione_il` | timestamptz | inizio dell'ultimo tentativo |
+| `cor_lav_esito` | testo | riuscito / errore |
+| `cor_lav_errore` | testo | ultimo errore, se c'è |
+| `cor_lav_tentativi` | intero | tentativi fatti nel giorno |
+
 ## 4. Funzionamento
 
 ### 4.1 Login e ruoli
@@ -160,6 +173,14 @@ Registro degli eventi tra moduli, così un evento non si perde se il server si r
 - `core.dati_aziendali`: `verifica_partita_iva(partita_iva, paese="IT") -> EsitoPartitaIva` (valida, nome e indirizzo se disponibili, data e ora della verifica). Implementata da Integrazioni (VIES).
 - Utenti tecnici: righe di `core.utenti` con `cor_ute_tecnico = vero`, senza password utilizzabile; il login li rifiuta sempre. `utente_tecnico("agente_ia")` restituisce l'id dell'utente "Agente IA", creandolo la prima volta. Si usa come autore (`_creato_da`, `_modificato_da`, `audit.registra(..., utente)`).
 
+### 4.10 Lavori a orario
+- Un modulo registra un lavoro all'avvio con `lavori.pianifica(nome, orario, funzione)`: `nome` unico (es. `preventivi.scadenze`), `orario` in ora italiana (`"HH:MM"`), `funzione(sessione)`.
+- Il ciclo in sottofondo controlla i lavori a ogni giro: un lavoro parte una volta al giorno, appena è passato il suo orario (ora italiana).
+- Se il server era spento all'orario previsto, il lavoro parte appena si riaccende, nello stesso giorno.
+- Con più copie del server, un lavoro viene eseguito da una sola (riga bloccata durante l'esecuzione).
+- Esito ed errore si salvano in `core.lavori`. Se fallisce, si riprova dopo almeno 5 minuti, al massimo 3 tentativi al giorno; il giorno dopo si riparte da capo.
+- La funzione deve poter essere ripetuta senza danni (es. non rimandare un promemoria già inviato).
+
 ## 5. Cosa NON fa questo modulo
 
 - Nessuna logica di business: niente clienti, preventivi, commesse, cantieri.
@@ -205,6 +226,10 @@ Interfacce (implementate da Integrazioni)
 - `core.modello_ia` — risposta di un modello IA a schema JSON fisso (`genera_json`)
 - `core.dati_aziendali` — verifica della partita IVA su VIES (`verifica_partita_iva`)
 
+Lavori a orario
+- `lavori.pianifica(nome, orario, funzione)` — vedi sezione 4.10
+- `lavori.stato()` — elenco dei lavori con ultima esecuzione ed esito
+
 Utenti tecnici
 - `utente_tecnico(codice) -> cor_ute_id` — es. `utente_tecnico("agente_ia")`
 
@@ -242,6 +267,7 @@ Decisioni del 03/12/2026:
 13. (03/12/2026) Interfacce per messaggi e firma richieste dal modulo Preventivi: `invia_messaggio`, `avvia_firma`, `annulla` ed eventi di esito.
 14. (04/12/2026) Per il modulo Agenti IA: interfacce `core.modello_ia` e `core.dati_aziendali`, utente tecnico "Agente IA" senza login (colonna `cor_ute_tecnico`).
 15. (04/12/2026) Dal controllo generale: la conversione DWG/DXF va in coda presso Integrazioni (sezione 4.2); `RichiestaMessaggio` ha il campo facoltativo `chiave_idempotenza`; `invia_messaggio` restituisce l'id dell'invio nel CRM e `core.messaggio_aggiornato` porta anche `invio_id`.
+16. (05/12/2026) Lavori a orario (sezione 4.10) con la nuova tabella `core.lavori` (codice `lav`), richiesti da Preventivi per scadenze e promemoria notturni.
 
 ## 9. Domande aperte
 
