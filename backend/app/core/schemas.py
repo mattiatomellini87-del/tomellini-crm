@@ -242,11 +242,25 @@ class ErroreModelloIA(Exception):
     """Il modello non ha risposto, o ha risposto fuori dallo schema richiesto."""
 
 
+FORMATI_IMMAGINE_IA = ("image/jpeg", "image/png", "image/webp")
+"""Tipi di immagine accettati da ModelloIA.genera_json_da_immagine."""
+
+
 class ModelloIA(Protocol):
     """core.modello_ia: risposta di un modello di IA, validata contro uno schema JSON fisso."""
 
     def genera_json(self, istruzioni: str, testo: str, schema: dict) -> dict:
         """Restituisce un oggetto conforme a `schema` (JSON Schema). Fuori schema: ErroreModelloIA."""
+        ...
+
+    def genera_json_da_immagine(
+        self, istruzioni: str, immagine: bytes, tipo_mime: str, schema: dict
+    ) -> dict:
+        """Come genera_json, ma legge una sola immagine (es. foto di uno scontrino).
+
+        `tipo_mime` tra FORMATI_IMMAGINE_IA, altrimenti ErroreModelloIA("formato non supportato").
+        Immagine fino al limite file del Core (50 MB): chi implementa la riduce se serve
+        e non la salva. Fuori schema: ErroreModelloIA."""
         ...
 
 
