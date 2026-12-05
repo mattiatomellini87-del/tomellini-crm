@@ -94,7 +94,7 @@ def _info_modifica(m: Modifica, e: Esecuzione) -> ModificaInfo:
         fonte=m.aia_mod_fonte,
         certezza=m.aia_mod_certezza,
         stato=m.aia_mod_stato,
-        deciso_da=m.aia_mod_deciso_da,
+        deciso_da=m.aia_mod_decisore_cor_ute_id,
         deciso_il=m.aia_mod_deciso_il,
         creato_il=m.aia_mod_creato_il,
     )
@@ -110,7 +110,7 @@ def _info_duplicato(d: Duplicato) -> DuplicatoInfo:
         punteggio=d.aia_dup_punteggio,
         certo=d.aia_dup_certo,
         stato=d.aia_dup_stato,
-        deciso_da=d.aia_dup_deciso_da,
+        deciso_da=d.aia_dup_decisore_cor_ute_id,
         creato_il=d.aia_dup_creato_il,
     )
 
@@ -157,7 +157,7 @@ def _modifica_da_decidere(sessione: Session, modifica_id: uuid.UUID) -> tuple[Mo
 def _decidi_modifica(sessione: Session, m: Modifica, stato: StatoModifica, utente_id: uuid.UUID | None) -> None:
     prima = _riga(m)
     m.aia_mod_stato = stato.value
-    m.aia_mod_deciso_da = utente_id
+    m.aia_mod_decisore_cor_ute_id = utente_id
     m.aia_mod_deciso_il = _adesso()
     m.aia_mod_modificato_da = utente_id
     sessione.flush()
@@ -204,7 +204,7 @@ def _duplicato_da_decidere(sessione: Session, duplicato_id: uuid.UUID) -> Duplic
 def _decidi_duplicato(sessione: Session, d: Duplicato, stato: StatoDuplicato, utente_id: uuid.UUID | None) -> None:
     prima = _riga(d)
     d.aia_dup_stato = stato.value
-    d.aia_dup_deciso_da = utente_id
+    d.aia_dup_decisore_cor_ute_id = utente_id
     d.aia_dup_modificato_da = utente_id
     sessione.flush()
     core.audit.registra(sessione, MODULO, "duplicati", d.aia_dup_id, AzioneAudit.MODIFICA, prima, _riga(d), utente_id)

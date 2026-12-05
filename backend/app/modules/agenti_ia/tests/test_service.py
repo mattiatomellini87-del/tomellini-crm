@@ -38,6 +38,8 @@ def test_conferma_proposta(sessione, vies, modello, utente):
     assert m.riferimento_id == s.id and m.modulo == "anagrafiche"
     info = service.conferma_proposta(sessione, m.id, utente.id)
     assert info.stato == StatoModifica.CONFERMATA and info.deciso_da == utente.id
+    riga = repository.modifica(sessione, m.id)
+    assert riga.aia_mod_decisore_cor_ute_id == utente.id and riga.aia_mod_deciso_da is None  # colonna DEPRECATA
     assert anagrafiche.get_soggetto(sessione, s.id).ragione_sociale == "Serramenti Finti di Rossi Srl"
     assert core.audit.storico(sessione, m.id)[-1]["utente_id"] == utente.id
     assert service.proposte_da_confermare(sessione).modifiche == []
@@ -82,6 +84,8 @@ def _con_doppione(sessione, vies, modello):
 def test_conferma_doppione(sessione, vies, modello, utente):
     s, altro, d = _con_doppione(sessione, vies, modello)
     assert service.conferma_duplicato(sessione, d.id, utente.id).stato == StatoDuplicato.CONFERMATO
+    riga = repository.duplicato(sessione, d.id)
+    assert riga.aia_dup_decisore_cor_ute_id == utente.id and riga.aia_dup_deciso_da is None  # colonna DEPRECATA
     scheda = anagrafiche.get_soggetto(sessione, s.id)
     assert scheda.stato_validazione == StatoValidazione.DUPLICATO_RILEVATO and scheda.duplicato_di_id == altro.id
     with pytest.raises(service.ErroreAgentiIA):
