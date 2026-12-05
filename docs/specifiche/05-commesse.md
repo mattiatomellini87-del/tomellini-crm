@@ -190,7 +190,7 @@ Pubblicati:
 
 Ascoltati:
 - `preventivi.preventivo_firmato`
-- `cantieri.ore_registrate`, `cantieri.materiale_registrato` (nomi da concordare con la chat Cantieri)
+- `cantieri.ore_registrate` (dati: `id_evento`, `com_com_id`, `can_can_id`, `can_prs_id`, data, ore, `cor_ute_id`; specifica 06)
 
 ## 8. Richieste ad altri moduli
 
@@ -210,6 +210,7 @@ Ascoltati:
 - 04/12/2026: un solo cantiere per commessa.
 - 04/12/2026: costi e margini visibili a tutti tranne il ruolo Cantiere.
 - 04/12/2026: specifica approvata da Mattia.
+- 05/12/2026: niente evento `cantieri.materiale_registrato`: i materiali usati in cantiere non si registrano (decisione della specifica 06).
 
 ## 10. Domande aperte
 

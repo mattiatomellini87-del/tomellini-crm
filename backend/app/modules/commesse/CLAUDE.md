@@ -12,7 +12,7 @@
 
 ## Di cosa NON si occupa
 - Non modifica il preventivo: lo legge da `preventivi.service`.
-- Non gestisce la squadra e il lavoro sul posto: lo fa Cantieri, che manda ore e materiali tramite eventi.
+- Non gestisce la squadra e il lavoro sul posto: lo fa Cantieri, che manda le ore confermate tramite evento.
 - Non calcola stime e margini previsti: lo fa l'agente IA di controllo economico (modulo `agenti_ia`).
 - Non gestisce fatture, acconti e incassi.
 
@@ -45,4 +45,4 @@ Colonne: vedi la specifica, sezione 3.
 
 ## Eventi
 - Pubblicati: `commesse.commessa_creata`, `commesse.commessa_stato_cambiato`, `commesse.commessa_chiusa`
-- Ascoltati: `preventivi.preventivo_firmato`, `cantieri.ore_registrate`, `cantieri.materiale_registrato` (nomi da concordare con Cantieri)
+- Ascoltati: `preventivi.preventivo_firmato`, `cantieri.ore_registrate` (in `ascoltatori.py`)
