@@ -9,6 +9,7 @@
 - Calendario (appuntamenti)
 - Audit di tutte le modifiche
 - Sistema di eventi tra moduli
+- Lavori a orario (es. controlli notturni), registrati dai moduli con `lavori.pianifica`
 - Interfacce per servizi esterni implementate da Integrazioni: `core.messaggi`, `core.firma`, `core.conversioni` (DEPRECATA: la conversione passa dalla coda di Integrazioni), `core.calendario_esterno` (non usata per ora), `core.modello_ia`, `core.dati_aziendali`
 - Utenti tecnici senza login (es. Agente IA)
 
@@ -24,6 +25,7 @@
 | core.calendario | `cor_cal_` |
 | core.audit | `cor_aud_` |
 | core.eventi | `cor_eve_` |
+| core.lavori | `cor_lav_` |
 
 ## Dipendenze
 Nessuna. Il core non importa nessun altro modulo.
