@@ -170,6 +170,7 @@ Lavori a orario (sezione 4.10). Una riga per lavoro.
 
 ### 4.9 Agenti IA (interfacce e utente tecnico)
 - `core.modello_ia`: `genera_json(istruzioni, testo, schema) -> dict`. Chiede una risposta a un modello di IA; la risposta deve rispettare lo schema JSON indicato, altrimenti si solleva `ErroreModelloIA`. Implementata da Integrazioni (Claude).
+- `core.modello_ia`: `genera_json_da_immagine(istruzioni, immagine, tipo_mime, schema) -> dict`. Come `genera_json`, ma legge una sola immagine per chiamata (es. foto di uno scontrino). Formati ammessi: `image/jpeg`, `image/png`, `image/webp` (`FORMATI_IMMAGINE_IA`); altri formati, HEIC compreso: `ErroreModelloIA("formato non supportato")`. Immagine fino al limite file del Core (50 MB): Integrazioni la riduce prima di mandarla al modello e non la salva; la foto originale resta in `core.documenti`, a carico del modulo che la carica.
 - `core.dati_aziendali`: `verifica_partita_iva(partita_iva, paese="IT") -> EsitoPartitaIva` (valida, nome e indirizzo se disponibili, data e ora della verifica). Implementata da Integrazioni (VIES).
 - Utenti tecnici: righe di `core.utenti` con `cor_ute_tecnico = vero`, senza password utilizzabile; il login li rifiuta sempre. `utente_tecnico("agente_ia")` restituisce l'id dell'utente "Agente IA", creandolo la prima volta. Si usa come autore (`_creato_da`, `_modificato_da`, `audit.registra(..., utente)`).
 
@@ -223,7 +224,7 @@ Interfacce (implementate da Integrazioni)
 - `core.calendario_esterno` — sincronizzazione con un calendario esterno (non usata per ora)
 - `core.messaggi` — invio di email e WhatsApp (`invia_messaggio`)
 - `core.firma` — firma elettronica (`avvia_firma`, `annulla`)
-- `core.modello_ia` — risposta di un modello IA a schema JSON fisso (`genera_json`)
+- `core.modello_ia` — risposta di un modello IA a schema JSON fisso (`genera_json`, `genera_json_da_immagine`)
 - `core.dati_aziendali` — verifica della partita IVA su VIES (`verifica_partita_iva`)
 
 Lavori a orario
@@ -268,6 +269,7 @@ Decisioni del 03/12/2026:
 14. (04/12/2026) Per il modulo Agenti IA: interfacce `core.modello_ia` e `core.dati_aziendali`, utente tecnico "Agente IA" senza login (colonna `cor_ute_tecnico`).
 15. (04/12/2026) Dal controllo generale: la conversione DWG/DXF va in coda presso Integrazioni (sezione 4.2); `RichiestaMessaggio` ha il campo facoltativo `chiave_idempotenza`; `invia_messaggio` restituisce l'id dell'invio nel CRM e `core.messaggio_aggiornato` porta anche `invio_id`.
 16. (05/12/2026) Lavori a orario (sezione 4.10) con la nuova tabella `core.lavori` (codice `lav`), richiesti da Preventivi per scadenze e promemoria notturni.
+17. (05/12/2026) `core.modello_ia` riceve la funzione `genera_json_da_immagine` (sezione 4.9), richiesta da Cantieri per leggere le foto degli scontrini. `genera_json` non cambia.
 
 ## 9. Domande aperte
 

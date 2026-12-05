@@ -3,7 +3,13 @@ from datetime import UTC, datetime
 import pytest
 
 from app.core import repository, service
-from app.core.schemas import DatiAziendali, ErroreModelloIA, EsitoPartitaIva, ModelloIA
+from app.core.schemas import (
+    FORMATI_IMMAGINE_IA,
+    DatiAziendali,
+    ErroreModelloIA,
+    EsitoPartitaIva,
+    ModelloIA,
+)
 
 
 def test_utente_tecnico_creato_una_volta(sessione):
@@ -47,6 +53,11 @@ class ModelloFinto:
             raise ErroreModelloIA("risposta fuori schema")
         return {"esito": "ok"}
 
+    def genera_json_da_immagine(self, istruzioni: str, immagine: bytes, tipo_mime: str, schema: dict) -> dict:
+        if tipo_mime not in FORMATI_IMMAGINE_IA:
+            raise ErroreModelloIA("formato non supportato")
+        return {"totale": "12.50"}
+
 
 class ViesFinto:
     def verifica_partita_iva(self, partita_iva: str, paese: str = "IT") -> EsitoPartitaIva:
@@ -68,5 +79,10 @@ def test_interfacce_modello_ia_e_dati_aziendali():
     assert service.modello_ia().genera_json("istruzioni", "testo", {"type": "object"}) == {"esito": "ok"}
     with pytest.raises(ErroreModelloIA):
         service.modello_ia().genera_json("istruzioni", "rompi", {"type": "object"})
+    assert service.modello_ia().genera_json_da_immagine(
+        "leggi lo scontrino", b"\xff\xd8", "image/jpeg", {"type": "object"}
+    ) == {"totale": "12.50"}
+    with pytest.raises(ErroreModelloIA):
+        service.modello_ia().genera_json_da_immagine("leggi", b"...", "image/heic", {"type": "object"})
     assert service.dati_aziendali().verifica_partita_iva("00000000000").valida is True
     assert service.dati_aziendali().verifica_partita_iva("12345678901").valida is False
