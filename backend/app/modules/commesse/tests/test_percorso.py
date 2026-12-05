@@ -87,10 +87,35 @@ def test_percorso_anagrafica_commessa_ore_cantiere():
     for dati in (ore("e1", 7, "8"), ore("e1", 7, "8"), ore("e2", 8, "7.5"), ore("e3", 8, "-1.5")):
         _passo(lambda s, d=dati: core.eventi.pubblica(s, ascoltatori.ORE_REGISTRATE, d))
 
+    # Scontrino del cantiere (evento di Cantieri), poi scartato in parte: conta l'imponibile senza IVA.
+    foto = _passo(lambda s: core.documenti.salva(s, b"jpg finto", "cantieri", "scontrino.jpg"))
+
+    def scontrino(id_evento, imponibile):
+        return {
+            "id_evento": id_evento,
+            "can_sco_id": uuid.uuid4(),
+            "com_com_id": commessa.id,
+            "can_can_id": uuid.uuid4(),
+            "data": "2026-12-08",
+            "categoria": "materiali",
+            "descrizione": "Silicone e viti",
+            "fornitore": "Ferramenta Finta",
+            "fornitore_partita_iva": "00000000000",
+            "fornitore_ana_sog_id": None,
+            "imponibile": imponibile,
+            "cor_doc_id": foto,
+        }
+
+    for dati in (scontrino("s1", "50.00"), scontrino("s1", "50.00"), scontrino("s2", "-10.00")):
+        _passo(lambda s, d=dati: core.eventi.pubblica(s, ascoltatori.SCONTRINO_REGISTRATO, d))
+    costi = _passo(lambda s: service.dettaglio_commessa(s, commessa.id).costi)
+    assert [c.documento_id for c in costi if c.categoria == CategoriaCosto.MATERIALI] == [foto, foto]
+
     r = _passo(lambda s: service.riepilogo_economico(s, commessa.id))
     assert r.ore_per_categoria[CategoriaCosto.ORE_CANTIERE] == Decimal("14.0")  # 8 + 7,5 - 1,5
     assert r.costi_per_categoria[CategoriaCosto.ORE_CANTIERE] == Decimal("490.00")  # 14 h × 35 €
-    assert (r.ricavi_totali, r.margine) == (Decimal("8000.00"), Decimal("7510.00"))
+    assert r.costi_per_categoria[CategoriaCosto.MATERIALI] == Decimal("40.00")
+    assert (r.ricavi_totali, r.margine) == (Decimal("8000.00"), Decimal("7470.00"))
 
     # 4. Il cliente chiama: manca una cosa. La commessa passa a "da finire", poi si chiude.
     telefonata = _passo(

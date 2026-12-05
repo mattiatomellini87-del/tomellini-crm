@@ -147,6 +147,7 @@ Una sola riga con i parametri del modulo, modificabili dall'Amministratore.
 - **Manodopera:** le ore che arrivano dai cantieri diventano costi `ore_cantiere` alla tariffa cantiere (35 €/ora); le ore di officina si inseriscono come `ore_officina` alla tariffa officina (35 €/ora).
 - **Parametri economici:** tariffe officina e cantiere, % costi generali (10% del costo diretto) e % utile obiettivo (20% sui costi totali) stanno nelle impostazioni. Per una singola commessa l'Amministratore può impostare valori diversi; se vuoti valgono quelli generali.
 - **Controllo economico IA:** l'agente di controllo economico (modulo Agenti IA, spec 08 §4.2) stima costi e utile e li confronta con l'obiettivo. Commesse non fa questi calcoli: gli fornisce solo parametri e dati tramite `service.py`.
+- **Scontrini dai cantieri:** ogni scontrino confermato in Cantieri diventa un costo con la sua categoria (materiali, trasporti, noleggi, altro), importo = imponibile senza IVA, foto dello scontrino come giustificativo (`com_cos_cor_doc_id`), fonte `cantieri`. Una correzione o uno scarto arriva come nuovo evento con la differenza di imponibile (negativa se scartato).
 - **Materiali e altri costi:** inseriti dall'ufficio, indicando da dove viene il prezzo: prezzario regionale (con anno e voce) oppure offerta di un fornitore (collegando l'email del fornitore dalla timeline).
 - **Varianti:** una variante è un nuovo preventivo firmato dal cliente, collegato al preventivo originale. Quando arriva firmato, Commesse non apre una nuova commessa ma aggiunge una riga di ricavo `variante` a quella esistente (richiede il collegamento in Preventivi, vedi sezione 8).
 - **Riepilogo:** ricavi (contratto + varianti), costi per categoria, margine reale in euro e in percentuale.
@@ -191,6 +192,7 @@ Pubblicati:
 Ascoltati:
 - `preventivi.preventivo_firmato`
 - `cantieri.ore_registrate` (dati: `id_evento`, `com_com_id`, `can_can_id`, `can_prs_id`, data, ore, `cor_ute_id`; specifica 06)
+- `cantieri.scontrino_registrato` (dati: `id_evento`, `can_sco_id`, `com_com_id`, `can_can_id`, data, categoria, descrizione, fornitore, `fornitore_partita_iva`, `fornitore_ana_sog_id`, imponibile, `cor_doc_id` della foto; specifica 06)
 
 ## 8. Richieste ad altri moduli
 
@@ -211,6 +213,7 @@ Ascoltati:
 - 04/12/2026: costi e margini visibili a tutti tranne il ruolo Cantiere.
 - 04/12/2026: specifica approvata da Mattia.
 - 05/12/2026: niente evento `cantieri.materiale_registrato`: i materiali usati in cantiere non si registrano (decisione della specifica 06).
+- 05/12/2026: gli scontrini registrati in Cantieri entrano nei costi della commessa all'imponibile, con la foto come giustificativo (evento `cantieri.scontrino_registrato`).
 
 ## 10. Domande aperte
 

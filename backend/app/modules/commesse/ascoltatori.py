@@ -15,12 +15,18 @@ from sqlalchemy.orm import Session
 
 from app.core import service as core
 from app.modules.commesse import service
-from app.modules.commesse.schemas import CategoriaCosto, FonteCosto, NuovoCosto, PreventivoFirmato
+from app.modules.commesse.schemas import CategoriaCosto, FonteCosto, FontePrezzo, NuovoCosto, PreventivoFirmato
 
 # Specifica 04, sezione 7.
 PREVENTIVO_FIRMATO = "preventivi.preventivo_firmato"
 # Specifica 06, sezione 7: {id_evento, com_com_id, can_can_id, can_prs_id, data, ore, cor_ute_id}.
 ORE_REGISTRATE = "cantieri.ore_registrate"
+# Specifica 06: {id_evento, can_sco_id, com_com_id, can_can_id, data, categoria, descrizione, fornitore,
+# fornitore_partita_iva, fornitore_ana_sog_id, imponibile, cor_doc_id}.
+SCONTRINO_REGISTRATO = "cantieri.scontrino_registrato"
+CATEGORIE_SCONTRINO = {
+    CategoriaCosto.MATERIALI, CategoriaCosto.TRASPORTI, CategoriaCosto.NOLEGGI, CategoriaCosto.ALTRO,
+}
 
 
 def preventivo_firmato(sessione: Session, dati: dict) -> None:
@@ -49,5 +55,45 @@ def ore_registrate(sessione: Session, dati: dict) -> None:
     )
 
 
+def _uuid(valore) -> uuid.UUID | None:
+    return uuid.UUID(str(valore)) if valore else None
+
+
+def scontrino_registrato(sessione: Session, dati: dict) -> None:
+    """Scontrino confermato in Cantieri: costo all'imponibile (senza IVA), con la foto come giustificativo.
+
+    Una correzione o uno scarto arriva come nuovo evento con la differenza di imponibile (negativa se scartato).
+    """
+    id_evento = dati.get("id_evento")
+    if not id_evento:
+        raise ValueError("Evento cantieri.scontrino_registrato senza id_evento")
+    try:
+        categoria = CategoriaCosto(dati.get("categoria") or CategoriaCosto.ALTRO)
+    except ValueError:
+        categoria = CategoriaCosto.ALTRO
+    if categoria not in CATEGORIE_SCONTRINO:
+        categoria = CategoriaCosto.ALTRO
+    fornitore = " ".join(
+        p for p in (dati.get("fornitore"), f"P.IVA {dati['fornitore_partita_iva']}" if dati.get("fornitore_partita_iva") else None) if p
+    )
+    service.registra_costo(
+        sessione,
+        uuid.UUID(str(dati["com_com_id"])),
+        NuovoCosto(
+            categoria=categoria,
+            descrizione=dati.get("descrizione") or "Scontrino dal cantiere",
+            data=date.fromisoformat(str(dati["data"])[:10]),
+            importo=Decimal(str(dati["imponibile"])),
+            fonte_prezzo=FontePrezzo.MANUALE,
+            riferimento_prezzo=f"Scontrino {fornitore}".strip(),
+            fornitore_id=_uuid(dati.get("fornitore_ana_sog_id")),
+            documento_id=_uuid(dati.get("cor_doc_id")),
+            fonte=FonteCosto.CANTIERI,
+            id_esterno=f"{SCONTRINO_REGISTRATO}:{id_evento}",
+        ),
+    )
+
+
 core.eventi.ascolta(PREVENTIVO_FIRMATO, preventivo_firmato)
 core.eventi.ascolta(ORE_REGISTRATE, ore_registrate)
+core.eventi.ascolta(SCONTRINO_REGISTRATO, scontrino_registrato)
