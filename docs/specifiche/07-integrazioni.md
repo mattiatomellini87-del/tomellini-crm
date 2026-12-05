@@ -132,6 +132,7 @@ Una riga per ogni chiamata al modello IA. **Non si salvano** il testo inviato n�
 | `int_ria_modulo_origine` | testo | modulo che ha chiesto la chiamata (es. agenti_ia) |
 | `int_ria_riferimento_id` | uuid | oggetto del modulo di origine (es. l'esecuzione dell'agente) |
 | `int_ria_schema` | testo | nome e versione dello schema JSON richiesto |
+| `int_ria_tipo_dato` | testo | testo / immagine: cosa è stato mandato al modello (aggiunta del 05/12/2026) |
 | `int_ria_modello` | testo | modello usato |
 | `int_ria_token_entrata` | intero | |
 | `int_ria_token_uscita` | intero | |
@@ -238,6 +239,11 @@ Nomi indicativi, i valori non vanno mai nel repository:
 - Se il modello rifiuta la richiesta, lo stato è "rifiutata" e il modulo che chiede riceve un errore chiaro.
 - Se il servizio non risponde, si riprova come da 4.1; dopo l'ultimo tentativo l'errore torna al modulo che ha chiesto.
 - Integrazioni non decide cosa chiedere al modello né cosa fare del risultato: lo decide il modulo che lo chiede.
+- **Lettura da immagine** (es. scontrini di Cantieri): implementa `genera_json_da_immagine(istruzioni, immagine, tipo_mime, schema) -> dict`, con lo stesso controllo dello schema e lo stesso `ErroreModelloIA` di `genera_json`.
+  - Una sola immagine per chiamata, nei formati JPEG, PNG o WebP; un altro formato dà l'errore "formato non supportato". La foto può arrivare fino al limite dei file del Core (50 MB).
+  - Se la foto è più grande di quanto il modello accetta, Integrazioni la riduce in memoria prima dell'invio; l'originale non cambia.
+  - Integrazioni non salva né la foto né la risposta: la foto resta in `core.documenti`, a carico del modulo che la carica.
+  - La chiamata si registra in `integrazioni.richieste_ia` come le altre, con `int_ria_tipo_dato` = immagine.
 
 ### 4.11 Verifica partita IVA (VIES)
 - Implementa `core.dati_aziendali`: dato il codice paese e la partita IVA, interroga **VIES**, il servizio gratuito della Commissione Europea, e restituisce se la partita IVA è valida, la ragione sociale e l'indirizzo registrati.
@@ -317,6 +323,7 @@ Il 04/12/2026:
 16. Nuovi collegamenti chiesti da Agenti IA: modello IA (Claude di Anthropic) con risposta JSON a schema fisso e registro di costi e durata in `integrazioni.richieste_ia` (senza salvare testo inviato e risposta); verifica partita IVA con VIES. Niente servizi camerali né ATECO.
 17. GDPR e modello IA: si possono inviare al fornitore del modello i dati dei clienti necessari al lavoro richiesto. Prima dell'uso in produzione si accetta il DPA di Anthropic e si aggiorna l'informativa privacy.
 18. Allineamento con il Core approvato (04/12/2026): messaggi e firma usano i nomi del Core (`invia_messaggio`, `avvia_firma`, `annulla`, `core.messaggio_aggiornato`, `core.firma_completata`, `core.firma_rifiutata`). `invia_messaggio` restituisce l'id dell'invio nel CRM e accetta una `chiave_idempotenza` facoltativa. La conversione DWG/DXF resta in coda: parte da `core.documento_salvato`, si chiude con `documenti.registra_conversione` e l'evento di fine lo pubblica il Core (`core.conversione_completata`).
+19. (05/12/2026) Lettura di immagini per gli scontrini di Cantieri: Integrazioni implementa `genera_json_da_immagine` del Core (JPEG/PNG/WebP, una immagine, riduzione in memoria, nessun salvataggio della foto né della risposta). Nuova colonna `int_ria_tipo_dato` (testo / immagine).
 
 ## 9. Domande aperte
 
