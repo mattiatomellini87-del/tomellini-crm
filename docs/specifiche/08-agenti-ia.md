@@ -56,7 +56,8 @@ Ogni campo che un agente ha cambiato o propone di cambiare.
 | `aia_mod_fonte` | testo | calcolo / vies / ia |
 | `aia_mod_certezza` | intero | 0-100, solo per fonte `ia` |
 | `aia_mod_stato` | testo | applicata / da_confermare / confermata / rifiutata |
-| `aia_mod_deciso_da` | uuid | utente che ha confermato o rifiutato (`cor_ute_id`) |
+| `aia_mod_deciso_da` | uuid | **DEPRECATA (05/12/2026)**: sostituita da `aia_mod_decisore_cor_ute_id`, dati copiati; resta nel database e non si scrive più |
+| `aia_mod_decisore_cor_ute_id` | uuid | utente che ha confermato o rifiutato (`core.utenti`) |
 | `aia_mod_deciso_il` | timestamptz | |
 
 ### agenti_ia.duplicati — prefisso `aia_dup_`
@@ -71,7 +72,8 @@ Possibili doppioni trovati.
 | `aia_dup_punteggio` | intero | 0-100 |
 | `aia_dup_certo` | booleano | vero per stessa P.IVA o stesso CF |
 | `aia_dup_stato` | testo | da_valutare / confermato / escluso |
-| `aia_dup_deciso_da` | uuid | `cor_ute_id` |
+| `aia_dup_deciso_da` | uuid | **DEPRECATA (05/12/2026)**: sostituita da `aia_dup_decisore_cor_ute_id`, dati copiati; resta nel database e non si scrive più |
+| `aia_dup_decisore_cor_ute_id` | uuid | utente che ha confermato o escluso il doppione (`core.utenti`) |
 
 ### agenti_ia.analisi_economiche — prefisso `aia_ane_`
 Stima economica di un preventivo o di una commessa, e confronto con i costi reali alla chiusura. Un ricalcolo non cancella l'analisi precedente: la segna `superata`.
@@ -336,6 +338,8 @@ Ascoltati
 12. (04/12/2026) Controllo anche sul preventivo prima dell'invio (solo avviso) e confronto con i costi reali alla chiusura.
 13. (04/12/2026) Nessun modulo ha ore di officina e di cantiere per prodotto: si usa una tabella di tempi di riferimento ricercata da Claude, modificabile dall'Amministratore e corretta dallo storico.
 14. (04/12/2026) Terzo agente: Tecnico Configuratore (§4.3). Prezzo consigliato solo come suggerimento; i fuori standard li valida il ruolo Ufficio; si avvia in automatico a ogni salvataggio della configurazione (deciso 04/12/2026, al posto del solo pulsante); nessun pulsante per ricalcolarla a mano. Il risultato lo salva il Configuratore.
+15. (05/12/2026) Controllo generale: le colonne `aia_mod_deciso_da` e `aia_dup_deciso_da` non seguivano il formato delle colonne di riferimento. Non potendo rinominarle, si aggiungono `aia_mod_decisore_cor_ute_id` e `aia_dup_decisore_cor_ute_id` (migrazione 0002, dati copiati) e le vecchie diventano DEPRECATE.
+16. (05/12/2026) Verificato l'allineamento con la specifica 05 Commesse (APPROVATA): `parametri_economici(com_com_id=None)` con le eccezioni per commessa, `riepilogo_economico`, `storico_commesse_chiuse`, evento `commessa_creata` con `pre_ver_id`. Nessuna modifica.
 
 ## 11. Domande aperte
 

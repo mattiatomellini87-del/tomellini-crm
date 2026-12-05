@@ -271,7 +271,7 @@ def _applica_risposta(lav: _Lavoro, r: RispostaDataQuality, dubbi_dup: list[tupl
             lav.problema(f"Probabile doppione di «{_denominazione(altro)}» (certezza {g.certezza}%)")
         elif g.certezza < SOGLIA_NON_DUPLICATO:
             d.aia_dup_stato = StatoDuplicato.ESCLUSO.value
-            d.aia_dup_deciso_da = lav.autore
+            d.aia_dup_decisore_cor_ute_id = lav.autore
             lav.annota(f"«{_denominazione(altro)}» non è un doppione secondo l'IA (certezza {g.certezza}%)")
         else:
             lav.problema(f"Possibile doppione di «{_denominazione(altro)}» da valutare (certezza {g.certezza}%)")

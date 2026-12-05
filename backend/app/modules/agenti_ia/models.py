@@ -93,7 +93,8 @@ class Modifica(Base):
     aia_mod_fonte: Mapped[str] = mapped_column(Text, nullable=False)
     aia_mod_certezza: Mapped[int | None] = mapped_column(Integer)
     aia_mod_stato: Mapped[str] = mapped_column(Text, nullable=False, index=True)
-    aia_mod_deciso_da: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    aia_mod_deciso_da: Mapped[uuid.UUID | None] = mapped_column(Uuid)  # DEPRECATA (05/12/2026): non si scrive più
+    aia_mod_decisore_cor_ute_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
     aia_mod_deciso_il: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     aia_mod_creato_il: Mapped[datetime] = _creato_il()
     aia_mod_modificato_il: Mapped[datetime] = _modificato_il()
@@ -116,7 +117,8 @@ class Duplicato(Base):
     aia_dup_punteggio: Mapped[int] = mapped_column(Integer, nullable=False)
     aia_dup_certo: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     aia_dup_stato: Mapped[str] = mapped_column(Text, nullable=False, index=True)
-    aia_dup_deciso_da: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    aia_dup_deciso_da: Mapped[uuid.UUID | None] = mapped_column(Uuid)  # DEPRECATA (05/12/2026): non si scrive più
+    aia_dup_decisore_cor_ute_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
     aia_dup_creato_il: Mapped[datetime] = _creato_il()
     aia_dup_modificato_il: Mapped[datetime] = _modificato_il()
     aia_dup_creato_da: Mapped[uuid.UUID | None] = _utente()
