@@ -1,6 +1,6 @@
 # Gestionale (frontend) — Specifica
 
-> Stato: BOZZA
+> Stato: APPROVATA (06/12/2026)
 > Cartella: `frontend/` · Nessuno schema Postgres, nessuna tabella, nessuna colonna
 > Usa: le API HTTP del backend (`/api/core`, `/api/<modulo>`)
 
@@ -101,6 +101,7 @@ Nessuno.
 2. (06/12/2026) L'Agente vede le Commesse in sola lettura.
 3. (06/12/2026) Il ruolo Cantiere usa soprattutto l'app; nel gestionale vede solo Calendario, Anagrafiche in sola lettura e Cantieri.
 4. (06/12/2026) Logo e colori aziendali si prendono dal sito tomellini.com.
+5. (06/12/2026) Specifica approvata da Mattia ("ok procedi").
 
 ## 9. Domande aperte
 
