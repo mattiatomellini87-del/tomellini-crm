@@ -39,33 +39,80 @@ function messaggioDa(corpo: unknown, stato: number): string {
   return `Richiesta non riuscita (codice ${stato})`;
 }
 
-export async function chiamaApi<T>(
-  percorso: string,
-  opzioni: { metodo?: string; corpo?: unknown; parametri?: Record<string, string> } = {},
-): Promise<T> {
-  const url = opzioni.parametri ? `${percorso}?${new URLSearchParams(opzioni.parametri)}` : percorso;
-  const intestazioni: Record<string, string> = {};
-  const token = leggiToken();
-  if (token) intestazioni.Authorization = `Bearer ${token}`;
-  if (opzioni.corpo !== undefined) intestazioni["Content-Type"] = "application/json";
+/** Parametri di ricerca: i valori vuoti (undefined, null, "") non si mandano. */
+export type Parametri = Record<string, string | number | boolean | null | undefined>;
 
+function conParametri(percorso: string, parametri?: Parametri): string {
+  if (!parametri) return percorso;
+  const p = new URLSearchParams();
+  for (const [k, v] of Object.entries(parametri)) if (v !== undefined && v !== null && v !== "") p.set(k, String(v));
+  const q = p.toString();
+  return q ? `${percorso}?${q}` : percorso;
+}
+
+async function esegui(url: string, init: RequestInit): Promise<Response> {
+  const token = leggiToken();
+  const intestazioni = new Headers(init.headers);
+  if (token) intestazioni.set("Authorization", `Bearer ${token}`);
   let risposta: Response;
   try {
-    risposta = await fetch(url, {
-      method: opzioni.metodo ?? (opzioni.corpo !== undefined ? "POST" : "GET"),
-      headers: intestazioni,
-      body: opzioni.corpo !== undefined ? JSON.stringify(opzioni.corpo) : undefined,
-    });
+    risposta = await fetch(url, { ...init, headers: intestazioni });
   } catch {
     throw new ErroreApi(0, "Impossibile raggiungere il server: controlla la connessione");
   }
-
-  if (risposta.status === 204) return undefined as T;
-  const testo = await risposta.text();
-  const corpo = testo ? (JSON.parse(testo) as unknown) : null;
   if (!risposta.ok) {
     if (risposta.status === 401 && token) quandoNonAutorizzato();
+    const testo = await risposta.text();
+    let corpo: unknown = null;
+    try {
+      corpo = testo ? JSON.parse(testo) : null;
+    } catch {
+      corpo = null;
+    }
     throw new ErroreApi(risposta.status, messaggioDa(corpo, risposta.status));
   }
-  return corpo as T;
+  return risposta;
+}
+
+export async function chiamaApi<T>(
+  percorso: string,
+  opzioni: { metodo?: string; corpo?: unknown; parametri?: Parametri } = {},
+): Promise<T> {
+  const conCorpo = opzioni.corpo !== undefined;
+  const risposta = await esegui(conParametri(percorso, opzioni.parametri), {
+    method: opzioni.metodo ?? (conCorpo ? "POST" : "GET"),
+    headers: conCorpo ? { "Content-Type": "application/json" } : undefined,
+    body: conCorpo ? JSON.stringify(opzioni.corpo) : undefined,
+  });
+  if (risposta.status === 204) return undefined as T;
+  const testo = await risposta.text();
+  return (testo ? JSON.parse(testo) : null) as T;
+}
+
+/** Invia un file (campo "file") a un endpoint che lo accetta. */
+export async function inviaFile<T>(percorso: string, file: File): Promise<T> {
+  const dati = new FormData();
+  dati.append("file", file);
+  const risposta = await esegui(percorso, { method: "POST", body: dati });
+  return (await risposta.json()) as T;
+}
+
+/** Scarica un documento di core.documenti con il token e lo salva sul computer. */
+export async function scaricaDocumento(documentoId: string, nome: string): Promise<void> {
+  const risposta = await esegui(`/api/core/documenti/${documentoId}/file`, { method: "GET" });
+  const url = URL.createObjectURL(await risposta.blob());
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = nome;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
+
+/** Apre un documento (es. un PDF) in una nuova scheda del browser. */
+export async function apriDocumento(documentoId: string): Promise<void> {
+  const finestra = window.open("", "_blank");
+  const risposta = await esegui(`/api/core/documenti/${documentoId}/file`, { method: "GET" });
+  const url = URL.createObjectURL(await risposta.blob());
+  if (finestra) finestra.location.href = url;
+  else window.location.href = url;
 }
