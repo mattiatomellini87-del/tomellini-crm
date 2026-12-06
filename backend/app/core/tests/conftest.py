@@ -11,6 +11,8 @@ from app.core.schemas import NuovoUtente, Ruolo
 def pulizia():
     servizi = dict(service._servizi)
     lavori = dict(service._lavori)
+    # Ogni test del Core vede solo i lavori che registra lui (non quelli degli altri moduli).
+    service._lavori.clear()
     yield
     service._servizi.clear()
     service._servizi.update(servizi)
