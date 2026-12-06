@@ -270,6 +270,7 @@ Decisioni del 03/12/2026:
 15. (04/12/2026) Dal controllo generale: la conversione DWG/DXF va in coda presso Integrazioni (sezione 4.2); `RichiestaMessaggio` ha il campo facoltativo `chiave_idempotenza`; `invia_messaggio` restituisce l'id dell'invio nel CRM e `core.messaggio_aggiornato` porta anche `invio_id`.
 16. (05/12/2026) Lavori a orario (sezione 4.10) con la nuova tabella `core.lavori` (codice `lav`), richiesti da Preventivi per scadenze e promemoria notturni.
 17. (05/12/2026) `core.modello_ia` riceve la funzione `genera_json_da_immagine` (sezione 4.9), richiesta da Cantieri per leggere le foto degli scontrini. `genera_json` non cambia.
+18. (06/12/2026) Il gestionale (specifica 09) gira nello stesso servizio Railway del backend. Il `Dockerfile` nella radice compila `frontend/` e copia i file in `/app/gestionale` (variabile `CRM_CARTELLA_GESTIONALE`). Il backend li serve: `/api`, `/salute` e la documentazione restano alle API, ogni altra pagina riceve `index.html`. All'avvio si applicano le migrazioni di tutti i moduli. `railway.json` usa il Dockerfile e controlla `/salute`.
 
 ## 9. Domande aperte
 
