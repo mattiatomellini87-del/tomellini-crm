@@ -1,0 +1,69 @@
+"""Endpoint e permessi per ruolo (specifica 04, sezione 4.7)."""
+
+from app.core.db import nuova_sessione
+from app.core.schemas import Ruolo
+from app.modules.anagrafiche import service as anagrafiche
+from app.modules.anagrafiche.schemas import DatiSoggetto, TipoSoggetto
+
+
+def _cliente():
+    s = nuova_sessione()
+    try:
+        c = anagrafiche.crea_soggetto(s, DatiSoggetto(tipo=TipoSoggetto.AZIENDA, ragione_sociale="Prova Srl"))
+        s.commit()
+        return str(c.id)
+    finally:
+        s.close()
+
+
+RIGA = {"tipo": "libera", "descrizione": "Finestra", "quantita": "1", "prezzo_unitario": "1000", "regime_iva": "ordinaria_22"}
+
+
+def test_flusso_agente(client, token_di):
+    h = token_di(client, Ruolo.AGENTE)
+    cliente = _cliente()
+    r = client.post("/api/preventivi", json={"soggetto_id": cliente, "oggetto": "Prova"}, headers=h)
+    assert r.status_code == 201, r.text
+    p = r.json()
+    v_id = p["versione_corrente_id"]
+    r = client.put(f"/api/preventivi/versioni/{v_id}/righe", json=[RIGA], headers=h)
+    assert r.status_code == 200 and r.json()["totale"] == "1220.00"
+    r = client.get(f"/api/preventivi/versioni/{v_id}/anteprima-pdf", headers=h)
+    assert r.status_code == 200 and r.content.startswith(b"%PDF")
+    assert client.get(f"/api/preventivi/{p['id']}", headers=h).status_code == 200
+    assert len(client.get(f"/api/preventivi/soggetti/{cliente}", headers=h).json()) == 1
+    # Oltre il 20%: l'agente no, l'amministratore sì.
+    r = client.patch(f"/api/preventivi/versioni/{v_id}", json={"sconto_percentuale": "30"}, headers=h)
+    assert r.status_code == 403
+    admin = token_di(client, Ruolo.AMMINISTRATORE)
+    r = client.patch(f"/api/preventivi/versioni/{v_id}", json={"sconto_percentuale": "30"}, headers=admin)
+    assert r.status_code == 200, r.text
+
+
+def test_accettazione_multipart(client, token_di):
+    h = token_di(client, Ruolo.UFFICIO)
+    p = client.post("/api/preventivi", json={"soggetto_id": _cliente()}, headers=h).json()
+    v_id = p["versione_corrente_id"]
+    client.put(f"/api/preventivi/versioni/{v_id}/righe", json=[RIGA], headers=h)
+    r = client.post(f"/api/preventivi/versioni/{v_id}/invia", json={"destinatari": [{"canale": "a_mano"}]}, headers=h)
+    assert r.status_code == 200, r.text
+    r = client.post(
+        f"/api/preventivi/versioni/{v_id}/accettazione",
+        data={"metodo": "pdf_firmato_cliente", "firmatario_nome": "Mario"},
+        files={"file": ("firmato.pdf", b"%PDF-1.4 finto", "application/pdf")},
+        headers=h,
+    )
+    assert r.status_code == 200, r.text
+    assert client.get(f"/api/preventivi/{p['id']}", headers=h).json()["stato"] == "firmato"
+
+
+def test_permessi(client, token_di):
+    cantiere = token_di(client, Ruolo.CANTIERE)
+    assert client.get("/api/preventivi", headers=cantiere).status_code == 403
+    agente = token_di(client, Ruolo.AGENTE)
+    testo = {"nome": "Base", "tipo": "condizioni", "testo": "Prova"}
+    assert client.post("/api/preventivi/testi-modello", json=testo, headers=agente).status_code == 403
+    assert client.get("/api/preventivi/testi-modello", headers=agente).status_code == 200
+    ufficio = token_di(client, Ruolo.UFFICIO)
+    assert client.post("/api/preventivi/testi-modello", json=testo, headers=ufficio).status_code == 201
+    assert client.get("/api/preventivi/00000000-0000-0000-0000-000000000000", headers=ufficio).status_code == 404
