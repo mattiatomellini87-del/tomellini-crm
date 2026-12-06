@@ -3,7 +3,8 @@
 Permessi:
 - log delle esecuzioni: tutti i ruoli (come la scheda del soggetto);
 - proposte, doppioni e rilancio: Amministratore, Ufficio e Agente (chi può modificare le anagrafiche);
-- ricontrollo una tantum di tutte le schede: solo Amministratore.
+- ricontrollo una tantum di tutte le schede: solo Amministratore;
+- tempi di riferimento: Amministratore e Ufficio, in sola lettura.
 """
 
 import uuid
@@ -24,6 +25,7 @@ from app.modules.agenti_ia.schemas import (
     ProposteDaConfermare,
     RichiestaRilancio,
     StimaRicontrollo,
+    TempoRiferimentoInfo,
 )
 from app.modules.anagrafiche import service as anagrafiche
 
@@ -33,6 +35,7 @@ Sessione = Annotated[Session, Depends(get_sessione)]
 Lettura = Annotated[UtenteInfo, Depends(utente_corrente)]
 Operatore = Annotated[UtenteInfo, Depends(richiede_ruolo(Ruolo.UFFICIO, Ruolo.AGENTE))]
 Amministratore = Annotated[UtenteInfo, Depends(richiede_ruolo())]
+Ufficio = Annotated[UtenteInfo, Depends(richiede_ruolo(Ruolo.UFFICIO))]
 
 
 def _esegui(funzione, *args, **kwargs):
@@ -88,3 +91,8 @@ def stima_ricontrollo(sessione: Sessione, _u: Amministratore, agente: Agente = A
 @router.post("/ricontrollo", response_model=StimaRicontrollo, status_code=status.HTTP_202_ACCEPTED)
 def ricontrolla_tutti(sessione: Sessione, _u: Amministratore, agente: Agente = Agente.DATA_QUALITY_ANAGRAFICHE):
     return _esegui(service.ricontrolla_tutti, sessione, agente)
+
+
+@router.get("/tempi-riferimento", response_model=list[TempoRiferimentoInfo])
+def tempi_riferimento(sessione: Sessione, _u: Ufficio, categoria: str | None = None):
+    return service.tempi_riferimento(sessione, categoria)

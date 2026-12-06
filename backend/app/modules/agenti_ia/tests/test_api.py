@@ -55,3 +55,11 @@ def test_ricontrollo_solo_amministratore(client, token_di):
     assert r.status_code == 200 and r.json()["schede"] == 1
     r = client.post("/api/agenti-ia/ricontrollo", headers=admin)
     assert r.status_code == 202 and r.json()["schede"] == 1
+
+
+def test_tempi_riferimento_permessi(client, token_di):
+    ufficio = token_di(client, Ruolo.UFFICIO, "ufficio@esempio.test")
+    agente = token_di(client, Ruolo.AGENTE, "agente@esempio.test")
+    assert client.get("/api/agenti-ia/tempi-riferimento", headers=agente).status_code == 403
+    r = client.get("/api/agenti-ia/tempi-riferimento", headers=ufficio, params={"categoria": "Finestra AluK C77K"})
+    assert r.status_code == 200 and len(r.json()) == 9

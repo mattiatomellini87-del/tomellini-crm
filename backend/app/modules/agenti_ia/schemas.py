@@ -2,6 +2,7 @@
 
 import uuid
 from datetime import datetime
+from decimal import Decimal
 from enum import StrEnum
 
 from pydantic import BaseModel, Field
@@ -89,6 +90,21 @@ class ProposteDaConfermare(BaseModel):
 class RichiestaRilancio(BaseModel):
     agente: Agente = Agente.DATA_QUALITY_ANAGRAFICHE
     riferimento_id: uuid.UUID
+
+
+class TempoRiferimentoInfo(BaseModel):
+    """Ore tipiche per unità di prodotto (tabella tempi_riferimento)."""
+
+    id: uuid.UUID
+    categoria: str
+    descrizione: str
+    unita: str
+    ore_officina: Decimal
+    ore_cantiere: Decimal
+    fonte: str
+    riferimento: str | None = None
+    campioni: int
+    stato: str
 
 
 class StimaRicontrollo(BaseModel):

@@ -4,9 +4,8 @@ Nomi delle colonne: <mod>_<tab>_<nome>, unici in tutto il database (CLAUDE.md, s
 Ogni tabella ha le 4 colonne standard _creato_il, _modificato_il, _creato_da, _modificato_da.
 Le schede degli altri moduli si collegano solo con un UUID, senza foreign key (tranne verso core).
 
-Questa prima versione crea le tabelle del motore comune (esecuzioni, modifiche, duplicati).
-`analisi_economiche` e `tempi_riferimento` (specifica 08, §3) si aggiungono con una migrazione
-quando si sviluppano gli agenti che le usano.
+Tabelle del motore comune (esecuzioni, modifiche, duplicati) e tempi di riferimento (migrazione 0003).
+`analisi_economiche` (specifica 08, §3) si aggiunge con l'agente di controllo economico.
 """
 
 import uuid
@@ -123,3 +122,25 @@ class Duplicato(Base):
     aia_dup_modificato_il: Mapped[datetime] = _modificato_il()
     aia_dup_creato_da: Mapped[uuid.UUID | None] = _utente()
     aia_dup_modificato_da: Mapped[uuid.UUID | None] = _utente()
+
+
+class TempoRiferimento(Base):
+    """Ore tipiche di officina e di cantiere per unità di prodotto (specifica 08, §3). Non si cancella: si archivia."""
+
+    __tablename__ = "tempi_riferimento"
+    __table_args__ = (Index("ix_agenti_ia_tempi_riferimento_categoria", "aia_tem_categoria", "aia_tem_stato"),)
+
+    aia_tem_id: Mapped[uuid.UUID] = _id()
+    aia_tem_categoria: Mapped[str] = mapped_column(Text, nullable=False)
+    aia_tem_descrizione: Mapped[str] = mapped_column(Text, nullable=False)
+    aia_tem_unita: Mapped[str] = mapped_column(Text, nullable=False)
+    aia_tem_ore_officina: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False)
+    aia_tem_ore_cantiere: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False)
+    aia_tem_fonte: Mapped[str] = mapped_column(Text, nullable=False)
+    aia_tem_riferimento: Mapped[str | None] = mapped_column(Text)
+    aia_tem_campioni: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    aia_tem_stato: Mapped[str] = mapped_column(Text, nullable=False, default="attivo")
+    aia_tem_creato_il: Mapped[datetime] = _creato_il()
+    aia_tem_modificato_il: Mapped[datetime] = _modificato_il()
+    aia_tem_creato_da: Mapped[uuid.UUID | None] = _utente()
+    aia_tem_modificato_da: Mapped[uuid.UUID | None] = _utente()

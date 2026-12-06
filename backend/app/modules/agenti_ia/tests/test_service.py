@@ -126,3 +126,27 @@ def test_ricontrollo_una_tantum(sessione, vies, modello):
     assert repository.esecuzioni_di(sessione, "anagrafiche", gia_verificato.id)[-1].aia_ese_ingresso["origine"] == (
         "anagrafiche.soggetto_creato"
     )
+
+
+def test_tempi_riferimento_c77k(sessione):
+    from decimal import Decimal
+
+    tempi = {t.descrizione: t for t in service.tempi_riferimento(sessione, "Finestra AluK C77K")}
+    assert len(tempi) == 9
+    attesi = {
+        "Fisso": ("2.00", "2.00"),
+        "1 anta o vasistas": ("3.50", "3.00"),
+        "2 ante": ("5.00", "4.00"),
+        "3 ante": ("6.50", "5.00"),
+        "4 ante": ("8.00", "6.00"),
+        "Correzione: portafinestra": ("0.50", "1.00"),
+        "Correzione: ogni m² oltre 2,5 m²": ("0.50", "0.00"),
+        "Correzione: rimozione del vecchio serramento": ("0.00", "1.50"),
+        "Correzione: anta-ribalta": ("0.50", "0.00"),
+    }
+    for descrizione, (officina, cantiere) in attesi.items():
+        t = tempi[descrizione]
+        assert (t.ore_officina, t.ore_cantiere) == (Decimal(officina), Decimal(cantiere))
+        assert t.fonte == "ricerca_iniziale" and t.stato == "attivo" and "Allegato B" in t.riferimento
+    assert tempi["Correzione: anta-ribalta"].unita == "anta"
+    assert service.tempi_riferimento(sessione, "Categoria inesistente") == []

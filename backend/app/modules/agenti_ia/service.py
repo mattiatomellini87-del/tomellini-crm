@@ -14,7 +14,12 @@ from sqlalchemy.orm import Session
 from app.core import service as core
 from app.core.schemas import AzioneAudit
 from app.modules.agenti_ia import data_quality, events, repository
-from app.modules.agenti_ia.models import Duplicato, Esecuzione, Modifica
+from app.modules.agenti_ia.models import (
+    Duplicato,
+    Esecuzione,
+    Modifica,
+    TempoRiferimento,
+)
 from app.modules.agenti_ia.schemas import (
     Agente,
     DuplicatoInfo,
@@ -24,6 +29,7 @@ from app.modules.agenti_ia.schemas import (
     StatoDuplicato,
     StatoModifica,
     StimaRicontrollo,
+    TempoRiferimentoInfo,
 )
 from app.modules.anagrafiche import service as anagrafiche
 from app.modules.anagrafiche.schemas import (
@@ -282,3 +288,28 @@ def ricontrolla_tutti(sessione: Session, agente: Agente = Agente.DATA_QUALITY_AN
             {"agente": agente.value, "riferimento_id": soggetto_id, "origine": "ricontrollo una tantum"},
         )
     return stima
+
+
+# ---------------------------------------------------------------------
+# Tempi di riferimento (specifica 08, §3)
+# ---------------------------------------------------------------------
+
+
+def _info_tempo(t: TempoRiferimento) -> TempoRiferimentoInfo:
+    return TempoRiferimentoInfo(
+        id=t.aia_tem_id,
+        categoria=t.aia_tem_categoria,
+        descrizione=t.aia_tem_descrizione,
+        unita=t.aia_tem_unita,
+        ore_officina=t.aia_tem_ore_officina,
+        ore_cantiere=t.aia_tem_ore_cantiere,
+        fonte=t.aia_tem_fonte,
+        riferimento=t.aia_tem_riferimento,
+        campioni=t.aia_tem_campioni,
+        stato=t.aia_tem_stato,
+    )
+
+
+def tempi_riferimento(sessione: Session, categoria: str | None = None) -> list[TempoRiferimentoInfo]:
+    """Ore tipiche di officina e di cantiere per unità, attive (tutte le categorie se `categoria` è None)."""
+    return [_info_tempo(t) for t in repository.tempi_riferimento(sessione, categoria)]
