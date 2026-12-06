@@ -39,12 +39,14 @@ Il menu mostra solo le voci che il ruolo può usare. È solo una comodità: i pe
 | Anagrafiche | sì | sì | sì | sola lettura |
 | Configuratore | sì | sì | — | — |
 | Preventivi | sì | sì | sì | — |
-| Commesse | sì | sì | vedi domanda 1 | — |
+| Commesse | sì | sì | sola lettura | — |
 | Cantieri | sì | sì | — | sì |
 | Proposte IA (Agenti IA) | sì | sì | — | — |
 | Utenti | sì | — | — | — |
 
 Il modulo 02 Agenti commerciali è in pausa: la sua voce non compare finché non riparte.
+
+Il ruolo Cantiere lavora soprattutto dall'app sul telefono: nel gestionale vede soltanto Calendario, Anagrafiche in sola lettura e Cantieri.
 
 ### 4.3 Schermate del Core
 - **Accesso:** sezione 4.1.
@@ -60,6 +62,7 @@ Ogni modulo ha le sue schermate in `frontend/src/modules/<modulo>/`, descritte n
 - Importi in euro con la virgola (es. `1.234,50 €`).
 - Numeri di telefono salvati in formato internazionale e mostrati in modo leggibile.
 - Menu laterale a sinistra, pensato per il computer; si usa anche da tablet.
+- Logo e colori aziendali presi dal sito tomellini.com (logo: `https://www.tomellini.com/assets/images/logo.png`). Il file del logo si salva nel repository, in `frontend/public/`, e i colori del gestionale si ricavano dal logo.
 - Le cancellazioni sono sempre "archivia": il gestionale non offre mai una cancellazione definitiva.
 - I messaggi di errore del backend si mostrano così come arrivano, in italiano.
 
@@ -96,8 +99,10 @@ Nessuno.
 
 1. (06/12/2026) Il gestionale gira nello stesso servizio Railway del backend, la libreria grafica è Mantine e dopo il Core si fanno le schermate delle Anagrafiche (Mattia: "procedi come è meglio e più facile").
 
+2. (06/12/2026) L'Agente vede le Commesse in sola lettura.
+3. (06/12/2026) Il ruolo Cantiere usa soprattutto l'app; nel gestionale vede solo Calendario, Anagrafiche in sola lettura e Cantieri.
+4. (06/12/2026) Logo e colori aziendali si prendono dal sito tomellini.com.
+
 ## 9. Domande aperte
 
-1. L'Agente deve vedere le Commesse (per esempio lo stato dei lavori dei suoi clienti)? Proposta: sì, in sola lettura.
-2. Il ruolo Cantiere usa anche il gestionale dal computer, o solo l'app sul telefono? Proposta: solo l'app; nel gestionale vede soltanto Calendario, Anagrafiche in sola lettura e Cantieri.
-3. Serve un logo o un colore aziendale da usare nel gestionale? Proposta: per ora nome "Tomellini Corp" e colore blu; si cambia quando arriva il logo.
+Nessuna.
