@@ -9,8 +9,10 @@ import importlib
 import logging
 import threading
 from contextlib import asynccontextmanager
+from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
+from fastapi.responses import FileResponse
 
 from app.core import api as core_api
 from app.core.config import impostazioni
@@ -69,7 +71,36 @@ def crea_app() -> FastAPI:
     def salute() -> dict:
         return {"stato": "ok"}
 
+    cartella = impostazioni().cartella_gestionale
+    if cartella is not None and (cartella / "index.html").is_file():
+        _servi_gestionale(app, cartella)
+
     return app
+
+
+# Percorsi che restano sempre al backend, anche se non esistono (404 vero, non la pagina del gestionale).
+_PERCORSI_BACKEND = ("api", "salute", "docs", "redoc", "openapi.json")
+
+
+def _servi_gestionale(app: FastAPI, cartella: Path) -> None:
+    """Serve il gestionale compilato (frontend/dist) sullo stesso indirizzo delle API.
+
+    Un file che esiste (es. /assets/index-abc.js) si manda così com'è; ogni altra pagina
+    (es. /anagrafiche/123) riceve index.html e la apre il gestionale.
+    """
+    radice = cartella.resolve()
+    indice = radice / "index.html"
+
+    @app.get("/{percorso:path}", include_in_schema=False)
+    def gestionale(percorso: str) -> FileResponse:
+        if percorso.split("/", 1)[0] in _PERCORSI_BACKEND:
+            raise HTTPException(status_code=404, detail="Not Found")
+        if percorso:
+            file = (radice / percorso).resolve()
+            if file.is_relative_to(radice) and file.is_file():
+                return FileResponse(file)
+        # index.html non va tenuto in cache: dopo un aggiornamento il browser deve vedere i file nuovi.
+        return FileResponse(indice, headers={"Cache-Control": "no-cache"})
 
 
 app = crea_app()

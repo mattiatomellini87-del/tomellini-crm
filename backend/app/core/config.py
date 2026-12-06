@@ -20,6 +20,7 @@ class Impostazioni:
     durata_token_minuti: int
     dimensione_massima_file: int
     elabora_eventi: bool
+    cartella_gestionale: Path | None  # file compilati del gestionale (frontend/dist); None = non servito
 
 
 def _normalizza_url(url: str) -> str:
@@ -50,4 +51,5 @@ def impostazioni() -> Impostazioni:
         durata_token_minuti=int(os.environ.get("CRM_DURATA_TOKEN_MINUTI", "720")),
         dimensione_massima_file=int(os.environ.get("CRM_MAX_FILE_MB", "50")) * MB,
         elabora_eventi=os.environ.get("CRM_ELABORA_EVENTI", "1") == "1",
+        cartella_gestionale=Path(c) if (c := os.environ.get("CRM_CARTELLA_GESTIONALE")) else None,
     )
