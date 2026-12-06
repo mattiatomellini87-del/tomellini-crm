@@ -3,6 +3,10 @@ import { Navigate, Route, Routes } from "react-router-dom";
 import { useAccesso } from "./core/autenticazione";
 import { PaginaInArrivo } from "./core/PaginaInArrivo";
 import { Struttura } from "./core/Struttura";
+import { DaAbbinare } from "./modules/anagrafiche/DaAbbinare";
+import { Elenco as ElencoAnagrafiche } from "./modules/anagrafiche/Elenco";
+import { Importa as ImportaAnagrafiche } from "./modules/anagrafiche/Importa";
+import { Scheda as SchedaSoggetto } from "./modules/anagrafiche/Scheda";
 import { Accesso } from "./modules/core/Accesso";
 import { Calendario } from "./modules/core/Calendario";
 import { Utenti } from "./modules/core/Utenti";
@@ -25,7 +29,10 @@ export function App() {
       <Route element={<Struttura />}>
         <Route path="/calendario" element={<Calendario />} />
         <Route path="/utenti" element={<Utenti />} />
-        <Route path="/anagrafiche/*" element={<PaginaInArrivo titolo="Anagrafiche" />} />
+        <Route path="/anagrafiche" element={<ElencoAnagrafiche />} />
+        <Route path="/anagrafiche/da-abbinare" element={<DaAbbinare />} />
+        <Route path="/anagrafiche/importa" element={<ImportaAnagrafiche />} />
+        <Route path="/anagrafiche/:id" element={<SchedaSoggetto />} />
         <Route path="/configuratore/*" element={<PaginaInArrivo titolo="Configuratore" />} />
         <Route path="/preventivi/*" element={<PaginaInArrivo titolo="Preventivi" />} />
         <Route path="/commesse/*" element={<PaginaInArrivo titolo="Commesse" />} />
