@@ -5,7 +5,12 @@ import uuid
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.modules.agenti_ia.models import Duplicato, Esecuzione, Modifica
+from app.modules.agenti_ia.models import (
+    Duplicato,
+    Esecuzione,
+    Modifica,
+    TempoRiferimento,
+)
 
 
 def esecuzione(sessione: Session, esecuzione_id: uuid.UUID) -> Esecuzione | None:
@@ -81,4 +86,14 @@ def modifiche_aperte_di(sessione: Session, modulo: str, riferimento_id: uuid.UUI
             Modifica.aia_mod_stato == "da_confermare",
         )
     )
+    return list(sessione.scalars(q))
+
+
+def tempi_riferimento(sessione: Session, categoria: str | None = None, solo_attivi: bool = True) -> list[TempoRiferimento]:
+    q = select(TempoRiferimento)
+    if categoria is not None:
+        q = q.where(TempoRiferimento.aia_tem_categoria == categoria)
+    if solo_attivi:
+        q = q.where(TempoRiferimento.aia_tem_stato == "attivo")
+    q = q.order_by(TempoRiferimento.aia_tem_categoria, TempoRiferimento.aia_tem_creato_il, TempoRiferimento.aia_tem_descrizione)
     return list(sessione.scalars(q))
