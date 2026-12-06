@@ -287,11 +287,170 @@ Ascoltati: nessuno.
 - 04/12/2026 — Al preventivo passa il prezzo di listino; il prezzo consigliato dall'agente è solo un suggerimento.
 - 04/12/2026 — I fuori standard li valida il ruolo Ufficio.
 - 04/12/2026 — Esito tecnico `fuori_standard` distinto da `richiede_revisione`, con gli stessi valori della specifica 08; validabile da Ufficio e Amministratore, poi `validata_ufficio`.
+- 04/12/2026 — Primo prodotto: finestra in alluminio AluK C77K (Allegato A).
+- 06/12/2026 — Primo listino `LIS-2027-01` e tempi di riferimento ricavati da prezzari regionali e fonti web (Allegato B); i valori segnati STIMA si correggono pubblicando un listino nuovo. Non c'è un listino aziendale da importare.
 - 04/12/2026 — L'agente tecnico parte solo in automatico a ogni salvataggio; nessun pulsante di ricalcolo (scelta di Mattia).
 - 04/12/2026 — I tempi di riferimento per stimare le ore stanno in `agenti_ia.tempi_riferimento` (scelta di Mattia nella chat [08]); la distinta del prodotto nel Configuratore ha la precedenza sulla stima.
 
 ## 9. Domande aperte
 
-1. Primo serramento da caricare: proposta "Serramento in alluminio Standard" (unico con limiti di misura sul sito: 1.500 × 2.500 mm, telaio 77 mm). Servono aperture, vetri, colori, accessori, prezzi e (se c'è) la distinta.
-2. Chi usa il configuratore: solo ufficio, o anche gli agenti commerciali?
-3. Avete un listino o un prezziario materie prime (Excel) da importare?
+1. Chi usa il configuratore: solo ufficio, o anche gli agenti commerciali?
+2. Altezza massima dell'anta C77K: 2.500 o 2.600 mm (Allegato A)?
+3. Codici profilo AluK e prezzi d'acquisto dei materiali, per compilare la distinta (oggi vuota: l'agente stima).
+
+---
+
+## Allegato A — Scheda prodotto: finestra in alluminio AluK C77K
+
+> Approvata da Mattia il 06/12/2026. Dati iniziali del catalogo.
+> Fonti: [AluK, pagina C77K](https://it.aluk.com/it.php/it/prodotti/finestre-e-porte/c77k) (2026), [scheda prodotto AluK MKTSKP059P41 (FAPES, 2025)](https://www.fapesgroup.it/wp-content/uploads/2025/03/C77K-Scheda-prodotto-MKTSKP059P41-digit_compressed.pdf), [stessa scheda (BNP, 2021)](https://www.bnpinfissi.com/wp-content/uploads/2021/08/MKTSKP059P41-C77K.pdf), [Ongaro Serramenti](https://www.ongaroserramenti.it/prodotti/finestre/serie-c77k-aluk/) (2021).
+> I dati tecnici completi, i codici profilo e il listino AluK sono nell'area riservata partner (service.it.aluk.com), che non posso leggere.
+
+### 1. Prodotto (`configuratore.prodotti`)
+
+| Campo | Valore |
+|---|---|
+| Categoria | Serramenti › Serramenti in alluminio |
+| Codice | `ALU-C77K` |
+| Nome | Finestra alluminio AluK C77K |
+| Materiale | alluminio a taglio termico (barrette in plastica riciclata) |
+| Sistema | AluK C77K — telaio 77 mm, anta 87 mm, tenuta a giunto aperto |
+| Unità di misura | pz (prezzo da tabella larghezza × altezza, vedi §5) |
+| Larghezza max anta | 1.500 mm |
+| Altezza max anta | 2.500 mm (le schede 2021/2025 dicono 2.500, la pagina AluK 2026 dice 2.600: uso il valore prudente, da confermare) |
+| Peso max anta | 150 kg con cerniere a scomparsa, 180 kg con cerniere a vista |
+| Descrizione base per il preventivo | "Serramento in alluminio a taglio termico sistema AluK C77K, telaio 77 mm, anta 87 mm, tenuta a giunto aperto, permeabilità all'aria classe 4, tenuta all'acqua E1500, resistenza al vento C5." |
+
+Prestazioni dichiarate (scheda 2025): aria classe 4, acqua E1500, vento C5, acustica fino a 49 dB, antieffrazione fino a RC2, Uw 1,19 W/m²K con doppio vetro Ug 1,0, Uw 0,88 W/m²K con triplo vetro Ug 0,5 (pagina AluK; la scheda dice 0,81).
+
+### 2. Opzioni e valori (`configuratore.opzioni` / `valori`)
+
+| Ordine | Opzione (codice) | Tipo | Valori |
+|---|---|---|---|
+| 1 | Tipologia (`TIPOLOGIA`) | scelta singola, obbligatoria | Fisso · 1 anta · 2 ante · 3 ante · 4 ante · Vasistas |
+| 2 | Apertura (`APERTURA`) | scelta singola, obbligatoria | Battente · Anta-ribalta (sull'anta principale) · Vasistas · Nessuna (fisso) |
+| 3 | Uso (`USO`) | scelta singola | Finestra · Porta-finestra (soglia bassa) |
+| 4 | Profilo estetico (`ESTETICA`) | scelta singola | Piano · Stondato · Smussato |
+| 5 | Cerniere (`CERNIERE`) | scelta singola | A vista (AK PLUS) · A scomparsa (AK PLUS) |
+| 6 | Vetro (`VETRO`) | scelta singola, obbligatoria | Doppio vetro Ug 1,0 · Triplo vetro Ug 0,5 · Vetro di sicurezza stratificato · Altro su richiesta |
+| 7 | Spessore vetro mm (`SPESSORE_VETRO`) | numero | da 24 a 62 |
+| 8 | Finitura (`FINITURA`) | scelta singola, obbligatoria | Verniciato monocolore · Verniciato bicolore (int./est.) · Anodizzato monocolore · Anodizzato bicolore · Effetto legno (sublimazione) |
+| 9 | Colore interno (`COLORE_INT`) | testo | codice RAL o finitura (es. RAL 9010) |
+| 10 | Colore esterno (`COLORE_EST`) | testo | solo se bicolore |
+| 11 | Maniglia (`MANIGLIA`) | scelta singola | Standard · AluK NOVAE |
+| 12 | Sopraluce / sottoluce (`SOPRALUCE`) | scelta singola | Nessuno · Sopraluce fisso · Sopraluce a vasistas · Sottoluce fisso |
+| 13 | Accessori (`ACCESSORI`) | scelta multipla | Predisposizione avvolgibile · Zanzariera · Ferramenta antieffrazione RC2 |
+| 14 | Posa (`POSA`) | scelta singola | Solo fornitura · Fornitura e posa |
+
+Le misure (larghezza, altezza, quantità) sono campi fissi di ogni configurazione, non opzioni.
+
+### 3. Regole tecniche (`configuratore.regole`)
+
+| # | Tipo | Condizione | Effetto | Gravità |
+|---|---|---|---|---|
+| R1 | limite_misura | larghezza anta > 1.500 mm (larghezza totale ÷ numero ante) | — | fuori_standard: "Larghezza anta oltre 1.500 mm del sistema C77K: serve la validazione dell'Ufficio" |
+| R2 | limite_misura | altezza > 2.500 mm | — | fuori_standard |
+| R3 | limite_peso | peso anta stimato > 150 kg con cerniere a scomparsa | — | blocca: "Con cerniere a scomparsa il peso massimo è 150 kg: scegli cerniere a vista" |
+| R4 | limite_peso | peso anta stimato > 180 kg | — | fuori_standard |
+| R5 | limite_misura | spessore vetro < 24 o > 62 mm | — | blocca |
+| R6 | incompatibilita | `TIPOLOGIA = Fisso` | `APERTURA` solo "Nessuna"; niente maniglia | blocca |
+| R7 | incompatibilita | `TIPOLOGIA = Vasistas` | `APERTURA` solo "Vasistas" | blocca |
+| R8 | obbligo | `FINITURA` bicolore | `COLORE_EST` obbligatorio | blocca |
+| R9 | obbligo | `VETRO = Triplo` | `SPESSORE_VETRO` ≥ 40 mm (valore indicativo, da confermare con l'ufficio tecnico) | avviso |
+| R10 | obbligo | `USO = Porta-finestra` | soglia bassa | — (solo descrizione) |
+
+Il peso dell'anta si stima da superficie × peso del vetro scelto (kg/m² da aggiungere al valore del vetro) + profili. La tabella dei pesi è da compilare con l'ufficio tecnico.
+
+### 4. Distinta (`configuratore.distinte`)
+
+Per ora **vuota**: i codici profilo e accessori AluK (es. telaio, anta, fermavetro, cerniere AK PLUS) sono nell'area riservata e l'agente tecnico non può inventarli. Finché non carichiamo i codici materiale e il prezziario, l'agente stima la materia prima (righe con origine `stima_ia`).
+
+### 5. Prezzi (`configuratore.listini` / `prezzi`)
+
+Vedi Allegato B (listino `LIS-2027-01`).
+
+### 6. Punti da confermare
+
+Altezza massima dell'anta (2.500 o 2.600 mm) e codici profilo AluK: vedi sezione 9, Domande aperte.
+
+---
+
+## Allegato B — Primo listino e tempi di riferimento C77K
+
+> Approvato da Mattia il 06/12/2026. Prezzi IVA esclusa.
+> Mattia (05/12/2026): prezzi da internet o prezzari regionali; ore officina e ore montaggio da internet o prezzari regionali.
+> Ogni valore ha la sua fonte. Dove una fonte non c'è, il valore è scritto **STIMA**: si corregge pubblicando un listino nuovo.
+
+### 1. Fonti usate
+
+| # | Fonte | Cosa dà |
+|---|---|---|
+| F1 | Prezzario Regione Lombardia 2026, voce LOM261.OC.EEA.Pa02.C3330 (riportata da [cantierihub.com](https://cantierihub.com/notizie/prezzo-infissi-al-mq)) | finestra alluminio taglio termico 1 anta, Uw 1, con posa: **591,57 €/m²**; RAL, colore speciale ed effetto legno stesso prezzo |
+| F2 | Prezzario Emilia-Romagna 2026, voce A17.028 (riportata da [edilizia.com](https://www.edilizia.com/guide/infissi-alluminio-taglio-termico-prestazioni-profili-posa-costi/)) | con posa, vetro e ferramenta: fisso 280–452 €/m²; 1 anta 530–824; 2 ante 500–785; portafinestra 2 ante 429–680 |
+| F3 | Prezzario Regione Piemonte 2026 (riportato da [ristrutturalo.it](https://ristrutturalo.it/posa-infissi-costo-montaggio-controtelaio/)) | posa serramenti alluminio **53,04 €/m²**; rimozione vecchi infissi **16,60 €/m²** |
+| F4 | Provincia di Ravenna, [analisi prezzi infissi 2020](https://presadmin.provincia.ra.it/content/download/100222/1240341/file/L%20-%20Analisi%20Prezzi%20Infissi%202020.pdf&gsessionid=zyjb-zbuGnV6yMTrI9CqMY-I1owau9sXrxH2NDwLFUYqZrlX5QbiVg) | specchiature ad anta-ribalta/vasistas **+30 €/m²**; vetro **+35 €/m²**; avvolgibile alluminio **56,23 €/m²**; maggiorazione per misure minime |
+| F5 | [Guido Alberti, officina serramenti](https://guidoalberti.substack.com/p/la-tua-officina-e-un-centro-di-costo) (2025) | officina: circa **7 h** per una finestra in alluminio a 2 ante (4–5 h in un'officina organizzata) |
+| F6 | [Vanzo Serramenti, tempi di cantiere](https://vanzoserramenti.it/blog/installazione-serramenti-cantiere-tempi/) (2026) | posa: **4–6 h** per finestra su controtelaio esistente; rimozione vecchia finestra **1–2 h** |
+| F7 | ACER Reggio Emilia, [analisi prezzi PNRR 2022](https://www.acer.re.it/wp-content/uploads/2023/01/PNRR-Castellarano-ELENCO-COMPLETO-ANALISI-PREZZI.pdf) | operaio specializzato 30,16 €/h (per confronto con i nostri 35 €/h) |
+
+Non ho trovato: listino AluK, prezzi per singoli accessori (cerniere a scomparsa, maniglie NOVAE, triplo vetro, RC2), ore di officina misurate da un prezzario. Il prezzario FVG 2025 blocca la lettura automatica.
+
+### 2. Listino di vendita `LIS-2027-01` — solo fornitura
+
+Prezzo base a **m²** (larghezza × altezza del foro), doppio vetro Ug 1,0, colore RAL standard monocolore, ferramenta a vista, maniglia standard. **Superficie minima fatturabile: 1,5 m²** (STIMA, F4 prevede una maggiorazione per le misure piccole).
+
+Ricavato dai prezzari con posa (F1, F2) togliendo la posa (F3, 53,04 €/m²). Il C77K è un sistema di fascia alta (Uw 1,19), quindi mi metto nella parte medio-alta degli intervalli.
+
+| Tipologia | €/m² fornitura | Come l'ho ricavato |
+|---|---|---|
+| Fisso | 330 | F2 fisso 280–452, valore medio − posa |
+| 1 anta battente | 540 | F1 591,57 − 53,04 = 538,53, arrotondato |
+| 2 ante battente | 520 | F2 2 ante 500–785, in proporzione a F1 |
+| 3 ante battente | 500 | STIMA: stesso andamento (più ante → €/m² un po' più basso) |
+| 4 ante battente | 490 | STIMA |
+| Vasistas | 540 | come 1 anta (F2 non lo distingue) |
+| Portafinestra (soglia bassa) | −30 €/m² rispetto alla finestra | F2: portafinestra 2 ante 429–680 contro finestra 2 ante 500–785 |
+
+**Maggiorazioni**
+
+| Opzione | Maggiorazione | Fonte |
+|---|---|---|
+| Anta-ribalta (per anta) | +30 €/m² | F4 |
+| Triplo vetro Ug 0,5 | +45 €/m² | STIMA (F4 dà +35 €/m² per una vetrata migliorativa) |
+| Vetro di sicurezza stratificato | +35 €/m² | F4 |
+| Verniciato bicolore | +8% | STIMA (F1 non lo prezza; Vanzo lo indica come sovrapprezzo) |
+| Anodizzato | +5% | STIMA |
+| Effetto legno | 0 | F1: stesso prezzo del RAL |
+| Cerniere a scomparsa | +60 € per anta | STIMA |
+| Maniglia AluK NOVAE | +35 € per maniglia | STIMA |
+| Ferramenta antieffrazione RC2 | +12% | STIMA |
+| Sopraluce o sottoluce | si prezza come un fisso o un vasistas a parte | F2 |
+| Predisposizione avvolgibile | +56 €/m² | F4 (avvolgibile in alluminio) |
+| Zanzariera | +45 €/m² | STIMA |
+
+**Posa e servizi**
+
+| Voce | Prezzo | Fonte |
+|---|---|---|
+| Posa su controtelaio esistente | 53,04 €/m² | F3 |
+| Rimozione del vecchio serramento | 16,60 €/m² | F3 |
+
+**Esempio**: finestra 2 ante anta-ribalta, 1.200 × 1.400 mm (1,68 m²), RAL bianco, doppio vetro, con posa e rimozione:
+1,68 × (520 + 30) = 924,00 + posa 1,68 × 53,04 = 89,11 + rimozione 1,68 × 16,60 = 27,89 → **1.041,00 €** IVA esclusa.
+Confronto: F1 (1 anta, con posa) 1,68 × 591,57 = 993,84 €; F2 (2 ante, con posa) 840–1.319 €.
+
+### 3. Tempi di riferimento (per l'agente IA)
+
+Questi valori vanno nella tabella `agenti_ia.tempi_riferimento` (specifica 08, scelta di Mattia del 04/12/2026), non nel Configuratore. Ore-uomo per pezzo; tariffa 35 €/h.
+
+| Tipologia | Ore officina | Ore cantiere (posa su controtelaio) | Fonte |
+|---|---|---|---|
+| Fisso | 2,0 | 2,0 | STIMA in proporzione |
+| 1 anta / vasistas | 3,5 | 3,0 | F5 e F6, in proporzione |
+| 2 ante | 5,0 | 4,0 | F5 (7 h → 4–5 h in officina organizzata); F6 (4–6 h) |
+| 3 ante | 6,5 | 5,0 | STIMA |
+| 4 ante | 8,0 | 6,0 | STIMA |
+
+Correzioni: portafinestra +0,5 h officina e +1 h cantiere; ogni m² oltre 2,5 m² +0,5 h officina; rimozione del vecchio serramento +1,5 h cantiere (F6: 1–2 h); anta-ribalta +0,5 h officina per anta (STIMA).
+
+**Controllo con l'esempio** (2 ante, 1,68 m², posa e rimozione): officina 5 h + cantiere 4 + 1,5 = 5,5 h → 10,5 h × 35 € = 367,50 € di manodopera. Con un costo dei materiali di circa 400 € (STIMA, F4 dà 259,70 €/m² di serramento nel 2020) il costo industriale è (400 + 367,50) × 1,10 = 844,25 € e il prezzo consigliato 1.013,10 €, vicino al listino (1.041,00 €). I numeri sono coerenti tra loro.
