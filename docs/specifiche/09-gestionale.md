@@ -62,7 +62,7 @@ Ogni modulo ha le sue schermate in `frontend/src/modules/<modulo>/`, descritte n
 - Importi in euro con la virgola (es. `1.234,50 €`).
 - Numeri di telefono salvati in formato internazionale e mostrati in modo leggibile.
 - Menu laterale a sinistra, pensato per il computer; si usa anche da tablet.
-- Logo e colori aziendali presi dal sito tomellini.com (logo: `https://www.tomellini.com/assets/images/logo.png`). Il file del logo si salva nel repository, in `frontend/public/`, e i colori del gestionale si ricavano dal logo.
+- Logo e colori aziendali presi dal sito tomellini.com (logo: `https://www.tomellini.com/assets/images/logo.png`). Il file del logo si salva nel repository, in `frontend/public/`, e i colori del gestionale si ricavano dal logo: rosso `#E30613` per pulsanti e voci attive, nero per testi e intestazione.
 - Le cancellazioni sono sempre "archivia": il gestionale non offre mai una cancellazione definitiva.
 - I messaggi di errore del backend si mostrano così come arrivano, in italiano.
 
