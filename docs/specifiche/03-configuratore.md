@@ -1,6 +1,6 @@
 # Modulo Configuratore — Specifica
 
-> Stato: BOZZA (04/12/2026)
+> Stato: APPROVATA (06/12/2026)
 > Codice modulo: `cfg` · Schema Postgres: `configuratore`
 > Regole del modulo: `backend/app/modules/configuratore/CLAUDE.md`
 > Dipende da: `core`, `anagrafiche`
@@ -241,6 +241,7 @@ L'agente tecnico del Configuratore è un agente IA. Come tutti gli agenti IA viv
 Una configurazione in stato `in_uso` (usata in un preventivo inviato) non si modifica più. Per cambiarla si crea una nuova versione (`nuova_versione`), con lo stesso codice e versione +1; la vecchia diventa `sostituita` solo quando Preventivi usa la nuova.
 
 ### 4.5 Gestione del catalogo (solo admin e ufficio)
+Il configuratore, sia la configurazione dei prodotti sia la gestione del catalogo, lo usano **solo i ruoli Ufficio e Amministratore**. Gli agenti commerciali non vi accedono.
 Schermate per categorie, prodotti, opzioni, valori, regole, materiali, prezziario, distinte e listini. Un listino si prepara in bozza e si pubblica con una data di inizio.
 
 ### 4.6 Layout unico per il cliente
@@ -288,15 +289,16 @@ Ascoltati: nessuno.
 - 04/12/2026 — I fuori standard li valida il ruolo Ufficio.
 - 04/12/2026 — Esito tecnico `fuori_standard` distinto da `richiede_revisione`, con gli stessi valori della specifica 08; validabile da Ufficio e Amministratore, poi `validata_ufficio`.
 - 04/12/2026 — Primo prodotto: finestra in alluminio AluK C77K (Allegato A).
+- 06/12/2026 — Il configuratore lo usano solo Ufficio e Amministratore.
+- 06/12/2026 — C77K: altezza massima 2.500 mm; peso massimo per anta 130 kg, 180 kg con il kit peso aggiuntivo.
+- 06/12/2026 — Specifica APPROVATA da Mattia.
 - 06/12/2026 — Primo listino `LIS-2027-01` e tempi di riferimento ricavati da prezzari regionali e fonti web (Allegato B); i valori segnati STIMA si correggono pubblicando un listino nuovo. Non c'è un listino aziendale da importare.
 - 04/12/2026 — L'agente tecnico parte solo in automatico a ogni salvataggio; nessun pulsante di ricalcolo (scelta di Mattia).
 - 04/12/2026 — I tempi di riferimento per stimare le ore stanno in `agenti_ia.tempi_riferimento` (scelta di Mattia nella chat [08]); la distinta del prodotto nel Configuratore ha la precedenza sulla stima.
 
 ## 9. Domande aperte
 
-1. Chi usa il configuratore: solo ufficio, o anche gli agenti commerciali?
-2. Altezza massima dell'anta C77K: 2.500 o 2.600 mm (Allegato A)?
-3. Codici profilo AluK e prezzi d'acquisto dei materiali, per compilare la distinta (oggi vuota: l'agente stima).
+1. Codici profilo AluK e prezzi d'acquisto dei materiali, per compilare la distinta (oggi vuota: l'agente stima). Non blocca: si aggiungono come dati quando ci sono.
 
 ---
 
@@ -317,8 +319,8 @@ Ascoltati: nessuno.
 | Sistema | AluK C77K — telaio 77 mm, anta 87 mm, tenuta a giunto aperto |
 | Unità di misura | pz (prezzo da tabella larghezza × altezza, vedi §5) |
 | Larghezza max anta | 1.500 mm |
-| Altezza max anta | 2.500 mm (le schede 2021/2025 dicono 2.500, la pagina AluK 2026 dice 2.600: uso il valore prudente, da confermare) |
-| Peso max anta | 150 kg con cerniere a scomparsa, 180 kg con cerniere a vista |
+| Altezza max anta | 2.500 mm (confermato da Mattia il 06/12/2026) |
+| Peso max anta | 130 kg; 180 kg con il kit peso aggiuntivo (Mattia, 06/12/2026). Con cerniere a scomparsa massimo 150 kg anche con il kit (dato AluK) |
 | Descrizione base per il preventivo | "Serramento in alluminio a taglio termico sistema AluK C77K, telaio 77 mm, anta 87 mm, tenuta a giunto aperto, permeabilità all'aria classe 4, tenuta all'acqua E1500, resistenza al vento C5." |
 
 Prestazioni dichiarate (scheda 2025): aria classe 4, acqua E1500, vento C5, acustica fino a 49 dB, antieffrazione fino a RC2, Uw 1,19 W/m²K con doppio vetro Ug 1,0, Uw 0,88 W/m²K con triplo vetro Ug 0,5 (pagina AluK; la scheda dice 0,81).
@@ -339,7 +341,7 @@ Prestazioni dichiarate (scheda 2025): aria classe 4, acqua E1500, vento C5, acus
 | 10 | Colore esterno (`COLORE_EST`) | testo | solo se bicolore |
 | 11 | Maniglia (`MANIGLIA`) | scelta singola | Standard · AluK NOVAE |
 | 12 | Sopraluce / sottoluce (`SOPRALUCE`) | scelta singola | Nessuno · Sopraluce fisso · Sopraluce a vasistas · Sottoluce fisso |
-| 13 | Accessori (`ACCESSORI`) | scelta multipla | Predisposizione avvolgibile · Zanzariera · Ferramenta antieffrazione RC2 |
+| 13 | Accessori (`ACCESSORI`) | scelta multipla | Predisposizione avvolgibile · Zanzariera · Ferramenta antieffrazione RC2 · Kit peso aggiuntivo |
 | 14 | Posa (`POSA`) | scelta singola | Solo fornitura · Fornitura e posa |
 
 Le misure (larghezza, altezza, quantità) sono campi fissi di ogni configurazione, non opzioni.
@@ -350,7 +352,8 @@ Le misure (larghezza, altezza, quantità) sono campi fissi di ogni configurazion
 |---|---|---|---|---|
 | R1 | limite_misura | larghezza anta > 1.500 mm (larghezza totale ÷ numero ante) | — | fuori_standard: "Larghezza anta oltre 1.500 mm del sistema C77K: serve la validazione dell'Ufficio" |
 | R2 | limite_misura | altezza > 2.500 mm | — | fuori_standard |
-| R3 | limite_peso | peso anta stimato > 150 kg con cerniere a scomparsa | — | blocca: "Con cerniere a scomparsa il peso massimo è 150 kg: scegli cerniere a vista" |
+| R3 | limite_peso | peso anta stimato > 130 kg senza kit peso aggiuntivo | — | blocca: "Peso anta oltre 130 kg: aggiungi il kit peso aggiuntivo" |
+| R3b | limite_peso | peso anta stimato > 150 kg con cerniere a scomparsa | — | blocca: "Con cerniere a scomparsa il peso massimo è 150 kg: scegli cerniere a vista" |
 | R4 | limite_peso | peso anta stimato > 180 kg | — | fuori_standard |
 | R5 | limite_misura | spessore vetro < 24 o > 62 mm | — | blocca |
 | R6 | incompatibilita | `TIPOLOGIA = Fisso` | `APERTURA` solo "Nessuna"; niente maniglia | blocca |
@@ -371,7 +374,7 @@ Vedi Allegato B (listino `LIS-2027-01`).
 
 ### 6. Punti da confermare
 
-Altezza massima dell'anta (2.500 o 2.600 mm) e codici profilo AluK: vedi sezione 9, Domande aperte.
+Codici profilo AluK: vedi sezione 9, Domande aperte.
 
 ---
 
@@ -422,6 +425,7 @@ Ricavato dai prezzari con posa (F1, F2) togliendo la posa (F3, 53,04 €/m²). I
 | Anodizzato | +5% | STIMA |
 | Effetto legno | 0 | F1: stesso prezzo del RAL |
 | Cerniere a scomparsa | +60 € per anta | STIMA |
+| Kit peso aggiuntivo | +90 € per anta | STIMA |
 | Maniglia AluK NOVAE | +35 € per maniglia | STIMA |
 | Ferramenta antieffrazione RC2 | +12% | STIMA |
 | Sopraluce o sottoluce | si prezza come un fisso o un vasistas a parte | F2 |
