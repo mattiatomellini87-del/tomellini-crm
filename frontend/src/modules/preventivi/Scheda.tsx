@@ -1,0 +1,481 @@
+import { useEffect, useState } from "react";
+import {
+  Alert,
+  Anchor,
+  Badge,
+  Button,
+  Grid,
+  Group,
+  Menu,
+  Modal,
+  NumberInput,
+  Paper,
+  Select,
+  Stack,
+  Table,
+  Text,
+  Textarea,
+  Title,
+} from "@mantine/core";
+import { DateInput } from "@mantine/dates";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import { apriDocumento, apriFile } from "../../core/api";
+import { useUtente } from "../../core/autenticazione";
+import { formattaData, formattaDataOra, formattaEuro } from "../../core/formati";
+import { avvisaErrore, avvisaOk } from "../../core/notifiche";
+import { Accettazione } from "./Accettazione";
+import {
+  anteprimaPdf,
+  archiviaPreventivo,
+  leggiPreventivo,
+  leggiVersione,
+  modificaVersione,
+  nuovaVariante,
+  nuovaVersione,
+  puoLavorare,
+  testiModello,
+  type TipoTesto,
+  type Versione,
+} from "./api";
+import { descriviIndirizzo, useCliente } from "./clienti";
+import { CANALI_INVIO, METODI_FIRMA, STATI_INVIO, STATI_PREVENTIVO, STATI_VERSIONE, numero, vuotoANull } from "./etichette";
+import { Invio } from "./Invio";
+import { Righe } from "./Righe";
+
+const euro = (v: string | null | undefined) => (v === null || v === undefined ? "" : formattaEuro(Number(v)));
+
+/** Testi, sconto sul totale e validità della versione in bozza (spec 04 §4.2, 4.2-bis, 4.3). */
+function Condizioni({ versione, modificabile }: { versione: Versione; modificabile: boolean }) {
+  const qc = useQueryClient();
+  const [d, setD] = useState({
+    testo_introduttivo: versione.testo_introduttivo ?? "",
+    condizioni: versione.condizioni ?? "",
+    pagamento: versione.pagamento ?? "",
+    sconto_percentuale: numero(versione.sconto_percentuale) ?? ("" as number | string),
+    valida_fino: versione.valida_fino,
+  });
+  const [modificato, setModificato] = useState(false);
+  useEffect(() => {
+    setD({
+      testo_introduttivo: versione.testo_introduttivo ?? "",
+      condizioni: versione.condizioni ?? "",
+      pagamento: versione.pagamento ?? "",
+      sconto_percentuale: numero(versione.sconto_percentuale) ?? "",
+      valida_fino: versione.valida_fino,
+    });
+    setModificato(false);
+  }, [versione]);
+  const { data: testi = [] } = useQuery({ queryKey: ["preventivi", "testi"], queryFn: () => testiModello(), enabled: modificabile });
+
+  const salva = useMutation({
+    mutationFn: () =>
+      modificaVersione(versione.id, {
+        testo_introduttivo: vuotoANull(d.testo_introduttivo),
+        condizioni: vuotoANull(d.condizioni),
+        pagamento: vuotoANull(d.pagamento),
+        sconto_percentuale: d.sconto_percentuale === "" ? null : d.sconto_percentuale,
+        valida_fino: d.valida_fino,
+      }),
+    onSuccess: () => {
+      avvisaOk("Versione aggiornata");
+      qc.invalidateQueries({ queryKey: ["preventivi"] });
+    },
+    onError: avvisaErrore,
+  });
+
+  const campoTesto = (chiave: "testo_introduttivo" | "condizioni" | "pagamento", tipo: TipoTesto, etichetta: string) => {
+    const modelli = testi.filter((t) => t.tipo === tipo && t.stato !== "archiviato");
+    if (!modificabile)
+      return d[chiave] ? (
+        <div>
+          <Text size="sm" fw={600}>
+            {etichetta}
+          </Text>
+          <Text size="sm" style={{ whiteSpace: "pre-wrap" }}>
+            {d[chiave]}
+          </Text>
+        </div>
+      ) : null;
+    return (
+      <div>
+        <Group justify="space-between" align="flex-end" mb={4}>
+          <Text size="sm" fw={500}>
+            {etichetta}
+          </Text>
+          {modelli.length > 0 && (
+            <Select
+              size="xs"
+              w={220}
+              placeholder="Usa un testo modello"
+              data={modelli.map((t) => ({ value: t.id, label: t.nome + (t.predefinito ? " (predefinito)" : "") }))}
+              value={null}
+              onChange={(id) => {
+                const t = modelli.find((x) => x.id === id);
+                if (t) {
+                  setD({ ...d, [chiave]: t.testo });
+                  setModificato(true);
+                }
+              }}
+            />
+          )}
+        </Group>
+        <Textarea
+          autosize
+          minRows={2}
+          value={d[chiave]}
+          onChange={(e) => {
+            setD({ ...d, [chiave]: e.currentTarget.value });
+            setModificato(true);
+          }}
+        />
+      </div>
+    );
+  };
+
+  return (
+    <Paper withBorder p="md">
+      <Title order={4} mb="xs">
+        Testi e condizioni
+      </Title>
+      <Stack gap="sm">
+        {modificabile && (
+          <Group grow>
+            <NumberInput
+              label="Sconto sul totale %"
+              min={0}
+              max={100}
+              decimalSeparator=","
+              value={d.sconto_percentuale}
+              onChange={(v) => {
+                setD({ ...d, sconto_percentuale: v });
+                setModificato(true);
+              }}
+            />
+            <DateInput
+              label="Valida fino al"
+              valueFormat="DD/MM/YYYY"
+              clearable
+              value={d.valida_fino}
+              onChange={(v) => {
+                setD({ ...d, valida_fino: v });
+                setModificato(true);
+              }}
+            />
+          </Group>
+        )}
+        {campoTesto("testo_introduttivo", "introduzione", "Introduzione")}
+        {campoTesto("condizioni", "condizioni", "Condizioni")}
+        {campoTesto("pagamento", "pagamento", "Pagamento")}
+        {modificabile && (
+          <Group justify="flex-end">
+            <Button disabled={!modificato} loading={salva.isPending} onClick={() => salva.mutate()}>
+              Salva testi e condizioni
+            </Button>
+          </Group>
+        )}
+      </Stack>
+    </Paper>
+  );
+}
+
+function Totali({ v }: { v: Versione }) {
+  return (
+    <Paper withBorder p="md">
+      <Title order={4} mb="xs">
+        Totali
+      </Title>
+      <Table>
+        <Table.Tbody>
+          {numero(v.sconto_percentuale) ? (
+            <Table.Tr>
+              <Table.Td>Sconto sul totale</Table.Td>
+              <Table.Td ta="right">{numero(v.sconto_percentuale)!.toLocaleString("it-IT")}%</Table.Td>
+            </Table.Tr>
+          ) : null}
+          <Table.Tr>
+            <Table.Td>Imponibile</Table.Td>
+            <Table.Td ta="right">{euro(v.totale_imponibile)}</Table.Td>
+          </Table.Tr>
+          {v.riepilogo_iva.map((r) => (
+            <Table.Tr key={r.aliquota}>
+              <Table.Td c="dimmed">
+                IVA {Number(r.aliquota).toLocaleString("it-IT")}% su {euro(r.imponibile)}
+              </Table.Td>
+              <Table.Td ta="right" c="dimmed">
+                {euro(r.imposta)}
+              </Table.Td>
+            </Table.Tr>
+          ))}
+          <Table.Tr>
+            <Table.Td>IVA</Table.Td>
+            <Table.Td ta="right">{euro(v.totale_iva)}</Table.Td>
+          </Table.Tr>
+          <Table.Tr>
+            <Table.Td fw={700}>Totale</Table.Td>
+            <Table.Td ta="right" fw={700}>
+              {euro(v.totale)}
+            </Table.Td>
+          </Table.Tr>
+        </Table.Tbody>
+      </Table>
+      <Text size="xs" c="dimmed" mt="xs">
+        {v.data_emissione ? `Emessa il ${formattaData(v.data_emissione)}` : "Non ancora emessa"}
+        {v.valida_fino ? ` · valida fino al ${formattaData(v.valida_fino)}` : ""}
+      </Text>
+    </Paper>
+  );
+}
+
+function InviiEFirme({ v }: { v: Versione }) {
+  if (!v.invii.length && !v.firme.length) return null;
+  return (
+    <Paper withBorder p="md">
+      <Title order={4} mb="xs">
+        Invii e firme
+      </Title>
+      <Stack gap={4}>
+        {v.invii.map((i) => (
+          <Group key={i.id} gap="xs">
+            <Text size="sm">{formattaDataOra(i.data_ora)}</Text>
+            <Badge size="sm" variant="light">
+              {CANALI_INVIO[i.canale]}
+            </Badge>
+            {i.tipo === "promemoria_scadenza" && (
+              <Badge size="sm" variant="outline">
+                promemoria
+              </Badge>
+            )}
+            <Text size="sm" c="dimmed">
+              {i.destinatario}
+            </Text>
+            <Badge size="sm" variant="dot" color={i.stato === "errore" ? "red" : "gray"}>
+              {STATI_INVIO[i.stato]}
+            </Badge>
+            {i.errore && (
+              <Text size="xs" c="red">
+                {i.errore}
+              </Text>
+            )}
+          </Group>
+        ))}
+        {v.firme.map((f) => (
+          <Group key={f.id} gap="xs">
+            <Text size="sm">{f.esito_il ? formattaDataOra(f.esito_il) : f.richiesta_il ? formattaDataOra(f.richiesta_il) : ""}</Text>
+            <Badge size="sm" variant="light" color={f.stato === "firmata" ? "green" : f.stato === "rifiutata" ? "red" : "gray"}>
+              Firma {f.stato}
+            </Badge>
+            <Text size="sm" c="dimmed">
+              {METODI_FIRMA[f.metodo]} · {[f.firmatario_nome, f.firmatario_cognome].filter(Boolean).join(" ")}
+            </Text>
+            {f.motivo_rifiuto && <Text size="xs">Motivo: {f.motivo_rifiuto}</Text>}
+            {f.documento_id && (
+              <Anchor size="sm" onClick={() => apriDocumento(f.documento_id!).catch(avvisaErrore)}>
+                documento firmato
+              </Anchor>
+            )}
+          </Group>
+        ))}
+      </Stack>
+    </Paper>
+  );
+}
+
+/** Scheda del preventivo (spec 04 §4). */
+export function Scheda() {
+  const { id = "" } = useParams();
+  const naviga = useNavigate();
+  const utente = useUtente();
+  const qc = useQueryClient();
+  const [versioneScelta, setVersioneScelta] = useState<string | null>(null);
+  const [invio, setInvio] = useState(false);
+  const [accettazione, setAccettazione] = useState(false);
+  const [confermaArchivia, setConfermaArchivia] = useState(false);
+
+  const { data: p, error } = useQuery({ queryKey: ["preventivi", "preventivo", id], queryFn: () => leggiPreventivo(id) });
+  const { data: cliente } = useCliente(p?.soggetto_id);
+  const vistaId = versioneScelta ?? p?.versione_corrente_id ?? null;
+  const { data: altraVersione } = useQuery({
+    queryKey: ["preventivi", "versione", vistaId],
+    queryFn: () => leggiVersione(vistaId!),
+    enabled: !!vistaId && vistaId !== p?.versione_corrente_id,
+  });
+
+  const aggiorna = () => qc.invalidateQueries({ queryKey: ["preventivi"] });
+  const azione = useMutation({
+    mutationFn: (quale: "versione" | "variante" | "archivia") =>
+      quale === "versione" ? nuovaVersione(id) : quale === "variante" ? nuovaVariante(id) : archiviaPreventivo(id),
+    onSuccess: (r, quale) => {
+      setVersioneScelta(null);
+      setConfermaArchivia(false);
+      aggiorna();
+      if (quale === "variante") {
+        avvisaOk(`Variante ${r.numero} creata`);
+        naviga(`/preventivi/${r.id}`);
+      } else avvisaOk(quale === "versione" ? "Nuova versione in bozza" : "Preventivo archiviato");
+    },
+    onError: avvisaErrore,
+  });
+
+  if (error) return <Alert color="red">{error.message}</Alert>;
+  if (!p) return <Text c="dimmed">Caricamento…</Text>;
+
+  const v = vistaId === p.versione_corrente_id ? p.versione_corrente : altraVersione;
+  const lavora = puoLavorare(utente.ruolo);
+  const corrente = vistaId === p.versione_corrente_id;
+  const inBozza = corrente && v?.stato === "bozza" && p.stato !== "archiviato";
+  const indirizzo = cliente?.indirizzi.find((i) => i.id === p.indirizzo_id);
+  const referente = cliente?.referenti.find((r) => r.id === p.referente_id);
+  const firmato = p.stato === "firmato";
+
+  return (
+    <>
+      <Anchor component={Link} to="/preventivi" size="sm">
+        ‹ Preventivi
+      </Anchor>
+      <Group justify="space-between" mt="xs" mb="md" align="flex-start">
+        <div>
+          <Group gap="xs">
+            <Title order={2}>Preventivo {p.numero}</Title>
+            <Badge variant="light" color={STATI_PREVENTIVO[p.stato].colore} size="lg">
+              {STATI_PREVENTIVO[p.stato].etichetta}
+            </Badge>
+          </Group>
+          <Text mt={4}>
+            {cliente ? (
+              <Anchor component={Link} to={`/anagrafiche/${p.soggetto_id}`}>
+                {cliente.denominazione || "(senza nome)"}
+              </Anchor>
+            ) : (
+              "…"
+            )}
+            {referente && ` · ${`${referente.nome ?? ""} ${referente.cognome ?? ""}`.trim()}`}
+          </Text>
+          {indirizzo && (
+            <Text size="sm" c="dimmed">
+              Lavoro: {descriviIndirizzo(indirizzo)}
+            </Text>
+          )}
+          {p.oggetto && <Text size="sm">{p.oggetto}</Text>}
+          {p.variante_di_id && (
+            <Text size="sm">
+              Variante del{" "}
+              <Anchor component={Link} to={`/preventivi/${p.variante_di_id}`}>
+                preventivo originale
+              </Anchor>
+            </Text>
+          )}
+          {p.varianti.length > 0 && (
+            <Text size="sm">
+              Varianti:{" "}
+              {p.varianti.map((x, i) => (
+                <span key={x}>
+                  {i > 0 && ", "}
+                  <Anchor component={Link} to={`/preventivi/${x}`}>
+                    variante {i + 1}
+                  </Anchor>
+                </span>
+              ))}
+            </Text>
+          )}
+        </div>
+        <Group gap="xs">
+          {v && (
+            <Button variant="default" onClick={() => apriFile(anteprimaPdf(v.id)).catch(avvisaErrore)}>
+              {v.documento_id ? "PDF" : "Anteprima PDF"}
+            </Button>
+          )}
+          {lavora && inBozza && cliente && <Button onClick={() => setInvio(true)}>Invia</Button>}
+          {lavora && corrente && v && v.stato !== "bozza" && !firmato && p.stato !== "archiviato" && (
+            <Button variant="default" onClick={() => setAccettazione(true)}>
+              Registra accettazione
+            </Button>
+          )}
+          {lavora && p.stato !== "archiviato" && (
+            <Menu position="bottom-end">
+              <Menu.Target>
+                <Button variant="default">Altro ▾</Button>
+              </Menu.Target>
+              <Menu.Dropdown>
+                {!firmato && v && v.stato !== "bozza" && (
+                  <Menu.Item onClick={() => azione.mutate("versione")}>Modifica (crea nuova versione)</Menu.Item>
+                )}
+                {firmato && <Menu.Item onClick={() => azione.mutate("variante")}>Nuova variante</Menu.Item>}
+                {!firmato && <Menu.Item onClick={() => setConfermaArchivia(true)}>Archivia</Menu.Item>}
+              </Menu.Dropdown>
+            </Menu>
+          )}
+        </Group>
+      </Group>
+
+      {p.versioni.length > 1 && (
+        <Group gap="xs" mb="md">
+          <Text size="sm" c="dimmed">
+            Versioni:
+          </Text>
+          {p.versioni.map((x) => (
+            <Button
+              key={x.id}
+              size="compact-sm"
+              variant={x.id === vistaId ? "filled" : "default"}
+              onClick={() => setVersioneScelta(x.id === p.versione_corrente_id ? null : x.id)}
+            >
+              rev.{x.numero} · {STATI_VERSIONE[x.stato].etichetta}
+            </Button>
+          ))}
+        </Group>
+      )}
+
+      {!v ? (
+        <Text c="dimmed">Caricamento della versione…</Text>
+      ) : (
+        <Grid>
+          <Grid.Col span={{ base: 12, lg: 8 }}>
+            <Stack>
+              {!corrente && (
+                <Alert color="gray">
+                  Stai guardando la versione {v.numero} ({STATI_VERSIONE[v.stato].etichetta.toLowerCase()}), che non è quella in vigore.
+                </Alert>
+              )}
+              <Righe versione={v} modificabile={lavora && inBozza} />
+              <Condizioni versione={v} modificabile={lavora && inBozza} />
+            </Stack>
+          </Grid.Col>
+          <Grid.Col span={{ base: 12, lg: 4 }}>
+            <Stack>
+              <Totali v={v} />
+              <InviiEFirme v={v} />
+              {p.note_interne && (
+                <Paper withBorder p="md">
+                  <Title order={4} mb="xs">
+                    Note interne
+                  </Title>
+                  <Text size="sm" style={{ whiteSpace: "pre-wrap" }}>
+                    {p.note_interne}
+                  </Text>
+                </Paper>
+              )}
+            </Stack>
+          </Grid.Col>
+        </Grid>
+      )}
+
+      {v && cliente && invio && <Invio versione={v} cliente={cliente} aperto={invio} onChiudi={() => setInvio(false)} />}
+      {v && accettazione && <Accettazione versione={v} soggettoId={p.soggetto_id} aperto={accettazione} onChiudi={() => setAccettazione(false)} />}
+
+      <Modal opened={confermaArchivia} onClose={() => setConfermaArchivia(false)} title="Archiviare il preventivo?">
+        <Text size="sm" mb="md">
+          Il preventivo resta consultabile ma non si potrà più inviare. Un'eventuale richiesta di firma aperta viene annullata. Nessun dato viene cancellato.
+        </Text>
+        <Group justify="flex-end">
+          <Button variant="default" onClick={() => setConfermaArchivia(false)}>
+            Annulla
+          </Button>
+          <Button loading={azione.isPending} onClick={() => azione.mutate("archivia")}>
+            Archivia
+          </Button>
+        </Group>
+      </Modal>
+    </>
+  );
+}

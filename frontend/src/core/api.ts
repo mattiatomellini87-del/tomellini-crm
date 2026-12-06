@@ -97,6 +97,29 @@ export async function inviaFile<T>(percorso: string, file: File): Promise<T> {
   return (await risposta.json()) as T;
 }
 
+/** Invia un modulo multipart con campi di testo e, se c'è, un file (campo "file"). */
+export async function inviaModulo<T>(percorso: string, campi: Record<string, string | boolean | null | undefined>, file?: File | null): Promise<T> {
+  const dati = new FormData();
+  for (const [k, v] of Object.entries(campi)) if (v !== undefined && v !== null && v !== "") dati.append(k, String(v));
+  if (file) dati.append("file", file);
+  const risposta = await esegui(percorso, { method: "POST", body: dati });
+  return (await risposta.json()) as T;
+}
+
+/** Apre in una nuova scheda un file restituito da un endpoint (es. l'anteprima di un PDF). */
+export async function apriFile(percorso: string): Promise<void> {
+  const finestra = window.open("", "_blank");
+  try {
+    const risposta = await esegui(percorso, { method: "GET" });
+    const url = URL.createObjectURL(await risposta.blob());
+    if (finestra) finestra.location.href = url;
+    else window.location.href = url;
+  } catch (e) {
+    finestra?.close();
+    throw e;
+  }
+}
+
 /** Scarica un documento di core.documenti con il token e lo salva sul computer. */
 export async function scaricaDocumento(documentoId: string, nome: string): Promise<void> {
   const risposta = await esegui(`/api/core/documenti/${documentoId}/file`, { method: "GET" });
@@ -109,10 +132,4 @@ export async function scaricaDocumento(documentoId: string, nome: string): Promi
 }
 
 /** Apre un documento (es. un PDF) in una nuova scheda del browser. */
-export async function apriDocumento(documentoId: string): Promise<void> {
-  const finestra = window.open("", "_blank");
-  const risposta = await esegui(`/api/core/documenti/${documentoId}/file`, { method: "GET" });
-  const url = URL.createObjectURL(await risposta.blob());
-  if (finestra) finestra.location.href = url;
-  else window.location.href = url;
-}
+export const apriDocumento = (documentoId: string) => apriFile(`/api/core/documenti/${documentoId}/file`);
