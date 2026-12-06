@@ -98,7 +98,6 @@ Nessuno.
 ## 8. Decisioni prese
 
 1. (06/12/2026) Il gestionale gira nello stesso servizio Railway del backend, la libreria grafica è Mantine e dopo il Core si fanno le schermate delle Anagrafiche (Mattia: "procedi come è meglio e più facile").
-
 2. (06/12/2026) L'Agente vede le Commesse in sola lettura.
 3. (06/12/2026) Il ruolo Cantiere usa soprattutto l'app; nel gestionale vede solo Calendario, Anagrafiche in sola lettura e Cantieri.
 4. (06/12/2026) Logo e colori aziendali si prendono dal sito tomellini.com.
