@@ -1,0 +1,108 @@
+# Gestionale (frontend) — Specifica
+
+> Stato: APPROVATA (06/12/2026)
+> Cartella: `frontend/` · Nessuno schema Postgres, nessuna tabella, nessuna colonna
+> Usa: le API HTTP del backend (`/api/core`, `/api/<modulo>`)
+
+## 1. Scopo
+
+Il gestionale è il programma che l'ufficio, l'amministratore e gli agenti usano dal browser del computer per lavorare nel CRM: clienti, preventivi, commesse, cantieri, calendario e utenti.
+
+Non è un modulo di business: non ha dati propri e non ha logica di business. Mostra i dati e invia le richieste alle API del backend, che restano le uniche a decidere cosa è permesso e a scrivere nel database.
+
+L'app per i ragazzi del cantiere (PWA, cartella `/app-cantiere`, specifica 06 §4.2) è un progetto separato e non fa parte di questa specifica.
+
+## 2. Sottosezioni
+
+1. Base comune: accesso, uscita, menu, collegamento alle API, componenti condivisi
+2. Schermate del Core: accesso, utenti, calendario
+3. Schermate dei moduli: una cartella per modulo, riempita seguendo la specifica approvata di quel modulo
+
+## 3. Dati
+
+Nessuno. Il gestionale non ha tabelle e non salva dati sul server. Sul computer dell'utente conserva solo il token di accesso (nel browser), che scade come stabilito dal backend.
+
+## 4. Funzionamento
+
+### 4.1 Accesso e uscita
+- Pagina di accesso con email e password (API `POST /api/core/login`).
+- Dopo l'accesso il gestionale legge l'utente e il suo ruolo (`GET /api/core/me`).
+- Se il token scade o il backend risponde "non autorizzato", si torna alla pagina di accesso con un messaggio chiaro.
+- Pulsante "Esci" sempre visibile in alto, con il nome dell'utente.
+
+### 4.2 Menu per ruolo
+Il menu mostra solo le voci che il ruolo può usare. È solo una comodità: i permessi veri li controlla sempre il backend.
+
+| Voce | Amministratore | Ufficio | Agente | Cantiere |
+|---|---|---|---|---|
+| Calendario | sì | sì | sì | sì |
+| Anagrafiche | sì | sì | sì | sola lettura |
+| Configuratore | sì | sì | — | — |
+| Preventivi | sì | sì | sì | — |
+| Commesse | sì | sì | sola lettura | — |
+| Cantieri | sì | sì | — | sì |
+| Proposte IA (Agenti IA) | sì | sì | — | — |
+| Utenti | sì | — | — | — |
+
+Il modulo 02 Agenti commerciali è in pausa: la sua voce non compare finché non riparte.
+
+Il ruolo Cantiere lavora soprattutto dall'app sul telefono: nel gestionale vede soltanto Calendario, Anagrafiche in sola lettura e Cantieri.
+
+### 4.3 Schermate del Core
+- **Accesso:** sezione 4.1.
+- **Utenti** (solo Amministratore): elenco, nuovo utente con ruolo, disattiva e riattiva.
+- **Calendario:** vista mese, settimana e giorno; nuovo appuntamento, modifica, annulla. Riquadro con il proprio link .ics personale da copiare nel telefono o in Outlook, e pulsante per rigenerarlo.
+
+### 4.4 Schermate dei moduli
+Ogni modulo ha le sue schermate in `frontend/src/modules/<modulo>/`, descritte nella sua specifica (per esempio Cantieri §4.1, Preventivi riquadro "Margine previsto"). Si fanno un modulo alla volta, con un commit per modulo. Ordine: Anagrafiche, poi Configuratore, Preventivi, Commesse, Cantieri, Proposte IA.
+
+### 4.5 Aspetto e convenzioni
+- Tutto in italiano.
+- Date e ore mostrate in ora italiana (Europe/Rome), formato `gg/mm/aaaa` e `hh:mm`.
+- Importi in euro con la virgola (es. `1.234,50 €`).
+- Numeri di telefono salvati in formato internazionale e mostrati in modo leggibile.
+- Menu laterale a sinistra, pensato per il computer; si usa anche da tablet.
+- Logo e colori aziendali presi dal sito tomellini.com (logo: `https://www.tomellini.com/assets/images/logo.png`). Il file del logo si salva nel repository, in `frontend/public/`, e i colori del gestionale si ricavano dal logo: rosso `#E30613` per pulsanti e voci attive, nero per testi e intestazione.
+- Le cancellazioni sono sempre "archivia": il gestionale non offre mai una cancellazione definitiva.
+- I messaggi di errore del backend si mostrano così come arrivano, in italiano.
+
+### 4.6 Base tecnica
+- React + TypeScript con Vite (deciso il 03/12/2026).
+- Libreria grafica: Mantine (tabelle, moduli, date in italiano).
+- Pagine con React Router; chiamate alle API con TanStack Query.
+- In sviluppo Vite inoltra le chiamate `/api` al backend locale.
+- In produzione il gestionale gira **dentro lo stesso servizio Railway del backend**: il backend serve i file del gestionale già compilati, sullo stesso indirizzo delle API. Questo richiede una piccola modifica a `backend/app/main.py` (Core), da proporre e approvare a parte nella chat del Core.
+- La CI controlla i tipi e la compilazione del gestionale.
+
+### 4.7 Confini tra moduli nel gestionale
+Valgono le stesse regole del backend (CLAUDE.md §4), adattate:
+1. La cartella di un modulo chiama solo le API del proprio modulo (`/api/<modulo>`) e del Core (`/api/core`).
+2. Una cartella di modulo non importa niente dalla cartella di un altro modulo. Le parti comuni (menu, collegamento alle API, componenti condivisi) stanno in `frontend/src/core/`.
+3. Per mostrare un dato di un altro modulo si usa quello che restituisce l'API del proprio modulo, oppure un collegamento alla pagina dell'altro modulo.
+4. Il controllo è automatico: la CI fallisce se una cartella di modulo importa da un'altra.
+
+## 5. Cosa NON fa
+
+- Non salva dati propri e non decide i permessi.
+- Non parla con servizi esterni (WhatsApp, posta, IA): passa sempre dal backend.
+- Non comprende l'app dei ragazzi del cantiere.
+
+## 6. Funzioni pubbliche
+
+Nessuna: il gestionale non offre funzioni agli altri moduli.
+
+## 7. Eventi
+
+Nessuno.
+
+## 8. Decisioni prese
+
+1. (06/12/2026) Il gestionale gira nello stesso servizio Railway del backend, la libreria grafica è Mantine e dopo il Core si fanno le schermate delle Anagrafiche (Mattia: "procedi come è meglio e più facile").
+2. (06/12/2026) L'Agente vede le Commesse in sola lettura.
+3. (06/12/2026) Il ruolo Cantiere usa soprattutto l'app; nel gestionale vede solo Calendario, Anagrafiche in sola lettura e Cantieri.
+4. (06/12/2026) Logo e colori aziendali si prendono dal sito tomellini.com.
+5. (06/12/2026) Specifica approvata da Mattia ("ok procedi").
+
+## 9. Domande aperte
+
+Nessuna.

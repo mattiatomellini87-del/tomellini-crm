@@ -1,0 +1,384 @@
+import { useMemo, useState } from "react";
+import {
+  ActionIcon,
+  Badge,
+  Button,
+  CopyButton,
+  Group,
+  Modal,
+  MultiSelect,
+  Paper,
+  SegmentedControl,
+  SimpleGrid,
+  Stack,
+  Text,
+  TextInput,
+  Textarea,
+  Title,
+  UnstyledButton,
+} from "@mantine/core";
+import { DateTimePicker } from "@mantine/dates";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { type Dayjs } from "dayjs";
+import { adessoInItalia, daOraItaliana, formattaOra, giornoItaliano, inOraItaliana } from "../../core/formati";
+import { avvisaErrore, avvisaOk } from "../../core/notifiche";
+import {
+  annullaAppuntamento,
+  appuntamenti,
+  creaAppuntamento,
+  elencoUtenti,
+  linkCalendario,
+  modificaAppuntamento,
+  rigeneraLinkCalendario,
+  type Appuntamento,
+  type DatiAppuntamento,
+} from "./api";
+
+type Vista = "mese" | "settimana" | "giorno";
+
+interface Bozza {
+  id: string | null;
+  titolo: string;
+  inizio: string | null;
+  fine: string | null;
+  luogo: string;
+  descrizione: string;
+  partecipanti: string[];
+}
+
+const FORMATO_PICKER = "YYYY-MM-DD HH:mm:ss";
+const NOMI_GIORNI = ["Lun", "Mar", "Mer", "Gio", "Ven", "Sab", "Dom"];
+
+function intervallo(vista: Vista, giorno: Dayjs): [Dayjs, Dayjs] {
+  if (vista === "giorno") return [giorno.startOf("day"), giorno.endOf("day")];
+  if (vista === "settimana") return [giorno.startOf("week"), giorno.endOf("week")];
+  // Mese: dalla settimana del primo giorno all'ultima settimana del mese, per riempire la griglia.
+  return [giorno.startOf("month").startOf("week"), giorno.endOf("month").endOf("week")];
+}
+
+function giorniTra(dal: Dayjs, al: Dayjs): Dayjs[] {
+  const giorni: Dayjs[] = [];
+  for (let g = dal; g.isBefore(al); g = g.add(1, "day")) giorni.push(g);
+  return giorni;
+}
+
+function titoloPeriodo(vista: Vista, giorno: Dayjs): string {
+  if (vista === "mese") return giorno.format("MMMM YYYY");
+  if (vista === "giorno") return giorno.format("dddd D MMMM YYYY");
+  const [dal, al] = intervallo(vista, giorno);
+  return `${dal.format("D MMM")} – ${al.format("D MMM YYYY")}`;
+}
+
+function nuovaBozza(giorno: Dayjs): Bozza {
+  const inizio = giorno.hour(9).minute(0).second(0);
+  return {
+    id: null,
+    titolo: "",
+    inizio: inizio.format(FORMATO_PICKER),
+    fine: inizio.add(1, "hour").format(FORMATO_PICKER),
+    luogo: "",
+    descrizione: "",
+    partecipanti: [],
+  };
+}
+
+function bozzaDa(a: Appuntamento): Bozza {
+  return {
+    id: a.id,
+    titolo: a.titolo,
+    inizio: inOraItaliana(a.inizio).format(FORMATO_PICKER),
+    fine: inOraItaliana(a.fine).format(FORMATO_PICKER),
+    luogo: a.luogo ?? "",
+    descrizione: a.descrizione ?? "",
+    partecipanti: a.partecipanti,
+  };
+}
+
+/** Calendario personale con vista mese, settimana e giorno (specifica 09 §4.3). */
+export function Calendario() {
+  const qc = useQueryClient();
+  const [vista, setVista] = useState<Vista>("settimana");
+  const [giorno, setGiorno] = useState(() => adessoInItalia());
+  const [bozza, setBozza] = useState<Bozza | null>(null);
+
+  const [dal, al] = intervallo(vista, giorno);
+  const { data: eventi = [] } = useQuery({
+    queryKey: ["core", "calendario", dal.toISOString(), al.toISOString()],
+    queryFn: () => appuntamenti(dal.toISOString(), al.toISOString()),
+  });
+  const { data: utenti = [] } = useQuery({ queryKey: ["core", "utenti"], queryFn: elencoUtenti });
+
+  const perGiorno = useMemo(() => {
+    const mappa = new Map<string, Appuntamento[]>();
+    for (const e of [...eventi].sort((a, b) => a.inizio.localeCompare(b.inizio))) {
+      if (e.stato === "annullato") continue;
+      const chiave = giornoItaliano(e.inizio);
+      mappa.set(chiave, [...(mappa.get(chiave) ?? []), e]);
+    }
+    return mappa;
+  }, [eventi]);
+
+  const aggiorna = () => qc.invalidateQueries({ queryKey: ["core", "calendario"] });
+  const salva = useMutation({
+    mutationFn: ({ id, dati }: { id: string | null; dati: DatiAppuntamento }) =>
+      id ? modificaAppuntamento(id, dati) : creaAppuntamento(dati),
+    onSuccess: () => {
+      avvisaOk("Appuntamento salvato");
+      setBozza(null);
+      aggiorna();
+    },
+    onError: avvisaErrore,
+  });
+  const annulla = useMutation({
+    mutationFn: annullaAppuntamento,
+    onSuccess: () => {
+      avvisaOk("Appuntamento annullato");
+      setBozza(null);
+      aggiorna();
+    },
+    onError: avvisaErrore,
+  });
+
+  const passo = vista === "mese" ? "month" : vista === "settimana" ? "week" : "day";
+  const giorni = giorniTra(dal, al);
+
+  function Evento({ e }: { e: Appuntamento }) {
+    return (
+      <UnstyledButton onClick={() => setBozza(bozzaDa(e))} w="100%">
+        <Text size="xs" truncate bg="tomellini.0" px={4} style={{ borderRadius: 4 }}>
+          <b>{formattaOra(e.inizio)}</b> {e.titolo}
+        </Text>
+      </UnstyledButton>
+    );
+  }
+
+  return (
+    <>
+      <Group justify="space-between" mb="md">
+        <Title order={2}>Calendario</Title>
+        <Button onClick={() => setBozza(nuovaBozza(giorno))}>Nuovo appuntamento</Button>
+      </Group>
+
+      <Group justify="space-between" mb="sm">
+        <Group gap="xs">
+          <Button variant="default" size="xs" onClick={() => setGiorno(adessoInItalia())}>
+            Oggi
+          </Button>
+          <ActionIcon variant="default" aria-label="Precedente" onClick={() => setGiorno(giorno.subtract(1, passo))}>
+            ‹
+          </ActionIcon>
+          <ActionIcon variant="default" aria-label="Successivo" onClick={() => setGiorno(giorno.add(1, passo))}>
+            ›
+          </ActionIcon>
+          <Text fw={600} tt="capitalize">
+            {titoloPeriodo(vista, giorno)}
+          </Text>
+        </Group>
+        <SegmentedControl
+          size="xs"
+          value={vista}
+          onChange={(v) => setVista(v as Vista)}
+          data={[
+            { value: "mese", label: "Mese" },
+            { value: "settimana", label: "Settimana" },
+            { value: "giorno", label: "Giorno" },
+          ]}
+        />
+      </Group>
+
+      {vista === "giorno" ? (
+        <Stack gap="xs">
+          {(perGiorno.get(giorno.format("YYYY-MM-DD")) ?? []).map((e) => (
+            <Paper key={e.id} withBorder p="sm" onClick={() => setBozza(bozzaDa(e))} style={{ cursor: "pointer" }}>
+              <Group justify="space-between">
+                <Text fw={600}>{e.titolo}</Text>
+                <Text size="sm" c="dimmed">
+                  {formattaOra(e.inizio)} – {formattaOra(e.fine)}
+                </Text>
+              </Group>
+              {e.luogo && <Text size="sm">{e.luogo}</Text>}
+            </Paper>
+          ))}
+          {!perGiorno.get(giorno.format("YYYY-MM-DD"))?.length && <Text c="dimmed">Nessun appuntamento.</Text>}
+        </Stack>
+      ) : (
+        <SimpleGrid cols={7} spacing={4} verticalSpacing={4}>
+          {NOMI_GIORNI.map((n) => (
+            <Text key={n} size="xs" fw={700} c="dimmed" ta="center">
+              {n}
+            </Text>
+          ))}
+          {giorni.map((g) => {
+            const chiave = g.format("YYYY-MM-DD");
+            const fuoriMese = vista === "mese" && g.month() !== giorno.month();
+            const oggi = g.format("YYYY-MM-DD") === adessoInItalia().format("YYYY-MM-DD");
+            return (
+              <Paper
+                key={chiave}
+                withBorder
+                p={4}
+                mih={vista === "mese" ? 96 : 280}
+                bg={fuoriMese ? "gray.0" : undefined}
+                style={{ borderColor: oggi ? "var(--mantine-color-tomellini-6)" : undefined }}
+              >
+                <UnstyledButton
+                  onClick={() => {
+                    setGiorno(g);
+                    setVista("giorno");
+                  }}
+                >
+                  <Text size="xs" fw={oggi ? 700 : 400} c={fuoriMese ? "dimmed" : undefined}>
+                    {g.date()}
+                  </Text>
+                </UnstyledButton>
+                <Stack gap={2}>
+                  {(perGiorno.get(chiave) ?? []).map((e) => (
+                    <Evento key={e.id} e={e} />
+                  ))}
+                </Stack>
+              </Paper>
+            );
+          })}
+        </SimpleGrid>
+      )}
+
+      <LinkPersonale />
+
+      <Modal
+        opened={bozza !== null}
+        onClose={() => setBozza(null)}
+        title={bozza?.id ? "Modifica appuntamento" : "Nuovo appuntamento"}
+      >
+        {bozza && (
+          <form
+            onSubmit={(ev) => {
+              ev.preventDefault();
+              if (!bozza.inizio || !bozza.fine) return;
+              salva.mutate({
+                id: bozza.id,
+                dati: {
+                  titolo: bozza.titolo.trim(),
+                  inizio: daOraItaliana(bozza.inizio),
+                  fine: daOraItaliana(bozza.fine),
+                  luogo: bozza.luogo.trim() || null,
+                  descrizione: bozza.descrizione.trim() || null,
+                  partecipanti: bozza.partecipanti,
+                },
+              });
+            }}
+          >
+            <Stack>
+              <TextInput
+                label="Titolo"
+                required
+                value={bozza.titolo}
+                onChange={(e) => setBozza({ ...bozza, titolo: e.currentTarget.value })}
+              />
+              <Group grow>
+                <DateTimePicker
+                  label="Inizio"
+                  required
+                  valueFormat="DD/MM/YYYY HH:mm"
+                  value={bozza.inizio}
+                  onChange={(v) => setBozza({ ...bozza, inizio: v })}
+                />
+                <DateTimePicker
+                  label="Fine"
+                  required
+                  valueFormat="DD/MM/YYYY HH:mm"
+                  value={bozza.fine}
+                  onChange={(v) => setBozza({ ...bozza, fine: v })}
+                />
+              </Group>
+              <TextInput label="Luogo" value={bozza.luogo} onChange={(e) => setBozza({ ...bozza, luogo: e.currentTarget.value })} />
+              <MultiSelect
+                label="Partecipanti"
+                searchable
+                data={utenti.filter((u) => u.attivo).map((u) => ({ value: u.id, label: `${u.nome} ${u.cognome}`.trim() || u.email }))}
+                value={bozza.partecipanti}
+                onChange={(v) => setBozza({ ...bozza, partecipanti: v })}
+              />
+              <Textarea
+                label="Note"
+                autosize
+                minRows={2}
+                value={bozza.descrizione}
+                onChange={(e) => setBozza({ ...bozza, descrizione: e.currentTarget.value })}
+              />
+              <Group justify="space-between">
+                {bozza.id ? (
+                  <Button color="gray" variant="subtle" loading={annulla.isPending} onClick={() => annulla.mutate(bozza.id!)}>
+                    Annulla appuntamento
+                  </Button>
+                ) : (
+                  <span />
+                )}
+                <Button type="submit" loading={salva.isPending}>
+                  Salva
+                </Button>
+              </Group>
+            </Stack>
+          </form>
+        )}
+      </Modal>
+    </>
+  );
+}
+
+/** Link .ics personale da aggiungere al telefono o a Outlook (sola lettura). */
+function LinkPersonale() {
+  const qc = useQueryClient();
+  const [conferma, setConferma] = useState(false);
+  const { data } = useQuery({ queryKey: ["core", "calendario-link"], queryFn: linkCalendario });
+  const rigenera = useMutation({
+    mutationFn: rigeneraLinkCalendario,
+    onSuccess: (nuovo) => {
+      qc.setQueryData(["core", "calendario-link"], nuovo);
+      setConferma(false);
+      avvisaOk("Nuovo link creato: quello vecchio non funziona più");
+    },
+    onError: avvisaErrore,
+  });
+
+  return (
+    <Paper withBorder p="md" mt="lg">
+      <Group justify="space-between" mb="xs">
+        <Text fw={600}>Il tuo calendario sul telefono o in Outlook</Text>
+        <Badge variant="light" color="gray">
+          sola lettura
+        </Badge>
+      </Group>
+      <Text size="sm" c="dimmed" mb="sm">
+        Copia il link e aggiungilo come "calendario da internet" sul telefono o in Outlook. Non condividerlo: chi ha
+        il link vede i tuoi appuntamenti.
+      </Text>
+      <Group>
+        <TextInput readOnly value={data?.url ?? ""} style={{ flex: 1 }} />
+        <CopyButton value={data?.url ?? ""}>
+          {({ copied, copy }) => (
+            <Button variant="default" onClick={copy} disabled={!data}>
+              {copied ? "Copiato" : "Copia"}
+            </Button>
+          )}
+        </CopyButton>
+        <Button variant="subtle" color="gray" onClick={() => setConferma(true)}>
+          Crea un nuovo link
+        </Button>
+      </Group>
+
+      <Modal opened={conferma} onClose={() => setConferma(false)} title="Creare un nuovo link?">
+        <Text size="sm" mb="md">
+          Il link attuale smetterà di funzionare e andrà sostituito sul telefono e in Outlook.
+        </Text>
+        <Group justify="flex-end">
+          <Button variant="default" onClick={() => setConferma(false)}>
+            Annulla
+          </Button>
+          <Button loading={rigenera.isPending} onClick={() => rigenera.mutate()}>
+            Crea nuovo link
+          </Button>
+        </Group>
+      </Modal>
+    </Paper>
+  );
+}

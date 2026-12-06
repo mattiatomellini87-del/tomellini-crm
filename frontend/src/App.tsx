@@ -1,0 +1,38 @@
+import { Center, Loader } from "@mantine/core";
+import { Navigate, Route, Routes } from "react-router-dom";
+import { useAccesso } from "./core/autenticazione";
+import { PaginaInArrivo } from "./core/PaginaInArrivo";
+import { Struttura } from "./core/Struttura";
+import { Accesso } from "./modules/core/Accesso";
+import { Calendario } from "./modules/core/Calendario";
+import { Utenti } from "./modules/core/Utenti";
+
+// Collega le pagine dei moduli al menu. Le schermate dei moduli si aggiungono qui,
+// una per volta, seguendo la specifica approvata di ogni modulo.
+export function App() {
+  const { utente, caricamento } = useAccesso();
+
+  if (caricamento)
+    return (
+      <Center mih="100vh">
+        <Loader />
+      </Center>
+    );
+  if (!utente) return <Accesso />;
+
+  return (
+    <Routes>
+      <Route element={<Struttura />}>
+        <Route path="/calendario" element={<Calendario />} />
+        <Route path="/utenti" element={<Utenti />} />
+        <Route path="/anagrafiche/*" element={<PaginaInArrivo titolo="Anagrafiche" />} />
+        <Route path="/configuratore/*" element={<PaginaInArrivo titolo="Configuratore" />} />
+        <Route path="/preventivi/*" element={<PaginaInArrivo titolo="Preventivi" />} />
+        <Route path="/commesse/*" element={<PaginaInArrivo titolo="Commesse" />} />
+        <Route path="/cantieri/*" element={<PaginaInArrivo titolo="Cantieri" />} />
+        <Route path="/proposte-ia/*" element={<PaginaInArrivo titolo="Proposte IA" />} />
+        <Route path="*" element={<Navigate to="/calendario" replace />} />
+      </Route>
+    </Routes>
+  );
+}
