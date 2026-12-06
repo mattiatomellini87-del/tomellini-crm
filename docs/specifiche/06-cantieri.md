@@ -1,6 +1,6 @@
 # Modulo Cantieri — Specifica
 
-> Stato: APPROVATA (04/12/2026)
+> Stato: APPROVATA (04/12/2026, scontrini aggiunti e approvati il 05/12/2026)
 > Codice modulo: `can` · Schema Postgres: `cantieri`
 > Regole del modulo: `backend/app/modules/cantieri/CLAUDE.md`
 > Dipende da: `core`, `anagrafiche`, `commesse`
@@ -17,6 +17,7 @@ Gestire il lavoro sul posto: i cantieri collegati alle commesse, le squadre che 
 4. Presenze e ore (ore lavorate per persona, cantiere e giorno)
 5. Diario di cantiere: note, foto, problemi, fine lavori
 6. App ragazzi cantiere (PWA, cartella `/app-cantiere`)
+7. Scontrini da foto, letti in automatico e registrati come costi della commessa
 
 ## 3. Dati
 
@@ -33,6 +34,7 @@ Nomi delle colonne secondo CLAUDE.md, sezione 5-bis. Ogni tabella ha anche le 4 
 | cantieri.presenze | `prs` | `can_prs_` |
 | cantieri.diario | `dia` | `can_dia_` |
 | cantieri.diario_documenti | `ddo` | `can_ddo_` |
+| cantieri.scontrini | `sco` | `can_sco_` (approvato il 05/12/2026) |
 
 ### cantieri.cantieri — prefisso `can_can_`
 | Colonna | Tipo | Note |
@@ -124,6 +126,37 @@ Una riga per persona, cantiere e giorno: si registrano le ore lavorate, senza or
 | `can_ddo_can_dia_id` | uuid | voce del diario |
 | `can_ddo_cor_doc_id` | uuid | foto o file in `core.documenti` |
 
+### cantieri.scontrini — prefisso `can_sco_`
+Uno scontrino o una ricevuta di spesa fatta per un cantiere. L'id viene generato dall'app (invio ripetuto senza doppioni). Gli importi sono in euro.
+| Colonna | Tipo | Note |
+|---|---|---|
+| `can_sco_id` | uuid | chiave primaria, generata dall'app |
+| `can_sco_can_can_id` | uuid | cantiere |
+| `can_sco_com_com_id` | uuid | commessa, ricavata dal cantiere al caricamento |
+| `can_sco_cor_ute_id` | uuid | chi l'ha caricato |
+| `can_sco_cor_doc_id` | uuid | foto dello scontrino in `core.documenti` (l'originale non si tocca mai) |
+| `can_sco_caricato_il` | timestamptz | momento reale del caricamento sul telefono |
+| `can_sco_stato` | testo | da_leggere / da_controllare / confermato / scartato |
+| `can_sco_data` | data | data dello scontrino |
+| `can_sco_fornitore` | testo | nome del negozio o fornitore |
+| `can_sco_fornitore_partita_iva` | testo | |
+| `can_sco_fornitore_ana_sog_id` | uuid | fornitore in Anagrafiche, se trovato dalla partita IVA; facoltativo |
+| `can_sco_numero` | testo | numero del documento |
+| `can_sco_totale` | numerico | totale pagato, IVA compresa |
+| `can_sco_imponibile` | numerico | importo senza IVA: è il costo che va in commessa |
+| `can_sco_iva` | numerico | |
+| `can_sco_pagamento` | testo | contanti / carta / altro |
+| `can_sco_descrizione` | testo | cosa è stato comprato, in breve |
+| `can_sco_categoria` | testo | materiali / trasporti / noleggi / altro (stesse categorie dei costi di Commesse; il carburante è "trasporti") |
+| `can_sco_lettura` | jsonb | campi restituiti dalla lettura automatica, così come sono arrivati |
+| `can_sco_lettura_affidabilita` | testo | alta / media / bassa, dichiarata dal modello |
+| `can_sco_letto_il` | timestamptz | |
+| `can_sco_esito_lettura` | testo | sicura / da_controllare / non_riuscita / non_disponibile |
+| `can_sco_motivi_controllo` | testo[] | perché va controllato (es. "totale non torna", "data mancante") |
+| `can_sco_confermato_il` | timestamptz | |
+| `can_sco_confermato_da_cor_ute_id` | uuid | vuoto se confermato in automatico |
+| `can_sco_note` | testo | |
+
 ## 4. Schermate e funzionamento
 
 ### 4.1 Gestionale (ufficio)
@@ -134,6 +167,7 @@ Una riga per persona, cantiere e giorno: si registrano le ore lavorate, senza or
 - **Squadre e pianificazione:** calendario settimanale squadre × cantieri.
 - **Presenze:** riepilogo delle ore per persona/cantiere/periodo, conferma o correzione da parte dell'ufficio (ogni correzione finisce in `core.audit`), esportazione. Alla conferma parte l'evento `cantieri.ore_registrate` verso Commesse.
 - **Foto:** visibili solo a ufficio e amministratore, divise in prima / durante / dopo.
+- **Scontrini da controllare:** elenco degli scontrini con stato `da_controllare`, con la foto accanto ai campi letti e i motivi del controllo. L'ufficio corregge i campi e conferma, oppure scarta (cancellazione logica). Ogni correzione finisce in `core.audit`.
 
 ### 4.2 App ragazzi cantiere (PWA)
 - I ragazzi usano il **proprio telefono personale** (Android o iPhone): l'app si installa dal browser, non chiede accesso a contatti, file o altro, solo fotocamera e posizione al momento dell'uso.
@@ -149,7 +183,8 @@ Una riga per persona, cantiere e giorno: si registrano le ore lavorate, senza or
 - **Ore:** dopo "Sono arrivato" il ragazzo inserisce le ore lavorate oggi su quel cantiere (anche a fine giornata). Se nella stessa giornata passa a un altro cantiere, preme di nuovo "Sono arrivato" e inserisce le ore anche lì. Nessun rilevamento automatico.
 - **Caposquadra:** può registrare la presenza e le ore anche per i ragazzi della sua squadra che non hanno il telefono (`can_prs_registrata_da_cor_ute_id`).
 - **Diario:** nota, foto dalla fotocamera (con fase prima / durante / dopo), segnalazione problema o materiale mancante, "fine lavori". I materiali usati non si registrano.
-- **Senza rete:** presenze, note e foto vengono salvate sul telefono e inviate appena torna la connessione; un'icona mostra quante cose sono in attesa.
+- **Scontrino:** pulsante "Scontrino": il ragazzo scatta la foto; il cantiere è proposto per vicinanza come per "Sono arrivato" (o scelto a mano) e la commessa si ricava dal cantiere. Non deve compilare nulla.
+- **Senza rete:** presenze, note, foto e scontrini vengono salvate sul telefono e inviate appena torna la connessione; un'icona mostra quante cose sono in attesa.
 - L'app usa solo gli endpoint di questo modulo (`/api/cantieri/app/...`).
 
 ### 4.3 Privacy (Statuto dei lavoratori e GDPR)
@@ -157,9 +192,23 @@ Una riga per persona, cantiere e giorno: si registrano le ore lavorate, senza or
 - Le coordinate del telefono non escono dal telefono; sul server si salva solo il cantiere scelto e la distanza in metri.
 - Informativa ai dipendenti mostrata al primo accesso.
 
+### 4.4 Scontrini: lettura automatica
+1. Il telefono invia la foto; il server la salva in `core.documenti` (modulo `cantieri`) e crea lo scontrino con stato `da_leggere`. L'app riceve subito la risposta: la lettura avviene dopo, in sottofondo.
+2. La foto viene letta dal modello IA tramite `core.modello_ia` (Integrazioni la implementa con Claude, che legge direttamente le immagini). Il modulo chiede: data, fornitore, partita IVA, numero, totale, imponibile, IVA, pagamento, descrizione, categoria e affidabilità della lettura, con uno schema JSON fisso.
+3. **Lettura sicura** (lo scontrino si conferma da solo, `can_sco_esito_lettura = sicura`) solo se valgono tutte queste condizioni:
+   - data, totale, imponibile e IVA sono stati letti;
+   - imponibile + IVA = totale, con una differenza massima di 2 centesimi;
+   - la data non è nel futuro e non è più vecchia di 60 giorni;
+   - l'affidabilità dichiarata dal modello è "alta";
+   - non esiste già uno scontrino non scartato con stessa partita IVA del fornitore, stesso numero e stessa data.
+4. Se anche una condizione manca, lo stato diventa `da_controllare` con l'elenco dei motivi.
+5. Se la lettura non riesce, o il servizio non è disponibile, lo stato diventa `da_controllare` (`non_riuscita` / `non_disponibile`): l'ufficio compila i campi a mano. La foto resta sempre.
+6. Alla conferma (automatica o dell'ufficio) parte l'evento `cantieri.scontrino_registrato` verso Commesse con l'**imponibile** come costo.
+7. Se uno scontrino confermato viene poi corretto o scartato, parte un nuovo evento con un nuovo id e la differenza di imponibile (negativa se scartato).
+
 ## 5. Cosa NON fa questo modulo
 
-- Non calcola costi e ricavi: comunica le ore confermate a Commesse tramite evento.
+- Non calcola costi e ricavi: comunica ore e scontrini confermati a Commesse tramite eventi.
 - Non registra i materiali usati: solo la segnalazione di materiale mancante.
 - Non gestisce mezzi e attrezzature.
 - Non gestisce i dati del cliente: li legge da `anagrafiche.service`.
@@ -173,21 +222,27 @@ Una riga per persona, cantiere e giorno: si registrano le ore lavorate, senza or
 - `cantiere_di_commessa(com_com_id)` — una commessa ha un solo cantiere
 - `crea_cantiere_da_commessa(com_com_id, dati)`
 - `ore_confermate(com_com_id, dal, al)` — riepilogo ore per commessa
+- `scontrini_di_commessa(com_com_id)` — scontrini confermati, con imponibile e foto
 
 ## 7. Eventi pubblicati e ascoltati
 
 **Pubblicati**
 - `cantieri.cantiere_creato`, `cantieri.cantiere_aperto`, `cantieri.cantiere_chiuso`
 - `cantieri.ore_registrate` — pubblicato quando l'ufficio conferma una presenza; dati: id univoco dell'evento, `com_com_id`, `can_can_id`, data, ore, persona (`cor_ute_id`). Commesse lo usa per il costo della manodopera (salva l'id in `com_cos_id_esterno` per evitare doppioni). Se una presenza confermata viene poi corretta, parte un nuovo evento con un nuovo id e la differenza di ore.
+- `cantieri.scontrino_registrato` — pubblicato quando uno scontrino è confermato (in automatico o dall'ufficio); dati: id univoco dell'evento, `can_sco_id`, `com_com_id`, `can_can_id`, data, categoria, descrizione, fornitore, partita IVA del fornitore, `fornitore_ana_sog_id`, imponibile, `cor_doc_id` della foto. Commesse lo registra come costo (id in `com_cos_id_esterno`, foto in `com_cos_cor_doc_id`). Correzioni e scarti successivi: nuovo evento con nuovo id e la differenza di imponibile.
+- `cantieri.scontrino_caricato` — uso interno del modulo: avvia la lettura in sottofondo.
 - `cantieri.problema_segnalato`
 - `cantieri.fine_lavori_segnalata`
 
 **Ascoltati**
 - `commesse.commessa_creata` — propone all'ufficio di creare il cantiere (non lo crea da solo)
+- `commesse.commessa_chiusa` — avvisa se ci sono cantieri ancora aperti
+- `cantieri.scontrino_caricato` — lettura automatica dello scontrino
 
 **Usati da altri moduli**
 - `commesse.service.elenco_commesse_aperte()` — per scegliere la commessa del nuovo cantiere
-- `commesse.commessa_chiusa` — avvisa se ci sono cantieri ancora aperti
+- `core.modello_ia.genera_json_da_immagine(...)` — lettura dello scontrino (funzione nuova, richiesta al Core il 05/12/2026)
+- `anagrafiche.service.cerca_soggetti(...)` con la partita IVA letta — per collegare il fornitore (solo se la partita IVA coincide esattamente)
 
 ## 8. Decisioni prese
 
@@ -203,7 +258,10 @@ Una riga per persona, cantiere e giorno: si registrano le ore lavorate, senza or
 - 04/12/2026 — I materiali usati non si registrano; resta la segnalazione di materiale mancante. Nessun evento `cantieri.materiale_registrato`.
 - 04/12/2026 — Mezzi e attrezzature non servono.
 - 04/12/2026 — Evento verso Commesse: `cantieri.ore_registrate` (nome concordato con la specifica 05).
+- 05/12/2026 — Scontrini da foto con lettura automatica (OCR tramite il modello IA). Il ragazzo indica solo il cantiere; la commessa si ricava dal cantiere.
+- 05/12/2026 — Lo scontrino diventa costo della commessa in automatico se la lettura è sicura (criteri al punto 4.4); altrimenti lo controlla l'ufficio.
+- 05/12/2026 — In commessa va l'imponibile, senza IVA. Totale e IVA si salvano comunque.
 
 ## 9. Domande aperte
 
-Nessuna. Specifica approvata il 04/12/2026.
+Nessuna. Specifica approvata il 04/12/2026; scontrini approvati il 05/12/2026.
