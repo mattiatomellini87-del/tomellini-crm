@@ -1,0 +1,1280 @@
+"""Funzioni del modulo Preventivi (specifica 04).
+
+PUBBLICHE per gli altri moduli (sezione 6): get_preventivo, get_versione, get_versione_firmata,
+cerca_preventivi, elenca_preventivi_soggetto. Le altre funzioni le usano le API del modulo,
+gli ascoltatori degli eventi e il lavoro notturno.
+
+Regole principali:
+- una versione inviata si blocca (bloccata_il) e non si modifica più: si crea la versione successiva;
+- il PDF di una versione bloccata e i file di accettazione del cliente non si sostituiscono mai;
+- sconto massimo 20% rispetto al prezzo del Configuratore; oltre, solo l'Amministratore (deroga in audit);
+- l'invio e la firma passano da core.messaggi e core.firma, implementati da Integrazioni;
+- il cliente accetta con il codice WhatsApp, con un'email scritta da lui o con il PDF firmato da lui.
+"""
+
+import logging
+import uuid
+from datetime import UTC, date, datetime, time, timedelta
+from decimal import Decimal
+from zoneinfo import ZoneInfo
+
+from sqlalchemy.orm import Session
+
+from app.core import service as core
+from app.core.schemas import AzioneAudit, CanaleMessaggio, RichiestaFirma, RichiestaMessaggio, StatoMessaggio
+from app.modules.anagrafiche import service as anagrafiche
+from app.modules.preventivi import calcoli, events, pdf, repository
+from app.modules.preventivi.models import Firma, Invio, Preventivo, Riga, TestoModello, Versione
+from app.modules.preventivi.schemas import (
+    GIORNI_PROMEMORIA,
+    VALIDITA_GIORNI,
+    CanaleInvio,
+    DatiAccettazione,
+    DatiRiga,
+    DatiTestoModello,
+    FiltriPreventivi,
+    FirmaInfo,
+    InvioInfo,
+    MetodoFirma,
+    ModificaPreventivo,
+    ModificaTestoModello,
+    ModificaVersione,
+    NuovoPreventivo,
+    PreventivoDettaglio,
+    PreventivoInfo,
+    RegimeIva,
+    RichiestaInvio,
+    RigaInfo,
+    StatoFirma,
+    StatoInvio,
+    StatoPreventivo,
+    StatoVersione,
+    TestoModelloInfo,
+    TipoInvio,
+    TipoRiga,
+    TipoTesto,
+    VersioneBreve,
+    VersioneFirmata,
+    VersioneInfo,
+    VoceIva,
+)
+
+log = logging.getLogger("crm.preventivi")
+
+MODULO = "preventivi"
+FUSO_ITALIA = ZoneInfo("Europe/Rome")
+MODELLO_META_INVIO = "invio_preventivo"
+MODELLO_META_PROMEMORIA = "promemoria_scadenza"
+ZERO = Decimal("0")
+
+
+class ErrorePreventivi(Exception):
+    """Dato non valido o operazione non permessa."""
+
+
+class NonTrovato(ErrorePreventivi):
+    pass
+
+
+class ScontoOltreLimite(ErrorePreventivi):
+    pass
+
+
+class ConfermaNecessaria(ErrorePreventivi):
+    """L'operazione è possibile solo con una conferma esplicita (es. versione scaduta)."""
+
+
+# =====================================================================
+# Utilità
+# =====================================================================
+
+
+def _adesso() -> datetime:
+    return datetime.now(UTC)
+
+
+def _oggi() -> date:
+    return _adesso().astimezone(FUSO_ITALIA).date()
+
+
+def _id(valore) -> uuid.UUID | None:
+    if valore is None or isinstance(valore, uuid.UUID):
+        return valore
+    return uuid.UUID(str(valore))
+
+
+def _valori(oggetto) -> dict:
+    valori = {}
+    for colonna in oggetto.__table__.columns:
+        v = getattr(oggetto, colonna.key)
+        valori[colonna.key] = str(v) if isinstance(v, Decimal) else v
+    return valori
+
+
+def _audit(sessione: Session, tabella: str, record_id: uuid.UUID, azione, prima, dopo, utente_id) -> None:
+    core.audit.registra(sessione, MODULO, tabella, record_id, azione, prima, dopo, utente_id)
+
+
+def _preventivo(sessione: Session, preventivo_id: uuid.UUID, per_modifica: bool = False) -> Preventivo:
+    p = repository.preventivo(sessione, preventivo_id, per_modifica)
+    if p is None:
+        raise NonTrovato("Preventivo non trovato")
+    return p
+
+
+def _versione(sessione: Session, versione_id: uuid.UUID) -> Versione:
+    v = repository.versione(sessione, versione_id)
+    if v is None:
+        raise NonTrovato("Versione non trovata")
+    return v
+
+
+def _versione_e_preventivo(sessione: Session, versione_id: uuid.UUID) -> tuple[Versione, Preventivo]:
+    v = _versione(sessione, versione_id)
+    # Il blocco sul preventivo evita due operazioni contemporanee sulla stessa pratica.
+    return v, _preventivo(sessione, v.pre_ver_pre_pre_id, per_modifica=True)
+
+
+def _controlla_modificabile(p: Preventivo) -> None:
+    if p.pre_pre_stato == StatoPreventivo.FIRMATO:
+        raise ErrorePreventivi("Il preventivo è firmato e non si modifica più")
+    if p.pre_pre_stato == StatoPreventivo.ARCHIVIATO:
+        raise ErrorePreventivi("Il preventivo è archiviato")
+
+
+def _controlla_bozza(v: Versione) -> None:
+    if v.pre_ver_stato != StatoVersione.BOZZA or v.pre_ver_bloccata_il is not None:
+        raise ErrorePreventivi("La versione è già stata inviata: per cambiarla crea una nuova versione")
+
+
+def _controlla_cliente(sessione: Session, soggetto_id, referente_id, indirizzo_id):
+    soggetto = anagrafiche.get_soggetto(sessione, soggetto_id)
+    if soggetto is None:
+        raise ErrorePreventivi("Cliente non trovato in Anagrafiche")
+    if referente_id and referente_id not in {r.id for r in soggetto.referenti}:
+        raise ErrorePreventivi("Il referente non appartiene al cliente")
+    if indirizzo_id and indirizzo_id not in {i.id for i in soggetto.indirizzi}:
+        raise ErrorePreventivi("L'indirizzo non appartiene al cliente")
+    return soggetto
+
+
+def _testo_predefinito(sessione: Session, tipo: TipoTesto) -> str | None:
+    t = repository.testo_predefinito(sessione, tipo.value)
+    return t.pre_tmo_testo if t else None
+
+
+# =====================================================================
+# Conversione in oggetti pubblici
+# =====================================================================
+
+
+def _info_riga(r: Riga) -> RigaInfo:
+    return RigaInfo(
+        id=r.pre_rig_id,
+        ordine=r.pre_rig_ordine,
+        tipo=TipoRiga(r.pre_rig_tipo),
+        codice=r.pre_rig_codice,
+        descrizione=r.pre_rig_descrizione,
+        unita_misura=r.pre_rig_unita_misura,
+        quantita=r.pre_rig_quantita,
+        prezzo_listino=r.pre_rig_prezzo_listino,
+        prezzo_unitario=r.pre_rig_prezzo_unitario,
+        sconto_percentuale=r.pre_rig_sconto_percentuale,
+        regime_iva=RegimeIva(r.pre_rig_regime_iva) if r.pre_rig_regime_iva else None,
+        bene_significativo=r.pre_rig_bene_significativo,
+        valore_bene_significativo=r.pre_rig_valore_bene_significativo,
+        configurazione_id=r.pre_rig_cfg_cnf_id,
+        configurazione_snapshot=r.pre_rig_configurazione_snapshot,
+        aliquota_iva=r.pre_rig_aliquota_iva,
+        imponibile=r.pre_rig_totale,
+    )
+
+
+def _info_invio(i: Invio) -> InvioInfo:
+    return InvioInfo(
+        id=i.pre_inv_id,
+        versione_id=i.pre_inv_pre_ver_id,
+        tipo=TipoInvio(i.pre_inv_tipo),
+        canale=CanaleInvio(i.pre_inv_canale),
+        destinatario=i.pre_inv_destinatario,
+        recapito_id=i.pre_inv_ana_rec_id,
+        messaggio=i.pre_inv_messaggio,
+        stato=StatoInvio(i.pre_inv_stato),
+        data_ora=i.pre_inv_data_ora,
+        id_esterno=i.pre_inv_id_esterno,
+        errore=i.pre_inv_errore,
+    )
+
+
+def _info_firma(f: Firma) -> FirmaInfo:
+    return FirmaInfo(
+        id=f.pre_fir_id,
+        versione_id=f.pre_fir_pre_ver_id,
+        metodo=MetodoFirma(f.pre_fir_metodo),
+        stato=StatoFirma(f.pre_fir_stato),
+        richiesta_il=f.pre_fir_richiesta_il,
+        esito_il=f.pre_fir_esito_il,
+        firmatario_nome=f.pre_fir_firmatario_nome,
+        firmatario_cognome=f.pre_fir_firmatario_cognome,
+        firmatario_recapito=f.pre_fir_firmatario_recapito,
+        motivo_rifiuto=f.pre_fir_motivo_rifiuto,
+        id_esterno=f.pre_fir_id_esterno,
+        documento_id=f.pre_fir_cor_doc_id,
+        prova_documento_id=f.pre_fir_prova_cor_doc_id,
+        contatto_id=f.pre_fir_ana_con_id,
+    )
+
+
+def _info_versione(sessione: Session, v: Versione, completa: bool = True) -> VersioneInfo:
+    return VersioneInfo(
+        id=v.pre_ver_id,
+        preventivo_id=v.pre_ver_pre_pre_id,
+        numero=v.pre_ver_numero,
+        stato=StatoVersione(v.pre_ver_stato),
+        data_emissione=v.pre_ver_data_emissione,
+        valida_fino=v.pre_ver_valida_fino,
+        cliente_snapshot=v.pre_ver_cliente_snapshot,
+        testo_introduttivo=v.pre_ver_testo_introduttivo,
+        condizioni=v.pre_ver_condizioni,
+        pagamento=v.pre_ver_pagamento,
+        sconto_percentuale=v.pre_ver_sconto_percentuale,
+        totale_imponibile=v.pre_ver_totale_imponibile or ZERO,
+        totale_iva=v.pre_ver_totale_iva or ZERO,
+        riepilogo_iva=[VoceIva(**voce) for voce in v.pre_ver_riepilogo_iva or []],
+        totale=v.pre_ver_totale or ZERO,
+        documento_id=v.pre_ver_cor_doc_id,
+        bloccata_il=v.pre_ver_bloccata_il,
+        promemoria_inviato_il=v.pre_ver_promemoria_inviato_il,
+        righe=[_info_riga(r) for r in repository.righe_di(sessione, v.pre_ver_id)] if completa else [],
+        invii=[_info_invio(i) for i in repository.invii_di(sessione, v.pre_ver_id)] if completa else [],
+        firme=[_info_firma(f) for f in repository.firme_di(sessione, v.pre_ver_id)] if completa else [],
+    )
+
+
+def _info_preventivo(sessione: Session, p: Preventivo) -> PreventivoInfo:
+    corrente = repository.versione(sessione, p.pre_pre_corrente_pre_ver_id) if p.pre_pre_corrente_pre_ver_id else None
+    return PreventivoInfo(
+        id=p.pre_pre_id,
+        numero=p.pre_pre_numero,
+        anno=p.pre_pre_anno,
+        progressivo=p.pre_pre_progressivo,
+        soggetto_id=p.pre_pre_ana_sog_id,
+        referente_id=p.pre_pre_ana_ref_id,
+        indirizzo_id=p.pre_pre_ana_ind_id,
+        agente_id=p.pre_pre_age_age_id,
+        responsabile_id=p.pre_pre_cor_ute_id,
+        oggetto=p.pre_pre_oggetto,
+        stato=StatoPreventivo(p.pre_pre_stato),
+        versione_corrente_id=p.pre_pre_corrente_pre_ver_id,
+        revisione=corrente.pre_ver_numero if corrente else None,
+        totale=corrente.pre_ver_totale if corrente else None,
+        note_interne=p.pre_pre_note_interne,
+        variante_di_id=p.pre_pre_variante_di_pre_pre_id,
+        creato_il=p.pre_pre_creato_il,
+        modificato_il=p.pre_pre_modificato_il,
+    )
+
+
+# =====================================================================
+# Funzioni pubbliche (lettura)
+# =====================================================================
+
+
+def get_preventivo(sessione: Session, preventivo_id: uuid.UUID) -> PreventivoDettaglio | None:
+    """Preventivo con l'elenco delle versioni, le varianti collegate e la versione corrente completa."""
+    p = repository.preventivo(sessione, preventivo_id)
+    if p is None:
+        return None
+    versioni = repository.versioni_di(sessione, p.pre_pre_id)
+    corrente = next((v for v in versioni if v.pre_ver_id == p.pre_pre_corrente_pre_ver_id), None)
+    return PreventivoDettaglio(
+        **_info_preventivo(sessione, p).model_dump(),
+        versioni=[
+            VersioneBreve(
+                id=v.pre_ver_id,
+                numero=v.pre_ver_numero,
+                stato=StatoVersione(v.pre_ver_stato),
+                totale=v.pre_ver_totale or ZERO,
+                bloccata_il=v.pre_ver_bloccata_il,
+            )
+            for v in versioni
+        ],
+        varianti=[x.pre_pre_id for x in repository.varianti_di(sessione, p.pre_pre_id)],
+        versione_corrente=_info_versione(sessione, corrente) if corrente else None,
+    )
+
+
+def get_versione(sessione: Session, versione_id: uuid.UUID) -> VersioneInfo | None:
+    """Versione con righe (id, tipo, descrizione, quantità, unità, prezzo applicato, imponibile, snapshot),
+    totali, riepilogo IVA, invii e firme."""
+    v = repository.versione(sessione, versione_id)
+    return _info_versione(sessione, v) if v else None
+
+
+def get_versione_firmata(sessione: Session, preventivo_id: uuid.UUID) -> VersioneFirmata | None:
+    """Per Commesse: la versione firmata del preventivo, con metodo e documento di accettazione.
+    None se il preventivo non è (ancora) firmato."""
+    p = repository.preventivo(sessione, preventivo_id)
+    if p is None or p.pre_pre_stato != StatoPreventivo.FIRMATO or not p.pre_pre_corrente_pre_ver_id:
+        return None
+    v = repository.versione(sessione, p.pre_pre_corrente_pre_ver_id)
+    firma = next(
+        (f for f in reversed(repository.firme_di(sessione, v.pre_ver_id)) if f.pre_fir_stato == StatoFirma.FIRMATA),
+        None,
+    )
+    if firma is None:
+        return None
+    return VersioneFirmata(
+        **_info_versione(sessione, v).model_dump(),
+        soggetto_id=p.pre_pre_ana_sog_id,
+        agente_id=p.pre_pre_age_age_id,
+        variante_di_id=p.pre_pre_variante_di_pre_pre_id,
+        metodo_accettazione=MetodoFirma(firma.pre_fir_metodo),
+        documento_accettazione_id=firma.pre_fir_cor_doc_id,
+        firmata_il=firma.pre_fir_esito_il,
+    )
+
+
+def cerca_preventivi(sessione: Session, filtri: FiltriPreventivi | None = None) -> list[PreventivoInfo]:
+    f = filtri or FiltriPreventivi()
+    trovati = repository.cerca(
+        sessione, f.testo, f.stato.value if f.stato else None, f.soggetto_id, f.agente_id, f.dal, f.al,
+        f.limite, f.salta,
+    )
+    return [_info_preventivo(sessione, p) for p in trovati]
+
+
+def elenca_preventivi_soggetto(sessione: Session, soggetto_id: uuid.UUID) -> list[PreventivoInfo]:
+    """Per la scheda del cliente in Anagrafiche."""
+    return cerca_preventivi(sessione, FiltriPreventivi(soggetto_id=soggetto_id, limite=500))
+
+
+# =====================================================================
+# Preventivi e versioni
+# =====================================================================
+
+
+def _nuova_versione_vuota(sessione: Session, p: Preventivo, numero: int, utente_id) -> Versione:
+    v = Versione(
+        pre_ver_id=uuid.uuid4(),
+        pre_ver_pre_pre_id=p.pre_pre_id,
+        pre_ver_numero=numero,
+        pre_ver_stato=StatoVersione.BOZZA.value,
+        pre_ver_testo_introduttivo=_testo_predefinito(sessione, TipoTesto.INTRODUZIONE),
+        pre_ver_condizioni=_testo_predefinito(sessione, TipoTesto.CONDIZIONI),
+        pre_ver_pagamento=_testo_predefinito(sessione, TipoTesto.PAGAMENTO),
+        pre_ver_totale_imponibile=ZERO,
+        pre_ver_totale_iva=ZERO,
+        pre_ver_totale=ZERO,
+        pre_ver_riepilogo_iva=[],
+        pre_ver_creato_da=utente_id,
+        pre_ver_modificato_da=utente_id,
+    )
+    sessione.add(v)
+    sessione.flush()
+    return v
+
+
+def crea_preventivo(
+    sessione: Session,
+    dati: NuovoPreventivo,
+    utente_id: uuid.UUID | None = None,
+    variante_di: uuid.UUID | None = None,
+) -> PreventivoDettaglio:
+    _controlla_cliente(sessione, dati.soggetto_id, dati.referente_id, dati.indirizzo_id)
+    anno = _oggi().year
+    progressivo = repository.prossimo_progressivo(sessione, anno)
+    p = Preventivo(
+        pre_pre_id=uuid.uuid4(),
+        pre_pre_numero=f"{anno}/{progressivo:04d}",
+        pre_pre_anno=anno,
+        pre_pre_progressivo=progressivo,
+        pre_pre_ana_sog_id=dati.soggetto_id,
+        pre_pre_ana_ref_id=dati.referente_id,
+        pre_pre_ana_ind_id=dati.indirizzo_id,
+        # Agenti in pausa: l'agente si sceglie a mano, nessuna chiamata ad agenti.service.
+        pre_pre_age_age_id=dati.agente_id,
+        pre_pre_cor_ute_id=dati.responsabile_id or utente_id,
+        pre_pre_oggetto=dati.oggetto,
+        pre_pre_stato=StatoPreventivo.BOZZA.value,
+        pre_pre_note_interne=dati.note_interne,
+        pre_pre_variante_di_pre_pre_id=variante_di,
+        pre_pre_creato_da=utente_id,
+        pre_pre_modificato_da=utente_id,
+    )
+    sessione.add(p)
+    sessione.flush()
+    v = _nuova_versione_vuota(sessione, p, 1, utente_id)
+    p.pre_pre_corrente_pre_ver_id = v.pre_ver_id
+    sessione.flush()
+    _audit(sessione, "preventivi", p.pre_pre_id, AzioneAudit.CREA, None, _valori(p), utente_id)
+    core.eventi.pubblica(
+        sessione,
+        events.PREVENTIVO_CREATO,
+        {
+            "preventivo_id": p.pre_pre_id,
+            "soggetto_id": p.pre_pre_ana_sog_id,
+            "agente_id": p.pre_pre_age_age_id,
+            "variante_di_id": variante_di,
+        },
+    )
+    return get_preventivo(sessione, p.pre_pre_id)
+
+
+def modifica_preventivo(
+    sessione: Session, preventivo_id: uuid.UUID, dati: ModificaPreventivo, utente_id: uuid.UUID | None = None
+) -> PreventivoDettaglio:
+    p = _preventivo(sessione, preventivo_id, per_modifica=True)
+    _controlla_modificabile(p)
+    cambi = dati.model_dump(exclude_unset=True)
+    _controlla_cliente(
+        sessione, p.pre_pre_ana_sog_id, cambi.get("referente_id"), cambi.get("indirizzo_id")
+    )
+    prima = _valori(p)
+    colonne = {
+        "referente_id": "pre_pre_ana_ref_id",
+        "indirizzo_id": "pre_pre_ana_ind_id",
+        "agente_id": "pre_pre_age_age_id",
+        "responsabile_id": "pre_pre_cor_ute_id",
+        "oggetto": "pre_pre_oggetto",
+        "note_interne": "pre_pre_note_interne",
+    }
+    for campo, valore in cambi.items():
+        setattr(p, colonne[campo], valore)
+    p.pre_pre_modificato_da = utente_id
+    sessione.flush()
+    _audit(sessione, "preventivi", p.pre_pre_id, AzioneAudit.MODIFICA, prima, _valori(p), utente_id)
+    return get_preventivo(sessione, p.pre_pre_id)
+
+
+def _annulla_firme_aperte(sessione: Session, versione_id: uuid.UUID, utente_id, stato: StatoFirma) -> None:
+    """Chiude le richieste di firma con codice ancora aperte (nuova versione, archivio, firma con altro metodo)."""
+    for f in repository.firme_di(sessione, versione_id):
+        if f.pre_fir_stato != StatoFirma.RICHIESTA:
+            continue
+        if f.pre_fir_id_esterno and stato == StatoFirma.ANNULLATA:
+            try:
+                core.firma().annulla(f.pre_fir_id_esterno)
+            except core.ServizioNonDisponibile:
+                log.warning("Servizio firma non disponibile: richiesta %s chiusa solo nel CRM", f.pre_fir_id_esterno)
+        prima = _valori(f)
+        f.pre_fir_stato = stato.value
+        f.pre_fir_esito_il = _adesso()
+        f.pre_fir_modificato_da = utente_id
+        sessione.flush()
+        _audit(sessione, "firme", f.pre_fir_id, AzioneAudit.MODIFICA, prima, _valori(f), utente_id)
+
+
+def nuova_versione(sessione: Session, preventivo_id: uuid.UUID, utente_id: uuid.UUID | None = None) -> PreventivoDettaglio:
+    """"Modifica" di un preventivo inviato: nuova versione in bozza con le stesse righe e gli stessi testi."""
+    p = _preventivo(sessione, preventivo_id, per_modifica=True)
+    _controlla_modificabile(p)
+    vecchia = _versione(sessione, p.pre_pre_corrente_pre_ver_id)
+    if vecchia.pre_ver_stato == StatoVersione.BOZZA:
+        raise ErrorePreventivi("La versione corrente è ancora in bozza: si può modificare direttamente")
+    numero = max(v.pre_ver_numero for v in repository.versioni_di(sessione, p.pre_pre_id)) + 1
+    nuova = _nuova_versione_vuota(sessione, p, numero, utente_id)
+    nuova.pre_ver_testo_introduttivo = vecchia.pre_ver_testo_introduttivo
+    nuova.pre_ver_condizioni = vecchia.pre_ver_condizioni
+    nuova.pre_ver_pagamento = vecchia.pre_ver_pagamento
+    nuova.pre_ver_sconto_percentuale = vecchia.pre_ver_sconto_percentuale
+    for r in repository.righe_di(sessione, vecchia.pre_ver_id):
+        copia = Riga(**{k: v for k, v in _colonne(r).items() if not k.endswith(("_creato_il", "_modificato_il"))})
+        copia.pre_rig_id = uuid.uuid4()
+        copia.pre_rig_pre_ver_id = nuova.pre_ver_id
+        copia.pre_rig_creato_da = copia.pre_rig_modificato_da = utente_id
+        sessione.add(copia)
+    sessione.flush()
+    _ricalcola(sessione, nuova)
+
+    _annulla_firme_aperte(sessione, vecchia.pre_ver_id, utente_id, StatoFirma.ANNULLATA)
+    if vecchia.pre_ver_stato == StatoVersione.INVIATA:
+        vecchia.pre_ver_stato = StatoVersione.SUPERATA.value
+        vecchia.pre_ver_modificato_da = utente_id
+    prima = _valori(p)
+    p.pre_pre_corrente_pre_ver_id = nuova.pre_ver_id
+    p.pre_pre_stato = StatoPreventivo.BOZZA.value
+    p.pre_pre_modificato_da = utente_id
+    sessione.flush()
+    _audit(sessione, "versioni", nuova.pre_ver_id, AzioneAudit.CREA, None, _valori(nuova), utente_id)
+    _audit(sessione, "preventivi", p.pre_pre_id, AzioneAudit.MODIFICA, prima, _valori(p), utente_id)
+    return get_preventivo(sessione, p.pre_pre_id)
+
+
+def _colonne(oggetto) -> dict:
+    return {c.key: getattr(oggetto, c.key) for c in oggetto.__table__.columns}
+
+
+def archivia_preventivo(sessione: Session, preventivo_id: uuid.UUID, utente_id: uuid.UUID | None = None) -> PreventivoDettaglio:
+    """Cancellazione logica. Un preventivo firmato non si archivia."""
+    p = _preventivo(sessione, preventivo_id, per_modifica=True)
+    _controlla_modificabile(p)
+    for v in repository.versioni_di(sessione, p.pre_pre_id):
+        _annulla_firme_aperte(sessione, v.pre_ver_id, utente_id, StatoFirma.ANNULLATA)
+    prima = _valori(p)
+    p.pre_pre_stato = StatoPreventivo.ARCHIVIATO.value
+    p.pre_pre_modificato_da = utente_id
+    sessione.flush()
+    _audit(sessione, "preventivi", p.pre_pre_id, AzioneAudit.ARCHIVIA, prima, _valori(p), utente_id)
+    return get_preventivo(sessione, p.pre_pre_id)
+
+
+def nuova_variante(sessione: Session, preventivo_id: uuid.UUID, utente_id: uuid.UUID | None = None) -> PreventivoDettaglio:
+    """Variante in corso d'opera: nuovo preventivo collegato a quello firmato (stesso cliente e luogo)."""
+    originale = _preventivo(sessione, preventivo_id)
+    if originale.pre_pre_stato != StatoPreventivo.FIRMATO:
+        raise ErrorePreventivi("Una variante si crea solo da un preventivo firmato")
+    dati = NuovoPreventivo(
+        soggetto_id=originale.pre_pre_ana_sog_id,
+        referente_id=originale.pre_pre_ana_ref_id,
+        indirizzo_id=originale.pre_pre_ana_ind_id,
+        agente_id=originale.pre_pre_age_age_id,
+        responsabile_id=originale.pre_pre_cor_ute_id,
+        oggetto=f"Variante al preventivo {originale.pre_pre_numero}",
+    )
+    return crea_preventivo(sessione, dati, utente_id, variante_di=originale.pre_pre_id)
+
+
+# =====================================================================
+# Righe, sconti, IVA e totali
+# =====================================================================
+
+
+def _da_calcolare(righe) -> list[calcoli.RigaDaCalcolare]:
+    risultato = []
+    for r in righe:
+        if isinstance(r, Riga):
+            risultato.append(calcoli.RigaDaCalcolare(
+                tipo=TipoRiga(r.pre_rig_tipo),
+                quantita=r.pre_rig_quantita,
+                prezzo_listino=r.pre_rig_prezzo_listino,
+                prezzo_unitario=r.pre_rig_prezzo_unitario,
+                sconto_percentuale=r.pre_rig_sconto_percentuale,
+                regime_iva=RegimeIva(r.pre_rig_regime_iva) if r.pre_rig_regime_iva else None,
+                bene_significativo=r.pre_rig_bene_significativo,
+                valore_bene_significativo=r.pre_rig_valore_bene_significativo,
+            ))
+        else:
+            risultato.append(calcoli.RigaDaCalcolare(
+                tipo=r.tipo,
+                quantita=r.quantita,
+                prezzo_listino=r.prezzo_listino,
+                prezzo_unitario=r.prezzo_unitario,
+                sconto_percentuale=r.sconto_percentuale,
+                regime_iva=r.regime_iva,
+                bene_significativo=r.bene_significativo,
+                valore_bene_significativo=r.valore_bene_significativo,
+            ))
+    return risultato
+
+
+def _controlla_sconti(
+    sessione: Session, versione: Versione, righe, sconto_versione, deroga: bool, utente_id
+) -> None:
+    problemi = calcoli.sconti_oltre_il_limite(_da_calcolare(righe), sconto_versione)
+    if not problemi:
+        return
+    if not deroga:
+        raise ScontoOltreLimite("; ".join(problemi) + ". Oltre il 20% serve l'Amministratore")
+    _audit(
+        sessione, "versioni", versione.pre_ver_id, "deroga_sconto", None,
+        {"motivi": problemi, "sconto_versione": str(sconto_versione) if sconto_versione is not None else None},
+        utente_id,
+    )
+
+
+def _ricalcola(sessione: Session, versione: Versione) -> None:
+    righe = repository.righe_di(sessione, versione.pre_ver_id)
+    try:
+        risultato = calcoli.calcola(_da_calcolare(righe), versione.pre_ver_sconto_percentuale)
+    except calcoli.ErroreCalcolo as e:
+        raise ErrorePreventivi(str(e)) from e
+    for r, calcolata in zip(righe, risultato.righe, strict=True):
+        r.pre_rig_totale = calcolata.totale
+        r.pre_rig_aliquota_iva = calcolata.aliquota
+    versione.pre_ver_totale_imponibile = risultato.totale_imponibile
+    versione.pre_ver_totale_iva = risultato.totale_iva
+    versione.pre_ver_totale = risultato.totale
+    versione.pre_ver_riepilogo_iva = [
+        {k: str(v) for k, v in voce.items()} for voce in risultato.riepilogo_iva
+    ]
+    sessione.flush()
+
+
+def _controlla_riga(posizione: int, r: DatiRiga) -> None:
+    if r.tipo == TipoRiga.PRODOTTO_CONFIGURATO:
+        raise ErrorePreventivi(
+            "I prodotti del Configuratore non sono ancora disponibili: usa una riga libera"
+        )
+    if r.tipo in (TipoRiga.LIBERA, TipoRiga.SCONTO):
+        if r.prezzo_unitario is None:
+            raise ErrorePreventivi(f"Riga {posizione}: manca il prezzo")
+        if r.regime_iva is None:
+            raise ErrorePreventivi(f"Riga {posizione}: manca l'IVA")
+    if r.bene_significativo and r.regime_iva != RegimeIva.MISTA_10_22:
+        raise ErrorePreventivi(f"Riga {posizione}: un bene significativo va con l'IVA mista 10/22")
+    if r.regime_iva == RegimeIva.MISTA_10_22 and r.bene_significativo and r.valore_bene_significativo is None:
+        raise ErrorePreventivi(f"Riga {posizione}: indica il valore del bene significativo")
+
+
+def imposta_righe(
+    sessione: Session,
+    versione_id: uuid.UUID,
+    righe: list[DatiRiga],
+    utente_id: uuid.UUID | None = None,
+    deroga_sconto: bool = False,
+) -> VersioneInfo:
+    """Sostituisce tutte le righe di una versione in bozza, nell'ordine dato, e ricalcola i totali.
+
+    Le righe precedenti restano nello storico di core.audit.
+    """
+    v, p = _versione_e_preventivo(sessione, versione_id)
+    _controlla_modificabile(p)
+    _controlla_bozza(v)
+    for posizione, r in enumerate(righe, start=1):
+        _controlla_riga(posizione, r)
+    _controlla_sconti(sessione, v, righe, v.pre_ver_sconto_percentuale, deroga_sconto, utente_id)
+
+    prima = [_valori(r) for r in repository.righe_di(sessione, v.pre_ver_id)]
+    for vecchia in repository.righe_di(sessione, v.pre_ver_id):
+        sessione.delete(vecchia)
+    sessione.flush()
+    for ordine, r in enumerate(righe, start=1):
+        sessione.add(Riga(
+            pre_rig_id=uuid.uuid4(),
+            pre_rig_pre_ver_id=v.pre_ver_id,
+            pre_rig_ordine=ordine,
+            pre_rig_tipo=r.tipo.value,
+            pre_rig_codice=r.codice,
+            pre_rig_descrizione=r.descrizione,
+            pre_rig_unita_misura=r.unita_misura,
+            pre_rig_quantita=r.quantita,
+            pre_rig_prezzo_listino=r.prezzo_listino,
+            pre_rig_prezzo_unitario=r.prezzo_unitario,
+            pre_rig_sconto_percentuale=r.sconto_percentuale,
+            pre_rig_regime_iva=r.regime_iva.value if r.regime_iva else None,
+            pre_rig_bene_significativo=r.bene_significativo,
+            pre_rig_valore_bene_significativo=r.valore_bene_significativo,
+            pre_rig_creato_da=utente_id,
+            pre_rig_modificato_da=utente_id,
+        ))
+    sessione.flush()
+    _ricalcola(sessione, v)
+    v.pre_ver_modificato_da = utente_id
+    dopo = [_valori(r) for r in repository.righe_di(sessione, v.pre_ver_id)]
+    _audit(sessione, "righe", v.pre_ver_id, AzioneAudit.MODIFICA, {"righe": prima}, {"righe": dopo}, utente_id)
+    return get_versione(sessione, v.pre_ver_id)
+
+
+def modifica_versione(
+    sessione: Session,
+    versione_id: uuid.UUID,
+    dati: ModificaVersione,
+    utente_id: uuid.UUID | None = None,
+    deroga_sconto: bool = False,
+) -> VersioneInfo:
+    v, p = _versione_e_preventivo(sessione, versione_id)
+    _controlla_modificabile(p)
+    _controlla_bozza(v)
+    cambi = dati.model_dump(exclude_unset=True)
+    if "sconto_percentuale" in cambi:
+        _controlla_sconti(
+            sessione, v, repository.righe_di(sessione, v.pre_ver_id), cambi["sconto_percentuale"],
+            deroga_sconto, utente_id,
+        )
+    if cambi.get("valida_fino") and cambi["valida_fino"] < _oggi():
+        raise ErrorePreventivi("La data di validità è già passata")
+    prima = _valori(v)
+    colonne = {
+        "testo_introduttivo": "pre_ver_testo_introduttivo",
+        "condizioni": "pre_ver_condizioni",
+        "pagamento": "pre_ver_pagamento",
+        "sconto_percentuale": "pre_ver_sconto_percentuale",
+        "valida_fino": "pre_ver_valida_fino",
+    }
+    for campo, valore in cambi.items():
+        setattr(v, colonne[campo], valore)
+    v.pre_ver_modificato_da = utente_id
+    _ricalcola(sessione, v)
+    _audit(sessione, "versioni", v.pre_ver_id, AzioneAudit.MODIFICA, prima, _valori(v), utente_id)
+    return get_versione(sessione, v.pre_ver_id)
+
+
+# =====================================================================
+# PDF
+# =====================================================================
+
+
+def _snapshot_cliente(sessione: Session, p: Preventivo) -> dict:
+    s = anagrafiche.get_soggetto(sessione, p.pre_pre_ana_sog_id)
+    if s is None:
+        raise ErrorePreventivi("Cliente non trovato in Anagrafiche")
+    referente = next((r for r in s.referenti if r.id == p.pre_pre_ana_ref_id), None)
+    indirizzo = next((i for i in s.indirizzi if i.id == p.pre_pre_ana_ind_id), None)
+    luogo = None
+    if indirizzo:
+        parti = [indirizzo.via, " ".join(x for x in (indirizzo.cap, indirizzo.comune) if x), indirizzo.provincia]
+        luogo = ", ".join(x for x in parti if x)
+    return {
+        "soggetto_id": str(s.id),
+        "denominazione": s.denominazione,
+        "partita_iva": s.partita_iva,
+        "codice_fiscale": s.codice_fiscale,
+        "referente": " ".join(x for x in (referente.nome, referente.cognome) if x) if referente else None,
+        "indirizzo_lavoro": luogo,
+    }
+
+
+def _etichetta_iva(r: Riga) -> str:
+    if r.pre_rig_regime_iva == RegimeIva.MISTA_10_22:
+        return "10/22"
+    return f"{r.pre_rig_aliquota_iva.normalize():f}%" if r.pre_rig_aliquota_iva is not None else ""
+
+
+def _genera_pdf(sessione: Session, p: Preventivo, v: Versione, snapshot: dict) -> bytes:
+    righe = repository.righe_di(sessione, v.pre_ver_id)
+    dati = pdf.DatiPdf(
+        numero=p.pre_pre_numero,
+        revisione=v.pre_ver_numero,
+        data_emissione=v.pre_ver_data_emissione or _oggi(),
+        valida_fino=v.pre_ver_valida_fino or (_oggi() + timedelta(days=VALIDITA_GIORNI)),
+        oggetto=p.pre_pre_oggetto,
+        cliente=snapshot,
+        testo_introduttivo=v.pre_ver_testo_introduttivo,
+        condizioni=v.pre_ver_condizioni,
+        pagamento=v.pre_ver_pagamento,
+        righe=[
+            pdf.RigaPdf(
+                tipo=r.pre_rig_tipo,
+                codice=r.pre_rig_codice,
+                descrizione=r.pre_rig_descrizione,
+                unita_misura=r.pre_rig_unita_misura,
+                quantita=r.pre_rig_quantita,
+                prezzo_unitario=r.pre_rig_prezzo_unitario,
+                sconto_percentuale=r.pre_rig_sconto_percentuale,
+                totale=r.pre_rig_totale,
+                iva=_etichetta_iva(r),
+            )
+            for r in righe
+        ],
+        sconto_percentuale=v.pre_ver_sconto_percentuale,
+        riepilogo_iva=[{k: Decimal(x) for k, x in voce.items()} for voce in v.pre_ver_riepilogo_iva or []],
+        totale_imponibile=v.pre_ver_totale_imponibile or ZERO,
+        totale_iva=v.pre_ver_totale_iva or ZERO,
+        totale=v.pre_ver_totale or ZERO,
+    )
+    return pdf.genera(dati)
+
+
+def anteprima_pdf(sessione: Session, versione_id: uuid.UUID) -> bytes:
+    """PDF di una versione in bozza, generato al momento e non salvato."""
+    v = _versione(sessione, versione_id)
+    p = _preventivo(sessione, v.pre_ver_pre_pre_id)
+    return _genera_pdf(sessione, p, v, v.pre_ver_cliente_snapshot or _snapshot_cliente(sessione, p))
+
+
+def _nome_file(p: Preventivo, v: Versione) -> str:
+    return f"Preventivo {p.pre_pre_numero.replace('/', '-')} rev {v.pre_ver_numero}.pdf"
+
+
+def _blocca(sessione: Session, p: Preventivo, v: Versione, utente_id) -> None:
+    """Primo invio: copia del cliente, date, PDF definitivo della versione, blocco."""
+    if not any(r.pre_rig_tipo in calcoli.TIPI_CON_IMPORTO for r in repository.righe_di(sessione, v.pre_ver_id)):
+        raise ErrorePreventivi("Il preventivo non ha righe con un importo")
+    prima = _valori(v)
+    oggi = _oggi()
+    v.pre_ver_data_emissione = oggi
+    if v.pre_ver_valida_fino is None:
+        v.pre_ver_valida_fino = oggi + timedelta(days=VALIDITA_GIORNI)
+    v.pre_ver_cliente_snapshot = _snapshot_cliente(sessione, p)
+    contenuto = _genera_pdf(sessione, p, v, v.pre_ver_cliente_snapshot)
+    v.pre_ver_cor_doc_id = core.documenti.salva(
+        sessione, contenuto, MODULO, _nome_file(p, v), riferimento_id=v.pre_ver_id, utente_id=utente_id,
+        mime="application/pdf",
+    )
+    v.pre_ver_bloccata_il = _adesso()
+    v.pre_ver_stato = StatoVersione.INVIATA.value
+    v.pre_ver_modificato_da = utente_id
+    sessione.flush()
+    _audit(sessione, "versioni", v.pre_ver_id, AzioneAudit.MODIFICA, prima, _valori(v), utente_id)
+
+
+# =====================================================================
+# Invio e firma con codice WhatsApp
+# =====================================================================
+
+
+def _destinatario_normalizzato(canale: CanaleInvio, valore: str | None) -> str | None:
+    try:
+        if canale == CanaleInvio.WHATSAPP:
+            numero = anagrafiche.normalizza_telefono(valore)
+            if not numero:
+                raise ErrorePreventivi("Manca il numero WhatsApp")
+            return numero
+        if canale == CanaleInvio.EMAIL:
+            email = anagrafiche.normalizza_email(valore)
+            if not email:
+                raise ErrorePreventivi("Manca l'indirizzo email")
+            return email
+    except anagrafiche.ErroreAnagrafiche as e:
+        raise ErrorePreventivi(str(e)) from e
+    return valore
+
+
+def _fine_giornata(giorno: date) -> datetime:
+    return datetime.combine(giorno, time(23, 59, 59), tzinfo=FUSO_ITALIA)
+
+
+def _testo_invio(sessione: Session, p: Preventivo, v: Versione) -> str:
+    testo = _testo_predefinito(sessione, TipoTesto.MESSAGGIO_INVIO)
+    return testo or (
+        f"Gentile cliente, le inviamo il preventivo n. {p.pre_pre_numero} rev. {v.pre_ver_numero}, "
+        f"valido fino al {v.pre_ver_valida_fino:%d/%m/%Y}."
+    )
+
+
+def _spedisci(
+    sessione: Session,
+    p: Preventivo,
+    v: Versione,
+    tipo: TipoInvio,
+    canale: CanaleInvio,
+    destinatario: str | None,
+    recapito_id,
+    testo: str,
+    utente_id,
+    chiave: str | None = None,
+) -> Invio:
+    invio = Invio(
+        pre_inv_id=uuid.uuid4(),
+        pre_inv_pre_ver_id=v.pre_ver_id,
+        pre_inv_tipo=tipo.value,
+        pre_inv_canale=canale.value,
+        pre_inv_destinatario=destinatario,
+        pre_inv_ana_rec_id=recapito_id,
+        pre_inv_messaggio=testo,
+        pre_inv_stato=StatoInvio.IN_CODA.value,
+        pre_inv_data_ora=_adesso(),
+        pre_inv_creato_da=utente_id,
+        pre_inv_modificato_da=utente_id,
+    )
+    sessione.add(invio)
+    sessione.flush()
+    if canale == CanaleInvio.A_MANO:
+        invio.pre_inv_stato = StatoInvio.CONSEGNATO.value
+    else:
+        richiesta = RichiestaMessaggio(
+            canale=CanaleMessaggio(canale.value),
+            destinatario=destinatario,
+            oggetto=f"Preventivo {p.pre_pre_numero} rev. {v.pre_ver_numero}",
+            testo=testo,
+            allegati=[v.pre_ver_cor_doc_id] if v.pre_ver_cor_doc_id else [],
+            modello_meta=(
+                (MODELLO_META_INVIO if tipo == TipoInvio.PREVENTIVO else MODELLO_META_PROMEMORIA)
+                if canale == CanaleInvio.WHATSAPP else None
+            ),
+            parametri_modello=[p.pre_pre_numero, str(v.pre_ver_numero), f"{v.pre_ver_valida_fino:%d/%m/%Y}"],
+            modulo_origine=MODULO,
+            # Lo stato arriva con core.messaggio_aggiornato: riferimento = il singolo invio (decisione 05/12/2026).
+            riferimento_id=invio.pre_inv_id,
+            chiave_idempotenza=chiave or str(invio.pre_inv_id),
+        )
+        invio.pre_inv_id_esterno = core.messaggi().invia_messaggio(richiesta)
+    sessione.flush()
+    _audit(sessione, "invii", invio.pre_inv_id, AzioneAudit.CREA, None, _valori(invio), utente_id)
+    return invio
+
+
+def invia(
+    sessione: Session, versione_id: uuid.UUID, richiesta: RichiestaInvio, utente_id: uuid.UUID | None = None
+) -> VersioneInfo:
+    """Invia la versione corrente per email, WhatsApp o "a mano" e, se c'è il cellulare del firmatario,
+    apre la richiesta di firma con codice WhatsApp. Il primo invio blocca la versione e crea il PDF."""
+    v, p = _versione_e_preventivo(sessione, versione_id)
+    _controlla_modificabile(p)
+    if v.pre_ver_id != p.pre_pre_corrente_pre_ver_id:
+        raise ErrorePreventivi("Si invia solo la versione corrente")
+    if v.pre_ver_stato not in (StatoVersione.BOZZA, StatoVersione.INVIATA):
+        raise ErrorePreventivi("Questa versione non si può più inviare: crea una nuova versione")
+    if v.pre_ver_valida_fino and v.pre_ver_valida_fino < _oggi():
+        raise ErrorePreventivi("La versione è scaduta: crea una nuova versione")
+
+    destinatari = [
+        (d.canale, _destinatario_normalizzato(d.canale, d.destinatario), d.recapito_id)
+        for d in richiesta.destinatari
+    ]
+    cellulare = None
+    if richiesta.firmatario_cellulare:
+        cellulare = _destinatario_normalizzato(CanaleInvio.WHATSAPP, richiesta.firmatario_cellulare)
+    firma_aperta = any(f.pre_fir_stato == StatoFirma.RICHIESTA for f in repository.firme_di(sessione, v.pre_ver_id))
+    # Prima di bloccare la versione si controlla che i servizi esterni ci siano.
+    if any(c != CanaleInvio.A_MANO for c, _, _ in destinatari):
+        core.messaggi()
+    if cellulare and not firma_aperta:
+        core.firma()
+
+    if v.pre_ver_bloccata_il is None:
+        _blocca(sessione, p, v, utente_id)
+    testo = richiesta.messaggio or _testo_invio(sessione, p, v)
+    for canale, destinatario, recapito_id in destinatari:
+        _spedisci(sessione, p, v, TipoInvio.PREVENTIVO, canale, destinatario, recapito_id, testo, utente_id)
+
+    if cellulare and not firma_aperta:
+        id_firma = core.firma().avvia_firma(RichiestaFirma(
+            cor_doc_id=v.pre_ver_cor_doc_id,
+            nome_firmatario=richiesta.firmatario_nome or "",
+            cellulare_firmatario=cellulare,
+            scadenza=_fine_giornata(v.pre_ver_valida_fino),
+            modulo_origine=MODULO,
+            riferimento_id=v.pre_ver_id,
+        ))
+        f = Firma(
+            pre_fir_id=uuid.uuid4(),
+            pre_fir_pre_ver_id=v.pre_ver_id,
+            pre_fir_metodo=MetodoFirma.CODICE_WHATSAPP.value,
+            pre_fir_stato=StatoFirma.RICHIESTA.value,
+            pre_fir_richiesta_il=_adesso(),
+            pre_fir_firmatario_nome=richiesta.firmatario_nome,
+            pre_fir_firmatario_recapito=cellulare,
+            pre_fir_id_esterno=str(id_firma),
+            pre_fir_creato_da=utente_id,
+            pre_fir_modificato_da=utente_id,
+        )
+        sessione.add(f)
+        sessione.flush()
+        _audit(sessione, "firme", f.pre_fir_id, AzioneAudit.CREA, None, _valori(f), utente_id)
+
+    if p.pre_pre_stato != StatoPreventivo.INVIATO:
+        prima = _valori(p)
+        p.pre_pre_stato = StatoPreventivo.INVIATO.value
+        p.pre_pre_modificato_da = utente_id
+        sessione.flush()
+        _audit(sessione, "preventivi", p.pre_pre_id, AzioneAudit.MODIFICA, prima, _valori(p), utente_id)
+    core.eventi.pubblica(
+        sessione,
+        events.PREVENTIVO_INVIATO,
+        {
+            "preventivo_id": p.pre_pre_id,
+            "versione_id": v.pre_ver_id,
+            "canali": sorted({c.value for c, _, _ in destinatari}),
+            "totale": str(v.pre_ver_totale),
+        },
+    )
+    return get_versione(sessione, v.pre_ver_id)
+
+
+# =====================================================================
+# Firma, rifiuto e accettazione registrata dall'ufficio
+# =====================================================================
+
+
+def _segna_firmata(sessione: Session, p: Preventivo, v: Versione, f: Firma, utente_id) -> None:
+    prima_p, prima_v = _valori(p), _valori(v)
+    corrente = repository.versione(sessione, p.pre_pre_corrente_pre_ver_id)
+    if corrente and corrente.pre_ver_id != v.pre_ver_id and corrente.pre_ver_stato in (
+        StatoVersione.BOZZA, StatoVersione.INVIATA
+    ):
+        corrente.pre_ver_stato = StatoVersione.SUPERATA.value
+    for altra in repository.versioni_di(sessione, p.pre_pre_id):
+        _annulla_firme_aperte(sessione, altra.pre_ver_id, utente_id, StatoFirma.ANNULLATA)
+    v.pre_ver_stato = StatoVersione.FIRMATA.value
+    v.pre_ver_modificato_da = utente_id
+    p.pre_pre_corrente_pre_ver_id = v.pre_ver_id
+    p.pre_pre_stato = StatoPreventivo.FIRMATO.value
+    p.pre_pre_modificato_da = utente_id
+    sessione.flush()
+    _audit(sessione, "versioni", v.pre_ver_id, AzioneAudit.MODIFICA, prima_v, _valori(v), utente_id)
+    _audit(sessione, "preventivi", p.pre_pre_id, AzioneAudit.MODIFICA, prima_p, _valori(p), utente_id)
+    core.eventi.pubblica(
+        sessione,
+        events.PREVENTIVO_FIRMATO,
+        {
+            "preventivo_id": p.pre_pre_id,
+            "versione_id": v.pre_ver_id,
+            "soggetto_id": p.pre_pre_ana_sog_id,
+            "agente_id": p.pre_pre_age_age_id,
+            "variante_di_id": p.pre_pre_variante_di_pre_pre_id,
+            "metodo": f.pre_fir_metodo,
+            "totale_imponibile": str(v.pre_ver_totale_imponibile),
+            "totale": str(v.pre_ver_totale),
+            "documento_id": f.pre_fir_cor_doc_id,
+        },
+    )
+
+
+def registra_accettazione(
+    sessione: Session,
+    versione_id: uuid.UUID,
+    dati: DatiAccettazione,
+    file: bytes | None = None,
+    nome_file: str | None = None,
+    utente_id: uuid.UUID | None = None,
+) -> VersioneInfo:
+    """"Registra accettazione": il cliente ha accettato con un'email scritta da lui o rimandando il PDF firmato."""
+    if dati.metodo == MetodoFirma.CODICE_WHATSAPP:
+        raise ErrorePreventivi("La firma con codice WhatsApp la registra solo il servizio di firma")
+    v, p = _versione_e_preventivo(sessione, versione_id)
+    _controlla_modificabile(p)
+    if v.pre_ver_bloccata_il is None:
+        raise ErrorePreventivi("La versione non è ancora stata inviata al cliente")
+    fuori_validita = (
+        v.pre_ver_id != p.pre_pre_corrente_pre_ver_id
+        or v.pre_ver_stato in (StatoVersione.SUPERATA, StatoVersione.SCADUTA, StatoVersione.RIFIUTATA)
+        or (v.pre_ver_valida_fino is not None and v.pre_ver_valida_fino < _oggi())
+    )
+    if fuori_validita and not dati.conferma_fuori_validita:
+        raise ConfermaNecessaria(
+            "Il cliente ha accettato una versione superata, rifiutata o scaduta: conferma per registrarla"
+        )
+    if dati.contatto_id is None and not file:
+        raise ErrorePreventivi("Collega il messaggio del cliente dalla timeline oppure carica il file")
+
+    documento_id = None
+    if dati.contatto_id:
+        contatto = anagrafiche.get_contatto(sessione, dati.contatto_id)
+        if contatto is None:
+            raise ErrorePreventivi("Messaggio della timeline non trovato")
+        if contatto.soggetto_id != p.pre_pre_ana_sog_id:
+            raise ErrorePreventivi("Il messaggio non è del cliente del preventivo")
+        if contatto.allegati:
+            preferito = next((a for a in contatto.allegati if a.estensione.lower() == "pdf"), contatto.allegati[0])
+            documento_id = preferito.documento_id
+    if file:
+        documento_id = core.documenti.salva(
+            sessione, file, MODULO, nome_file or "accettazione cliente", riferimento_id=v.pre_ver_id,
+            utente_id=utente_id,
+        )
+    if dati.metodo == MetodoFirma.PDF_FIRMATO_CLIENTE and documento_id is None:
+        raise ErrorePreventivi("Per il PDF firmato serve il file: caricalo o scegli un messaggio con allegato")
+
+    f = Firma(
+        pre_fir_id=uuid.uuid4(),
+        pre_fir_pre_ver_id=v.pre_ver_id,
+        pre_fir_metodo=dati.metodo.value,
+        pre_fir_stato=StatoFirma.FIRMATA.value,
+        pre_fir_richiesta_il=_adesso(),
+        pre_fir_esito_il=_adesso(),
+        pre_fir_firmatario_nome=dati.firmatario_nome,
+        pre_fir_firmatario_cognome=dati.firmatario_cognome,
+        pre_fir_firmatario_recapito=dati.firmatario_recapito,
+        pre_fir_cor_doc_id=documento_id,
+        pre_fir_ana_con_id=dati.contatto_id,
+        pre_fir_creato_da=utente_id,
+        pre_fir_modificato_da=utente_id,
+    )
+    sessione.add(f)
+    sessione.flush()
+    _audit(sessione, "firme", f.pre_fir_id, AzioneAudit.CREA, None, _valori(f), utente_id)
+    _segna_firmata(sessione, p, v, f, utente_id)
+    return get_versione(sessione, v.pre_ver_id)
+
+
+def _firma_da_evento(sessione: Session, dati: dict) -> Firma | None:
+    if dati.get("modulo_origine") != MODULO or not dati.get("firma_id"):
+        return None
+    f = repository.firma_per_id_esterno(sessione, str(dati["firma_id"]))
+    if f is None:
+        log.warning("Esito di una firma sconosciuta: %s", dati.get("firma_id"))
+    return f
+
+
+def firma_completata(sessione: Session, dati: dict) -> None:
+    """Ascoltatore di core.firma_completata. Può arrivare più volte: la seconda non cambia nulla."""
+    f = _firma_da_evento(sessione, dati)
+    if f is None or f.pre_fir_stato == StatoFirma.FIRMATA:
+        return
+    v = _versione(sessione, f.pre_fir_pre_ver_id)
+    p = _preventivo(sessione, v.pre_ver_pre_pre_id, per_modifica=True)
+    prima = _valori(f)
+    f.pre_fir_stato = StatoFirma.FIRMATA.value
+    f.pre_fir_esito_il = _adesso()
+    f.pre_fir_cor_doc_id = _id(dati.get("cor_doc_id_firmato"))
+    sessione.flush()
+    _audit(sessione, "firme", f.pre_fir_id, AzioneAudit.MODIFICA, prima, _valori(f), None)
+    if p.pre_pre_stato == StatoPreventivo.FIRMATO:
+        log.warning("Firma arrivata su un preventivo già firmato: %s", p.pre_pre_numero)
+        return
+    _segna_firmata(sessione, p, v, f, None)
+
+
+def firma_rifiutata(sessione: Session, dati: dict) -> None:
+    """Ascoltatore di core.firma_rifiutata."""
+    f = _firma_da_evento(sessione, dati)
+    if f is None or f.pre_fir_stato != StatoFirma.RICHIESTA:
+        return
+    v = _versione(sessione, f.pre_fir_pre_ver_id)
+    p = _preventivo(sessione, v.pre_ver_pre_pre_id, per_modifica=True)
+    prima_f = _valori(f)
+    f.pre_fir_stato = StatoFirma.RIFIUTATA.value
+    f.pre_fir_esito_il = _adesso()
+    f.pre_fir_motivo_rifiuto = dati.get("motivo")
+    sessione.flush()
+    _audit(sessione, "firme", f.pre_fir_id, AzioneAudit.MODIFICA, prima_f, _valori(f), None)
+    if v.pre_ver_stato != StatoVersione.INVIATA or p.pre_pre_corrente_pre_ver_id != v.pre_ver_id:
+        return
+    prima_p = _valori(p)
+    v.pre_ver_stato = StatoVersione.RIFIUTATA.value
+    p.pre_pre_stato = StatoPreventivo.RIFIUTATO.value
+    sessione.flush()
+    _audit(sessione, "preventivi", p.pre_pre_id, AzioneAudit.MODIFICA, prima_p, _valori(p), None)
+    core.eventi.pubblica(
+        sessione,
+        events.PREVENTIVO_RIFIUTATO,
+        {"preventivo_id": p.pre_pre_id, "versione_id": v.pre_ver_id, "motivo": dati.get("motivo")},
+    )
+
+
+def messaggio_aggiornato(sessione: Session, dati: dict) -> None:
+    """Ascoltatore di core.messaggio_aggiornato: aggiorna lo stato del singolo invio."""
+    if dati.get("modulo_origine") != MODULO or not dati.get("riferimento_id"):
+        return
+    invio = repository.invio(sessione, _id(dati["riferimento_id"]))
+    if invio is None:
+        return
+    stato = dati.get("stato")
+    if stato not in {s.value for s in StatoMessaggio}:
+        return
+    invio.pre_inv_stato = stato
+    invio.pre_inv_errore = dati.get("errore") if stato == StatoMessaggio.ERRORE else None
+    if dati.get("id_esterno"):
+        invio.pre_inv_id_esterno = str(dati["id_esterno"])
+    sessione.flush()
+
+
+# =====================================================================
+# Lavoro notturno: scadenze e promemoria (ogni notte alle 02:00)
+# =====================================================================
+
+
+def controlla_scadenze(sessione: Session) -> None:
+    """Segna come scadute le versioni oltre la validità e manda il promemoria 3 giorni prima.
+
+    Si può ripetere senza danni: le versioni già scadute o già ricordate non vengono ritoccate.
+    """
+    oggi = _oggi()
+    for v in repository.versioni_da_far_scadere(sessione, oggi):
+        p = _preventivo(sessione, v.pre_ver_pre_pre_id, per_modifica=True)
+        v.pre_ver_stato = StatoVersione.SCADUTA.value
+        _annulla_firme_aperte(sessione, v.pre_ver_id, None, StatoFirma.SCADUTA)
+        if p.pre_pre_corrente_pre_ver_id == v.pre_ver_id and p.pre_pre_stato == StatoPreventivo.INVIATO:
+            prima = _valori(p)
+            p.pre_pre_stato = StatoPreventivo.SCADUTO.value
+            sessione.flush()
+            _audit(sessione, "preventivi", p.pre_pre_id, AzioneAudit.MODIFICA, prima, _valori(p), None)
+            core.eventi.pubblica(
+                sessione, events.PREVENTIVO_SCADUTO, {"preventivo_id": p.pre_pre_id, "versione_id": v.pre_ver_id}
+            )
+    sessione.flush()
+
+    for v in repository.versioni_da_ricordare(sessione, oggi, oggi + timedelta(days=GIORNI_PROMEMORIA)):
+        p = _preventivo(sessione, v.pre_ver_pre_pre_id)
+        if p.pre_pre_corrente_pre_ver_id != v.pre_ver_id or p.pre_pre_stato != StatoPreventivo.INVIATO:
+            continue
+        destinatari = []
+        for i in repository.invii_di(sessione, v.pre_ver_id):
+            chiave = (i.pre_inv_canale, i.pre_inv_destinatario)
+            if (
+                i.pre_inv_tipo == TipoInvio.PREVENTIVO
+                and i.pre_inv_canale != CanaleInvio.A_MANO
+                and chiave not in [(d[0], d[1]) for d in destinatari]
+            ):
+                destinatari.append((i.pre_inv_canale, i.pre_inv_destinatario, i.pre_inv_ana_rec_id))
+        if destinatari:
+            try:
+                core.messaggi()
+            except core.ServizioNonDisponibile:
+                log.warning("Promemoria non inviati: servizio messaggi non disponibile")
+                return
+        testo = _testo_predefinito(sessione, TipoTesto.MESSAGGIO_PROMEMORIA) or (
+            f"Gentile cliente, le ricordiamo che il preventivo n. {p.pre_pre_numero} "
+            f"scade il {v.pre_ver_valida_fino:%d/%m/%Y}."
+        )
+        for canale, destinatario, recapito_id in destinatari:
+            _spedisci(
+                sessione, p, v, TipoInvio.PROMEMORIA_SCADENZA, CanaleInvio(canale), destinatario, recapito_id,
+                testo, None, chiave=f"promemoria:{v.pre_ver_id}:{canale}:{destinatario}",
+            )
+        v.pre_ver_promemoria_inviato_il = _adesso()
+        sessione.flush()
+
+
+# =====================================================================
+# Testi modello
+# =====================================================================
+
+
+def _info_testo(t: TestoModello) -> TestoModelloInfo:
+    return TestoModelloInfo(
+        id=t.pre_tmo_id,
+        nome=t.pre_tmo_nome,
+        tipo=TipoTesto(t.pre_tmo_tipo),
+        testo=t.pre_tmo_testo,
+        predefinito=t.pre_tmo_predefinito,
+        stato=t.pre_tmo_stato,
+    )
+
+
+def _togli_predefinito(sessione: Session, tipo: str, tranne: uuid.UUID) -> None:
+    for altro in repository.testi_modello(sessione, tipo):
+        if altro.pre_tmo_id != tranne and altro.pre_tmo_predefinito:
+            altro.pre_tmo_predefinito = False
+
+
+def elenco_testi_modello(sessione: Session, tipo: TipoTesto | None = None) -> list[TestoModelloInfo]:
+    return [_info_testo(t) for t in repository.testi_modello(sessione, tipo.value if tipo else None)]
+
+
+def crea_testo_modello(sessione: Session, dati: DatiTestoModello, utente_id: uuid.UUID | None = None) -> TestoModelloInfo:
+    t = TestoModello(
+        pre_tmo_id=uuid.uuid4(),
+        pre_tmo_nome=dati.nome,
+        pre_tmo_tipo=dati.tipo.value,
+        pre_tmo_testo=dati.testo,
+        pre_tmo_predefinito=dati.predefinito,
+        pre_tmo_stato="attivo",
+        pre_tmo_creato_da=utente_id,
+        pre_tmo_modificato_da=utente_id,
+    )
+    sessione.add(t)
+    sessione.flush()
+    if dati.predefinito:
+        _togli_predefinito(sessione, t.pre_tmo_tipo, t.pre_tmo_id)
+    sessione.flush()
+    _audit(sessione, "testi_modello", t.pre_tmo_id, AzioneAudit.CREA, None, _valori(t), utente_id)
+    return _info_testo(t)
+
+
+def modifica_testo_modello(
+    sessione: Session, testo_id: uuid.UUID, dati: ModificaTestoModello, utente_id: uuid.UUID | None = None
+) -> TestoModelloInfo:
+    """Cambiare un modello non tocca i preventivi già fatti: il testo è stato copiato nella versione."""
+    t = repository.testo_modello(sessione, testo_id)
+    if t is None:
+        raise NonTrovato("Testo modello non trovato")
+    prima = _valori(t)
+    cambi = dati.model_dump(exclude_unset=True)
+    if "nome" in cambi:
+        t.pre_tmo_nome = cambi["nome"]
+    if "testo" in cambi:
+        t.pre_tmo_testo = cambi["testo"]
+    if "predefinito" in cambi:
+        t.pre_tmo_predefinito = bool(cambi["predefinito"])
+        if t.pre_tmo_predefinito:
+            _togli_predefinito(sessione, t.pre_tmo_tipo, t.pre_tmo_id)
+    t.pre_tmo_modificato_da = utente_id
+    sessione.flush()
+    _audit(sessione, "testi_modello", t.pre_tmo_id, AzioneAudit.MODIFICA, prima, _valori(t), utente_id)
+    return _info_testo(t)
+
+
+def archivia_testo_modello(sessione: Session, testo_id: uuid.UUID, utente_id: uuid.UUID | None = None) -> TestoModelloInfo:
+    t = repository.testo_modello(sessione, testo_id)
+    if t is None:
+        raise NonTrovato("Testo modello non trovato")
+    prima = _valori(t)
+    t.pre_tmo_stato = "archiviato"
+    t.pre_tmo_predefinito = False
+    t.pre_tmo_modificato_da = utente_id
+    sessione.flush()
+    _audit(sessione, "testi_modello", t.pre_tmo_id, AzioneAudit.ARCHIVIA, prima, _valori(t), utente_id)
+    return _info_testo(t)

@@ -189,7 +189,7 @@ qualsiasi stato non firmato ──▶ archiviato (cancellazione logica)
 - **Promemoria al cliente:** 3 giorni prima della scadenza, se la versione è inviata e non ancora firmata o rifiutata, il cliente riceve un promemoria sugli stessi canali dell'invio (WhatsApp ed email) con il link per firmare. Si manda una sola volta (`pre_ver_promemoria_inviato_il`) e resta nello storico degli invii come `promemoria_scadenza`.
 
 ### 4.4 PDF
-- Generato dal modulo con un modello HTML convertito in PDF; salvato con `documenti.salva(file, modulo="preventivi", nome_originale, riferimento_id=pre_ver_id)` (`/data/documenti/preventivi/<anno>/<mese>/<uuid>.pdf`).
+- Generato dal modulo con la libreria reportlab (decisione 05/12/2026); salvato con `documenti.salva(file, modulo="preventivi", nome_originale, riferimento_id=pre_ver_id)` (`/data/documenti/preventivi/<anno>/<mese>/<uuid>.pdf`).
 - Finché non arriva il modello grafico dell'azienda si usa un'impaginazione semplice e provvisoria; cambiarla non tocca la specifica.
 - Contenuto: intestazione aziendale e logo, numero e revisione, data e validità, cliente e indirizzo del lavoro, righe, totali con riepilogo IVA per aliquota, condizioni e pagamento, spazio per la firma.
 - Il PDF di una versione bloccata non si rigenera.
@@ -197,7 +197,7 @@ qualsiasi stato non firmato ──▶ archiviato (cancellazione logica)
 
 ### 4.5 Invio
 - Dalla scheda: "Invia" → scelta del canale (email, WhatsApp o entrambi) e del recapito tra quelli del cliente.
-- L'invio passa da `core.service.messaggi().invia_messaggio(RichiestaMessaggio)` (schema in `core.schemas`: canale, destinatario, oggetto, testo, allegati come `cor_doc_id`, modello Meta e parametri, `modulo_origine="preventivi"`, `riferimento_id=pre_ver_id`), implementato da Integrazioni; restituisce l'id esterno salvato in `pre_inv_id_esterno`. Il modulo non parla mai direttamente con la posta o con WhatsApp.
+- L'invio passa da `core.service.messaggi().invia_messaggio(RichiestaMessaggio)` (schema in `core.schemas`: canale, destinatario, oggetto, testo, allegati come `cor_doc_id`, modello Meta e parametri, `modulo_origine="preventivi"`, `riferimento_id=pre_inv_id`, cioè il singolo invio), implementato da Integrazioni; restituisce l'id esterno salvato in `pre_inv_id_esterno`. Il modulo non parla mai direttamente con la posta o con WhatsApp.
 - Email: PDF in allegato più il link per firmare, inviata dalla casella `commerciale@tomellini.com` (Aruba).
 - WhatsApp: messaggio con il link per firmare **e** il PDF in allegato. Meta richiede un **modello di messaggio approvato** per scrivere a chi non ci ha scritto nelle ultime 24 ore: il modello va registrato da Integrazioni.
 - Ogni invio resta nello storico con il suo stato (in coda, inviato, consegnato, letto, errore).
@@ -266,7 +266,7 @@ Il cliente può accettare in tre modi, tutti validi allo stesso modo per il CRM:
 | Evento | Quando | Dati principali |
 |---|---|---|
 | `preventivi.preventivo_creato` | primo salvataggio | pre_pre_id, ana_sog_id, age_age_id |
-| `preventivi.preventivo_inviato` | invio di una versione | pre_pre_id, pre_ver_id, canale, totale |
+| `preventivi.preventivo_inviato` | invio di una versione | pre_pre_id, pre_ver_id, canali, totale |
 | `preventivi.preventivo_firmato` | firma o accettazione registrata | pre_pre_id, pre_ver_id, ana_sog_id, age_age_id, variante_di_pre_pre_id (vuoto se non è una variante), metodo, totale imponibile, totale, cor_doc_id del documento di accettazione |
 | `preventivi.preventivo_rifiutato` | rifiuto del cliente | pre_pre_id, pre_ver_id, motivo |
 | `preventivi.preventivo_scaduto` | validità superata | pre_pre_id, pre_ver_id |
@@ -277,7 +277,7 @@ Costanti in `core.events`, pubblicati da Integrazioni per conto del Core. Preven
 |---|---|---|
 | `core.firma_completata` | firma_id, cor_doc_id_firmato, data_ora, modulo_origine, riferimento_id | collega il PDF firmato in `pre_fir_cor_doc_id`, segna versione e preventivo come firmati, pubblica `preventivo_firmato` |
 | `core.firma_rifiutata` | firma_id, motivo, data_ora, modulo_origine, riferimento_id | salva il motivo, segna versione e preventivo come rifiutati, pubblica `preventivo_rifiutato` |
-| `core.messaggio_aggiornato` | id_esterno, canale, stato (inviato / consegnato / letto / errore), data_ora, errore, modulo_origine, riferimento_id | aggiorna `pre_inv_stato` ed eventualmente `pre_inv_errore` dell'invio con quell'id esterno |
+| `core.messaggio_aggiornato` | id_esterno, canale, stato (inviato / consegnato / letto / errore), data_ora, errore, modulo_origine, riferimento_id | aggiorna `pre_inv_stato` ed eventualmente `pre_inv_errore` dell'invio indicato da `riferimento_id` (= `pre_inv_id`) |
 
 ## 8. Decisioni prese
 
@@ -301,6 +301,10 @@ Costanti in `core.events`, pubblicati da Integrazioni per conto del Core. Preven
 - 04/12/2026 — Una variante in corso d'opera è un nuovo preventivo firmato collegato all'originale (`pre_pre_variante_di_pre_pre_id`); `preventivo_firmato` porta il collegamento, così Commesse aggiunge il ricavo alla commessa esistente.
 - 04/12/2026 — Allineati i nomi di funzioni ed eventi a Core (in main) e Configuratore (specifica 03).
 - 04/12/2026 — Il riferimento alla configurazione si chiama `pre_rig_cfg_cnf_id` (tabella `configuratore.configurazioni`); il nome provvisorio non è mai arrivato nel database.
+- 05/12/2026 — Il PDF si genera con la libreria reportlab, senza modello HTML.
+- 05/12/2026 — Finché il Configuratore non ha il codice, il preventivo accetta solo righe libere, titoli, testi e sconti; la colonna `pre_rig_cfg_cnf_id` esiste già e le righe `prodotto_configurato` si abilitano quando arriva `configuratore.service`.
+- 05/12/2026 — Per i messaggi il `riferimento_id` è l'invio (`pre_inv_id`), non la versione: una versione può avere più invii e promemoria, e lo stato va aggiornato su quello giusto.
+- 05/12/2026 — Nei dati degli eventi gli importi viaggiano come testo (es. `"1220.00"`), per non perdere i centesimi.
 
 ## 9. Domande aperte
 

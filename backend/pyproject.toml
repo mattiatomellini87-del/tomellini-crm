@@ -18,6 +18,7 @@ dependencies = [
     "python-multipart>=0.0.9",
     "tzdata>=2024.1",  # fusi orari (Europe/Rome) anche dove il sistema non li ha
     "openpyxl>=3.1",
+    "reportlab>=4.2",  # PDF dei preventivi
 ]
 
 [project.optional-dependencies]

@@ -1,0 +1,197 @@
+"""Endpoint HTTP del modulo Preventivi (prefisso /api/preventivi).
+
+Permessi (specifica 04, sezione 4.7):
+- Amministratore, Ufficio e Agente vedono, creano e inviano tutti i preventivi;
+- i testi modello li gestiscono Amministratore e Ufficio (gli agenti li possono solo leggere);
+- il ruolo Cantiere non ha accesso;
+- oltre il 20% di sconto passa solo l'Amministratore (deroga registrata in core.audit).
+
+I PDF salvati (versione inviata, file del cliente) si scaricano da /api/core/documenti/{id}.
+"""
+
+import uuid
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Response, UploadFile, status
+from sqlalchemy.orm import Session
+
+from app.core.db import get_sessione
+from app.core.schemas import Ruolo, UtenteInfo
+from app.core.service import ErroreCore, FileTroppoGrande, richiede_ruolo
+from app.modules.preventivi import service
+from app.modules.preventivi.schemas import (
+    DatiAccettazione,
+    DatiRiga,
+    DatiTestoModello,
+    FiltriPreventivi,
+    MetodoFirma,
+    ModificaPreventivo,
+    ModificaTestoModello,
+    ModificaVersione,
+    NuovoPreventivo,
+    PreventivoDettaglio,
+    PreventivoInfo,
+    RichiestaInvio,
+    TestoModelloInfo,
+    TipoTesto,
+    VersioneInfo,
+)
+
+router = APIRouter(prefix="/api/preventivi", tags=["preventivi"])
+
+Sessione = Annotated[Session, Depends(get_sessione)]
+Operatore = Annotated[UtenteInfo, Depends(richiede_ruolo(Ruolo.UFFICIO, Ruolo.AGENTE))]
+Ufficio = Annotated[UtenteInfo, Depends(richiede_ruolo(Ruolo.UFFICIO))]
+
+
+def _esegui(funzione, *args, **kwargs):
+    """Traduce gli errori del service in risposte HTTP."""
+    try:
+        return funzione(*args, **kwargs)
+    except service.NonTrovato as e:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e)) from e
+    except service.ScontoOltreLimite as e:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(e)) from e
+    except service.ConfermaNecessaria as e:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(e)) from e
+    except FileTroppoGrande as e:
+        raise HTTPException(status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, detail=str(e)) from e
+    except (service.ErrorePreventivi, ErroreCore) as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e)) from e
+
+
+def _deroga(utente: UtenteInfo) -> bool:
+    return utente.ruolo == Ruolo.AMMINISTRATORE
+
+
+def _trovato(valore, messaggio: str):
+    if valore is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=messaggio)
+    return valore
+
+
+# ---------- Testi modello ----------
+# (prima di "/{preventivo_id}", altrimenti "/testi-modello" verrebbe letto come un id)
+
+
+@router.get("/testi-modello", response_model=list[TestoModelloInfo])
+def testi_modello(sessione: Sessione, _u: Operatore, tipo: TipoTesto | None = None):
+    return service.elenco_testi_modello(sessione, tipo)
+
+
+@router.post("/testi-modello", response_model=TestoModelloInfo, status_code=status.HTTP_201_CREATED)
+def nuovo_testo(dati: DatiTestoModello, sessione: Sessione, utente: Ufficio):
+    return _esegui(service.crea_testo_modello, sessione, dati, utente.id)
+
+
+@router.patch("/testi-modello/{testo_id}", response_model=TestoModelloInfo)
+def modifica_testo(testo_id: uuid.UUID, dati: ModificaTestoModello, sessione: Sessione, utente: Ufficio):
+    return _esegui(service.modifica_testo_modello, sessione, testo_id, dati, utente.id)
+
+
+@router.post("/testi-modello/{testo_id}/archivia", response_model=TestoModelloInfo)
+def archivia_testo(testo_id: uuid.UUID, sessione: Sessione, utente: Ufficio):
+    return _esegui(service.archivia_testo_modello, sessione, testo_id, utente.id)
+
+
+# ---------- Preventivi ----------
+
+
+@router.get("", response_model=list[PreventivoInfo])
+def elenco(sessione: Sessione, _u: Operatore, filtri: Annotated[FiltriPreventivi, Query()]):
+    return service.cerca_preventivi(sessione, filtri)
+
+
+@router.post("", response_model=PreventivoDettaglio, status_code=status.HTTP_201_CREATED)
+def nuovo(dati: NuovoPreventivo, sessione: Sessione, utente: Operatore):
+    return _esegui(service.crea_preventivo, sessione, dati, utente.id)
+
+
+@router.get("/soggetti/{soggetto_id}", response_model=list[PreventivoInfo])
+def preventivi_del_soggetto(soggetto_id: uuid.UUID, sessione: Sessione, _u: Operatore):
+    return service.elenca_preventivi_soggetto(sessione, soggetto_id)
+
+
+@router.get("/{preventivo_id}", response_model=PreventivoDettaglio)
+def dettaglio(preventivo_id: uuid.UUID, sessione: Sessione, _u: Operatore):
+    return _trovato(service.get_preventivo(sessione, preventivo_id), "Preventivo non trovato")
+
+
+@router.patch("/{preventivo_id}", response_model=PreventivoDettaglio)
+def modifica(preventivo_id: uuid.UUID, dati: ModificaPreventivo, sessione: Sessione, utente: Operatore):
+    return _esegui(service.modifica_preventivo, sessione, preventivo_id, dati, utente.id)
+
+
+@router.post("/{preventivo_id}/archivia", response_model=PreventivoDettaglio)
+def archivia(preventivo_id: uuid.UUID, sessione: Sessione, utente: Operatore):
+    return _esegui(service.archivia_preventivo, sessione, preventivo_id, utente.id)
+
+
+@router.post("/{preventivo_id}/nuova-versione", response_model=PreventivoDettaglio)
+def nuova_versione(preventivo_id: uuid.UUID, sessione: Sessione, utente: Operatore):
+    return _esegui(service.nuova_versione, sessione, preventivo_id, utente.id)
+
+
+@router.post("/{preventivo_id}/variante", response_model=PreventivoDettaglio, status_code=status.HTTP_201_CREATED)
+def variante(preventivo_id: uuid.UUID, sessione: Sessione, utente: Operatore):
+    return _esegui(service.nuova_variante, sessione, preventivo_id, utente.id)
+
+
+# ---------- Versioni ----------
+
+
+@router.get("/versioni/{versione_id}", response_model=VersioneInfo)
+def versione(versione_id: uuid.UUID, sessione: Sessione, _u: Operatore):
+    return _trovato(service.get_versione(sessione, versione_id), "Versione non trovata")
+
+
+@router.patch("/versioni/{versione_id}", response_model=VersioneInfo)
+def modifica_versione(versione_id: uuid.UUID, dati: ModificaVersione, sessione: Sessione, utente: Operatore):
+    return _esegui(service.modifica_versione, sessione, versione_id, dati, utente.id, deroga_sconto=_deroga(utente))
+
+
+@router.put("/versioni/{versione_id}/righe", response_model=VersioneInfo)
+def righe(versione_id: uuid.UUID, dati: list[DatiRiga], sessione: Sessione, utente: Operatore):
+    return _esegui(service.imposta_righe, sessione, versione_id, dati, utente.id, deroga_sconto=_deroga(utente))
+
+
+@router.get("/versioni/{versione_id}/anteprima-pdf")
+def anteprima_pdf(versione_id: uuid.UUID, sessione: Sessione, _u: Operatore) -> Response:
+    contenuto = _esegui(service.anteprima_pdf, sessione, versione_id)
+    return Response(
+        content=contenuto,
+        media_type="application/pdf",
+        headers={"Content-Disposition": 'inline; filename="anteprima.pdf"'},
+    )
+
+
+@router.post("/versioni/{versione_id}/invia", response_model=VersioneInfo)
+def invia(versione_id: uuid.UUID, dati: RichiestaInvio, sessione: Sessione, utente: Operatore):
+    return _esegui(service.invia, sessione, versione_id, dati, utente.id)
+
+
+@router.post("/versioni/{versione_id}/accettazione", response_model=VersioneInfo)
+def accettazione(
+    versione_id: uuid.UUID,
+    sessione: Sessione,
+    utente: Operatore,
+    metodo: Annotated[MetodoFirma, Form()],
+    firmatario_nome: Annotated[str | None, Form()] = None,
+    firmatario_cognome: Annotated[str | None, Form()] = None,
+    firmatario_recapito: Annotated[str | None, Form()] = None,
+    contatto_id: Annotated[uuid.UUID | None, Form()] = None,
+    conferma_fuori_validita: Annotated[bool, Form()] = False,
+    file: Annotated[UploadFile | None, File()] = None,
+):
+    """Registra l'accettazione del cliente arrivata per email o con il PDF firmato (multipart)."""
+    dati = DatiAccettazione(
+        metodo=metodo,
+        firmatario_nome=firmatario_nome,
+        firmatario_cognome=firmatario_cognome,
+        firmatario_recapito=firmatario_recapito,
+        contatto_id=contatto_id,
+        conferma_fuori_validita=conferma_fuori_validita,
+    )
+    contenuto = file.file.read() if file is not None else None
+    nome = file.filename if file is not None else None
+    return _esegui(service.registra_accettazione, sessione, versione_id, dati, contenuto or None, nome, utente.id)
