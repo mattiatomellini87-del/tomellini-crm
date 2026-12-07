@@ -291,7 +291,8 @@ class _Lavoro:
         self.contesto = regole.Contesto(
             scelte=self.scelte,
             grandezze=regole.grandezze(
-                dati.larghezza_mm, dati.altezza_mm, self.scelte, [a.larghezza_mm for a in self.ante] or None
+                dati.larghezza_mm, dati.altezza_mm, self.scelte, [a.larghezza_mm for a in self.ante] or None,
+                [a.apertura.value for a in self.ante] if self.ante else None, dati.altezza_sopraluce_mm,
             ),
         )
         self.regole = [
@@ -489,7 +490,9 @@ def _disegna(larghezza_mm, altezza_mm, ante: list[Anta], scelte: dict, colore, a
         ]
     sopraluce = SOPRALUCE_DISEGNO.get(scelte.get("SOPRALUCE") or "")
     altezza_luce = altezza_sopraluce_mm or (400 if sopraluce else None)
-    return disegno.svg(larghezza_mm, altezza_mm, elenco, colore, sopraluce, altezza_luce, lato_vista)
+    freccia = regole.freccia_arco(larghezza_mm, scelte)
+    return disegno.svg(larghezza_mm, altezza_mm, elenco, colore, sopraluce, altezza_luce, lato_vista,
+                       float(freccia) if freccia else None)
 
 
 # =====================================================================
@@ -578,6 +581,8 @@ def disegno_configurazione(sessione: Session, cfg_cnf_id: uuid.UUID, lato: str =
         if o and v:
             scelte[o.cfg_opz_codice] = v.cfg_val_codice
             colori[o.cfg_opz_codice] = v.cfg_val_colore_hex
+        elif o and r.cfg_cri_valore_libero:
+            scelte[o.cfg_opz_codice] = r.cfg_cri_valore_libero
     if lato == "interno":
         colore = colori.get("COLORE_INTERNO")
     else:
@@ -854,7 +859,11 @@ def calcola_distinta(sessione: Session, cfg_cnf_id: uuid.UUID) -> list[RigaDisti
             )
         elif r.cfg_cri_valore_libero:
             scelte[codice] = r.cfg_cri_valore_libero
-    g = regole.grandezze(c.cfg_cnf_larghezza_mm, c.cfg_cnf_altezza_mm, scelte)
+    ante = c.cfg_cnf_ante or []
+    g = regole.grandezze(
+        c.cfg_cnf_larghezza_mm, c.cfg_cnf_altezza_mm, scelte, [a["larghezza_mm"] for a in ante] or None,
+        [a["apertura"] for a in ante] if ante else None, c.cfg_cnf_altezza_sopraluce_mm,
+    )
     variabili = {
         "larghezza_m": g["larghezza_mm"] / 1000,
         "altezza_m": g["altezza_mm"] / 1000,

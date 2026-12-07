@@ -551,7 +551,7 @@ Listino, regole tecniche, agente tecnico, versioni, blocco delle configurazioni 
 
 ## Allegato D — Finestra ad arco e disegno (Revisione 2)
 
-> Stato: **BOZZA** (07/12/2026). Richieste di Mattia del 07/12/2026: finestra ad arco; simbolo di apertura con la punta sul lato maniglia; stesso profilo per ante e sopraluce.
+> Stato: **APPROVATA** (07/12/2026, Mattia: "va bene così", maggiorazione +50% compresa). Richieste di Mattia del 07/12/2026: finestra ad arco; simbolo di apertura con la punta sul lato maniglia; stesso profilo per ante e sopraluce.
 > Tutte le modifiche sono **aggiunte**: nessuna tabella, colonna o dato esistente si cancella o cambia. Le configurazioni già salvate restano rettangolari e si ricalcolano uguali.
 
 ### D.1 Disegno (decisioni di Mattia, 07/12/2026, già nel codice)
@@ -575,7 +575,7 @@ L'altezza resta quella totale, misurata nel punto più alto dell'arco. L'arco st
 
 | # | Tipo | Condizione | Gravità e messaggio |
 |---|---|---|---|
-| R11 | limite_misura | `ARCO_RIBASSATO` con freccia < 100 mm o > metà della larghezza | blocca: "La freccia dell'arco va da 100 mm a metà della larghezza" |
+| R11 | limite_misura | `ARCO_RIBASSATO` con freccia < 100 mm o > metà della larghezza (nel codice R11, R11B e, per la freccia mancante, R11C) | blocca: "La freccia dell'arco va da 100 mm a metà della larghezza" |
 | R12 | limite_misura | freccia dell'arco ≥ altezza del sopraluce (se c'è) o ≥ altezza − 300 mm (se non c'è) | blocca: "L'arco è più alto della parte che lo contiene: aumenta l'altezza" |
 | R13 | incompatibilita | arco senza sopraluce e un'anta a ribalta o anta-ribalta | blocca: "Un'anta ad arco si apre solo a battente: scegli battente o aggiungi un sopraluce fisso ad arco" |
 | R14 | incompatibilita | arco con `SOPRALUCE` = sopraluce a vasistas | blocca: "Il sopraluce ad arco può essere solo fisso" |
@@ -605,5 +605,5 @@ Il disegno SVG traccia il telaio, il sopraluce o le ante con il lato alto curvo 
 
 ### D.7 Domande aperte
 
-1. Maggiorazione dell'arco (+50%, STIMA): va bene o hai un valore tuo?
+1. ~~Maggiorazione dell'arco~~: chiusa il 07/12/2026, +50% approvato da Mattia (resta una STIMA da rivedere con i prezzi AluK).
 2. Limite di 2.000 mm per l'arco (R15): da confermare con l'ufficio tecnico, non blocca l'approvazione.

@@ -656,6 +656,8 @@ export function Configura() {
   const domande = (p: string) =>
     (prodotto?.opzioni ?? [])
       .filter((o) => o.passo === p && o.visibile && !SPECIALI.has(o.codice))
+      // La freccia si chiede solo per l'arco ribassato (Allegato D).
+      .filter((o) => o.codice !== "FRECCIA_ARCO" || scelte.FORMA?.[0] === "ARCO_RIBASSATO")
       .map((o) => <Domanda key={o.id} opzione={o} scelte={scelte} testi={testi} setScelte={setScelte} setTesti={setTesti} disabilitato={disabilitato} />);
 
   const sommaAnte = ante.reduce((s, a) => s + (a.larghezza_mm ?? 0), 0);

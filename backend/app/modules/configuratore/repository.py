@@ -41,7 +41,7 @@ def prodotto(sessione: Session, prodotto_id: uuid.UUID) -> Prodotto | None:
 
 def opzioni_attive(sessione: Session, prodotto_id: uuid.UUID) -> list[Opzione]:
     q = select(Opzione).where(Opzione.cfg_opz_cfg_prd_id == prodotto_id, Opzione.cfg_opz_stato == "attiva")
-    return list(sessione.scalars(q.order_by(Opzione.cfg_opz_ordine)))
+    return list(sessione.scalars(q.order_by(Opzione.cfg_opz_ordine, Opzione.cfg_opz_codice)))
 
 
 def valori_attivi(sessione: Session, opzioni_id: list[uuid.UUID]) -> list[Valore]:
