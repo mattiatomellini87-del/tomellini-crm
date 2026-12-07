@@ -653,3 +653,101 @@ Superficie per il prezzo al m²: larghezza × altezza maggiore (il rettangolo ch
 
 1. ~~Maggiorazione per il trapezio~~: chiusa il 07/12/2026: +50% come l'arco, deciso da Mattia (resta una STIMA da rivedere con i prezzi AluK).
 2. Limite di 45° (R21): da confermare con l'ufficio tecnico, non blocca.
+
+## Allegato F — Scelta del materiale e nuovi prodotti (Revisione 4)
+
+> Stato: **BOZZA** (07/12/2026). Richiesta di Mattia del 07/12/2026: scegliere il materiale (alluminio, legno, PVC, acciaio, REI) con i prezzi cercati in rete; per ora i profili Secco EBE 85 e VEKA 76.
+> Tutte le modifiche sono **aggiunte**: nessuna colonna nuova, nessuna tabella nuova. I materiali sono **sottocategorie** di "Serramenti" (`configuratore.categorie`, come "Serramenti in alluminio" di oggi) e ogni prodotto è una scheda di dati, come il C77K. Il motore resta uno solo.
+> Prezzi IVA esclusa, solo fornitura. Dove manca una fonte il valore è **STIMA** e si corregge con un listino nuovo.
+
+### F.1 La schermata
+
+Il passaggio 1 **Prodotto** diventa: prima il **materiale** (5 schede con nome e una riga di spiegazione), poi il **prodotto** di quel materiale (schede con sistema e prestazioni). Gli altri passaggi non cambiano; le domande e i valori che si vedono sono quelli del prodotto scelto.
+
+| Materiale (sottocategoria) | Codice | Prodotti in questa revisione |
+|---|---|---|
+| Alluminio | `SERRAMENTI_ALLUMINIO` (esiste) | AluK C77K (esiste) |
+| PVC | `SERRAMENTI_PVC` | VEKA Softline 76 |
+| Legno | `SERRAMENTI_LEGNO` | Finestra in legno lamellare 78 mm (generica, finché non scegli un fornitore) |
+| Acciaio | `SERRAMENTI_ACCIAIO` | Secco Sistemi EBE 85 |
+| REI (tagliafuoco) | `SERRAMENTI_REI` | Serramento vetrato tagliafuoco in acciaio EI 30 / EI 60 (generico) |
+
+### F.2 Fonti
+
+| # | Fonte | Cosa dà |
+|---|---|---|
+| G1 | [Studio Madera, prezzi finestre al m² 2026](https://studiomadera.it/news/179-finestre) | solo fornitura: PVC 350–450 €/m², legno 450–550, alluminio 550–650; posa a parte |
+| G2 | [Prezzario unico regionale Sicilia 2022, cap. 8 Infissi](https://ance.it/wp-content/uploads/allegati/infissi.pdf) | con posa e vetro: PVC 70 mm battente 401–411 €/m² (8.2.3); legno douglas 80 mm 557–567 (8.3.1); pino 80 mm 476–486 (8.3.2) |
+| G3 | [edilizia.com, infissi in PVC](https://www.edilizia.com/guide/infissi-pvc-caratteristiche-prezzi) (2026) | PVC fascia media 300–500 €/m², alta qualità 600–700 |
+| G4 | [edilizia.com, porta tagliafuoco vetrata](https://www.edilizia.com/guide/porta-tagliafuoco-vetrata-classi-vetri-telai-posa/) (2026), che riporta il prezzario Emilia-Romagna 2026 voce A17.025.031.a | porta vetrata REI 60 in acciaio, un'anta, con posa: circa 1.956,53 €/m² (dato da verificare sul prezzario) |
+| G5 | [Scheda VEKA Softline 76 Italia](https://s3.eu-south-1.amazonaws.com/wp.cluster02.guidafinestra.it/media/softline-76-italia.pdf) | profilo 76 mm multicamera, rinforzi in acciaio, vetri da 24 a 54 mm, Uw fino a 0,8 W/m²K con triplo vetro, guarnizioni TPE o EPDM |
+| G6 | [Catalogo Secco Sistemi](https://archipro.co.nz/assets/MemberUploads/Secco-Sistemi-Full-Range-Catalogue.pdf) e [scheda NBS EBE 85](https://source.thenbs.com/en/gb/product/secco-sistemi/itD9bfjCitdc6oE5X87ppA/jKLtHBmmvgRm5wHQw74tTS) | profondità 85 mm a taglio termico, vetro fino a 68 mm; acciaio zincato, inox, corten, ottone; aria classe 4, acqua 4A, vento C3, antieffrazione fino a RC3 (dati della porta EBE 85) |
+| F3 | Prezzario Piemonte 2026 (Allegato B) | posa 53,04 €/m², rimozione 16,60 €/m² |
+
+Non ho trovato: prezzi di listino VEKA e Secco, prezzi a m² di finestre in acciaio a taglio termico, prezzi di finestre (non porte) tagliafuoco, dimensioni e pesi massimi delle ante EBE 85 e VEKA 76. Il prezzario Friuli Venezia Giulia non si lascia leggere in automatico.
+
+### F.3 Schede dei prodotti
+
+| | VEKA Softline 76 | Legno lamellare 78 mm | Secco EBE 85 | Tagliafuoco EI 30 / EI 60 |
+|---|---|---|---|---|
+| Codice | `PVC-VEKA76` | `LEG-78` | `ACC-EBE85` | `REI-ACC` |
+| Larghezza max anta | 1.300 mm (STIMA) | 1.300 mm (STIMA) | 1.200 mm (STIMA) | 1.200 mm (STIMA, vale il certificato) |
+| Altezza max anta | 2.400 mm (G5: "oltre 2.400") | 2.400 mm (STIMA) | 2.500 mm (STIMA) | 2.400 mm (STIMA, vale il certificato) |
+| Peso max anta | 130 kg (STIMA) | 130 kg (STIMA) | 150 kg (STIMA) | 200 kg (STIMA) |
+| Vetro | 24–54 mm (G5) | 24–48 mm (STIMA) | fino a 68 mm (G6) | vetro tagliafuoco certificato, spessore dal certificato |
+| Tipologie | come C77K | come C77K | come C77K | fisso, 1 anta, 2 ante, solo battente |
+| Forme | rettangolare, arco, trapezio | rettangolare, arco, trapezio | rettangolare, arco, trapezio | solo rettangolare |
+
+Domande per prodotto (stessi codici del C77K, valori diversi dove serve):
+- **Finitura**: PVC bianco in massa · pellicolato una faccia · pellicolato due facce; legno impregnato trasparente · laccato RAL; acciaio zincato verniciato · inox satinato · corten · ottone; tagliafuoco verniciato RAL.
+- **Colori**: stessi campioni RAL (Allegato C.5) per tutti; il legno aggiunge le essenze noce e rovere.
+- **Classe tagliafuoco** (solo REI, nuova opzione `CLASSE_FUOCO`): EI 30 · EI 60, obbligatoria.
+- **Cerniere** a vista o a scomparsa (non REI), **maniglia**, **accessori**, **vetro**, **posa** come il C77K.
+
+### F.4 Regole
+
+Ogni prodotto riceve le regole del C77K con i suoi limiti (larghezza, altezza e peso dell'anta, spessore del vetro, forme dell'Allegato D ed E dove ammesse). Regole in più per il tagliafuoco:
+- solo fisso o battente: anta-ribalta e ribalta bloccano ("Il serramento tagliafuoco si apre solo a battente");
+- arco, trapezio, sopraluce a vasistas e cerniere a scomparsa bloccano;
+- ogni configurazione REI è **fuori standard**: serve la validazione dell'Ufficio, che controlla misure e vetro sul certificato del produttore.
+
+### F.5 Listino `LIS-2027-01`: righe nuove (solo fornitura, €/m²)
+
+| Tipologia | PVC VEKA 76 | Legno 78 | Acciaio EBE 85 | REI EI 30 |
+|---|---|---|---|---|
+| Fisso | 250 | 320 | 700 | 1.100 |
+| 1 anta / vasistas | 400 | 520 | 1.100 | 1.500 |
+| 2 ante | 380 | 500 | 1.050 | 1.450 |
+| 3 ante | 365 | 485 | 1.020 | — |
+| 4 ante | 355 | 470 | 1.000 | — |
+| Fonte | G1 e G3 fascia medio-alta; G2 8.2.3 meno posa | G1; G2 8.3.1 meno posa | **STIMA**: circa il doppio dell'alluminio, sistema di fascia alta | **STIMA** da G4 meno posa |
+
+Maggiorazioni: quelle del C77K valgono per tutti (anta-ribalta, vetri, accessori, posa e rimozione F3, arco e trapezio +50%). In più, tutte **STIMA**:
+
+| Valore | Maggiorazione |
+|---|---|
+| PVC pellicolato una faccia / due facce | +12% / +20% |
+| Legno laccato RAL | +10% |
+| Acciaio inox satinato / corten / ottone | +35% / +20% / +80% |
+| REI classe EI 60 | +25% |
+| Portafinestra | −30 €/m² come il C77K |
+
+Superficie minima fatturabile 1,5 m², come il C77K.
+
+**Esempio**: finestra 2 ante anta-ribalta 1.200 × 1.400 (1,68 m²), solo fornitura: PVC 1,68 × (380 + 30) = 688,80 €; legno 1,68 × 530 = 890,40 €; alluminio C77K 924,00 €; acciaio EBE 85 1,68 × 1.080 = 1.814,40 €.
+
+### F.6 Tempi di riferimento (per la chat [08] Agenti IA)
+
+Rispetto all'alluminio (Allegato B.3), **STIMA**: officina PVC ×0,9, legno ×1,2, acciaio ×1,5, tagliafuoco ×1,5; cantiere uguale, tagliafuoco ×1,3. Si passano alla chat [08] dopo l'approvazione.
+
+### F.7 Lavoro dopo l'approvazione
+
+1. Migrazione di soli inserimenti: 4 sottocategorie, 4 prodotti con opzioni, valori, regole e prezzi F.5.
+2. Passaggio 1 con la scelta del materiale e poi del prodotto.
+3. Il disegno resta lo stesso per tutti i materiali; i profili cambiano solo nel colore.
+4. Test: un prezzo per materiale, regole REI, e il C77K che resta identico.
+
+### F.8 Domande aperte
+
+1. Legno e tagliafuoco: va bene un prodotto **generico** per ora, o hai un fornitore di riferimento?
+2. I prezzi dell'acciaio e del tagliafuoco sono **stime** senza una fonte diretta. Hai un listino Secco o un prezzo di un lavoro fatto per tararli?
