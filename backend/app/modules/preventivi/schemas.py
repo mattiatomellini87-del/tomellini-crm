@@ -309,3 +309,11 @@ class PreventivoDettaglio(PreventivoInfo):
 class TestoModelloInfo(DatiTestoModello):
     id: uuid.UUID
     stato: str
+
+
+class DisegnoFinestra(BaseModel):
+    """Disegno SVG della finestra (dal Configuratore), vista dall'interno e dall'esterno."""
+
+    configurazione_id: uuid.UUID
+    interno: str
+    esterno: str

@@ -19,6 +19,7 @@ dependencies = [
     "tzdata>=2024.1",  # fusi orari (Europe/Rome) anche dove il sistema non li ha
     "openpyxl>=3.1",
     "reportlab>=4.2",  # PDF dei preventivi
+    "svglib>=1.5",  # disegno della finestra nel PDF dei preventivi
 ]
 
 [project.optional-dependencies]

@@ -142,3 +142,25 @@ def test_duplica_prodotto(sessione, preventivo, configurazione):
     assert [r.configurazione_id for r in v.righe] == [cfg.id, copia.id]
     with pytest.raises(service.NonTrovato):
         service.duplica_configurazione(sessione, uuid.uuid4())
+
+
+def test_disegno_finestra(sessione, configurazione):
+    cfg = configurazione()
+    d = service.disegno_finestra(sessione, cfg.id)
+    assert d.interno.lstrip().startswith("<svg") and d.esterno.lstrip().startswith("<svg")
+    with pytest.raises(service.NonTrovato):
+        service.disegno_finestra(sessione, uuid.uuid4())
+
+
+def test_pdf_con_disegno_della_finestra(sessione, preventivo, configurazione, monkeypatch):
+    from app.modules.preventivi import pdf
+
+    cfg = configurazione()
+    service.imposta_righe(sessione, preventivo.versione_corrente_id, [_riga(cfg.id)])
+    usati = []
+    originale = pdf._disegno
+    monkeypatch.setattr(pdf, "_disegno", lambda svg: usati.append(svg) or originale(svg))
+    contenuto = service.anteprima_pdf(sessione, preventivo.versione_corrente_id)
+    assert contenuto.startswith(b"%PDF")
+    assert len(usati) == 1 and usati[0] and originale(usati[0]) is not None
+    assert pdf._disegno("non è un svg") is None  # disegno illeggibile: PDF senza anteprima

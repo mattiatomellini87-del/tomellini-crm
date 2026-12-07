@@ -24,6 +24,7 @@ from app.modules.preventivi.schemas import (
     DatiAccettazione,
     DatiRiga,
     DatiTestoModello,
+    DisegnoFinestra,
     FiltriPreventivi,
     MetodoFirma,
     ModificaPreventivo,
@@ -108,6 +109,12 @@ def configurazioni(sessione: Sessione, _u: Operatore, filtri: Annotated[FiltriCo
 @router.get("/configurazioni/{cfg_cnf_id}", response_model=ConfigurazionePrezzata)
 def configurazione(cfg_cnf_id: uuid.UUID, sessione: Sessione, _u: Operatore):
     return _esegui(service.leggi_configurazione, sessione, cfg_cnf_id)
+
+
+@router.get("/configurazioni/{cfg_cnf_id}/disegno", response_model=DisegnoFinestra)
+def disegno_finestra(cfg_cnf_id: uuid.UUID, sessione: Sessione, _u: Operatore):
+    """Anteprima della finestra (SVG del Configuratore) per le righe prodotto della scheda."""
+    return _esegui(service.disegno_finestra, sessione, cfg_cnf_id)
 
 
 @router.post("/configurazioni/{cfg_cnf_id}/duplica", response_model=ConfigurazionePrezzata, status_code=status.HTTP_201_CREATED)

@@ -10,6 +10,7 @@ import {
   Modal,
   NumberInput,
   Paper,
+  SegmentedControl,
   Select,
   Stack,
   Table,
@@ -29,6 +30,7 @@ import {
   duplicaConfigurazione,
   elencoConfigurazioni,
   leggiConfigurazione,
+  leggiDisegno,
   puoConfigurare,
   salvaRighe,
   type Configurazione,
@@ -87,6 +89,44 @@ function conConfigurazione(righe: DatiRiga[], c: Configurazione): DatiRiga[] {
     descrizione: r.configurazione_id === c.id ? r.descrizione : c.descrizione,
   };
   return righe.map((x, j) => (j === i ? aggiornata : x));
+}
+
+// Il disegno arriva come testo SVG dal backend: si mostra come immagine (nessuno script viene eseguito).
+const immagine = (svg: string) => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+
+/** Anteprima della finestra della riga prodotto; cliccandola si apre in grande con vista interna ed esterna. */
+function AnteprimaFinestra({ configurazioneId, titolo }: { configurazioneId: string; titolo: string }) {
+  const [aperta, setAperta] = useState(false);
+  const [lato, setLato] = useState<"interno" | "esterno">("interno");
+  const { data } = useQuery({
+    queryKey: ["preventivi", "disegno", configurazioneId],
+    queryFn: () => leggiDisegno(configurazioneId),
+    staleTime: Infinity,
+  });
+  if (!data) return <div style={{ width: 72, height: 72 }} />;
+  return (
+    <>
+      <img
+        src={immagine(data.interno)}
+        alt={`Anteprima ${titolo}`}
+        title="Apri il disegno"
+        style={{ width: 72, height: 72, objectFit: "contain", cursor: "zoom-in", flexShrink: 0 }}
+        onClick={() => setAperta(true)}
+      />
+      <Modal opened={aperta} onClose={() => setAperta(false)} title={titolo} size="lg">
+        <SegmentedControl
+          mb="sm"
+          value={lato}
+          onChange={(v) => setLato(v as "interno" | "esterno")}
+          data={[
+            { value: "interno", label: "Vista interna" },
+            { value: "esterno", label: "Vista esterna" },
+          ]}
+        />
+        <img src={immagine(lato === "interno" ? data.interno : data.esterno)} alt={titolo} style={{ width: "100%", maxHeight: "70vh", objectFit: "contain" }} />
+      </Modal>
+    </>
+  );
 }
 
 const misure = (c: Configurazione | undefined) => (c ? `${c.larghezza_mm} × ${c.altezza_mm} mm` : "");
@@ -310,12 +350,19 @@ export function Righe({ versione, modificabile }: { versione: Versione; modifica
               ) : (
                 <Table.Tr key={r.id}>
                   <Table.Td style={{ whiteSpace: "pre-wrap" }}>
-                    {r.tipo === "prodotto_configurato" && (
-                      <Text size="xs" c="dimmed">
-                        {datiProdotto(r)}
-                      </Text>
-                    )}
-                    {r.descrizione}
+                    <Group gap="sm" align="flex-start" wrap="nowrap">
+                      {r.tipo === "prodotto_configurato" && r.configurazione_id && (
+                        <AnteprimaFinestra configurazioneId={r.configurazione_id} titolo={r.codice ?? "Finestra"} />
+                      )}
+                      <div>
+                        {r.tipo === "prodotto_configurato" && (
+                          <Text size="xs" c="dimmed">
+                            {datiProdotto(r)}
+                          </Text>
+                        )}
+                        {r.descrizione}
+                      </div>
+                    </Group>
                   </Table.Td>
                   <Table.Td ta="right">
                     {numero(r.quantita)?.toLocaleString("it-IT")} {r.unita_misura}
@@ -384,6 +431,9 @@ export function Righe({ versione, modificabile }: { versione: Versione; modifica
                   ▼
                 </ActionIcon>
               </Stack>
+              {r.tipo === "prodotto_configurato" && r.configurazione_id && (
+                <AnteprimaFinestra configurazioneId={r.configurazione_id} titolo={r.codice ?? "Finestra"} />
+              )}
               <Stack gap={4} style={{ flex: 1 }}>
                 {r.tipo === "prodotto_configurato" ? (
                   <Group gap="xs">

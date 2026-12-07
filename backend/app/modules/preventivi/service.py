@@ -36,6 +36,7 @@ from app.modules.preventivi.schemas import (
     DatiAccettazione,
     DatiRiga,
     DatiTestoModello,
+    DisegnoFinestra,
     FiltriPreventivi,
     FirmaInfo,
     InvioInfo,
@@ -350,6 +351,15 @@ def leggi_configurazione(sessione: Session, cfg_cnf_id: uuid.UUID) -> Configuraz
     if cfg is None:
         raise NonTrovato("Configurazione non trovata nel Configuratore")
     return cfg
+
+
+def disegno_finestra(sessione: Session, cfg_cnf_id: uuid.UUID) -> DisegnoFinestra:
+    """Anteprima della finestra per la scheda del preventivo: lo stesso disegno del Configuratore."""
+    interno = configuratore.disegno_configurazione(sessione, cfg_cnf_id, "interno")
+    if interno is None:
+        raise NonTrovato("Configurazione non trovata nel Configuratore")
+    esterno = configuratore.disegno_configurazione(sessione, cfg_cnf_id, "esterno")
+    return DisegnoFinestra(configurazione_id=cfg_cnf_id, interno=interno, esterno=esterno or interno)
 
 
 def duplica_configurazione(sessione: Session, cfg_cnf_id: uuid.UUID, utente_id: uuid.UUID | None = None) -> ConfigurazionePrezzata:
@@ -790,6 +800,13 @@ def _etichetta_iva(r: Riga) -> str:
     return f"{r.pre_rig_aliquota_iva.normalize():f}%" if r.pre_rig_aliquota_iva is not None else ""
 
 
+def _disegno_per_pdf(sessione: Session, r: Riga) -> str | None:
+    """Disegno della finestra (vista interna) accanto alla riga prodotto del PDF (decisione 07/12/2026)."""
+    if r.pre_rig_tipo != TipoRiga.PRODOTTO_CONFIGURATO or r.pre_rig_cfg_cnf_id is None:
+        return None
+    return configuratore.disegno_configurazione(sessione, r.pre_rig_cfg_cnf_id, "interno")
+
+
 def _genera_pdf(sessione: Session, p: Preventivo, v: Versione, snapshot: dict) -> bytes:
     righe = repository.righe_di(sessione, v.pre_ver_id)
     dati = pdf.DatiPdf(
@@ -813,6 +830,7 @@ def _genera_pdf(sessione: Session, p: Preventivo, v: Versione, snapshot: dict) -
                 sconto_percentuale=r.pre_rig_sconto_percentuale,
                 totale=r.pre_rig_totale,
                 iva=_etichetta_iva(r),
+                disegno_svg=_disegno_per_pdf(sessione, r),
             )
             for r in righe
         ],
