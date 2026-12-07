@@ -164,3 +164,28 @@ def test_pdf_con_disegno_della_finestra(sessione, preventivo, configurazione, mo
     assert contenuto.startswith(b"%PDF")
     assert len(usati) == 1 and usati[0] and originale(usati[0]) is not None
     assert pdf._disegno("non è un svg") is None  # disegno illeggibile: PDF senza anteprima
+
+
+def test_descrizione_essenziale_nella_riga_e_nel_pdf(sessione, preventivo, configurazione, monkeypatch):
+    from app.modules.preventivi import pdf
+
+    cfg = configurazione()
+    v = service.imposta_righe(sessione, preventivo.versione_corrente_id, [_riga(cfg.id)])
+    breve = v.righe[0].descrizione_essenziale
+    assert breve == (
+        "Finestra alluminio AluK C77K\n"
+        "L 1.200 × H 1.400 mm · 2 ante battente · Cerniere: A vista (AK PLUS) · Vetro: Doppio vetro Ug 1,0"
+    )
+    assert v.righe[0].descrizione == cfg.descrizione  # la descrizione completa resta nella riga
+
+    righe_pdf = []
+    monkeypatch.setattr(pdf, "genera", lambda dati: righe_pdf.extend(dati.righe) or b"%PDF")
+    service.anteprima_pdf(sessione, preventivo.versione_corrente_id)
+    assert righe_pdf[0].descrizione == breve.replace(" · ", "\n")  # nel PDF una voce per riga
+
+    # Descrizione riscritta dall'ufficio: si mostra quella, intera.
+    v = service.imposta_righe(sessione, preventivo.versione_corrente_id, [_riga(cfg.id, descrizione="Finestra su misura")])
+    assert v.righe[0].descrizione_essenziale is None
+    righe_pdf.clear()
+    service.anteprima_pdf(sessione, preventivo.versione_corrente_id)
+    assert righe_pdf[0].descrizione == "Finestra su misura"

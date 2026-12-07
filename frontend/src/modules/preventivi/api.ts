@@ -33,6 +33,7 @@ export interface Riga extends DatiRiga {
   id: string;
   ordine: number;
   configurazione_snapshot: Configurazione | null;
+  descrizione_essenziale: string | null; // prodotti del Configuratore: solo le informazioni essenziali
   aliquota_iva: string | null;
   imponibile: string | null;
 }
