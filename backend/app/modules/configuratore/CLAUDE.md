@@ -1,6 +1,6 @@
 # Modulo CONFIGURATORE — Regole
 
-> Codice modulo: `cfg` · Schema: `configuratore` · Specifica: `docs/specifiche/03-configuratore.md` (BOZZA)
+> Codice modulo: `cfg` · Schema: `configuratore` · Specifica: `docs/specifiche/03-configuratore.md` (APPROVATA 06/12/2026)
 > Prima leggi il CLAUDE.md generale nella radice del repository.
 
 ## Di cosa si occupa
@@ -24,7 +24,7 @@ Descritte nella specifica, sezione 3: categorie, prodotti, opzioni, valori, rego
 - I listini hanno data di validità: un prezzo passato non si sovrascrive.
 
 ## Funzioni pubbliche ed eventi
-Vedi la specifica, sezioni 6 e 7.
+Vedi la specifica, sezioni 6 e 7. Funzioni principali per gli altri moduli: `get_configurazione` (snapshot prezzato per la riga del preventivo), `segna_in_uso` (all'invio del preventivo: da lì la configurazione non si modifica), `nuova_versione`, `registra_esito_tecnico` e `distinta_configurazione` (per agenti_ia).
 
 ## Agente tecnico
 L'agente IA tecnico non sta in questo modulo: vive in `agenti_ia` (specifica 08) e usa solo le funzioni di `service.py`. Al preventivo passa sempre il prezzo di listino; il prezzo consigliato dall'agente è solo un suggerimento.
