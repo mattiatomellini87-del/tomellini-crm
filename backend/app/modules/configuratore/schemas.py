@@ -1,0 +1,258 @@
+"""Oggetti pubblici del modulo Configuratore (PUBBLICO): usati dalle API e dagli altri moduli.
+
+Misure in millimetri, importi in euro al netto dell'IVA. Specifica: docs/specifiche/03-configuratore.md.
+"""
+
+import uuid
+from datetime import date, datetime
+from decimal import Decimal
+from enum import StrEnum
+
+from pydantic import BaseModel, Field
+
+
+class TipoOpzione(StrEnum):
+    SCELTA_SINGOLA = "scelta_singola"
+    SCELTA_MULTIPLA = "scelta_multipla"
+    NUMERO = "numero"
+    TESTO = "testo"
+
+
+class Gravita(StrEnum):
+    BLOCCA = "blocca"
+    RICHIEDE_REVISIONE = "richiede_revisione"
+    FUORI_STANDARD = "fuori_standard"
+    AVVISO = "avviso"
+
+
+class EsitoTecnico(StrEnum):
+    DA_CONTROLLARE = "da_controllare"
+    OK = "ok"
+    RICHIEDE_REVISIONE = "richiede_revisione"
+    FUORI_STANDARD = "fuori_standard"
+    VALIDATA_UFFICIO = "validata_ufficio"
+
+
+class StatoConfigurazione(StrEnum):
+    BOZZA = "bozza"
+    IN_USO = "in_uso"
+    SOSTITUITA = "sostituita"
+    ARCHIVIATA = "archiviata"
+
+
+class OrigineDistinta(StrEnum):
+    DISTINTA = "distinta"
+    STIMA_IA = "stima_ia"
+
+
+# ---------- Catalogo ----------
+
+
+class CategoriaInfo(BaseModel):
+    id: uuid.UUID
+    padre_id: uuid.UUID | None
+    codice: str
+    nome: str
+    ordine: int
+
+
+class ValoreInfo(BaseModel):
+    id: uuid.UUID
+    codice: str
+    nome: str
+    documento_id: uuid.UUID | None = None
+
+
+class OpzioneInfo(BaseModel):
+    id: uuid.UUID
+    codice: str
+    nome: str
+    tipo: TipoOpzione
+    obbligatoria: bool
+    predefinito_id: uuid.UUID | None
+    valori: list[ValoreInfo] = []
+
+
+class ProdottoInfo(BaseModel):
+    id: uuid.UUID
+    categoria_id: uuid.UUID
+    codice: str
+    nome: str
+    descrizione: str | None
+    materiale: str | None
+    sistema: str | None
+    unita_misura: str
+    larghezza_min_mm: int | None
+    larghezza_max_mm: int | None
+    altezza_min_mm: int | None
+    altezza_max_mm: int | None
+    peso_anta_max_kg: Decimal | None
+    documento_id: uuid.UUID | None
+
+
+class ProdottoDettaglio(ProdottoInfo):
+    opzioni: list[OpzioneInfo]
+
+
+class ListinoInfo(BaseModel):
+    id: uuid.UUID
+    codice: str
+    nome: str
+    valido_dal: date
+    valido_al: date | None
+    stato: str
+
+
+class MaterialeInfo(BaseModel):
+    id: uuid.UUID
+    codice: str
+    descrizione: str
+    unita_misura: str
+    prezzo_unitario: Decimal | None = None
+
+
+# ---------- Configurazione ----------
+
+
+class Scelta(BaseModel):
+    """Scelta per un'opzione, indicata con il codice (es. opzione "APERTURA", valori ["ANTA_RIBALTA"]).
+
+    Per le opzioni a scelta singola si passa un solo valore; per numero e testo si usa `testo`.
+    """
+
+    opzione: str
+    valori: list[str] = []
+    testo: str | None = None
+
+
+class DatiConfigurazione(BaseModel):
+    prodotto_id: uuid.UUID
+    quantita: Decimal = Field(default=Decimal(1), gt=0)
+    larghezza_mm: int = Field(gt=0)
+    altezza_mm: int = Field(gt=0)
+    scelte: list[Scelta] = []
+
+
+class Problema(BaseModel):
+    regola: str | None = None
+    gravita: Gravita
+    messaggio: str
+
+
+class EsitoValidazione(BaseModel):
+    problemi: list[Problema]
+    # Esito delle sole regole del prodotto (l'agente tecnico può poi aggiornarlo).
+    esito: EsitoTecnico
+    bloccante: bool
+
+
+class VocePrezzo(BaseModel):
+    descrizione: str
+    calcolo: str
+    importo: Decimal
+
+
+class DettaglioPrezzo(BaseModel):
+    listino_id: uuid.UUID | None
+    listino_codice: str | None
+    superficie_mq: Decimal
+    superficie_fatturata_mq: Decimal
+    voci: list[VocePrezzo]
+    prezzo_unitario: Decimal | None
+    prezzo_totale: Decimal | None
+    avviso: str | None = None
+
+
+class AnteprimaConfigurazione(BaseModel):
+    validazione: EsitoValidazione
+    prezzo: DettaglioPrezzo
+    descrizione: str
+
+
+class OpzioneScelta(BaseModel):
+    opzione_id: uuid.UUID
+    valore_id: uuid.UUID | None
+    opzione: str
+    valore: str
+    prezzo: Decimal
+
+
+class RigaDistintaInfo(BaseModel):
+    materiale_id: uuid.UUID | None = None
+    codice: str | None = None
+    descrizione: str
+    quantita: Decimal
+    unita_misura: str | None = None
+    prezzo_unitario: Decimal | None = None
+    totale: Decimal
+    origine: OrigineDistinta = OrigineDistinta.DISTINTA
+
+
+class ConfigurazionePrezzata(BaseModel):
+    """Quello che Preventivi copia nella riga (specifica 03, §6 e §4.6). Il prezzo è sempre quello di listino."""
+
+    id: uuid.UUID
+    codice: str
+    versione: int
+    precedente_id: uuid.UUID | None
+    prodotto_id: uuid.UUID
+    prodotto_codice: str
+    prodotto_nome: str
+    listino_id: uuid.UUID | None
+    descrizione: str
+    unita_misura: str
+    quantita: Decimal
+    larghezza_mm: int
+    altezza_mm: int
+    prezzo_unitario_listino: Decimal | None
+    prezzo_totale_listino: Decimal | None
+    opzioni: list[OpzioneScelta]
+    esito_tecnico: EsitoTecnico
+    alert: list[dict]
+    prezzo_consigliato: Decimal | None
+    validata_da: uuid.UUID | None
+    validata_il: datetime | None
+    nota_validazione: str | None
+    documento_id: uuid.UUID | None
+    stato: StatoConfigurazione
+    in_uso_dal: datetime | None
+    creato_il: datetime
+    modificato_il: datetime
+
+
+class DistintaConfigurazione(BaseModel):
+    """Per l'agente di controllo economico (specifica 08, §4.2)."""
+
+    configurazione_id: uuid.UUID
+    righe: list[RigaDistintaInfo]
+    costo_materia_prima: Decimal | None
+    ore_officina: Decimal | None
+    ore_cantiere: Decimal | None
+    costo_industriale: Decimal | None
+    prezzo_consigliato: Decimal | None
+    esito_tecnico: EsitoTecnico
+
+
+class EsitoTecnicoAgente(BaseModel):
+    """Risultato dell'agente tecnico (modulo agenti_ia), salvato con registra_esito_tecnico."""
+
+    esito: EsitoTecnico
+    alert: list[dict] = []
+    distinta: list[RigaDistintaInfo] = []
+    ore_officina: Decimal | None = None
+    ore_cantiere: Decimal | None = None
+    costo_industriale: Decimal | None = None
+    prezzo_consigliato: Decimal | None = None
+    aia_ese_id: uuid.UUID | None = None
+
+
+class FiltriConfigurazioni(BaseModel):
+    testo: str | None = None
+    prodotto_id: uuid.UUID | None = None
+    stato: StatoConfigurazione | None = None
+    limite: int = Field(default=50, ge=1, le=200)
+    salta: int = Field(default=0, ge=0)
+
+
+class Validazione(BaseModel):
+    nota: str = Field(min_length=1)

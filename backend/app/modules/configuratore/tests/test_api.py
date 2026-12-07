@@ -1,0 +1,40 @@
+"""Endpoint HTTP: solo Ufficio e Amministratore."""
+
+from app.core.schemas import Ruolo
+
+
+def _corpo(dati):
+    return dati().model_dump(mode="json")
+
+
+def test_agente_e_cantiere_non_accedono(client, token_di):
+    for ruolo, email in ((Ruolo.AGENTE, "agente@prova.test"), (Ruolo.CANTIERE, "cantiere@prova.test")):
+        h = token_di(client, ruolo, email)
+        assert client.get("/api/configuratore/prodotti", headers=h).status_code == 403
+
+
+def test_flusso_ufficio(client, token_di, dati):
+    h = token_di(client, Ruolo.UFFICIO, "ufficio@prova.test")
+    prodotti = client.get("/api/configuratore/prodotti", headers=h).json()
+    c77k = next(p for p in prodotti if p["codice"] == "ALU-C77K")
+    dettaglio = client.get(f"/api/configuratore/prodotti/{c77k['id']}", headers=h).json()
+    assert any(o["codice"] == "TIPOLOGIA" for o in dettaglio["opzioni"])
+
+    a = client.post("/api/configuratore/anteprima", json=_corpo(dati), headers=h)
+    assert a.status_code == 200 and a.json()["prezzo"]["prezzo_unitario"] == "873.60"
+
+    r = client.post("/api/configuratore/configurazioni", json=_corpo(dati), headers=h)
+    assert r.status_code == 201, r.text
+    cid = r.json()["id"]
+    assert client.get(f"/api/configuratore/configurazioni/{cid}", headers=h).status_code == 200
+    assert client.put(f"/api/configuratore/configurazioni/{cid}", json=_corpo(dati), headers=h).status_code == 200
+    v = client.post(f"/api/configuratore/configurazioni/{cid}/nuova-versione", headers=h)
+    assert v.status_code == 201 and v.json()["versione"] == 2
+    # Valida su una configurazione non fuori standard: errore 400.
+    assert client.post(f"/api/configuratore/configurazioni/{cid}/valida", json={"nota": "ok"}, headers=h).status_code == 400
+    assert client.get("/api/configuratore/configurazioni/00000000-0000-0000-0000-000000000000", headers=h).status_code == 404
+
+
+def test_amministratore_accede(client, token_di):
+    h = token_di(client, Ruolo.AMMINISTRATORE, "admin@prova.test")
+    assert client.get("/api/configuratore/listini", headers=h).status_code == 200

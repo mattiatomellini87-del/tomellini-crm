@@ -1,0 +1,104 @@
+"""Regole del C77K (Allegato A, §3) e funzioni pure del motore delle regole."""
+
+from decimal import Decimal
+
+import pytest
+
+from app.modules.configuratore import regole, service
+from app.modules.configuratore.schemas import EsitoTecnico, Gravita
+
+
+def _messaggi(esito, gravita=None):
+    return [p.messaggio for p in esito.problemi if gravita is None or p.gravita == gravita]
+
+
+def test_finestra_standard_senza_problemi(sessione, dati):
+    esito = service.valida_configurazione(sessione, dati())
+    assert esito.problemi == []
+    assert esito.esito == EsitoTecnico.DA_CONTROLLARE
+    assert not esito.bloccante
+
+
+def test_r1_anta_troppo_larga_fuori_standard(sessione, dati):
+    # 1 anta larga 1.600 mm: oltre i 1.500 mm per anta.
+    esito = service.valida_configurazione(sessione, dati(larghezza=1600, scelte={"TIPOLOGIA": ["ANTE_1"]}))
+    assert esito.esito == EsitoTecnico.FUORI_STANDARD
+    assert any("Larghezza anta" in m for m in _messaggi(esito, Gravita.FUORI_STANDARD))
+    # Su 2 ante la stessa larghezza va bene (800 mm per anta).
+    assert service.valida_configurazione(sessione, dati(larghezza=1600)).esito == EsitoTecnico.DA_CONTROLLARE
+
+
+def test_r2_altezza_oltre_2500(sessione, dati):
+    esito = service.valida_configurazione(sessione, dati(altezza=2600))
+    assert esito.esito == EsitoTecnico.FUORI_STANDARD
+
+
+def test_r3_peso_oltre_130_senza_kit_blocca(sessione, dati):
+    # 1 anta 1.500 × 2.500 con triplo vetro: circa 132 kg stimati.
+    pesante = dict(larghezza=1500, altezza=2500, scelte={"TIPOLOGIA": ["ANTE_1"], "VETRO": ["TRIPLO"]})
+    esito = service.valida_configurazione(sessione, dati(**pesante))
+    assert esito.bloccante
+    assert any("kit peso" in m for m in _messaggi(esito, Gravita.BLOCCA))
+
+    con_kit = dict(pesante)
+    con_kit["scelte"] = {**pesante["scelte"], "ACCESSORI": ["KIT_PESO"]}
+    assert not service.valida_configurazione(sessione, dati(**con_kit)).bloccante
+
+
+def test_r6_fisso_solo_senza_apertura(sessione, dati):
+    esito = service.valida_configurazione(sessione, dati(scelte={"TIPOLOGIA": ["FISSO"], "APERTURA": ["BATTENTE"]}))
+    assert esito.bloccante
+    ok = service.valida_configurazione(sessione, dati(scelte={"TIPOLOGIA": ["FISSO"], "APERTURA": ["NESSUNA"]}))
+    assert not ok.bloccante
+    # R6B: 'Nessuna' solo per il fisso.
+    assert service.valida_configurazione(sessione, dati(scelte={"APERTURA": ["NESSUNA"]})).bloccante
+
+
+def test_r8_bicolore_chiede_colore_esterno(sessione, dati):
+    bicolore = {"FINITURA": ["VERNICIATO_BICOLORE"]}
+    assert service.valida_configurazione(sessione, dati(scelte=bicolore)).bloccante
+    ok = service.valida_configurazione(sessione, dati(scelte=bicolore, testi={"COLORE_EST": "RAL 7016"}))
+    assert not ok.bloccante
+
+
+def test_r5_spessore_vetro(sessione, dati):
+    assert service.valida_configurazione(sessione, dati(testi={"SPESSORE_VETRO": "70"})).bloccante
+    assert not service.valida_configurazione(sessione, dati(testi={"SPESSORE_VETRO": "44"})).bloccante
+
+
+def test_r9_triplo_sottile_e_solo_avviso(sessione, dati):
+    esito = service.valida_configurazione(sessione, dati(scelte={"VETRO": ["TRIPLO"]}, testi={"SPESSORE_VETRO": "30"}))
+    assert not esito.bloccante
+    assert _messaggi(esito, Gravita.AVVISO)
+    assert esito.esito == EsitoTecnico.DA_CONTROLLARE
+
+
+def test_scelte_mancanti_o_sconosciute(sessione, c77k):
+    from app.modules.configuratore.schemas import DatiConfigurazione, Scelta
+
+    esito = service.valida_configurazione(
+        sessione, DatiConfigurazione(prodotto_id=c77k, larghezza_mm=1000, altezza_mm=1000,
+                                     scelte=[Scelta(opzione="COLORE", valori=["ROSSO"])]),
+    )
+    assert esito.bloccante
+    messaggi = _messaggi(esito)
+    assert any("Opzione sconosciuta" in m for m in messaggi)
+    assert any("Manca la scelta: Tipologia" in m for m in messaggi)
+
+
+def test_valore_singolo_doppio_rifiutato(sessione, dati):
+    assert service.valida_configurazione(sessione, dati(scelte={"VETRO": ["DOPPIO", "TRIPLO"]})).bloccante
+
+
+@pytest.mark.parametrize(
+    ("formula", "atteso"),
+    [("2 * (larghezza_m + altezza_m)", Decimal("5.2")), ("numero_ante * 4", Decimal(8)), ("altezza_m / 2", Decimal("0.7"))],
+)
+def test_formule_distinta(formula, atteso):
+    variabili = {"larghezza_m": Decimal("1.2"), "altezza_m": Decimal("1.4"), "numero_ante": Decimal(2)}
+    assert regole.valuta_formula(formula, variabili) == atteso
+
+
+def test_formula_non_ammessa():
+    with pytest.raises(ValueError):
+        regole.valuta_formula("__import__('os')", {})

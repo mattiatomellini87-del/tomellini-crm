@@ -1,0 +1,172 @@
+"""Accesso al database del modulo Configuratore (PRIVATO: gli altri moduli non importano questo file)."""
+
+import uuid
+from datetime import date
+
+from sqlalchemy import delete, func, or_, select
+from sqlalchemy.orm import Session
+
+from app.modules.configuratore.models import (
+    Categoria,
+    Configurazione,
+    Listino,
+    Materiale,
+    Opzione,
+    Prezzo,
+    PrezzoMateriale,
+    Prodotto,
+    Regola,
+    RigaConfigurazione,
+    RigaDistinta,
+    RigaDistintaConfigurazione,
+    Valore,
+)
+
+
+def categorie_attive(sessione: Session) -> list[Categoria]:
+    q = select(Categoria).where(Categoria.cfg_cat_stato == "attiva")
+    return list(sessione.scalars(q.order_by(Categoria.cfg_cat_ordine, Categoria.cfg_cat_nome)))
+
+
+def prodotti(sessione: Session, categoria_id: uuid.UUID | None) -> list[Prodotto]:
+    q = select(Prodotto).where(Prodotto.cfg_prd_stato == "attivo")
+    if categoria_id:
+        q = q.where(Prodotto.cfg_prd_cfg_cat_id == categoria_id)
+    return list(sessione.scalars(q.order_by(Prodotto.cfg_prd_nome)))
+
+
+def prodotto(sessione: Session, prodotto_id: uuid.UUID) -> Prodotto | None:
+    return sessione.get(Prodotto, prodotto_id)
+
+
+def opzioni_attive(sessione: Session, prodotto_id: uuid.UUID) -> list[Opzione]:
+    q = select(Opzione).where(Opzione.cfg_opz_cfg_prd_id == prodotto_id, Opzione.cfg_opz_stato == "attiva")
+    return list(sessione.scalars(q.order_by(Opzione.cfg_opz_ordine)))
+
+
+def valori_attivi(sessione: Session, opzioni_id: list[uuid.UUID]) -> list[Valore]:
+    if not opzioni_id:
+        return []
+    q = select(Valore).where(Valore.cfg_val_cfg_opz_id.in_(opzioni_id), Valore.cfg_val_stato == "attivo")
+    return list(sessione.scalars(q.order_by(Valore.cfg_val_ordine)))
+
+
+def regole_attive(sessione: Session, prodotto_id: uuid.UUID) -> list[Regola]:
+    q = select(Regola).where(Regola.cfg_reg_cfg_prd_id == prodotto_id, Regola.cfg_reg_stato == "attiva")
+    return list(sessione.scalars(q))
+
+
+def listini(sessione: Session) -> list[Listino]:
+    return list(sessione.scalars(select(Listino).order_by(Listino.cfg_lis_valido_dal.desc())))
+
+
+def listino(sessione: Session, listino_id: uuid.UUID) -> Listino | None:
+    return sessione.get(Listino, listino_id)
+
+
+def listino_in_vigore(sessione: Session, prodotto_id: uuid.UUID, giorno: date) -> Listino | None:
+    """Il listino pubblicato più recente valido nel giorno indicato che ha prezzi per il prodotto."""
+    con_prezzi = select(Prezzo.cfg_prz_cfg_lis_id).where(Prezzo.cfg_prz_cfg_prd_id == prodotto_id)
+    q = (
+        select(Listino)
+        .where(
+            Listino.cfg_lis_stato == "pubblicato",
+            Listino.cfg_lis_valido_dal <= giorno,
+            or_(Listino.cfg_lis_valido_al.is_(None), Listino.cfg_lis_valido_al >= giorno),
+            Listino.cfg_lis_id.in_(con_prezzi),
+        )
+        .order_by(Listino.cfg_lis_valido_dal.desc())
+    )
+    return sessione.scalars(q).first()
+
+
+def prezzi(sessione: Session, listino_id: uuid.UUID, prodotto_id: uuid.UUID) -> list[Prezzo]:
+    q = select(Prezzo).where(Prezzo.cfg_prz_cfg_lis_id == listino_id, Prezzo.cfg_prz_cfg_prd_id == prodotto_id)
+    return list(sessione.scalars(q))
+
+
+def materiali(sessione: Session, testo: str | None) -> list[Materiale]:
+    q = select(Materiale).where(Materiale.cfg_mat_stato == "attivo")
+    if testo:
+        like = f"%{testo.strip()}%"
+        q = q.where(or_(Materiale.cfg_mat_codice.ilike(like), Materiale.cfg_mat_descrizione.ilike(like)))
+    return list(sessione.scalars(q.order_by(Materiale.cfg_mat_codice)))
+
+
+def materiale(sessione: Session, materiale_id: uuid.UUID) -> Materiale | None:
+    return sessione.get(Materiale, materiale_id)
+
+
+def prezzo_materiale(sessione: Session, materiale_id: uuid.UUID, giorno: date) -> PrezzoMateriale | None:
+    q = (
+        select(PrezzoMateriale)
+        .where(
+            PrezzoMateriale.cfg_pma_cfg_mat_id == materiale_id,
+            PrezzoMateriale.cfg_pma_valido_dal <= giorno,
+            or_(PrezzoMateriale.cfg_pma_valido_al.is_(None), PrezzoMateriale.cfg_pma_valido_al >= giorno),
+        )
+        .order_by(PrezzoMateriale.cfg_pma_valido_dal.desc())
+    )
+    return sessione.scalars(q).first()
+
+
+def distinta_prodotto(sessione: Session, prodotto_id: uuid.UUID) -> list[RigaDistinta]:
+    q = select(RigaDistinta).where(RigaDistinta.cfg_dst_cfg_prd_id == prodotto_id, RigaDistinta.cfg_dst_stato == "attiva")
+    return list(sessione.scalars(q.order_by(RigaDistinta.cfg_dst_ordine)))
+
+
+def configurazione(sessione: Session, configurazione_id: uuid.UUID, blocca: bool = False) -> Configurazione | None:
+    q = select(Configurazione).where(Configurazione.cfg_cnf_id == configurazione_id)
+    if blocca:
+        q = q.with_for_update()
+    return sessione.scalars(q).first()
+
+
+def cerca_configurazioni(
+    sessione: Session, testo: str | None, prodotto_id: uuid.UUID | None, stato: str | None, limite: int, salta: int
+) -> list[Configurazione]:
+    q = select(Configurazione)
+    if testo:
+        like = f"%{testo.strip()}%"
+        q = q.where(or_(Configurazione.cfg_cnf_codice.ilike(like), Configurazione.cfg_cnf_descrizione.ilike(like)))
+    if prodotto_id:
+        q = q.where(Configurazione.cfg_cnf_cfg_prd_id == prodotto_id)
+    if stato:
+        q = q.where(Configurazione.cfg_cnf_stato == stato)
+    q = q.order_by(Configurazione.cfg_cnf_modificato_il.desc())
+    return list(sessione.scalars(q.limit(limite).offset(salta)))
+
+
+def ultimo_numero(sessione: Session, prefisso: str) -> int:
+    """Numero più alto dei codici che iniziano con il prefisso (es. CFG-2026-)."""
+    codici = sessione.scalars(
+        select(func.max(Configurazione.cfg_cnf_codice)).where(Configurazione.cfg_cnf_codice.like(f"{prefisso}%"))
+    ).first()
+    return int(codici[len(prefisso):]) if codici else 0
+
+
+def ultima_versione(sessione: Session, codice: str) -> int:
+    return sessione.scalars(
+        select(func.max(Configurazione.cfg_cnf_versione)).where(Configurazione.cfg_cnf_codice == codice)
+    ).first() or 0
+
+
+def righe_configurazione(sessione: Session, configurazione_id: uuid.UUID) -> list[RigaConfigurazione]:
+    q = select(RigaConfigurazione).where(RigaConfigurazione.cfg_cri_cfg_cnf_id == configurazione_id)
+    return list(sessione.scalars(q.order_by(RigaConfigurazione.cfg_cri_creato_il, RigaConfigurazione.cfg_cri_id)))
+
+
+def distinta_configurazione(sessione: Session, configurazione_id: uuid.UUID) -> list[RigaDistintaConfigurazione]:
+    q = select(RigaDistintaConfigurazione).where(RigaDistintaConfigurazione.cfg_cdi_cfg_cnf_id == configurazione_id)
+    return list(sessione.scalars(q.order_by(RigaDistintaConfigurazione.cfg_cdi_creato_il)))
+
+
+def togli_righe_bozza(sessione: Session, configurazione_id: uuid.UUID) -> None:
+    """Righe calcolate di una configurazione in bozza, rifatte a ogni salvataggio (mai di una configurazione in uso)."""
+    sessione.execute(delete(RigaConfigurazione).where(RigaConfigurazione.cfg_cri_cfg_cnf_id == configurazione_id))
+
+
+def togli_distinta_bozza(sessione: Session, configurazione_id: uuid.UUID) -> None:
+    sessione.execute(
+        delete(RigaDistintaConfigurazione).where(RigaDistintaConfigurazione.cfg_cdi_cfg_cnf_id == configurazione_id)
+    )
