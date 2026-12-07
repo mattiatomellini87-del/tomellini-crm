@@ -27,3 +27,16 @@ npm run build              # tipi + compilazione in dist/
 - `src/modules/<modulo>/` schermate di un solo modulo. Chiamano `/api/<modulo>` e `/api/core`, leggono le API
   dei moduli da cui dipendono nel backend e non importano niente dalle cartelle degli altri moduli.
 - `src/App.tsx` collega le pagine dei moduli al menu.
+
+## Online (Railway)
+
+Il gestionale si compila dentro l'immagine Docker del backend (`Dockerfile` in radice) e lo serve il backend
+sullo stesso indirizzo. Nel servizio Railway lo Start Command deve passare dalla shell, altrimenti `$PORT`
+non viene tradotto:
+
+```
+/bin/sh -c "exec uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000}"
+```
+
+Dopo aver cambiato le impostazioni del servizio serve un deploy nuovo (un merge su `main` o "Deploy latest
+commit"): il "Redeploy" riparte con la configurazione del deploy precedente.
