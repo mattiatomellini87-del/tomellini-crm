@@ -150,3 +150,26 @@ def test_tempi_riferimento_c77k(sessione):
         assert t.fonte == "ricerca_iniziale" and t.stato == "attivo" and "Allegato B" in t.riferimento
     assert tempi["Correzione: anta-ribalta"].unita == "anta"
     assert service.tempi_riferimento(sessione, "Categoria inesistente") == []
+
+
+def test_tempi_riferimento_nuovi_prodotti(sessione):
+    from decimal import Decimal
+
+    def tempi(categoria):
+        return {t.descrizione: (t.ore_officina, t.ore_cantiere) for t in service.tempi_riferimento(sessione, categoria)}
+
+    D = Decimal
+    assert tempi("Finestra PVC-VEKA76")["2 ante"] == (D("4.50"), D("4.00"))
+    assert tempi("Finestra PVC-VEKA76")["1 anta o vasistas"] == (D("3.15"), D("3.00"))
+    assert tempi("Finestra LEG-78")["4 ante"] == (D("9.60"), D("6.00"))
+    assert tempi("Finestra ACC-EBE85")["3 ante"] == (D("9.75"), D("5.00"))
+    rei = tempi("Finestra REI-ACC")
+    assert rei == {"Fisso": (D("3.00"), D("2.60")), "1 anta": (D("5.25"), D("3.90")), "2 ante": (D("7.50"), D("5.20"))}
+    for codice in ("PVC-VEKA76", "LEG-78", "ACC-EBE85"):
+        assert len(tempi(f"Finestra {codice}")) == 5
+    assert tempi("Complementi") == {
+        "Montaggio zanzariera": (D("0.00"), D("0.50")),
+        "Montaggio tapparella": (D("0.00"), D("1.00")),
+        "Montaggio scuro": (D("0.00"), D("1.50")),
+    }
+    assert len(service.tempi_riferimento(sessione)) == 9 + 18 + 3
