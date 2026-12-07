@@ -1,0 +1,202 @@
+// Chiamate a /api/configuratore (vedi backend/app/modules/configuratore/schemas.py).
+// Il Configuratore lo usano solo Ufficio e Amministratore (spec 03, §4.5).
+// Gli importi arrivano dal backend come testo decimale (es. "1041.00").
+import { chiamaApi, type Parametri } from "../../core/api";
+import type { Ruolo } from "../../core/tipi";
+
+export type TipoOpzione = "scelta_singola" | "scelta_multipla" | "numero" | "testo";
+export type Gravita = "blocca" | "richiede_revisione" | "fuori_standard" | "avviso";
+export type EsitoTecnico = "da_controllare" | "ok" | "richiede_revisione" | "fuori_standard" | "validata_ufficio";
+export type StatoConfigurazione = "bozza" | "in_uso" | "sostituita" | "archiviata";
+
+export interface Categoria {
+  id: string;
+  padre_id: string | null;
+  codice: string;
+  nome: string;
+  ordine: number;
+}
+
+export interface Valore {
+  id: string;
+  codice: string;
+  nome: string;
+  documento_id: string | null;
+}
+
+export interface Opzione {
+  id: string;
+  codice: string;
+  nome: string;
+  tipo: TipoOpzione;
+  obbligatoria: boolean;
+  predefinito_id: string | null;
+  valori: Valore[];
+}
+
+export interface Prodotto {
+  id: string;
+  categoria_id: string;
+  codice: string;
+  nome: string;
+  descrizione: string | null;
+  materiale: string | null;
+  sistema: string | null;
+  unita_misura: string;
+  larghezza_min_mm: number | null;
+  larghezza_max_mm: number | null;
+  altezza_min_mm: number | null;
+  altezza_max_mm: number | null;
+  peso_anta_max_kg: string | null;
+  documento_id: string | null;
+}
+
+export interface ProdottoDettaglio extends Prodotto {
+  opzioni: Opzione[];
+}
+
+export interface Listino {
+  id: string;
+  codice: string;
+  nome: string;
+  valido_dal: string;
+  valido_al: string | null;
+  stato: string;
+}
+
+export interface Scelta {
+  opzione: string;
+  valori: string[];
+  testo?: string | null;
+}
+
+export interface DatiConfigurazione {
+  prodotto_id: string;
+  quantita: number | string;
+  larghezza_mm: number;
+  altezza_mm: number;
+  scelte: Scelta[];
+}
+
+export interface Problema {
+  regola: string | null;
+  gravita: Gravita;
+  messaggio: string;
+}
+
+export interface EsitoValidazione {
+  problemi: Problema[];
+  esito: EsitoTecnico;
+  bloccante: boolean;
+}
+
+export interface DettaglioPrezzo {
+  listino_id: string | null;
+  listino_codice: string | null;
+  superficie_mq: string;
+  superficie_fatturata_mq: string;
+  voci: { descrizione: string; calcolo: string; importo: string }[];
+  prezzo_unitario: string | null;
+  prezzo_totale: string | null;
+  avviso: string | null;
+}
+
+export interface Anteprima {
+  validazione: EsitoValidazione;
+  prezzo: DettaglioPrezzo;
+  descrizione: string;
+}
+
+export interface OpzioneScelta {
+  opzione_id: string;
+  valore_id: string | null;
+  opzione: string;
+  valore: string;
+  prezzo: string;
+}
+
+export interface Configurazione {
+  id: string;
+  codice: string;
+  versione: number;
+  precedente_id: string | null;
+  prodotto_id: string;
+  prodotto_codice: string;
+  prodotto_nome: string;
+  listino_id: string | null;
+  descrizione: string;
+  unita_misura: string;
+  quantita: string;
+  larghezza_mm: number;
+  altezza_mm: number;
+  prezzo_unitario_listino: string | null;
+  prezzo_totale_listino: string | null;
+  opzioni: OpzioneScelta[];
+  esito_tecnico: EsitoTecnico;
+  alert: Problema[];
+  prezzo_consigliato: string | null;
+  validata_da: string | null;
+  validata_il: string | null;
+  nota_validazione: string | null;
+  documento_id: string | null;
+  stato: StatoConfigurazione;
+  in_uso_dal: string | null;
+  creato_il: string;
+  modificato_il: string;
+}
+
+export interface FiltriConfigurazioni extends Parametri {
+  testo?: string;
+  prodotto_id?: string;
+  stato?: StatoConfigurazione | null;
+  limite?: number;
+  salta?: number;
+}
+
+const BASE = "/api/configuratore";
+
+export const puoConfigurare = (ruolo: Ruolo) => ruolo === "amministratore" || ruolo === "ufficio";
+
+export const elencoCategorie = () => chiamaApi<Categoria[]>(`${BASE}/categorie`);
+export const elencoProdotti = () => chiamaApi<Prodotto[]>(`${BASE}/prodotti`);
+export const leggiProdotto = (id: string) => chiamaApi<ProdottoDettaglio>(`${BASE}/prodotti/${id}`);
+export const elencoListini = () => chiamaApi<Listino[]>(`${BASE}/listini`);
+
+export const anteprima = (dati: DatiConfigurazione) => chiamaApi<Anteprima>(`${BASE}/anteprima`, { corpo: dati });
+export const elencoConfigurazioni = (filtri: FiltriConfigurazioni) =>
+  chiamaApi<Configurazione[]>(`${BASE}/configurazioni`, { parametri: filtri });
+export const leggiConfigurazione = (id: string) => chiamaApi<Configurazione>(`${BASE}/configurazioni/${id}`);
+export const creaConfigurazione = (dati: DatiConfigurazione) =>
+  chiamaApi<Configurazione>(`${BASE}/configurazioni`, { corpo: dati });
+export const modificaConfigurazione = (id: string, dati: DatiConfigurazione) =>
+  chiamaApi<Configurazione>(`${BASE}/configurazioni/${id}`, { metodo: "PUT", corpo: dati });
+export const nuovaVersione = (id: string) =>
+  chiamaApi<Configurazione>(`${BASE}/configurazioni/${id}/nuova-versione`, { metodo: "POST" });
+export const validaFuoriStandard = (id: string, nota: string) =>
+  chiamaApi<Configurazione>(`${BASE}/configurazioni/${id}/valida`, { corpo: { nota } });
+
+export const ESITI: Record<EsitoTecnico, { nome: string; colore: string }> = {
+  da_controllare: { nome: "Da controllare", colore: "gray" },
+  ok: { nome: "OK", colore: "green" },
+  richiede_revisione: { nome: "Richiede revisione", colore: "orange" },
+  fuori_standard: { nome: "Fuori standard", colore: "red" },
+  validata_ufficio: { nome: "Validata dall'ufficio", colore: "teal" },
+};
+
+export const STATI: Record<StatoConfigurazione, { nome: string; colore: string }> = {
+  bozza: { nome: "Bozza", colore: "gray" },
+  in_uso: { nome: "In uso", colore: "blue" },
+  sostituita: { nome: "Sostituita", colore: "dark" },
+  archiviata: { nome: "Archiviata", colore: "dark" },
+};
+
+export const GRAVITA: Record<Gravita, { nome: string; colore: string }> = {
+  blocca: { nome: "Non ammesso", colore: "red" },
+  richiede_revisione: { nome: "Da rivedere", colore: "orange" },
+  fuori_standard: { nome: "Fuori standard", colore: "red" },
+  avviso: { nome: "Avviso", colore: "yellow" },
+};
+
+/** "1041.00" -> 1041 (null resta null). */
+export const numero = (v: string | number | null | undefined): number | null =>
+  v === null || v === undefined || v === "" ? null : Number(v);
