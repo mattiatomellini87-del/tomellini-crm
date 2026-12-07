@@ -143,6 +143,7 @@ def genera(dati: DatiPdf) -> bytes:
         ("VALIGN", (0, 0), (-1, -1), "TOP"),
         ("ALIGN", (3, 1), (6, -1), "RIGHT"),
         ("FONTSIZE", (0, 0), (-1, -1), 8),
+        ("FONTSIZE", (0, 1), (0, -1), 7),  # codici lunghi dei prodotti (CFG-2026-000001)
     ]
     for r in dati.righe:
         descrizione = Paragraph(_testo(r.descrizione), piccolo)
@@ -164,7 +165,7 @@ def genera(dati: DatiPdf) -> bytes:
             r.codice or "", descrizione, r.unita_misura or "", _numero(r.quantita),
             _euro(r.prezzo_unitario), _numero(r.sconto_percentuale), _euro(r.totale), r.iva,
         ])
-    larghezze = [18 * mm, 70 * mm, 12 * mm, 14 * mm, 22 * mm, 12 * mm, 24 * mm, 12 * mm]
+    larghezze = [26 * mm, 68 * mm, 10 * mm, 12 * mm, 22 * mm, 12 * mm, 24 * mm, 10 * mm]
     griglia = Table(tabella, colWidths=larghezze, repeatRows=1)
     griglia.setStyle(TableStyle(stile))
     parti += [griglia, Spacer(1, 5 * mm)]

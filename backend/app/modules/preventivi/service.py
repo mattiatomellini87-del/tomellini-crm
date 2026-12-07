@@ -27,7 +27,7 @@ from app.core.schemas import AzioneAudit, CanaleMessaggio, RichiestaFirma, Richi
 from app.modules.anagrafiche import service as anagrafiche
 from app.modules.configuratore import service as configuratore
 from app.modules.configuratore.schemas import ConfigurazionePrezzata, FiltriConfigurazioni, StatoConfigurazione
-from app.modules.preventivi import calcoli, events, pdf, repository
+from app.modules.preventivi import calcoli, descrizioni, events, pdf, repository
 from app.modules.preventivi.models import Firma, Invio, Preventivo, Riga, TestoModello, Versione
 from app.modules.preventivi.schemas import (
     GIORNI_PROMEMORIA,
@@ -173,6 +173,22 @@ def _testo_predefinito(sessione: Session, tipo: TipoTesto) -> str | None:
 # =====================================================================
 
 
+def _descrizione_essenziale(r: Riga) -> str | None:
+    """Testo breve dei prodotti del Configuratore; None se l'ufficio ha riscritto la descrizione."""
+    snapshot = r.pre_rig_configurazione_snapshot
+    if r.pre_rig_tipo != TipoRiga.PRODOTTO_CONFIGURATO or not snapshot:
+        return None
+    if (r.pre_rig_descrizione or "") != (snapshot.get("descrizione") or ""):
+        return None
+    return descrizioni.essenziale(snapshot)
+
+
+def _testo_pdf(r: Riga) -> str | None:
+    """Nel PDF il testo essenziale va a capo a ogni voce, perché la colonna è stretta."""
+    breve = _descrizione_essenziale(r)
+    return breve.replace(" · ", "\n") if breve else r.pre_rig_descrizione
+
+
 def _info_riga(r: Riga) -> RigaInfo:
     return RigaInfo(
         id=r.pre_rig_id,
@@ -190,6 +206,7 @@ def _info_riga(r: Riga) -> RigaInfo:
         valore_bene_significativo=r.pre_rig_valore_bene_significativo,
         configurazione_id=r.pre_rig_cfg_cnf_id,
         configurazione_snapshot=r.pre_rig_configurazione_snapshot,
+        descrizione_essenziale=_descrizione_essenziale(r),
         aliquota_iva=r.pre_rig_aliquota_iva,
         imponibile=r.pre_rig_totale,
     )
@@ -823,7 +840,7 @@ def _genera_pdf(sessione: Session, p: Preventivo, v: Versione, snapshot: dict) -
             pdf.RigaPdf(
                 tipo=r.pre_rig_tipo,
                 codice=r.pre_rig_codice,
-                descrizione=r.pre_rig_descrizione,
+                descrizione=_testo_pdf(r),
                 unita_misura=r.pre_rig_unita_misura,
                 quantita=r.pre_rig_quantita,
                 prezzo_unitario=r.pre_rig_prezzo_unitario,

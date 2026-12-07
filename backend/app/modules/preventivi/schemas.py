@@ -201,6 +201,7 @@ class RigaInfo(DatiRiga):
     ordine: int
     configurazione_id: uuid.UUID | None = None
     configurazione_snapshot: dict | None = None
+    descrizione_essenziale: str | None = None  # prodotti del Configuratore: solo le informazioni essenziali
     aliquota_iva: Decimal | None = None
     imponibile: Decimal | None = None  # totale della riga, senza IVA
 

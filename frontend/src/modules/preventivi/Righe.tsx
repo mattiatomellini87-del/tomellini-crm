@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import {
   ActionIcon,
   Anchor,
@@ -190,6 +190,22 @@ function SceltaConfigurazione({ aperta, chiudi, scegli }: { aperta: boolean; chi
   );
 }
 
+/** Prodotto del Configuratore: testo essenziale, la descrizione completa si apre a richiesta. */
+function TestoEssenziale({ breve, children }: { breve: string; children: ReactNode }) {
+  const [aperto, setAperto] = useState(false);
+  return (
+    <Stack gap={2}>
+      <Text size="sm" style={{ whiteSpace: "pre-wrap" }}>
+        {breve}
+      </Text>
+      <Anchor size="xs" component="button" type="button" onClick={() => setAperto((a) => !a)} style={{ alignSelf: "flex-start" }}>
+        {aperto ? "Nascondi dettagli" : "Mostra dettagli"}
+      </Anchor>
+      {aperto && children}
+    </Stack>
+  );
+}
+
 // Solo i campi che il backend accetta in scrittura.
 const datiDi = (r: DatiRiga): DatiRiga => ({
   tipo: r.tipo,
@@ -311,6 +327,9 @@ export function Righe({ versione, modificabile }: { versione: Versione; modifica
     setRighe(conConfigurazione(righe, c));
     setModificate(true);
   };
+  // Testo essenziale calcolato dal backend per le righe salvate (assente se l'ufficio ha riscritto la descrizione).
+  const essenziale = (r: DatiRiga) =>
+    (r.configurazione_id && versione.righe.find((x) => x.configurazione_id === r.configurazione_id)?.descrizione_essenziale) || null;
   const datiProdotto = (r: DatiRiga) => {
     const c = r.configurazione_id ? configurazioni[r.configurazione_id] : undefined;
     return [r.codice, c && `v${c.versione}`, misure(c)].filter(Boolean).join(" · ");
@@ -360,7 +379,7 @@ export function Righe({ versione, modificabile }: { versione: Versione; modifica
                             {datiProdotto(r)}
                           </Text>
                         )}
-                        {r.descrizione}
+                        {r.descrizione_essenziale ? <TestoEssenziale breve={r.descrizione_essenziale}>{r.descrizione}</TestoEssenziale> : r.descrizione}
                       </div>
                     </Group>
                   </Table.Td>
@@ -460,13 +479,19 @@ export function Righe({ versione, modificabile }: { versione: Versione; modifica
                 {r.tipo === "sezione" ? (
                   <TextInput aria-label="Titolo" value={r.descrizione ?? ""} onChange={(e) => cambia(i, { descrizione: e.currentTarget.value })} />
                 ) : (
-                  <Textarea
-                    aria-label="Descrizione"
-                    autosize
-                    minRows={1}
-                    value={r.descrizione ?? ""}
-                    onChange={(e) => cambia(i, { descrizione: e.currentTarget.value })}
-                  />
+                  (() => {
+                    const testo = (
+                      <Textarea
+                        aria-label="Descrizione"
+                        autosize
+                        minRows={1}
+                        value={r.descrizione ?? ""}
+                        onChange={(e) => cambia(i, { descrizione: e.currentTarget.value })}
+                      />
+                    );
+                    const breve = r.tipo === "prodotto_configurato" ? essenziale(r) : null;
+                    return breve ? <TestoEssenziale breve={breve}>{testo}</TestoEssenziale> : testo;
+                  })()
                 )}
                 {(r.tipo === "libera" || r.tipo === "prodotto_configurato") && (
                   <Group gap="xs" align="flex-end">
