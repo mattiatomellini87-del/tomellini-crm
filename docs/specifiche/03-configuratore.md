@@ -1,6 +1,6 @@
 # Modulo Configuratore — Specifica
 
-> Stato: APPROVATA (06/12/2026)
+> Stato: APPROVATA (06/12/2026) · Revisione 1 (percorso guidato, Allegato C): BOZZA del 07/12/2026
 > Codice modulo: `cfg` · Schema Postgres: `configuratore`
 > Regole del modulo: `backend/app/modules/configuratore/CLAUDE.md`
 > Dipende da: `core`, `anagrafiche`
@@ -215,6 +215,8 @@ Distinta valorizzata della singola configurazione (copia bloccata con la configu
 ## 4. Schermate e funzionamento
 
 ### 4.1 Configurare un prodotto
+> Dal 07/12/2026 (in BOZZA): la schermata diventa un percorso guidato a 6 passaggi, vedi **Allegato C**. I punti qui sotto restano validi.
+
 1. Si sceglie la categoria e il prodotto.
 2. Si inseriscono quantità, larghezza e altezza.
 3. Si compilano le opzioni nell'ordine previsto. Le scelte incompatibili vengono nascoste o segnalate subito, con il messaggio della regola.
@@ -296,9 +298,13 @@ Ascoltati: nessuno.
 - 04/12/2026 — L'agente tecnico parte solo in automatico a ogni salvataggio; nessun pulsante di ricalcolo (scelta di Mattia).
 - 04/12/2026 — I tempi di riferimento per stimare le ore stanno in `agenti_ia.tempi_riferimento` (scelta di Mattia nella chat [08]); la distinta del prodotto nel Configuratore ha la precedenza sulla stima.
 
+- 07/12/2026 — Mattia chiede di rifare la schermata del configuratore sul modello del percorso di finestre.com (passaggi, prezzo sempre visibile, disegno). Si riprogetta **aggiungendo**: tabelle, colonne e dati esistenti restano. Proposta nell'Allegato C (BOZZA).
+
 ## 9. Domande aperte
 
 1. Codici profilo AluK e prezzi d'acquisto dei materiali, per compilare la distinta (oggi vuota: l'agente stima). Non blocca: si aggiungono come dati quando ci sono.
+2. (Allegato C) Il configuratore di finestre.com non è stato visto dal vivo: funziona solo nel browser e dal nostro ambiente il sito non si apre. Il percorso è ricostruito dalle loro pagine prodotto. Se Mattia manda le schermate, si allinea l'Allegato C prima dell'approvazione.
+3. (Allegato C) Il prezzo si mostra IVA esclusa (l'IVA la calcola Preventivi). Serve anche un'indicazione IVA inclusa (10% o 22%) nel riquadro laterale?
 
 ---
 
@@ -458,3 +464,87 @@ Questi valori vanno nella tabella `agenti_ia.tempi_riferimento` (specifica 08, s
 Correzioni: portafinestra +0,5 h officina e +1 h cantiere; ogni m² oltre 2,5 m² +0,5 h officina; rimozione del vecchio serramento +1,5 h cantiere (F6: 1–2 h); anta-ribalta +0,5 h officina per anta (STIMA).
 
 **Controllo con l'esempio** (2 ante, 1,68 m², posa e rimozione): officina 5 h + cantiere 4 + 1,5 = 5,5 h → 10,5 h × 35 € = 367,50 € di manodopera. Con un costo dei materiali di circa 400 € (STIMA, F4 dà 259,70 €/m² di serramento nel 2020) il costo industriale è (400 + 367,50) × 1,10 = 844,25 € e il prezzo consigliato 1.013,10 €, vicino al listino (1.041,00 €). I numeri sono coerenti tra loro.
+
+---
+
+## Allegato C — Percorso guidato di configurazione (Revisione 1)
+
+> Stato: **BOZZA** (07/12/2026). Richiesta di Mattia: configuratore "uguale al sito finestre.com".
+> Riferimento: il percorso descritto nelle pagine prodotto di finestre.com (materiale, colori, dimensioni e aperture, vetri e opzioni, ordine). Si prende il **percorso**, non il marchio, i testi o la grafica: schermate con grafica e testi Tomellini.
+> Tutte le modifiche sono **aggiunte**: nessuna tabella, colonna o dato esistente si cancella o cambia. Le configurazioni già salvate restano valide e si aprono nella nuova schermata.
+
+### C.1 La schermata
+
+La schermata "Configura" diventa un percorso a passaggi, con in alto l'indicatore dei passaggi (si può tornare a un passaggio già visto) e in basso i pulsanti **Indietro** e **Avanti**.
+
+Su tutti i passaggi, a destra, resta visibile un **riquadro di riepilogo**:
+- il **disegno della finestra** (vista dall'interno), che cambia a ogni scelta: telaio, divisione delle ante in proporzione, simbolo di apertura di ogni anta (battente con il lato delle cerniere, ribalta, anta-ribalta, fissa), sopraluce o sottoluce, colore del lato mostrato. Un interruttore passa dalla vista interna a quella esterna;
+- il **prezzo di listino** (IVA esclusa) unitario e totale, aggiornato a ogni scelta, con il dettaglio delle voci apribile;
+- gli **avvisi delle regole**: i problemi che bloccano in rosso, i fuori standard in arancione, gli avvisi in giallo. Ogni avviso porta al passaggio dove si corregge.
+
+Sul telefono il riquadro va sotto, ridotto a disegno piccolo e prezzo.
+
+### C.2 I passaggi
+
+| # | Passaggio | Cosa si sceglie | Opzioni C77K (Allegato A) |
+|---|---|---|---|
+| 1 | **Prodotto** | categoria e prodotto, con immagine, sistema e prestazioni (Uw, aria, acqua, vento); uso: finestra o porta-finestra | `USO` |
+| 2 | **Forma e misure** | numero di ante (disegni cliccabili: fisso, 1, 2, 3, 4 ante); larghezza e altezza al millimetro con i limiti scritti sotto il campo e il controllo immediato; quantità; divisione delle ante (uguali, oppure larghezza di ogni anta al millimetro); sopraluce o sottoluce con la sua altezza | `TIPOLOGIA` (numero di ante), `SOPRALUCE` |
+| 3 | **Apertura** | per **ogni anta**: fissa, battente, ribalta (vasistas), anta-ribalta; per le ante a battente e anta-ribalta il lato delle cerniere (sinistra o destra, vista dall'interno). Si sceglie cliccando l'anta sul disegno. Poi le cerniere (a vista o a scomparsa) | `CERNIERE` |
+| 4 | **Colori** | finitura (verniciato, anodizzato, effetto legno); "stesso colore dentro e fuori" sì/no; colore interno ed esterno da campioni (RAL e finiture più usati, C.5) oppure "altro RAL" con il codice scritto; profilo estetico (piano, stondato, smussato) | `FINITURA`, `COLORE_INTERNO`, `COLORE_ESTERNO`, `COLORE_ALTRO`, `ESTETICA` |
+| 5 | **Vetri e accessori** | vetro (con Ug e una riga di spiegazione), spessore; maniglia; accessori (avvolgibile, zanzariera, RC2, kit peso); posa (solo fornitura, posa, posa con rimozione) | `VETRO`, `SPESSORE_VETRO`, `MANIGLIA`, `ACCESSORI`, `POSA` |
+| 6 | **Riepilogo** | disegno grande, tutte le scelte raggruppate per passaggio (ognuna con "Modifica" che riporta al passaggio), prezzo con il dettaglio, esito delle regole; pulsante **Salva configurazione** | — |
+
+Regole della schermata:
+- **Avanti** è sempre attivo; i problemi restano segnati nel riquadro. **Salva** è disattivato finché c'è un problema che blocca (come oggi).
+- Le scelte che una regola vieta si mostrano **disattivate** con il motivo al passaggio del mouse (es. a scomparsa oltre 150 kg).
+- Si parte dai valori predefiniti del prodotto: una finestra standard ha già un prezzo al passaggio 2.
+- "Aggiungi prodotto" in Preventivi apre lo stesso percorso e, al salvataggio, riporta al preventivo con la configurazione scelta (la parte di Preventivi la fa la chat Preventivi).
+- Una configurazione in uso si apre al passaggio 6 in sola lettura, con "Nuova versione".
+
+### C.3 Come le scelte del percorso diventano dati
+
+Le ante si salvano nella configurazione; le opzioni che le regole e il listino già usano si **ricavano** dalle ante, così regole R1–R9 e listino `LIS-2027-01` restano validi:
+- `TIPOLOGIA`: tutte le ante fisse → `FISSO`; una sola anta a ribalta → `VASISTAS`; altrimenti `ANTE_n` (n = numero di ante). Una finestra con ante miste (es. un'anta fissa e una a battente) usa il prezzo `ANTE_n` (STIMA prudente).
+- `APERTURA`: almeno un'anta anta-ribalta → `ANTA_RIBALTA`; tutte fisse → `NESSUNA`; solo ribalta → `VASISTAS`; altrimenti `BATTENTE`. Non si mostra più come domanda.
+- `FINITURA` bicolore: se "stesso colore dentro e fuori" è no, la schermata sceglie la versione bicolore della finitura (verniciato → `VERNICIATO_BICOLORE`, anodizzato → `ANODIZZATO_BICOLORE`); la maggiorazione resta quella del listino.
+- Larghezza anta per R1 e per il peso (R3, R3b, R4): si usa la larghezza **di ogni anta** (la più larga decide), non più la larghezza totale divisa per il numero di ante.
+- Le vecchie opzioni `COLORE_INT` e `COLORE_EST` (testo) passano in stato `archiviata`: non si cancellano, le configurazioni vecchie le mostrano ancora. R8 si aggiorna su `COLORE_ESTERNO`.
+
+### C.4 Modifiche ai dati (solo aggiunte)
+
+Colonne nuove (registro e formato invariati: tabelle già esistenti, nessun codice tabella nuovo):
+
+| Tabella | Colonna | Tipo | Note |
+|---|---|---|---|
+| configuratore.opzioni | `cfg_opz_passo` | testo | prodotto / misure / apertura / colori / vetri_accessori; vuoto = passaggio "vetri e accessori" |
+| configuratore.opzioni | `cfg_opz_aiuto` | testo | spiegazione breve mostrata sotto la domanda, facoltativa |
+| configuratore.opzioni | `cfg_opz_visibile` | booleano | falso per le opzioni ricavate (es. `APERTURA`); predefinito vero |
+| configuratore.valori | `cfg_val_colore_hex` | testo | campione di colore (es. `#383E42`), facoltativo |
+| configuratore.valori | `cfg_val_descrizione` | testo | una riga di spiegazione (es. prestazioni del vetro), facoltativa |
+| configuratore.configurazioni | `cfg_cnf_ante` | jsonb | elenco delle ante: numero, larghezza in mm, apertura (fissa / battente / ribalta / anta_ribalta), lato cerniere (sinistra / destra) |
+| configuratore.configurazioni | `cfg_cnf_altezza_sopraluce_mm` | intero | altezza del sopraluce o sottoluce, facoltativa |
+
+Dati nuovi (migrazione di soli inserimenti e cambi di stato):
+- passaggio, aiuto e visibilità delle 14 opzioni C77K come in C.2; `APERTURA` non visibile;
+- opzioni `COLORE_INTERNO` e `COLORE_ESTERNO` (scelta singola, con campioni C.5) e `COLORE_ALTRO` (testo, per "altro RAL");
+- `COLORE_INT` e `COLORE_EST` in stato `archiviata`; regola R8 nuova su `COLORE_ESTERNO`, la vecchia in stato `archiviata`.
+
+### C.5 Campioni di colore iniziali
+
+Bianco puro RAL 9010 · Bianco traffico RAL 9016 · Bianco crema RAL 9001 · Avorio chiaro RAL 1013 · Grigio luce RAL 7035 · Grigio argento RAL 7001 · Grigio antracite RAL 7016 · Marrone cioccolato RAL 8017 · Verde muschio RAL 6005 · Nero intenso RAL 9005 · Anodizzato argento · Anodizzato bronzo · Effetto legno noce · Effetto legno rovere · Altro RAL. I campioni sono indicativi a schermo; il colore vale come codice RAL.
+
+### C.6 Funzioni pubbliche aggiunte
+
+- `DatiConfigurazione` accetta `ante` (elenco come `cfg_cnf_ante`) e `altezza_sopraluce_mm`, entrambi facoltativi: chi chiama senza ante (es. Preventivi oggi) funziona come prima.
+- `disegno_configurazione(cfg_cnf_id, lato="interno")` → disegno SVG della finestra; lo stesso disegno arriva nell'anteprima. Preventivi lo può mettere nel PDF dell'offerta (§4.6), così il disegno è uguale nel gestionale e nel documento al cliente.
+- `ConfigurazionePrezzata` aggiunge `ante`, `altezza_sopraluce_mm` e le opzioni raggruppate per passaggio.
+
+### C.7 Cosa NON cambia
+
+Listino, regole tecniche, agente tecnico, versioni, blocco delle configurazioni in uso, validazione dei fuori standard e permessi (solo Ufficio e Amministratore) restano come nelle sezioni 4.2–4.6.
+
+### C.8 Lavoro dopo l'approvazione
+
+1. Backend: migrazione con le colonne e i dati di C.4, ante e disegno SVG, test (incluso il controllo che una configurazione salvata prima della revisione si apre e si ricalcola uguale).
+2. Schermate: percorso a 6 passaggi con riquadro laterale; sostituisce la schermata "Configura" attuale (stessi indirizzi).
