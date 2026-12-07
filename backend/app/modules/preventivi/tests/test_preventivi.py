@@ -74,13 +74,6 @@ def test_cliente_e_referente_controllati(sessione, cliente):
         service.crea_preventivo(sessione, NuovoPreventivo(soggetto_id=cliente["id"], referente_id=uuid.uuid4()))
 
 
-def test_prodotto_configurato_non_ancora_disponibile(sessione, preventivo):
-    with pytest.raises(service.ErrorePreventivi, match="Configuratore"):
-        service.imposta_righe(
-            sessione, preventivo.versione_corrente_id, [riga(10, tipo=TipoRiga.PRODOTTO_CONFIGURATO)]
-        )
-
-
 def test_testi_modello_copiati_nella_versione(sessione, cliente):
     service.crea_testo_modello(
         sessione, DatiTestoModello(nome="Base", tipo=TipoTesto.CONDIZIONI, testo="Condizioni di prova", predefinito=True)

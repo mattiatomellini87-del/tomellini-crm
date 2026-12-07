@@ -1,0 +1,124 @@
+"""Righe con i prodotti del Configuratore (specifica 04, §4.2). Catalogo C77K dalla migrazione del Configuratore."""
+
+from decimal import Decimal as D
+
+import pytest
+from sqlalchemy import text
+
+from app.core.db import motore
+from app.modules.configuratore import service as configuratore
+from app.modules.configuratore.schemas import (
+    DatiConfigurazione,
+    EsitoTecnico,
+    FiltriConfigurazioni,
+    Scelta,
+    StatoConfigurazione,
+)
+from app.modules.preventivi import service
+from app.modules.preventivi.schemas import (
+    CanaleInvio,
+    DatiRiga,
+    Destinatario,
+    RegimeIva,
+    RichiestaInvio,
+    TipoRiga,
+)
+
+SCELTE = {
+    "TIPOLOGIA": ["ANTE_2"], "APERTURA": ["BATTENTE"], "USO": ["FINESTRA"], "ESTETICA": ["PIANO"],
+    "CERNIERE": ["VISTA"], "VETRO": ["DOPPIO"], "FINITURA": ["VERNICIATO"], "MANIGLIA": ["STANDARD"],
+    "POSA": ["SOLO_FORNITURA"],
+}
+A_MANO = RichiestaInvio(destinatari=[Destinatario(canale=CanaleInvio.A_MANO)])
+
+
+@pytest.fixture(autouse=True)
+def pulizia_configurazioni():
+    yield
+    with motore().begin() as conn:
+        conn.execute(text(
+            "TRUNCATE configuratore.configurazioni_distinte, configuratore.configurazioni_righe, "
+            "configuratore.configurazioni CASCADE"
+        ))
+
+
+@pytest.fixture
+def configurazione(sessione):
+    def _crea(altezza=1400):
+        c77k = next(p.id for p in configuratore.elenca_prodotti(sessione) if p.codice == "ALU-C77K")
+        return configuratore.salva_configurazione(sessione, DatiConfigurazione(
+            prodotto_id=c77k, larghezza_mm=1200, altezza_mm=altezza, quantita=1,
+            scelte=[Scelta(opzione=k, valori=v) for k, v in SCELTE.items()],
+        ))
+
+    return _crea
+
+
+def _riga(cfg_id, **altro) -> DatiRiga:
+    return DatiRiga(tipo=TipoRiga.PRODOTTO_CONFIGURATO, configurazione_id=cfg_id, regime_iva=RegimeIva.RIDOTTA_10, **altro)
+
+
+def test_aggiungi_prodotto_con_prezzo_di_listino(sessione, preventivo, configurazione):
+    cfg = configurazione()
+    assert cfg.prezzo_unitario_listino
+    v = service.imposta_righe(sessione, preventivo.versione_corrente_id, [_riga(cfg.id, prezzo_listino=D("1"))])
+    r = v.righe[0]
+    assert r.configurazione_id == cfg.id and r.codice == cfg.codice
+    assert r.prezzo_listino == cfg.prezzo_unitario_listino  # quello del Configuratore, non quello passato
+    assert r.prezzo_unitario == cfg.prezzo_unitario_listino
+    assert r.configurazione_snapshot["id"] == str(cfg.id)
+    assert v.totale_imponibile == (cfg.prezzo_unitario_listino * cfg.quantita).quantize(D("0.01"))
+
+
+def test_sconto_oltre_20_sul_prezzo_del_configuratore(sessione, preventivo, configurazione):
+    cfg = configurazione()
+    prezzo = (cfg.prezzo_unitario_listino * D("0.75")).quantize(D("0.01"))
+    with pytest.raises(service.ScontoOltreLimite):
+        service.imposta_righe(sessione, preventivo.versione_corrente_id, [_riga(cfg.id, prezzo_unitario=prezzo)])
+    prezzo = (cfg.prezzo_unitario_listino * D("0.85")).quantize(D("0.01"))
+    v = service.imposta_righe(sessione, preventivo.versione_corrente_id, [_riga(cfg.id, prezzo_unitario=prezzo)])
+    assert v.righe[0].prezzo_unitario == prezzo
+
+
+def test_serve_configurazione_e_iva(sessione, preventivo, configurazione):
+    with pytest.raises(service.ErrorePreventivi, match="configurazione"):
+        service.imposta_righe(sessione, preventivo.versione_corrente_id, [
+            DatiRiga(tipo=TipoRiga.PRODOTTO_CONFIGURATO, regime_iva=RegimeIva.RIDOTTA_10)
+        ])
+    with pytest.raises(service.ErrorePreventivi, match="IVA"):
+        service.imposta_righe(sessione, preventivo.versione_corrente_id, [
+            DatiRiga(tipo=TipoRiga.PRODOTTO_CONFIGURATO, configurazione_id=configurazione().id)
+        ])
+
+
+def test_invio_segna_la_configurazione_in_uso(sessione, preventivo, configurazione):
+    cfg = configurazione()
+    service.imposta_righe(sessione, preventivo.versione_corrente_id, [_riga(cfg.id)])
+    service.invia(sessione, preventivo.versione_corrente_id, A_MANO)
+    assert configuratore.get_configurazione(sessione, cfg.id).stato == StatoConfigurazione.IN_USO
+    # La nuova versione del preventivo tiene riga e copia; la configurazione resta in uso.
+    p = service.nuova_versione(sessione, preventivo.id)
+    assert p.versione_corrente.righe[0].configurazione_id == cfg.id
+    service.invia(sessione, p.versione_corrente_id, A_MANO)
+
+
+def test_fuori_standard_non_validato_blocca_invio(sessione, preventivo, configurazione):
+    cfg = configurazione(altezza=2600)
+    assert cfg.esito_tecnico == EsitoTecnico.FUORI_STANDARD
+    service.imposta_righe(sessione, preventivo.versione_corrente_id, [_riga(cfg.id)])
+    with pytest.raises(service.ErrorePreventivi, match="validazione"):
+        service.invia(sessione, preventivo.versione_corrente_id, A_MANO)
+
+
+def test_configurazione_sostituita_rifiutata(sessione, preventivo, configurazione):
+    cfg = configurazione()
+    configuratore.segna_in_uso(sessione, cfg.id)
+    nuova = configuratore.nuova_versione(sessione, cfg.id)
+    configuratore.segna_in_uso(sessione, nuova.id)
+    with pytest.raises(service.ErrorePreventivi, match="sostituita"):
+        service.imposta_righe(sessione, preventivo.versione_corrente_id, [_riga(cfg.id)])
+
+
+def test_elenco_configurazioni(sessione, configurazione):
+    cfg = configurazione()
+    assert [c.id for c in service.cerca_configurazioni(sessione, FiltriConfigurazioni())] == [cfg.id]

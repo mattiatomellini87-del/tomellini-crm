@@ -67,3 +67,9 @@ def test_permessi(client, token_di):
     ufficio = token_di(client, Ruolo.UFFICIO)
     assert client.post("/api/preventivi/testi-modello", json=testo, headers=ufficio).status_code == 201
     assert client.get("/api/preventivi/00000000-0000-0000-0000-000000000000", headers=ufficio).status_code == 404
+
+
+def test_elenco_configurazioni_anche_per_agenti(client, token_di):
+    h = token_di(client, Ruolo.AGENTE)
+    r = client.get("/api/preventivi/configurazioni", headers=h)
+    assert r.status_code == 200 and r.json() == []

@@ -18,6 +18,7 @@ from sqlalchemy.orm import Session
 from app.core.db import get_sessione
 from app.core.schemas import Ruolo, UtenteInfo
 from app.core.service import ErroreCore, FileTroppoGrande, richiede_ruolo
+from app.modules.configuratore.schemas import ConfigurazionePrezzata, FiltriConfigurazioni
 from app.modules.preventivi import service
 from app.modules.preventivi.schemas import (
     DatiAccettazione,
@@ -92,6 +93,16 @@ def modifica_testo(testo_id: uuid.UUID, dati: ModificaTestoModello, sessione: Se
 @router.post("/testi-modello/{testo_id}/archivia", response_model=TestoModelloInfo)
 def archivia_testo(testo_id: uuid.UUID, sessione: Sessione, utente: Ufficio):
     return _esegui(service.archivia_testo_modello, sessione, testo_id, utente.id)
+
+
+# ---------- Configurazioni del Configuratore ----------
+# (prima di "/{preventivo_id}", come i testi modello)
+
+
+@router.get("/configurazioni", response_model=list[ConfigurazionePrezzata])
+def configurazioni(sessione: Sessione, _u: Operatore, filtri: Annotated[FiltriConfigurazioni, Query()]):
+    """Configurazioni salvate, per "Aggiungi prodotto". Le crea e le modifica il Configuratore."""
+    return service.cerca_configurazioni(sessione, filtri)
 
 
 # ---------- Preventivi ----------

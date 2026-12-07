@@ -136,6 +136,9 @@ class DatiRiga(BaseModel):
     regime_iva: RegimeIva | None = None
     bene_significativo: bool = False
     valore_bene_significativo: Decimal | None = Field(default=None, ge=0)
+    # Solo per "prodotto_configurato": la configurazione salvata nel Configuratore (cfg_cnf_id).
+    # Codice, misure e prezzo di listino si leggono dal Configuratore; prezzo_listino qui viene ignorato.
+    configurazione_id: uuid.UUID | None = None
 
 
 class Destinatario(BaseModel):
