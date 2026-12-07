@@ -117,3 +117,17 @@ def test_api_disegno(client, token_di, dati):
     cid = r.json()["id"]
     d = client.get(f"/api/configuratore/configurazioni/{cid}/disegno?lato=esterno", headers=h)
     assert d.status_code == 200 and d.headers["content-type"].startswith("image/svg+xml")
+
+
+def test_avvisi_dicono_il_passaggio(sessione, dati):
+    # Altezza oltre il limite → misure; bicolore senza colore esterno → colori; lato mancante → apertura;
+    # peso oltre 130 kg senza kit → vetri e accessori (dove si aggiunge il kit).
+    esito = service.valida_configurazione(sessione, dati(altezza=2600))
+    assert {p.passo for p in esito.problemi} == {PassoPercorso.MISURE}
+    esito = service.valida_configurazione(sessione, dati(scelte={"FINITURA": ["VERNICIATO_BICOLORE"]}))
+    assert any(p.passo == PassoPercorso.COLORI for p in esito.problemi)
+    esito = service.valida_configurazione(sessione, dati(ante=_ante((BAT, None))))
+    assert esito.problemi[0].passo == PassoPercorso.APERTURA
+    pesante = dati(larghezza=1500, altezza=2500, scelte={"VETRO": ["TRIPLO"]}, ante=_ante((BAT, SX)))
+    esito = service.valida_configurazione(sessione, pesante)
+    assert any("kit peso" in p.messaggio and p.passo == PassoPercorso.VETRI_ACCESSORI for p in esito.problemi)

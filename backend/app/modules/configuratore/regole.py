@@ -206,27 +206,30 @@ def leggi_scelte(
                 try:
                     valori[opzione.codice] = Decimal(testo.replace(",", "."))
                 except InvalidOperation:
-                    problemi.append(Problema(gravita=Gravita.BLOCCA, messaggio=f"{opzione.nome}: serve un numero"))
+                    problemi.append(Problema(gravita=Gravita.BLOCCA, messaggio=f"{opzione.nome}: serve un numero", opzione=opzione.codice))
             else:
                 valori[opzione.codice] = testo
             continue
         sconosciuti = [v for v in scelta.valori if v not in opzione.valori]
         if sconosciuti:
             problemi.append(
-                Problema(gravita=Gravita.BLOCCA, messaggio=f"{opzione.nome}: valore sconosciuto {', '.join(sconosciuti)}")
+                Problema(
+                    gravita=Gravita.BLOCCA, messaggio=f"{opzione.nome}: valore sconosciuto {', '.join(sconosciuti)}",
+                    opzione=opzione.codice,
+                )
             )
             continue
         if opzione.tipo == TipoOpzione.SCELTA_MULTIPLA:
             valori[opzione.codice] = set(scelta.valori)
         elif len(scelta.valori) > 1:
-            problemi.append(Problema(gravita=Gravita.BLOCCA, messaggio=f"{opzione.nome}: si sceglie un solo valore"))
+            problemi.append(Problema(gravita=Gravita.BLOCCA, messaggio=f"{opzione.nome}: si sceglie un solo valore", opzione=opzione.codice))
         elif scelta.valori:
             valori[opzione.codice] = scelta.valori[0]
     for opzione in opzioni.values():
         if opzione.tipo == TipoOpzione.SCELTA_MULTIPLA:
             valori.setdefault(opzione.codice, set())
         if opzione.obbligatoria and _vuoto(valori.get(opzione.codice)):
-            problemi.append(Problema(gravita=Gravita.BLOCCA, messaggio=f"Manca la scelta: {opzione.nome}"))
+            problemi.append(Problema(gravita=Gravita.BLOCCA, messaggio=f"Manca la scelta: {opzione.nome}", opzione=opzione.codice))
     return valori, problemi
 
 
@@ -266,3 +269,15 @@ def valuta_formula(formula: str, variabili: dict[str, Decimal]) -> Decimal:
         raise ValueError(f"Formula non valida: {formula}")
 
     return calcola(ast.parse(formula, mode="eval"))
+
+
+def opzioni_da_correggere(condizione: dict, effetto: dict) -> list[str]:
+    """Codici delle opzioni di una regola, prima quelle dell'effetto (cosa cambiare) poi quelle della condizione."""
+    chiavi: list[str] = []
+    for nome, valore in (effetto or {}).items():
+        if nome in ("consenti_solo", "vieta") and isinstance(valore, dict):
+            chiavi += list(valore)
+        elif nome == "obbligatorie" and isinstance(valore, list):
+            chiavi += valore
+    chiavi += list(condizione or {})
+    return [c for c in chiavi if c.isupper()]

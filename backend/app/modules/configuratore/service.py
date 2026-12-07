@@ -220,6 +220,7 @@ def _ante_risolte(dati: DatiConfigurazione) -> tuple[list[Anta], list[regole.Pro
             gravita=Gravita.BLOCCA,
             messaggio=f"La somma delle ante ({sum(larghezze):,} mm) deve essere uguale alla larghezza "
                       f"({dati.larghezza_mm:,} mm)".replace(",", "."),
+            passo=PassoPercorso.MISURE,
         ))
     ante = []
     for i, (a, larghezza) in enumerate(zip(dati.ante, larghezze, strict=True), start=1):
@@ -227,7 +228,8 @@ def _ante_risolte(dati: DatiConfigurazione) -> tuple[list[Anta], list[regole.Pro
         if a.apertura in (AperturaAnta.BATTENTE, AperturaAnta.ANTA_RIBALTA):
             if lato is None:
                 problemi.append(regole.Problema(
-                    gravita=Gravita.BLOCCA, messaggio=f"Anta {i}: indica il lato delle cerniere"
+                    gravita=Gravita.BLOCCA, messaggio=f"Anta {i}: indica il lato delle cerniere",
+                    passo=PassoPercorso.APERTURA,
                 ))
         else:
             lato = None
@@ -352,6 +354,10 @@ class _Lavoro:
         if not any(p.gravita == Gravita.BLOCCA for p in self.problemi_scelte):
             problemi += regole.applica_regole(self.regole, self.contesto)
         # Il limite di altezza del prodotto e una regola sulla stessa misura danno lo stesso avviso: uno basta.
+        regole_per_codice = {r.codice: r for r in self.regole}
+        for p in problemi:
+            if p.passo is None:
+                p.passo = self._passo_problema(p, regole_per_codice)
         visti, unici = set(), []
         for p in problemi:
             chiave = (p.gravita, p.messaggio)
@@ -360,6 +366,18 @@ class _Lavoro:
                 unici.append(p)
         esito, bloccante = regole.esito(unici)
         return EsitoValidazione(problemi=unici, esito=esito, bloccante=bloccante)
+
+    def _passo_problema(self, p: regole.Problema, regole_per_codice: dict) -> PassoPercorso:
+        """Passaggio dove si corregge il problema: quello dell'opzione interessata, altrimenti le misure."""
+        codici = [p.opzione] if p.opzione else []
+        if p.regola in regole_per_codice:
+            r = regole_per_codice[p.regola]
+            codici += regole.opzioni_da_correggere(r.condizione, r.effetto)
+        for codice in codici:
+            o = self.opzioni.get(codice)
+            if o is not None:
+                return _passo(o) or PassoPercorso.MISURE
+        return PassoPercorso.MISURE
 
     # ---- prezzo ----
 
