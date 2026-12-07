@@ -220,6 +220,7 @@ def _ante_risolte(dati: DatiConfigurazione) -> tuple[list[Anta], list[regole.Pro
             gravita=Gravita.BLOCCA,
             messaggio=f"La somma delle ante ({sum(larghezze):,} mm) deve essere uguale alla larghezza "
                       f"({dati.larghezza_mm:,} mm)".replace(",", "."),
+            passo=PassoPercorso.MISURE,
         ))
     ante = []
     for i, (a, larghezza) in enumerate(zip(dati.ante, larghezze, strict=True), start=1):
@@ -227,7 +228,8 @@ def _ante_risolte(dati: DatiConfigurazione) -> tuple[list[Anta], list[regole.Pro
         if a.apertura in (AperturaAnta.BATTENTE, AperturaAnta.ANTA_RIBALTA):
             if lato is None:
                 problemi.append(regole.Problema(
-                    gravita=Gravita.BLOCCA, messaggio=f"Anta {i}: indica il lato delle cerniere"
+                    gravita=Gravita.BLOCCA, messaggio=f"Anta {i}: indica il lato delle cerniere",
+                    passo=PassoPercorso.APERTURA,
                 ))
         else:
             lato = None
@@ -289,7 +291,8 @@ class _Lavoro:
         self.contesto = regole.Contesto(
             scelte=self.scelte,
             grandezze=regole.grandezze(
-                dati.larghezza_mm, dati.altezza_mm, self.scelte, [a.larghezza_mm for a in self.ante] or None
+                dati.larghezza_mm, dati.altezza_mm, self.scelte, [a.larghezza_mm for a in self.ante] or None,
+                [a.apertura.value for a in self.ante] if self.ante else None, dati.altezza_sopraluce_mm,
             ),
         )
         self.regole = [
@@ -352,6 +355,10 @@ class _Lavoro:
         if not any(p.gravita == Gravita.BLOCCA for p in self.problemi_scelte):
             problemi += regole.applica_regole(self.regole, self.contesto)
         # Il limite di altezza del prodotto e una regola sulla stessa misura danno lo stesso avviso: uno basta.
+        regole_per_codice = {r.codice: r for r in self.regole}
+        for p in problemi:
+            if p.passo is None:
+                p.passo = self._passo_problema(p, regole_per_codice)
         visti, unici = set(), []
         for p in problemi:
             chiave = (p.gravita, p.messaggio)
@@ -360,6 +367,18 @@ class _Lavoro:
                 unici.append(p)
         esito, bloccante = regole.esito(unici)
         return EsitoValidazione(problemi=unici, esito=esito, bloccante=bloccante)
+
+    def _passo_problema(self, p: regole.Problema, regole_per_codice: dict) -> PassoPercorso:
+        """Passaggio dove si corregge il problema: quello dell'opzione interessata, altrimenti le misure."""
+        codici = [p.opzione] if p.opzione else []
+        if p.regola in regole_per_codice:
+            r = regole_per_codice[p.regola]
+            codici += regole.opzioni_da_correggere(r.condizione, r.effetto)
+        for codice in codici:
+            o = self.opzioni.get(codice)
+            if o is not None:
+                return _passo(o) or PassoPercorso.MISURE
+        return PassoPercorso.MISURE
 
     # ---- prezzo ----
 
@@ -471,7 +490,9 @@ def _disegna(larghezza_mm, altezza_mm, ante: list[Anta], scelte: dict, colore, a
         ]
     sopraluce = SOPRALUCE_DISEGNO.get(scelte.get("SOPRALUCE") or "")
     altezza_luce = altezza_sopraluce_mm or (400 if sopraluce else None)
-    return disegno.svg(larghezza_mm, altezza_mm, elenco, colore, sopraluce, altezza_luce, lato_vista)
+    freccia = regole.freccia_arco(larghezza_mm, scelte)
+    return disegno.svg(larghezza_mm, altezza_mm, elenco, colore, sopraluce, altezza_luce, lato_vista,
+                       float(freccia) if freccia else None)
 
 
 # =====================================================================
@@ -560,6 +581,8 @@ def disegno_configurazione(sessione: Session, cfg_cnf_id: uuid.UUID, lato: str =
         if o and v:
             scelte[o.cfg_opz_codice] = v.cfg_val_codice
             colori[o.cfg_opz_codice] = v.cfg_val_colore_hex
+        elif o and r.cfg_cri_valore_libero:
+            scelte[o.cfg_opz_codice] = r.cfg_cri_valore_libero
     if lato == "interno":
         colore = colori.get("COLORE_INTERNO")
     else:
@@ -707,7 +730,24 @@ def nuova_versione(sessione: Session, cfg_cnf_id: uuid.UUID, utente_id: uuid.UUI
     La vecchia resta com'è; diventa `sostituita` quando Preventivi usa la nuova (segna_in_uso).
     I prezzi si ricalcolano con il listino in vigore oggi.
     """
-    vecchia = _configurazione_o_errore(sessione, cfg_cnf_id)
+    return _copia(sessione, _configurazione_o_errore(sessione, cfg_cnf_id), utente_id, nuova_versione=True)
+
+
+def duplica_configurazione(
+    sessione: Session, cfg_cnf_id: uuid.UUID, utente_id: uuid.UUID | None = None
+) -> ConfigurazionePrezzata:
+    """Copia indipendente per "Duplica prodotto" di Preventivi (specifica 03, §6, 07/12/2026).
+
+    Nuova bozza con un nuovo codice e versione 1: stesse scelte, misure, ante, sopraluce e quantità, prezzi
+    ricalcolati sul listino in vigore. Funziona anche da una configurazione in uso o sostituita; l'originale non
+    cambia. Le regole ripartono da zero: un fuori standard va validato di nuovo dall'Ufficio.
+    """
+    return _copia(sessione, _configurazione_o_errore(sessione, cfg_cnf_id), utente_id, nuova_versione=False)
+
+
+def _copia(
+    sessione: Session, vecchia: Configurazione, utente_id: uuid.UUID | None, nuova_versione: bool
+) -> ConfigurazionePrezzata:
     scelte: dict[str, Scelta] = {}
     opzioni = {o.cfg_opz_id: o for o in repository.opzioni_attive(sessione, vecchia.cfg_cnf_cfg_prd_id)}
     valori = {v.cfg_val_id: v for v in repository.valori_attivi(sessione, list(opzioni))}
@@ -730,9 +770,9 @@ def nuova_versione(sessione: Session, cfg_cnf_id: uuid.UUID, utente_id: uuid.UUI
     lavoro = _Lavoro(sessione, dati)
     nuova = Configurazione(
         cfg_cnf_id=uuid.uuid4(),
-        cfg_cnf_codice=vecchia.cfg_cnf_codice,
-        cfg_cnf_versione=repository.ultima_versione(sessione, vecchia.cfg_cnf_codice) + 1,
-        cfg_cnf_precedente_cfg_cnf_id=vecchia.cfg_cnf_id,
+        cfg_cnf_codice=vecchia.cfg_cnf_codice if nuova_versione else _nuovo_codice(sessione),
+        cfg_cnf_versione=repository.ultima_versione(sessione, vecchia.cfg_cnf_codice) + 1 if nuova_versione else 1,
+        cfg_cnf_precedente_cfg_cnf_id=vecchia.cfg_cnf_id if nuova_versione else None,
         cfg_cnf_cfg_prd_id=vecchia.cfg_cnf_cfg_prd_id,
         cfg_cnf_quantita=vecchia.cfg_cnf_quantita,
         cfg_cnf_larghezza_mm=vecchia.cfg_cnf_larghezza_mm,
@@ -836,7 +876,11 @@ def calcola_distinta(sessione: Session, cfg_cnf_id: uuid.UUID) -> list[RigaDisti
             )
         elif r.cfg_cri_valore_libero:
             scelte[codice] = r.cfg_cri_valore_libero
-    g = regole.grandezze(c.cfg_cnf_larghezza_mm, c.cfg_cnf_altezza_mm, scelte)
+    ante = c.cfg_cnf_ante or []
+    g = regole.grandezze(
+        c.cfg_cnf_larghezza_mm, c.cfg_cnf_altezza_mm, scelte, [a["larghezza_mm"] for a in ante] or None,
+        [a["apertura"] for a in ante] if ante else None, c.cfg_cnf_altezza_sopraluce_mm,
+    )
     variabili = {
         "larghezza_m": g["larghezza_mm"] / 1000,
         "altezza_m": g["altezza_mm"] / 1000,

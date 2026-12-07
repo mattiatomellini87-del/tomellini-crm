@@ -99,6 +99,9 @@ export interface Problema {
   regola: string | null;
   gravita: Gravita;
   messaggio: string;
+  opzione?: string | null;
+  /** Passaggio del percorso dove si corregge. */
+  passo?: Passo | null;
 }
 
 export interface EsitoValidazione {

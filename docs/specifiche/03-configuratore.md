@@ -270,6 +270,7 @@ Il PDF dell'offerta lo compone Preventivi. Il Configuratore gli consegna ogni co
 - `valida_fuori_standard(cfg_cnf_id, nota)` — solo ruoli Ufficio e Amministratore, solo per esito `fuori_standard`; porta l'esito a `validata_ufficio`
 - `segna_in_uso(cfg_cnf_id)` — chiamata da Preventivi all'invio; da quel momento la configurazione è bloccata. Rifiuta una configurazione con esito `fuori_standard` non ancora validata.
 - `nuova_versione(cfg_cnf_id)` → `cfg_cnf_id` della nuova versione
+- `duplica_configurazione(cfg_cnf_id, utente_id)` → `ConfigurazionePrezzata` di una copia **indipendente** (per "Duplica prodotto" di Preventivi): nuova bozza con nuovo codice e versione 1, stesse scelte, misure, ante, sopraluce e quantità, prezzi ricalcolati sul listino in vigore. Parte anche da una configurazione in uso o sostituita; l'originale non cambia. Le regole ripartono da zero (un fuori standard va validato di nuovo). Aggiunta il 07/12/2026, ok di Mattia.
 
 ## 7. Eventi pubblicati e ascoltati
 
@@ -499,7 +500,7 @@ Regole della schermata:
 - **Avanti** è sempre attivo; i problemi restano segnati nel riquadro. **Salva** è disattivato finché c'è un problema che blocca (come oggi).
 - Le scelte che una regola vieta si mostrano **disattivate** con il motivo al passaggio del mouse (es. a scomparsa oltre 150 kg).
 - Si parte dai valori predefiniti del prodotto: una finestra standard ha già un prezzo al passaggio 2.
-- "Aggiungi prodotto" in Preventivi apre lo stesso percorso e, al salvataggio, riporta al preventivo con la configurazione scelta (la parte di Preventivi la fa la chat Preventivi).
+- "Aggiungi prodotto" in Preventivi apre lo stesso percorso e, al salvataggio, riporta al preventivo con la configurazione scelta (la parte di Preventivi la fa la chat Preventivi). Aggancio concordato il 07/12/2026: il percorso riceve `?ritorno=<percorso>` (accettato solo se inizia con `/preventivi/`); dopo il salvataggio compare **Aggiungi al preventivo**, che apre `<ritorno>` con `configurazione=<cfg_cnf_id>`. Il pulsante è attivo anche con un fuori standard: il blocco resta all'invio del preventivo.
 - Una configurazione in uso si apre al passaggio 6 in sola lettura, con "Nuova versione".
 
 ### C.3 Come le scelte del percorso diventano dati
@@ -548,3 +549,62 @@ Listino, regole tecniche, agente tecnico, versioni, blocco delle configurazioni 
 
 1. Backend: migrazione con le colonne e i dati di C.4, ante e disegno SVG, test (incluso il controllo che una configurazione salvata prima della revisione si apre e si ricalcola uguale).
 2. Schermate: percorso a 6 passaggi con riquadro laterale; sostituisce la schermata "Configura" attuale (stessi indirizzi).
+
+## Allegato D — Finestra ad arco e disegno (Revisione 2)
+
+> Stato: **APPROVATA** (07/12/2026, Mattia: "va bene così", maggiorazione +50% compresa). Richieste di Mattia del 07/12/2026: finestra ad arco; simbolo di apertura con la punta sul lato maniglia; stesso profilo per ante e sopraluce.
+> Tutte le modifiche sono **aggiunte**: nessuna tabella, colonna o dato esistente si cancella o cambia. Le configurazioni già salvate restano rettangolari e si ricalcolano uguali.
+
+### D.1 Disegno (decisioni di Mattia, 07/12/2026, già nel codice)
+
+- Simbolo di apertura: le linee partono dagli angoli sul lato delle cerniere e **si chiudono sul lato della maniglia**. Ribalta (vasistas): cerniere in basso, punta in alto. Anta-ribalta: entrambi.
+- Ante apribili, ante fisse e sopraluce hanno **lo stesso profilo** (stesso spessore nel disegno).
+
+### D.2 Forma della finestra
+
+Nel passaggio 2 **Forma e misure** si aggiunge la domanda **Forma** (opzione `FORMA`, scelta singola, predefinito rettangolare), con un disegno per ogni valore:
+
+| Valore | Significato |
+|---|---|
+| `RETTANGOLARE` | come oggi |
+| `ARCO_TUTTO_SESTO` | semicerchio in alto: la freccia dell'arco è metà della larghezza |
+| `ARCO_RIBASSATO` | arco più basso: si scrive la **freccia** in mm (opzione `FRECCIA_ARCO`, numero, obbligatoria solo per questo valore) |
+
+L'altezza resta quella totale, misurata nel punto più alto dell'arco. L'arco sta sul **lato alto del telaio**: se c'è un sopraluce, l'arco è sul sopraluce; altrimenti è sulle ante.
+
+### D.3 Regole nuove
+
+| # | Tipo | Condizione | Gravità e messaggio |
+|---|---|---|---|
+| R11 | limite_misura | `ARCO_RIBASSATO` con freccia < 100 mm o > metà della larghezza (nel codice R11, R11B e, per la freccia mancante, R11C) | blocca: "La freccia dell'arco va da 100 mm a metà della larghezza" |
+| R12 | limite_misura | freccia dell'arco ≥ altezza del sopraluce (se c'è) o ≥ altezza − 300 mm (se non c'è) | blocca: "L'arco è più alto della parte che lo contiene: aumenta l'altezza" |
+| R13 | incompatibilita | arco senza sopraluce e un'anta a ribalta o anta-ribalta | blocca: "Un'anta ad arco si apre solo a battente: scegli battente o aggiungi un sopraluce fisso ad arco" |
+| R14 | incompatibilita | arco con `SOPRALUCE` = sopraluce a vasistas | blocca: "Il sopraluce ad arco può essere solo fisso" |
+| R15 | limite_misura | arco con larghezza > 2.000 mm | fuori_standard: "Arco oltre 2.000 mm: serve la validazione dell'Ufficio" (STIMA, da confermare con l'ufficio tecnico) |
+
+Gli avvisi portano al passaggio 2 (forma e misure) o 3 (apertura), come gli altri.
+
+### D.4 Prezzo
+
+Nuove righe nel listino `LIS-2027-01` (si aggiungono, nessun prezzo esistente cambia):
+
+| Valore | Tipo | Importo | Fonte |
+|---|---|---|---|
+| `ARCO_TUTTO_SESTO` | maggiorazione_percentuale | +50% della fornitura | **STIMA**: nei prezzari regionali consultati non c'è una voce per i serramenti centinati |
+| `ARCO_RIBASSATO` | maggiorazione_percentuale | +50% della fornitura | **STIMA**, come sopra |
+
+La superficie per il prezzo al m² resta larghezza × altezza totale (rettangolo che contiene l'arco), come si fa di solito per i centinati.
+
+### D.5 Dati nuovi (solo inserimenti)
+
+- Nessuna colonna nuova: forma e freccia sono opzioni del prodotto (`configuratore.opzioni` / `valori`), salvate nelle righe della configurazione come le altre scelte.
+- Migrazione di soli inserimenti: opzioni `FORMA` (passo misure, valori con descrizione) e `FRECCIA_ARCO` (passo misure, numero in mm); regole R11–R15; prezzi D.4.
+
+### D.6 Disegno ad arco
+
+Il disegno SVG traccia il telaio, il sopraluce o le ante con il lato alto curvo (semicerchio o arco della freccia scritta), con lo stesso profilo di D.1. Sulle ante ad arco si clicca come sulle altre.
+
+### D.7 Domande aperte
+
+1. ~~Maggiorazione dell'arco~~: chiusa il 07/12/2026, +50% approvato da Mattia (resta una STIMA da rivedere con i prezzi AluK).
+2. Limite di 2.000 mm per l'arco (R15): da confermare con l'ufficio tecnico, non blocca l'approvazione.

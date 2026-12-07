@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import {
   Accordion,
   Alert,
+  Anchor,
   Badge,
   Button,
   Card,
@@ -13,6 +14,7 @@ import {
   Group,
   Image,
   Loader,
+  Menu,
   Modal,
   NumberInput,
   Radio,
@@ -31,7 +33,7 @@ import {
 } from "@mantine/core";
 import { useDebouncedValue } from "@mantine/hooks";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { formattaDataOra, formattaEuro } from "../../core/formati";
 import { avvisaErrore, avvisaOk } from "../../core/notifiche";
 import {
@@ -62,6 +64,7 @@ import {
   type ProdottoDettaglio,
   type StatoConfigurazione,
 } from "./api";
+import classi from "./Configura.module.css";
 
 const PER_PAGINA = 50;
 
@@ -242,16 +245,105 @@ function cambiaNumeroAnte(ante: Anta[], n: number): Anta[] {
   });
 }
 
-function ElencoProblemi({ problemi }: { problemi: Problema[] }) {
+function ElencoProblemi({ problemi, onVai }: { problemi: Problema[]; onVai?: (passo: number) => void }) {
   if (problemi.length === 0) return null;
   return (
     <Stack gap={6}>
-      {problemi.map((p, i) => (
-        <Alert key={i} color={GRAVITA[p.gravita]?.colore ?? "gray"} p="xs" title={GRAVITA[p.gravita]?.nome ?? p.gravita}>
-          <Text size="sm">{p.messaggio}</Text>
-        </Alert>
-      ))}
+      {problemi.map((p, i) => {
+        const indice = p.passo ? PASSI.findIndex((x) => x.passo === p.passo) : -1;
+        return (
+          <Alert key={i} color={GRAVITA[p.gravita]?.colore ?? "gray"} p="xs" title={GRAVITA[p.gravita]?.nome ?? p.gravita}>
+            <Text size="sm">{p.messaggio}</Text>
+            {onVai && indice >= 0 && (
+              <Button size="compact-xs" variant="subtle" mt={4} px={0} onClick={() => onVai(indice)}>
+                Correggi in "{PASSI[indice].nome}"
+              </Button>
+            )}
+          </Alert>
+        );
+      })}
     </Stack>
+  );
+}
+
+// Geometria del disegno del backend (configuratore/disegno.py): telaio 70 mm, margine 4% del lato maggiore.
+const TELAIO_MM = 70;
+const SCELTE_ANTA: { etichetta: string; apertura: AperturaAnta; lato: Lato | null }[] = [
+  { etichetta: "Fissa", apertura: "fissa", lato: null },
+  { etichetta: "Battente, cerniere a sinistra", apertura: "battente", lato: "sinistra" },
+  { etichetta: "Battente, cerniere a destra", apertura: "battente", lato: "destra" },
+  { etichetta: "Ribalta (vasistas)", apertura: "ribalta", lato: null },
+  { etichetta: "Anta-ribalta, cerniere a sinistra", apertura: "anta_ribalta", lato: "sinistra" },
+  { etichetta: "Anta-ribalta, cerniere a destra", apertura: "anta_ribalta", lato: "destra" },
+];
+
+/** Disegno con le ante cliccabili: un clic su un'anta apre il menu per sceglierne l'apertura (Allegato C, C.2). */
+function DisegnoCliccabile({
+  svg,
+  larghezza,
+  altezza,
+  ante,
+  vista,
+  altezzaMassima,
+  disabilitato,
+  onScegli,
+}: {
+  svg: string;
+  larghezza: number;
+  altezza: number;
+  ante: Anta[];
+  vista: "interno" | "esterno";
+  altezzaMassima: number;
+  disabilitato: boolean;
+  onScegli: (indice: number, apertura: AperturaAnta, lato: Lato | null) => void;
+}) {
+  const margine = Math.max(larghezza, altezza) * 0.04;
+  const larghezzaVista = larghezza + 2.5 * margine;
+  const altezzaVista = altezza + 2.5 * margine;
+  const larghezze = ante.map((a) => a.larghezza_mm ?? larghezza / ante.length);
+  const totale = larghezze.reduce((x, y) => x + y, 0) || larghezza;
+  const scala = (larghezza - 2 * TELAIO_MM) / totale;
+  // Dall'esterno le ante sono specchiate: la prima a sinistra è l'ultima vista dall'interno.
+  const ordine = vista === "interno" ? ante.map((_, i) => i) : ante.map((_, i) => ante.length - 1 - i);
+  let x = TELAIO_MM;
+  const zone = ordine.map((i) => {
+    const w = larghezze[i] * scala;
+    const zona = { indice: i, left: ((x + margine) / larghezzaVista) * 100, width: (w / larghezzaVista) * 100 };
+    x += w;
+    return zona;
+  });
+  const top = ((TELAIO_MM + margine) / altezzaVista) * 100;
+  const height = ((altezza - 2 * TELAIO_MM) / altezzaVista) * 100;
+
+  return (
+    <div style={{ position: "relative", width: "100%", maxWidth: (altezzaMassima * larghezzaVista) / altezzaVista, margin: "0 auto" }}>
+      <img src={urlDisegno(svg)} alt={`Disegno della finestra, vista ${vista}`} style={{ width: "100%", display: "block" }} />
+      {!disabilitato &&
+        zone.map((z) => (
+          <Menu key={z.indice} withinPortal position="bottom" shadow="md">
+            <Menu.Target>
+              <UnstyledButton
+                aria-label={`Anta ${z.indice + 1}: cambia l'apertura`}
+                title={`Anta ${z.indice + 1}: clic per cambiare l'apertura`}
+                className={classi.antaCliccabile}
+                style={{ position: "absolute", left: `${z.left}%`, width: `${z.width}%`, top: `${top}%`, height: `${height}%`, borderRadius: 4 }}
+              />
+            </Menu.Target>
+            <Menu.Dropdown>
+              <Menu.Label>Anta {z.indice + 1} (vista dall'interno)</Menu.Label>
+              {SCELTE_ANTA.map((x) => {
+                const attuale = ante[z.indice];
+                const scelta = attuale.apertura === x.apertura && (attuale.lato ?? null) === x.lato;
+                return (
+                  <Menu.Item key={x.etichetta} onClick={() => onScegli(z.indice, x.apertura, x.lato)} fw={scelta ? 700 : undefined}>
+                    {x.etichetta}
+                  </Menu.Item>
+                );
+              })}
+            </Menu.Dropdown>
+          </Menu>
+        ))}
+    </div>
   );
 }
 
@@ -435,10 +527,23 @@ function Domanda({
   );
 }
 
+/** Indirizzo di ritorno al preventivo (specifica 03, C.2): accettato solo dentro il modulo Preventivi. */
+function ritornoValido(valore: string | null): string | null {
+  return valore && valore.startsWith("/preventivi/") && !valore.startsWith("//") ? valore : null;
+}
+
+/** Indirizzo del preventivo con la configurazione da aggiungere. */
+function urlRitorno(ritorno: string, cfgId: string): string {
+  return `${ritorno}${ritorno.includes("?") ? "&" : "?"}configurazione=${encodeURIComponent(cfgId)}`;
+}
+
 /** Schermata "Configura": percorso a 6 passaggi con disegno e prezzo sempre visibili. */
 export function Configura() {
   const { id } = useParams();
   const naviga = useNavigate();
+  const [parametri] = useSearchParams();
+  const ritorno = ritornoValido(parametri.get("ritorno"));
+  const coda = ritorno ? `?ritorno=${encodeURIComponent(ritorno)}` : "";
   const qc = useQueryClient();
 
   const { data: salvata, error: erroreSalvata } = useQuery({
@@ -539,7 +644,7 @@ export function Configura() {
     onSuccess: (c) => {
       avvisaOk(`Configurazione ${c.codice} salvata`);
       aggiorna();
-      if (!salvata) naviga(`/configuratore/configurazioni/${c.id}`, { replace: true });
+      if (!salvata) naviga(`/configuratore/configurazioni/${c.id}${coda}`, { replace: true });
     },
     onError: avvisaErrore,
   });
@@ -549,7 +654,7 @@ export function Configura() {
       avvisaOk(`Creata la versione ${c.versione}`);
       aggiorna();
       setPasso(0);
-      naviga(`/configuratore/configurazioni/${c.id}`);
+      naviga(`/configuratore/configurazioni/${c.id}${coda}`);
     },
     onError: avvisaErrore,
   });
@@ -565,6 +670,8 @@ export function Configura() {
   const domande = (p: string) =>
     (prodotto?.opzioni ?? [])
       .filter((o) => o.passo === p && o.visibile && !SPECIALI.has(o.codice))
+      // La freccia si chiede solo per l'arco ribassato (Allegato D).
+      .filter((o) => o.codice !== "FRECCIA_ARCO" || scelte.FORMA?.[0] === "ARCO_RIBASSATO")
       .map((o) => <Domanda key={o.id} opzione={o} scelte={scelte} testi={testi} setScelte={setScelte} setTesti={setTesti} disabilitato={disabilitato} />);
 
   const sommaAnte = ante.reduce((s, a) => s + (a.larghezza_mm ?? 0), 0);
@@ -865,8 +972,22 @@ export function Configura() {
               Nuova versione
             </Button>
           )}
+          {ritorno && salvata && (
+            <Button color="green" onClick={() => naviga(urlRitorno(ritorno, salvata.id))}>
+              Aggiungi al preventivo
+            </Button>
+          )}
         </Group>
       </Group>
+
+      {ritorno && (
+        <Alert color="green" variant="light" mb="md">
+          Stai configurando un prodotto per un preventivo. Salva la configurazione, poi usa "Aggiungi al preventivo".{" "}
+          <Anchor component={Link} to={ritorno} size="sm">
+            Torna al preventivo senza aggiungere
+          </Anchor>
+        </Alert>
+      )}
 
       {salvata && !modificabile && (
         <Alert color="blue" mb="md">
@@ -921,7 +1042,29 @@ export function Configura() {
                   ]}
                 />
               </Group>
-              {disegnoUrl ? <Image src={disegnoUrl} alt={`Disegno della finestra, vista ${vista}`} mah={280} fit="contain" /> : <Text c="dimmed" size="sm">Scegli il prodotto e le misure.</Text>}
+              {calcolo ? (
+                <>
+                  <DisegnoCliccabile
+                    svg={vista === "interno" ? calcolo.disegno_interno : calcolo.disegno_esterno}
+                    larghezza={datiStabili?.larghezza_mm ?? (Number(larghezza) || 1)}
+                    altezza={datiStabili?.altezza_mm ?? (Number(altezza) || 1)}
+                    ante={ante}
+                    vista={vista}
+                    altezzaMassima={280}
+                    disabilitato={!modificabile}
+                    onScegli={(i, apertura, lato) => aggiornaAnta(i, { apertura, lato })}
+                  />
+                  {modificabile && (
+                    <Text size="xs" c="dimmed" ta="center" mt={4}>
+                      Clicca un'anta sul disegno per cambiarne l'apertura.
+                    </Text>
+                  )}
+                </>
+              ) : (
+                <Text c="dimmed" size="sm">
+                  Scegli il prodotto e le misure.
+                </Text>
+              )}
             </Card>
             <Card withBorder>
               <Group justify="space-between">
@@ -977,7 +1120,7 @@ export function Configura() {
                     Nessun problema trovato.
                   </Text>
                 ) : (
-                  <ElencoProblemi problemi={calcolo.validazione.problemi} />
+                  <ElencoProblemi problemi={calcolo.validazione.problemi} onVai={modificabile ? setPasso : undefined} />
                 )}
               </Card>
             )}

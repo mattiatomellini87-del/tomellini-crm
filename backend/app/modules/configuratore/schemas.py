@@ -181,6 +181,9 @@ class Problema(BaseModel):
     regola: str | None = None
     gravita: Gravita
     messaggio: str
+    # Opzione interessata e passaggio del percorso dove si corregge (Allegato C, C.1).
+    opzione: str | None = None
+    passo: PassoPercorso | None = None
 
 
 class EsitoValidazione(BaseModel):
