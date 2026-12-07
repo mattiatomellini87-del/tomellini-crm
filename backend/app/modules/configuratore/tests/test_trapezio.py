@@ -13,13 +13,13 @@ def _messaggi(esito):
     return {p.messaggio for p in esito.problemi}
 
 
-def test_trapezio_buono_maggiorazione_30(sessione, dati):
+def test_trapezio_buono_maggiorazione_50(sessione, dati):
     base = service.calcola_prezzo(sessione, dati(ante=DUE_BATTENTI))
     trapezio = dati(ante=DUE_BATTENTI, scelte=TRAPEZIO, testi={"ALTEZZA_MINORE": "1000"})
     esito = service.valida_configurazione(sessione, trapezio)
     assert not esito.bloccante, esito.problemi
     prezzo = service.calcola_prezzo(sessione, trapezio)
-    assert any("30" in v.calcolo for v in prezzo.voci)
+    assert any(v.calcolo.startswith("50") for v in prezzo.voci)
     assert prezzo.prezzo_unitario > base.prezzo_unitario
     assert "<path" in service.anteprima(sessione, trapezio).disegno_interno
 

@@ -611,7 +611,7 @@ Il disegno SVG traccia il telaio, il sopraluce o le ante con il lato alto curvo 
 
 ## Allegato E — Finestra a trapezio (Revisione 3)
 
-> Stato: **APPROVATA** (07/12/2026, Mattia: "perfetto", maggiorazione +30% compresa). Richiesta di Mattia del 07/12/2026: finestre a forma di trapezio.
+> Stato: **APPROVATA** (07/12/2026, Mattia: "perfetto"; maggiorazione portata a +50% lo stesso giorno). Richiesta di Mattia del 07/12/2026: finestre a forma di trapezio.
 > Tutte le modifiche sono **aggiunte**, come nell'Allegato D: nessuna colonna nuova, le configurazioni salvate non cambiano.
 
 ### E.1 Forma
@@ -640,7 +640,7 @@ Come per l'arco, se c'è un sopraluce l'inclinazione sta sul sopraluce; altrimen
 
 | Valore | Tipo | Importo | Fonte |
 |---|---|---|---|
-| `TRAPEZIO` | maggiorazione_percentuale | +30% della fornitura | **STIMA**: meno dell'arco, perché i profili si tagliano dritti e non si curvano; nei prezzari regionali consultati non c'è una voce |
+| `TRAPEZIO` | maggiorazione_percentuale | +50% della fornitura (era +30%; portato a +50% come l'arco da Mattia il 07/12/2026) | **STIMA**: nei prezzari regionali consultati non c'è una voce |
 
 Superficie per il prezzo al m²: larghezza × altezza maggiore (il rettangolo che contiene il trapezio), come per l'arco.
 
@@ -651,5 +651,5 @@ Superficie per il prezzo al m²: larghezza × altezza maggiore (il rettangolo ch
 
 ### E.5 Domande aperte
 
-1. ~~Maggiorazione per il trapezio~~: chiusa il 07/12/2026, +30% approvato da Mattia (resta una STIMA da rivedere con i prezzi AluK).
+1. ~~Maggiorazione per il trapezio~~: chiusa il 07/12/2026: +50% come l'arco, deciso da Mattia (resta una STIMA da rivedere con i prezzi AluK).
 2. Limite di 45° (R21): da confermare con l'ufficio tecnico, non blocca.
