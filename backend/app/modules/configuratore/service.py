@@ -440,7 +440,9 @@ class _Lavoro:
     def descrizione(self) -> str:
         p, d = self.prodotto, self.dati
         parti: dict[str, list[str]] = {}
-        for opzione, _cod, testo in self.righe_scelte():
+        for opzione, cod, testo in self.righe_scelte():
+            if opzione.codice in prezzi.OPZIONI_COMPLEMENTI and cod in ("NESSUNA", "NESSUNO"):
+                continue  # un complemento non scelto non va nella descrizione del preventivo
             parti.setdefault(opzione.nome, []).append(testo)
         dettagli = " · ".join(f"{nome}: {', '.join(valori)}" for nome, valori in parti.items())
         misure = f"Misure: L {d.larghezza_mm:,} × H {d.altezza_mm:,} mm".replace(",", ".")
