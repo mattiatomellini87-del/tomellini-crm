@@ -8,6 +8,8 @@ import { Elenco as ElencoAnagrafiche } from "./modules/anagrafiche/Elenco";
 import { Importa as ImportaAnagrafiche } from "./modules/anagrafiche/Importa";
 import { Scheda as SchedaSoggetto } from "./modules/anagrafiche/Scheda";
 import { Accesso } from "./modules/core/Accesso";
+import { Catalogo } from "./modules/configuratore/Catalogo";
+import { Configura, Configurazioni } from "./modules/configuratore/Configura";
 import { Elenco as ElencoPreventivi } from "./modules/preventivi/Elenco";
 import { Scheda as SchedaPreventivo } from "./modules/preventivi/Scheda";
 import { TestiModello } from "./modules/preventivi/TestiModello";
@@ -36,7 +38,10 @@ export function App() {
         <Route path="/anagrafiche/da-abbinare" element={<DaAbbinare />} />
         <Route path="/anagrafiche/importa" element={<ImportaAnagrafiche />} />
         <Route path="/anagrafiche/:id" element={<SchedaSoggetto />} />
-        <Route path="/configuratore/*" element={<PaginaInArrivo titolo="Configuratore" />} />
+        <Route path="/configuratore" element={<Configurazioni />} />
+        <Route path="/configuratore/nuova" element={<Configura key="nuova" />} />
+        <Route path="/configuratore/configurazioni/:id" element={<Configura />} />
+        <Route path="/configuratore/catalogo" element={<Catalogo />} />
         <Route path="/preventivi" element={<ElencoPreventivi />} />
         <Route path="/preventivi/testi-modello" element={<TestiModello />} />
         <Route path="/preventivi/:id" element={<SchedaPreventivo />} />
