@@ -1,6 +1,6 @@
 # Modulo Configuratore — Specifica
 
-> Stato: APPROVATA (06/12/2026) · Revisione 1 (percorso guidato, Allegato C): BOZZA del 07/12/2026
+> Stato: APPROVATA (06/12/2026) · Revisione 1 (percorso guidato, Allegato C): APPROVATA il 07/12/2026
 > Codice modulo: `cfg` · Schema Postgres: `configuratore`
 > Regole del modulo: `backend/app/modules/configuratore/CLAUDE.md`
 > Dipende da: `core`, `anagrafiche`
@@ -215,7 +215,7 @@ Distinta valorizzata della singola configurazione (copia bloccata con la configu
 ## 4. Schermate e funzionamento
 
 ### 4.1 Configurare un prodotto
-> Dal 07/12/2026 (in BOZZA): la schermata diventa un percorso guidato a 6 passaggi, vedi **Allegato C**. I punti qui sotto restano validi.
+> Dal 07/12/2026 (revisione 1, APPROVATA): la schermata diventa un percorso guidato a 6 passaggi, vedi **Allegato C**. I punti qui sotto restano validi.
 
 1. Si sceglie la categoria e il prodotto.
 2. Si inseriscono quantità, larghezza e altezza.
@@ -298,8 +298,9 @@ Ascoltati: nessuno.
 - 04/12/2026 — L'agente tecnico parte solo in automatico a ogni salvataggio; nessun pulsante di ricalcolo (scelta di Mattia).
 - 04/12/2026 — I tempi di riferimento per stimare le ore stanno in `agenti_ia.tempi_riferimento` (scelta di Mattia nella chat [08]); la distinta del prodotto nel Configuratore ha la precedenza sulla stima.
 
-- 07/12/2026 — Mattia chiede di rifare la schermata del configuratore sul modello del percorso di finestre.com (passaggi, prezzo sempre visibile, disegno). Si riprogetta **aggiungendo**: tabelle, colonne e dati esistenti restano. Proposta nell'Allegato C (BOZZA).
+- 07/12/2026 — Mattia chiede di rifare la schermata del configuratore sul modello del percorso di finestre.com (passaggi, prezzo sempre visibile, disegno). Si riprogetta **aggiungendo**: tabelle, colonne e dati esistenti restano. Proposta nell'Allegato C.
 - 07/12/2026 — Allegato C: si procede senza le schermate di finestre.com (percorso ricostruito dalle loro pagine prodotto); nel riquadro laterale solo il prezzo IVA esclusa (scelte di Mattia).
+- 07/12/2026 — Revisione 1 (Allegato C) APPROVATA da Mattia.
 
 ## 9. Domande aperte
 
@@ -468,7 +469,7 @@ Correzioni: portafinestra +0,5 h officina e +1 h cantiere; ogni m² oltre 2,5 m�
 
 ## Allegato C — Percorso guidato di configurazione (Revisione 1)
 
-> Stato: **BOZZA** (07/12/2026). Richiesta di Mattia: configuratore "uguale al sito finestre.com".
+> Stato: **APPROVATA** (07/12/2026). Richiesta di Mattia: configuratore "uguale al sito finestre.com".
 > Riferimento: il percorso descritto nelle pagine prodotto di finestre.com (materiale, colori, dimensioni e aperture, vetri e opzioni, ordine). Si prende il **percorso**, non il marchio, i testi o la grafica: schermate con grafica e testi Tomellini.
 > Tutte le modifiche sono **aggiunte**: nessuna tabella, colonna o dato esistente si cancella o cambia. Le configurazioni già salvate restano valide e si aprono nella nuova schermata.
 
