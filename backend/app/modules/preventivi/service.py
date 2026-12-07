@@ -352,6 +352,16 @@ def leggi_configurazione(sessione: Session, cfg_cnf_id: uuid.UUID) -> Configuraz
     return cfg
 
 
+def duplica_configurazione(sessione: Session, cfg_cnf_id: uuid.UUID, utente_id: uuid.UUID | None = None) -> ConfigurazionePrezzata:
+    """"Duplica prodotto": copia indipendente della configurazione (nuovo codice), da mettere nella riga copiata."""
+    try:
+        return configuratore.duplica_configurazione(sessione, cfg_cnf_id, utente_id)
+    except configuratore.NonTrovato as e:
+        raise NonTrovato(str(e)) from e
+    except configuratore.ErroreConfiguratore as e:
+        raise ErrorePreventivi(str(e)) from e
+
+
 def cerca_preventivi(sessione: Session, filtri: FiltriPreventivi | None = None) -> list[PreventivoInfo]:
     f = filtri or FiltriPreventivi()
     trovati = repository.cerca(

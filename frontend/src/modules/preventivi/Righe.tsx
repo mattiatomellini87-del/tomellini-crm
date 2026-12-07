@@ -26,6 +26,7 @@ import { avvisaErrore, avvisaOk } from "../../core/notifiche";
 import {
   apriNelConfiguratore,
   configuraNuovo,
+  duplicaConfigurazione,
   elencoConfigurazioni,
   leggiConfigurazione,
   puoConfigurare,
@@ -241,10 +242,30 @@ export function Righe({ versione, modificabile }: { versione: Versione; modifica
     setRighe(righe.filter((_, j) => j !== i));
     setModificate(true);
   };
-  const duplica = (i: number) => {
-    setRighe([...righe.slice(0, i + 1), { ...righe[i] }, ...righe.slice(i + 1)]);
+  const inserisciDopo = (i: number, r: DatiRiga) => {
+    setRighe((attuali) => [...attuali.slice(0, i + 1), r, ...attuali.slice(i + 1)]);
     setModificate(true);
   };
+  // Un prodotto configurato si copia con una configurazione propria (nuovo codice): la copia si modifica da sola.
+  const duplicaProdotto = useMutation({
+    mutationFn: (i: number) => duplicaConfigurazione(righe[i].configurazione_id!).then((c) => ({ i, c })),
+    onSuccess: ({ i, c }) => {
+      const r = righe[i];
+      setConfigurazioni((x) => ({ ...x, [c.id]: c }));
+      const stessoListino = numero(r.prezzo_listino) === numero(c.prezzo_unitario_listino);
+      inserisciDopo(i, {
+        ...r,
+        configurazione_id: c.id,
+        codice: c.codice,
+        prezzo_listino: numero(c.prezzo_unitario_listino),
+        prezzo_unitario: stessoListino ? r.prezzo_unitario : numero(c.prezzo_unitario_listino),
+      });
+      avvisaOk(`Prodotto duplicato come ${c.codice}: salva le righe`);
+    },
+    onError: avvisaErrore,
+  });
+  const duplica = (i: number) =>
+    righe[i].tipo === "prodotto_configurato" && righe[i].configurazione_id ? duplicaProdotto.mutate(i) : inserisciDopo(i, { ...righe[i] });
   const aggiungiConfigurazione = (c: Configurazione) => {
     setConfigurazioni((x) => ({ ...x, [c.id]: c }));
     setRighe(conConfigurazione(righe, c));
@@ -469,11 +490,14 @@ export function Righe({ versione, modificabile }: { versione: Versione; modifica
                 <ActionIcon variant="subtle" color="gray" aria-label="Togli riga" onClick={() => togli(i)}>
                   ✕
                 </ActionIcon>
-                {r.tipo !== "prodotto_configurato" && (
-                  <Button size="compact-xs" variant="subtle" onClick={() => duplica(i)}>
-                    Duplica
-                  </Button>
-                )}
+                <Button
+                  size="compact-xs"
+                  variant="subtle"
+                  loading={duplicaProdotto.isPending && duplicaProdotto.variables === i}
+                  onClick={() => duplica(i)}
+                >
+                  Duplica
+                </Button>
               </Stack>
             </Group>
           </Paper>

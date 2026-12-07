@@ -110,6 +110,12 @@ def configurazione(cfg_cnf_id: uuid.UUID, sessione: Sessione, _u: Operatore):
     return _esegui(service.leggi_configurazione, sessione, cfg_cnf_id)
 
 
+@router.post("/configurazioni/{cfg_cnf_id}/duplica", response_model=ConfigurazionePrezzata, status_code=status.HTTP_201_CREATED)
+def duplica_configurazione(cfg_cnf_id: uuid.UUID, sessione: Sessione, utente: Operatore):
+    """"Duplica prodotto" su una riga: la copia ha una configurazione propria, modificabile senza toccare l'originale."""
+    return _esegui(service.duplica_configurazione, sessione, cfg_cnf_id, utente.id)
+
+
 # ---------- Preventivi ----------
 
 
