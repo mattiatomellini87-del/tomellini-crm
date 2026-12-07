@@ -299,12 +299,11 @@ Ascoltati: nessuno.
 - 04/12/2026 — I tempi di riferimento per stimare le ore stanno in `agenti_ia.tempi_riferimento` (scelta di Mattia nella chat [08]); la distinta del prodotto nel Configuratore ha la precedenza sulla stima.
 
 - 07/12/2026 — Mattia chiede di rifare la schermata del configuratore sul modello del percorso di finestre.com (passaggi, prezzo sempre visibile, disegno). Si riprogetta **aggiungendo**: tabelle, colonne e dati esistenti restano. Proposta nell'Allegato C (BOZZA).
+- 07/12/2026 — Allegato C: si procede senza le schermate di finestre.com (percorso ricostruito dalle loro pagine prodotto); nel riquadro laterale solo il prezzo IVA esclusa (scelte di Mattia).
 
 ## 9. Domande aperte
 
 1. Codici profilo AluK e prezzi d'acquisto dei materiali, per compilare la distinta (oggi vuota: l'agente stima). Non blocca: si aggiungono come dati quando ci sono.
-2. (Allegato C) Il configuratore di finestre.com non è stato visto dal vivo: funziona solo nel browser e dal nostro ambiente il sito non si apre. Il percorso è ricostruito dalle loro pagine prodotto. Se Mattia manda le schermate, si allinea l'Allegato C prima dell'approvazione.
-3. (Allegato C) Il prezzo si mostra IVA esclusa (l'IVA la calcola Preventivi). Serve anche un'indicazione IVA inclusa (10% o 22%) nel riquadro laterale?
 
 ---
 
