@@ -1,11 +1,13 @@
 """Disegno SVG della finestra (specifica 03, Allegato C, C.1 e C.6). Funzioni pure, senza database.
 
 Il disegno è in proporzione alle misure: telaio, ante con il simbolo di apertura, maniglia, sopraluce o
-sottoluce. Simboli di apertura (vista dall'interno): la punta del triangolo indica il lato delle cerniere;
-battente = triangolo con la punta sul lato cerniere, ribalta = triangolo con la punta in basso,
-anta-ribalta = entrambi. Dall'esterno il disegno è specchiato.
+sottoluce. Simboli di apertura (vista dall'interno): la punta del triangolo indica il lato della maniglia
+(Mattia, 07/12/2026); battente = linee che partono dagli angoli sul lato cerniere e si chiudono sul lato
+maniglia, ribalta = punta in alto (cerniere in basso), anta-ribalta = entrambi. Dall'esterno il disegno è
+specchiato. Ante e sopraluce hanno lo stesso profilo (ANTA_MM), fisse comprese (Mattia, 07/12/2026).
 """
 
+import math
 from dataclasses import dataclass
 from xml.sax.saxutils import escape
 
@@ -37,15 +39,40 @@ def svg(
     sopraluce: str | None = None,
     altezza_sopraluce_mm: int | None = None,
     lato_vista: str = "interno",
+    freccia_arco_mm: float | None = None,
 ) -> str:
-    """Restituisce l'SVG. sopraluce: None, "sopra_fisso", "sopra_vasistas" o "sotto_fisso"."""
+    """Restituisce l'SVG. sopraluce: None, "sopra_fisso", "sopra_vasistas" o "sotto_fisso".
+
+    freccia_arco_mm: finestra ad arco (Allegato D), il lato alto è un arco con questa freccia (metà della
+    larghezza = tutto sesto). Le parti in alto (telaio, sopraluce o ante, vetri) seguono archi concentrici.
+    """
     colore = colore or "#F1ECE1"
     linea = "#E8E8E8" if _scuro(colore) else "#2B2B2B"
     spessore = max(larghezza_mm, altezza_mm) / 220
     margine = max(larghezza_mm, altezza_mm) * 0.04
     parti: list[str] = []
+    freccia = float(freccia_arco_mm) if freccia_arco_mm and 0 < freccia_arco_mm < altezza_mm else None
+    if freccia:
+        freccia = min(freccia, larghezza_mm / 2)
+        raggio = (larghezza_mm ** 2 / 4 + freccia ** 2) / (2 * freccia)
+        centro_x = larghezza_mm / 2
 
-    def rett(x, y, w, h, riempi, tratto=linea, extra=""):
+    def y_arco(x, y):
+        """Punto più alto ammesso a quella x per un elemento che parte da y (arco concentrico a quello esterno)."""
+        if not freccia or y >= freccia:
+            return y
+        r = raggio - y
+        return max(y, raggio - math.sqrt(max(0.0, r * r - (x - centro_x) ** 2)))
+
+    def rett(x, y, w, h, riempi, tratto=linea, extra="", arco=True):
+        if arco and freccia and y < freccia:
+            r = raggio - y
+            ys, yd = y_arco(x, y), y_arco(x + w, y)
+            parti.append(
+                f'<path d="M{x:.1f} {y + h:.1f} L{x:.1f} {ys:.1f} A{r:.1f} {r:.1f} 0 0 1 {x + w:.1f} {yd:.1f} '
+                f'L{x + w:.1f} {y + h:.1f} Z" fill="{riempi}" stroke="{tratto}" stroke-width="{spessore:.2f}" {extra}/>'
+            )
+            return
         parti.append(
             f'<rect x="{x:.1f}" y="{y:.1f}" width="{max(w, 0):.1f}" height="{max(h, 0):.1f}" fill="{riempi}" '
             f'stroke="{tratto}" stroke-width="{spessore:.2f}" {extra}/>'
@@ -71,12 +98,17 @@ def svg(
         else:
             y_luce, h_luce = altezza_mm - altezza_sopraluce_mm, altezza_sopraluce_mm
             h0 = altezza_mm - altezza_sopraluce_mm
-        rett(TELAIO_MM, y_luce + TELAIO_MM, larghezza_mm - 2 * TELAIO_MM, h_luce - 1.5 * TELAIO_MM, vetro)
+        # Il sopraluce ha lo stesso profilo delle ante.
+        ly = y_luce + (TELAIO_MM if sopraluce.startswith("sopra") else TELAIO_MM / 2)
+        lh = h_luce - 1.5 * TELAIO_MM
+        rett(TELAIO_MM, ly, larghezza_mm - 2 * TELAIO_MM, lh, colore)
+        xa, xb = TELAIO_MM + ANTA_MM, larghezza_mm - TELAIO_MM - ANTA_MM
+        ya, yb = ly + ANTA_MM, ly + lh - ANTA_MM
+        rett(xa, ya, xb - xa, yb - ya, vetro)
         if sopraluce == "sopra_vasistas":
-            xa, xb = TELAIO_MM, larghezza_mm - TELAIO_MM
-            ya, yb = y_luce + TELAIO_MM, y_luce + h_luce - TELAIO_MM / 2
-            segmento(xa, ya, (xa + xb) / 2, yb)
-            segmento(xb, ya, (xa + xb) / 2, yb)
+            # Cerniere in basso, punta in alto.
+            segmento(xa, yb, (xa + xb) / 2, y_arco((xa + xb) / 2, ya))
+            segmento(xb, yb, (xa + xb) / 2, y_arco((xa + xb) / 2, ya))
         # Traverso tra luce e finestra.
         y_trav = y0 if sopraluce.startswith("sopra") else h0
         rett(0, y_trav - TELAIO_MM / 2, larghezza_mm, TELAIO_MM, colore)
@@ -100,7 +132,7 @@ def svg(
     for anta in elenco:
         w = anta.larghezza_mm * scala
         apribile = anta.apertura != "fissa"
-        bordo = ANTA_MM if apribile else ANTA_MM / 3
+        bordo = ANTA_MM
         rett(x, y_in, w, h_in, colore)
         vx, vy, vw, vh = x + bordo, y_in + bordo, w - 2 * bordo, h_in - 2 * bordo
         rett(vx, vy, vw, vh, vetro)
@@ -108,16 +140,18 @@ def svg(
         if anta.apertura in ("battente", "anta_ribalta") and anta.lato in ("sinistra", "destra"):
             cerniera_x = vx if anta.lato == "sinistra" else vx + vw
             maniglia_x = vx + vw if anta.lato == "sinistra" else vx
-            segmento(maniglia_x, vy, cerniera_x, vy + vh / 2, tratteggio)
-            segmento(maniglia_x, vy + vh, cerniera_x, vy + vh / 2, tratteggio)
+            segmento(cerniera_x, y_arco(cerniera_x, vy), maniglia_x, vy + vh / 2, tratteggio)
+            segmento(cerniera_x, vy + vh, maniglia_x, vy + vh / 2, tratteggio)
             # Maniglia sul lato opposto alle cerniere.
             mx = x + (w - bordo / 2 - bordo * 0.18 if anta.lato == "sinistra" else bordo / 2 - bordo * 0.18)
-            rett(mx, y_in + h_in / 2 - bordo * 1.2, bordo * 0.36, bordo * 2.4, linea)
+            rett(mx, y_in + h_in / 2 - bordo * 1.2, bordo * 0.36, bordo * 2.4, linea, arco=False)
         if anta.apertura in ("ribalta", "anta_ribalta"):
-            segmento(vx, vy, vx + vw / 2, vy + vh, tratteggio)
-            segmento(vx + vw, vy, vx + vw / 2, vy + vh, tratteggio)
+            punta = y_arco(vx + vw / 2, vy)
+            segmento(vx, vy + vh, vx + vw / 2, punta, tratteggio)
+            segmento(vx + vw, vy + vh, vx + vw / 2, punta, tratteggio)
             if anta.apertura == "ribalta":
-                rett(x + w / 2 - bordo * 1.2, y_in + bordo / 2 - bordo * 0.18, bordo * 2.4, bordo * 0.36, linea)
+                rett(x + w / 2 - bordo * 1.2, punta - bordo / 2 - bordo * 0.18, bordo * 2.4, bordo * 0.36, linea,
+                     arco=False)
         if not apribile:
             dimensione = min(vw, vh) * 0.12
             parti.append(

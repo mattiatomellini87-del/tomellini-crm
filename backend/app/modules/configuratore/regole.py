@@ -7,7 +7,10 @@ che la condizione stessa è il problema (es. una misura oltre il limite).
 Condizione: {chiave: atteso, ...}, vera se tutte le chiavi sono vere. Le chiavi sono:
 - il codice di un'opzione (es. "APERTURA"): si confronta il codice del valore scelto;
 - una grandezza calcolata: larghezza_mm, altezza_mm, numero_ante, larghezza_anta_mm, superficie_mq,
-  peso_anta_kg (stimato con il parametro "stima_peso" dell'effetto della regola).
+  peso_anta_kg (stimato con il parametro "stima_peso" dell'effetto della regola);
+  per la finestra ad arco (Allegato D): freccia_arco_mm, arco_sulle_ante (1 senza sopraluce in alto),
+  arco_margine_larghezza_mm (metà larghezza − freccia), arco_margine_altezza_mm (altezza della parte ad arco
+  − freccia), ante_ribalta (ante a ribalta o anta-ribalta). Senza arco queste grandezze sono vuote.
 `atteso` può essere un valore (uguale), una lista (uno tra) o un dizionario di operatori:
 ">", ">=", "<", "<=", "=", "!=", "in", "non_in", "contiene", "non_contiene", "fuori" ([min, max]).
 
@@ -34,6 +37,12 @@ from app.modules.configuratore.schemas import (
 )
 
 ANTE = re.compile(r"^ANTE_(\d+)$")
+ARCHI = ("ARCO_TUTTO_SESTO", "ARCO_RIBASSATO")
+SOPRALUCE_IN_ALTO = ("SOPRALUCE_FISSO", "SOPRALUCE_VASISTAS")
+SOTTOLUCE = ("SOTTOLUCE_FISSO",)
+SPAZIO_SOTTO_ARCO_MM = 300  # parte dritta minima sotto l'arco, se l'arco è sulle ante (Allegato D, R12)
+# Grandezze che si correggono in un'opzione: l'avviso porta al passaggio di quell'opzione.
+GRANDEZZE_OPZIONE = {"ante_ribalta": "APERTURA"}
 
 
 @dataclass
@@ -75,9 +84,57 @@ def numero_ante(tipologia: str | None) -> int:
     return int(trovato.group(1)) if trovato else 1
 
 
+def freccia_arco(larghezza_mm: int, scelte: dict[str, Any]) -> Decimal | None:
+    """Freccia dell'arco in mm: metà larghezza per il tutto sesto, quella scritta per il ribassato."""
+    forma = scelte.get("FORMA")
+    if forma == "ARCO_TUTTO_SESTO":
+        return Decimal(larghezza_mm) / 2
+    if forma == "ARCO_RIBASSATO":
+        try:
+            return Decimal(str(scelte.get("FRECCIA_ARCO"))) if scelte.get("FRECCIA_ARCO") is not None else None
+        except InvalidOperation:
+            return None
+    return None
+
+
+def _grandezze_arco(
+    larghezza_mm: int, altezza_mm: int, scelte: dict[str, Any], aperture_ante: list[str] | None,
+    altezza_sopraluce_mm: int | None,
+) -> dict[str, Decimal | None]:
+    if aperture_ante is not None:
+        ribalta = sum(1 for a in aperture_ante if a in ("ribalta", "anta_ribalta"))
+    else:
+        ribalta = numero_ante(scelte.get("TIPOLOGIA")) if scelte.get("APERTURA") in ("ANTA_RIBALTA", "VASISTAS") else 0
+    vuote = dict.fromkeys(
+        ("freccia_arco_mm", "arco_sulle_ante", "arco_margine_larghezza_mm", "arco_margine_altezza_mm"), None
+    )
+    freccia = freccia_arco(larghezza_mm, scelte)
+    if scelte.get("FORMA") not in ARCHI:
+        return {**vuote, "ante_ribalta": Decimal(ribalta)}
+    luce = scelte.get("SOPRALUCE")
+    sulle_ante = luce not in SOPRALUCE_IN_ALTO
+    if sulle_ante:
+        sotto = altezza_sopraluce_mm if luce in SOTTOLUCE and altezza_sopraluce_mm else 0
+        contenitore = Decimal(altezza_mm - sotto - SPAZIO_SOTTO_ARCO_MM)
+    else:
+        contenitore = Decimal(altezza_sopraluce_mm) if altezza_sopraluce_mm else None
+    return {
+        "freccia_arco_mm": freccia,
+        "arco_sulle_ante": Decimal(1 if sulle_ante else 0),
+        "arco_margine_larghezza_mm": Decimal(larghezza_mm) / 2 - freccia if freccia is not None else None,
+        "arco_margine_altezza_mm": contenitore - freccia if freccia is not None and contenitore is not None else None,
+        "ante_ribalta": Decimal(ribalta),
+    }
+
+
 def grandezze(
-    larghezza_mm: int, altezza_mm: int, scelte: dict[str, Any], larghezze_ante: list[int] | None = None
-) -> dict[str, Decimal]:
+    larghezza_mm: int,
+    altezza_mm: int,
+    scelte: dict[str, Any],
+    larghezze_ante: list[int] | None = None,
+    aperture_ante: list[str] | None = None,
+    altezza_sopraluce_mm: int | None = None,
+) -> dict[str, Decimal | None]:
     """Con le larghezze delle ante (Allegato C) la larghezza anta è quella dell'anta più larga."""
     larghezza = Decimal(larghezza_mm)
     if larghezze_ante:
@@ -92,6 +149,7 @@ def grandezze(
         "numero_ante": Decimal(ante),
         "larghezza_anta_mm": larghezza_anta,
         "superficie_mq": (larghezza * altezza_mm / Decimal(1_000_000)).quantize(Decimal("0.001")),
+        **_grandezze_arco(larghezza_mm, altezza_mm, scelte, aperture_ante, altezza_sopraluce_mm),
     }
 
 
@@ -206,27 +264,30 @@ def leggi_scelte(
                 try:
                     valori[opzione.codice] = Decimal(testo.replace(",", "."))
                 except InvalidOperation:
-                    problemi.append(Problema(gravita=Gravita.BLOCCA, messaggio=f"{opzione.nome}: serve un numero"))
+                    problemi.append(Problema(gravita=Gravita.BLOCCA, messaggio=f"{opzione.nome}: serve un numero", opzione=opzione.codice))
             else:
                 valori[opzione.codice] = testo
             continue
         sconosciuti = [v for v in scelta.valori if v not in opzione.valori]
         if sconosciuti:
             problemi.append(
-                Problema(gravita=Gravita.BLOCCA, messaggio=f"{opzione.nome}: valore sconosciuto {', '.join(sconosciuti)}")
+                Problema(
+                    gravita=Gravita.BLOCCA, messaggio=f"{opzione.nome}: valore sconosciuto {', '.join(sconosciuti)}",
+                    opzione=opzione.codice,
+                )
             )
             continue
         if opzione.tipo == TipoOpzione.SCELTA_MULTIPLA:
             valori[opzione.codice] = set(scelta.valori)
         elif len(scelta.valori) > 1:
-            problemi.append(Problema(gravita=Gravita.BLOCCA, messaggio=f"{opzione.nome}: si sceglie un solo valore"))
+            problemi.append(Problema(gravita=Gravita.BLOCCA, messaggio=f"{opzione.nome}: si sceglie un solo valore", opzione=opzione.codice))
         elif scelta.valori:
             valori[opzione.codice] = scelta.valori[0]
     for opzione in opzioni.values():
         if opzione.tipo == TipoOpzione.SCELTA_MULTIPLA:
             valori.setdefault(opzione.codice, set())
         if opzione.obbligatoria and _vuoto(valori.get(opzione.codice)):
-            problemi.append(Problema(gravita=Gravita.BLOCCA, messaggio=f"Manca la scelta: {opzione.nome}"))
+            problemi.append(Problema(gravita=Gravita.BLOCCA, messaggio=f"Manca la scelta: {opzione.nome}", opzione=opzione.codice))
     return valori, problemi
 
 
@@ -266,3 +327,16 @@ def valuta_formula(formula: str, variabili: dict[str, Decimal]) -> Decimal:
         raise ValueError(f"Formula non valida: {formula}")
 
     return calcola(ast.parse(formula, mode="eval"))
+
+
+def opzioni_da_correggere(condizione: dict, effetto: dict) -> list[str]:
+    """Codici delle opzioni di una regola, prima quelle dell'effetto (cosa cambiare) poi quelle della condizione."""
+    chiavi: list[str] = []
+    for nome, valore in (effetto or {}).items():
+        if nome in ("consenti_solo", "vieta") and isinstance(valore, dict):
+            chiavi += list(valore)
+        elif nome == "obbligatorie" and isinstance(valore, list):
+            chiavi += valore
+    chiavi += [GRANDEZZE_OPZIONE[c] for c in (condizione or {}) if c in GRANDEZZE_OPZIONE]
+    chiavi += list(condizione or {})
+    return [c for c in chiavi if c.isupper()]

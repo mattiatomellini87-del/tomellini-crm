@@ -1,0 +1,11 @@
+/* Ante cliccabili sopra il disegno della finestra. */
+.antaCliccabile {
+  cursor: pointer;
+  transition: background-color 120ms ease;
+}
+
+.antaCliccabile:hover,
+.antaCliccabile:focus-visible {
+  background-color: rgba(227, 6, 19, 0.12);
+  outline: 2px solid rgba(227, 6, 19, 0.6);
+}

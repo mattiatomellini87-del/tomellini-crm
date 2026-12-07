@@ -26,7 +26,7 @@ def test_prodotto_ha_passi_e_campioni(sessione, c77k):
     assert not opzioni["TIPOLOGIA"].visibile and not opzioni["APERTURA"].visibile
     antracite = next(v for v in opzioni["COLORE_ESTERNO"].valori if v.codice == "RAL_7016")
     assert antracite.colore_hex == "#383E42"
-    assert [o.codice for o in p.opzioni][:3] == ["USO", "TIPOLOGIA", "SOPRALUCE"]
+    assert [o.codice for o in p.opzioni][:5] == ["USO", "FORMA", "FRECCIA_ARCO", "TIPOLOGIA", "SOPRALUCE"]
     archiviata = sessione.execute(
         text("SELECT cfg_opz_stato FROM configuratore.opzioni WHERE cfg_opz_codice = 'COLORE_EST'")
     ).scalar()
@@ -117,3 +117,40 @@ def test_api_disegno(client, token_di, dati):
     cid = r.json()["id"]
     d = client.get(f"/api/configuratore/configurazioni/{cid}/disegno?lato=esterno", headers=h)
     assert d.status_code == 200 and d.headers["content-type"].startswith("image/svg+xml")
+
+
+def test_avvisi_dicono_il_passaggio(sessione, dati):
+    # Altezza oltre il limite → misure; bicolore senza colore esterno → colori; lato mancante → apertura;
+    # peso oltre 130 kg senza kit → vetri e accessori (dove si aggiunge il kit).
+    esito = service.valida_configurazione(sessione, dati(altezza=2600))
+    assert {p.passo for p in esito.problemi} == {PassoPercorso.MISURE}
+    esito = service.valida_configurazione(sessione, dati(scelte={"FINITURA": ["VERNICIATO_BICOLORE"]}))
+    assert any(p.passo == PassoPercorso.COLORI for p in esito.problemi)
+    esito = service.valida_configurazione(sessione, dati(ante=_ante((BAT, None))))
+    assert esito.problemi[0].passo == PassoPercorso.APERTURA
+    pesante = dati(larghezza=1500, altezza=2500, scelte={"VETRO": ["TRIPLO"]}, ante=_ante((BAT, SX)))
+    esito = service.valida_configurazione(sessione, pesante)
+    assert any("kit peso" in p.messaggio and p.passo == PassoPercorso.VETRI_ACCESSORI for p in esito.problemi)
+
+
+def test_punta_del_simbolo_sul_lato_maniglia():
+    """Battente con cerniere a sinistra: le linee si chiudono a destra, dove c'è la maniglia (Mattia, 07/12)."""
+    import re
+
+    svg = disegno.svg(1000, 1400, [disegno.AntaDisegno(1000, "battente", "sinistra")])
+    linee = [tuple(map(float, m)) for m in re.findall(r'<line x1="([\d.]+)" y1="([\d.]+)" x2="([\d.]+)" y2="([\d.]+)"', svg)]
+    assert len(linee) == 2
+    assert all(x2 > x1 for x1, _, x2, _ in linee)
+    assert linee[0][2] == linee[1][2]  # le due linee finiscono nello stesso punto, a destra
+
+
+def test_duplica_configurazione_indipendente(sessione, dati):
+    ante = _ante((AR, SX), (BAT, DX))
+    originale = service.salva_configurazione(sessione, dati(ante=ante, sopraluce_mm=None, quantita=3))
+    service.segna_in_uso(sessione, originale.id)
+    copia = service.duplica_configurazione(sessione, originale.id)
+    assert copia.id != originale.id and copia.codice != originale.codice and copia.versione == 1
+    assert copia.stato == StatoConfigurazione.BOZZA and copia.quantita == 3
+    assert [a.apertura for a in copia.ante] == [AR, BAT]
+    assert copia.prezzo_unitario_listino == originale.prezzo_unitario_listino
+    assert service.get_configurazione(sessione, originale.id).stato == StatoConfigurazione.IN_USO
