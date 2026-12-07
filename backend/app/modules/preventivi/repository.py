@@ -47,6 +47,8 @@ def cerca(
         q = q.where(or_(Preventivo.pre_pre_numero.ilike(modello), Preventivo.pre_pre_oggetto.ilike(modello)))
     if stato:
         q = q.where(Preventivo.pre_pre_stato == stato)
+    else:  # i preventivi eliminati (archiviati) si vedono solo chiedendoli col filtro
+        q = q.where(Preventivo.pre_pre_stato != "archiviato")
     if soggetto_id:
         q = q.where(Preventivo.pre_pre_ana_sog_id == soggetto_id)
     if agente_id:

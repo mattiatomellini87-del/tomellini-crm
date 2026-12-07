@@ -276,9 +276,9 @@ export function Righe({ versione, modificabile }: { versione: Versione; modifica
   }, [cfgRitorno, versioneRitorno, versione, modificabile, parametri, setParametri, qc]);
 
   const salva = useMutation({
-    mutationFn: () => salvaRighe(versione.id, righe),
-    onSuccess: () => {
-      avvisaOk("Righe salvate, totali ricalcolati");
+    mutationFn: (da?: DatiRiga[]) => salvaRighe(versione.id, da ?? righe),
+    onSuccess: (_r, da) => {
+      avvisaOk(da ? "Riga tolta, totali ricalcolati" : "Righe salvate, totali ricalcolati");
       qc.invalidateQueries({ queryKey: ["preventivi"] });
     },
     onError: avvisaErrore,
@@ -294,9 +294,12 @@ export function Righe({ versione, modificabile }: { versione: Versione; modifica
     setRighe(nuove);
     setModificate(true);
   };
+  // Togliere una riga salva subito: prezzo e totali non devono restare quelli della riga tolta.
   const togli = (i: number) => {
-    setRighe(righe.filter((_, j) => j !== i));
+    const nuove = righe.filter((_, j) => j !== i);
+    setRighe(nuove);
     setModificate(true);
+    salva.mutate(nuove);
   };
   const inserisciDopo = (i: number, r: DatiRiga) => {
     setRighe((attuali) => [...attuali.slice(0, i + 1), r, ...attuali.slice(i + 1)]);
@@ -562,7 +565,7 @@ export function Righe({ versione, modificabile }: { versione: Versione; modifica
                 )}
               </Stack>
               <Stack gap={4} align="center">
-                <ActionIcon variant="subtle" color="gray" aria-label="Togli riga" onClick={() => togli(i)}>
+                <ActionIcon variant="subtle" color="gray" aria-label="Togli riga" disabled={salva.isPending} onClick={() => togli(i)}>
                   ✕
                 </ActionIcon>
                 <Button

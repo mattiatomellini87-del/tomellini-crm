@@ -130,8 +130,8 @@ export function Elenco() {
         <Select
           label="Stato"
           clearable
-          placeholder="Tutti"
-          w={160}
+          placeholder="Tutti (esclusi eliminati)"
+          w={200}
           data={Object.entries(STATI_PREVENTIVO).map(([value, s]) => ({ value, label: s.etichetta }))}
           value={stato}
           onChange={(v) => {

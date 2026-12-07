@@ -263,3 +263,15 @@ def test_scadenza(sessione, pubblicati, preventivo, messaggi, firma):
     assert v.stato == StatoVersione.SCADUTA and v.firme[0].stato == StatoFirma.SCADUTA
     assert service.get_preventivo(sessione, preventivo.id).stato == StatoPreventivo.SCADUTO
     assert _eventi(pubblicati, events.PREVENTIVO_SCADUTO)
+
+
+def test_preventivo_eliminato_sparisce_dagli_elenchi(sessione, preventivo):
+    from app.modules.preventivi.schemas import FiltriPreventivi, StatoPreventivo
+
+    assert [p.id for p in service.cerca_preventivi(sessione)] == [preventivo.id]
+    service.archivia_preventivo(sessione, preventivo.id)
+    assert service.cerca_preventivi(sessione) == []
+    assert service.elenca_preventivi_soggetto(sessione, preventivo.soggetto_id) == []
+    eliminati = service.cerca_preventivi(sessione, FiltriPreventivi(stato=StatoPreventivo.ARCHIVIATO))
+    assert [p.id for p in eliminati] == [preventivo.id]  # resta nel database
+    assert service.get_preventivo(sessione, preventivo.id).stato == StatoPreventivo.ARCHIVIATO

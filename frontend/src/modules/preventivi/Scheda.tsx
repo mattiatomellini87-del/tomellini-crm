@@ -351,7 +351,10 @@ export function Scheda() {
       if (quale === "variante") {
         avvisaOk(`Variante ${r.numero} creata`);
         naviga(`/preventivi/${r.id}`);
-      } else avvisaOk(quale === "versione" ? "Nuova versione in bozza" : "Preventivo archiviato");
+      } else if (quale === "archivia") {
+        avvisaOk("Preventivo eliminato");
+        naviga("/preventivi");
+      } else avvisaOk("Nuova versione in bozza");
     },
     onError: avvisaErrore,
   });
@@ -430,7 +433,7 @@ export function Scheda() {
               Registra accettazione
             </Button>
           )}
-          {lavora && p.stato !== "archiviato" && (
+          {lavora && p.stato !== "archiviato" && (firmato || (v && v.stato !== "bozza")) && (
             <Menu position="bottom-end">
               <Menu.Target>
                 <Button variant="default">Altro ▾</Button>
@@ -440,9 +443,13 @@ export function Scheda() {
                   <Menu.Item onClick={() => azione.mutate("versione")}>Modifica (crea nuova versione)</Menu.Item>
                 )}
                 {firmato && <Menu.Item onClick={() => azione.mutate("variante")}>Nuova variante</Menu.Item>}
-                {!firmato && <Menu.Item onClick={() => setConfermaArchivia(true)}>Archivia</Menu.Item>}
               </Menu.Dropdown>
             </Menu>
+          )}
+          {lavora && p.stato !== "archiviato" && !firmato && (
+            <Button variant="light" color="red" onClick={() => setConfermaArchivia(true)}>
+              Elimina
+            </Button>
           )}
         </Group>
       </Group>
@@ -502,16 +509,17 @@ export function Scheda() {
       {v && cliente && invio && <Invio versione={v} cliente={cliente} aperto={invio} onChiudi={() => setInvio(false)} />}
       {v && accettazione && <Accettazione versione={v} soggettoId={p.soggetto_id} aperto={accettazione} onChiudi={() => setAccettazione(false)} />}
 
-      <Modal opened={confermaArchivia} onClose={() => setConfermaArchivia(false)} title="Archiviare il preventivo?">
+      <Modal opened={confermaArchivia} onClose={() => setConfermaArchivia(false)} title="Eliminare il preventivo?">
         <Text size="sm" mb="md">
-          Il preventivo resta consultabile ma non si potrà più inviare. Un'eventuale richiesta di firma aperta viene annullata. Nessun dato viene cancellato.
+          Il preventivo sparisce dall'elenco e non si potrà più inviare; un'eventuale richiesta di firma aperta viene annullata. Resta nel database e
+          si ritrova nell'elenco col filtro "Eliminato".
         </Text>
         <Group justify="flex-end">
           <Button variant="default" onClick={() => setConfermaArchivia(false)}>
             Annulla
           </Button>
-          <Button loading={azione.isPending} onClick={() => azione.mutate("archivia")}>
-            Archivia
+          <Button color="red" loading={azione.isPending} onClick={() => azione.mutate("archivia")}>
+            Elimina
           </Button>
         </Group>
       </Modal>

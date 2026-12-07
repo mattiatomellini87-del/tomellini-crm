@@ -313,6 +313,7 @@ Costanti in `core.events`, pubblicati da Integrazioni per conto del Core. Preven
 - 07/12/2026 — Le condizioni generali di vendita fornite da Mattia sono il testo modello predefinito delle condizioni (migrazione 0002, con tre refusi corretti) e vanno nel PDF come allegato con la firma del cliente.
 - 07/12/2026 — Anteprima della finestra nella scheda e nel PDF delle righe prodotto (libreria svglib per il PDF).
 - 07/12/2026 — Righe prodotto con testo essenziale nella scheda e nel PDF: prodotto, misure, ante e apertura, cerniere, colore, vetro. La descrizione completa resta nella riga ("Mostra dettagli" nella scheda). Se l'ufficio riscrive la descrizione, si mostra quella intera.
+- 07/12/2026 — "Elimina" preventivo = eliminazione logica (stato archiviato, etichetta "Eliminato"): sparisce dagli elenchi e dalla scheda cliente, resta nel database e si ritrova col filtro di stato. I firmati non si eliminano. Togliere una riga salva subito le righe e ricalcola i totali.
 
 ## 9. Domande aperte
 
