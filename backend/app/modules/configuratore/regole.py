@@ -75,14 +75,22 @@ def numero_ante(tipologia: str | None) -> int:
     return int(trovato.group(1)) if trovato else 1
 
 
-def grandezze(larghezza_mm: int, altezza_mm: int, scelte: dict[str, Any]) -> dict[str, Decimal]:
-    ante = numero_ante(scelte.get("TIPOLOGIA"))
+def grandezze(
+    larghezza_mm: int, altezza_mm: int, scelte: dict[str, Any], larghezze_ante: list[int] | None = None
+) -> dict[str, Decimal]:
+    """Con le larghezze delle ante (Allegato C) la larghezza anta è quella dell'anta più larga."""
     larghezza = Decimal(larghezza_mm)
+    if larghezze_ante:
+        ante = len(larghezze_ante)
+        larghezza_anta = Decimal(max(larghezze_ante))
+    else:
+        ante = numero_ante(scelte.get("TIPOLOGIA"))
+        larghezza_anta = (larghezza / ante).quantize(Decimal("0.1"))
     return {
         "larghezza_mm": larghezza,
         "altezza_mm": Decimal(altezza_mm),
         "numero_ante": Decimal(ante),
-        "larghezza_anta_mm": (larghezza / ante).quantize(Decimal("0.1")),
+        "larghezza_anta_mm": larghezza_anta,
         "superficie_mq": (larghezza * altezza_mm / Decimal(1_000_000)).quantize(Decimal("0.001")),
     }
 

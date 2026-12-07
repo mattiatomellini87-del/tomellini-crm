@@ -28,6 +28,7 @@ SCELTE_BASE = {
     "CERNIERE": ["VISTA"],
     "VETRO": ["DOPPIO"],
     "FINITURA": ["VERNICIATO"],
+    "COLORE_INTERNO": ["RAL_9010"],
     "MANIGLIA": ["STANDARD"],
     "POSA": ["SOLO_FORNITURA"],
 }
@@ -50,13 +51,15 @@ def c77k(sessione):
 def dati(c77k):
     """Costruisce i dati di una configurazione: scelte=dict codice → lista di valori, testi=dict codice → testo."""
 
-    def _dati(larghezza=1200, altezza=1400, scelte=None, testi=None, quantita=1) -> DatiConfigurazione:
+    def _dati(larghezza=1200, altezza=1400, scelte=None, testi=None, quantita=1, ante=None,
+              sopraluce_mm=None) -> DatiConfigurazione:
         tutte = dict(SCELTE_BASE)
         tutte.update(scelte or {})
         elenco = [Scelta(opzione=k, valori=v) for k, v in tutte.items()]
         elenco += [Scelta(opzione=k, testo=t) for k, t in (testi or {}).items()]
         return DatiConfigurazione(
-            prodotto_id=c77k, larghezza_mm=larghezza, altezza_mm=altezza, quantita=quantita, scelte=elenco
+            prodotto_id=c77k, larghezza_mm=larghezza, altezza_mm=altezza, quantita=quantita, scelte=elenco,
+            ante=ante or [], altezza_sopraluce_mm=sopraluce_mm,
         )
 
     return _dati
