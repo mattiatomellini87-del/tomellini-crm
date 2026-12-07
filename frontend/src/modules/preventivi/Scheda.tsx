@@ -84,6 +84,45 @@ function Condizioni({ versione, modificabile }: { versione: Versione; modificabi
     onError: avvisaErrore,
   });
 
+  // Pagamento (decisione 07/12/2026): menu a tendina con le modalità salvate in "Testi modello"; "Altro" per scriverla a mano.
+  const [pagamentoLibero, setPagamentoLibero] = useState(false);
+  const campoPagamento = () => {
+    const modalita = testi.filter((t) => t.tipo === "pagamento" && t.stato !== "archiviato");
+    const scelta = modalita.find((t) => t.testo === d.pagamento);
+    const libero = pagamentoLibero || (!!d.pagamento && !scelta);
+    if (!modificabile || !modalita.length) return campoTesto("pagamento", "pagamento", "Pagamento");
+    return (
+      <div>
+        <Select
+          label="Pagamento"
+          allowDeselect={false}
+          data={[...modalita.map((t) => ({ value: t.id, label: t.nome })), { value: "altro", label: "Altro (scrivi a mano)" }]}
+          value={libero ? "altro" : scelta?.id ?? null}
+          placeholder="Scegli la modalità di pagamento"
+          onChange={(id) => {
+            const t = modalita.find((x) => x.id === id);
+            setPagamentoLibero(!t);
+            setD({ ...d, pagamento: t ? t.testo : "" });
+            setModificato(true);
+          }}
+        />
+        {libero && (
+          <Textarea
+            mt={4}
+            autosize
+            minRows={2}
+            aria-label="Pagamento"
+            value={d.pagamento}
+            onChange={(e) => {
+              setD({ ...d, pagamento: e.currentTarget.value });
+              setModificato(true);
+            }}
+          />
+        )}
+      </div>
+    );
+  };
+
   const campoTesto = (chiave: "testo_introduttivo" | "condizioni" | "pagamento", tipo: TipoTesto, etichetta: string) => {
     const modelli = testi.filter((t) => t.tipo === tipo && t.stato !== "archiviato");
     if (!modificabile)
@@ -166,7 +205,7 @@ function Condizioni({ versione, modificabile }: { versione: Versione; modificabi
         )}
         {campoTesto("testo_introduttivo", "introduzione", "Introduzione")}
         {campoTesto("condizioni", "condizioni", "Condizioni")}
-        {campoTesto("pagamento", "pagamento", "Pagamento")}
+        {campoPagamento()}
         {modificabile && (
           <Group justify="flex-end">
             <Button disabled={!modificato} loading={salva.isPending} onClick={() => salva.mutate()}>

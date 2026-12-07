@@ -10,6 +10,7 @@ IVA mista 10/22 (beni significativi negli interventi sulle abitazioni, es. serra
 """
 
 from dataclasses import dataclass, field
+from datetime import date, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 
 from app.modules.preventivi.schemas import SCONTO_MASSIMO, RegimeIva, TipoRiga
@@ -146,3 +147,42 @@ def sconti_oltre_il_limite(
         if totale > limite:
             problemi.append(f"Sconto complessivo {tondo(totale)}% oltre il {limite}%")
     return problemi
+
+
+# ---------- Giorni lavorativi (validità del preventivo) ----------
+
+# Festività nazionali fisse (mese, giorno); Pasquetta si calcola ogni anno.
+FESTIVITA_FISSE = {(1, 1), (1, 6), (4, 25), (5, 1), (6, 2), (8, 15), (11, 1), (12, 8), (12, 25), (12, 26)}
+
+
+def pasqua(anno: int) -> date:
+    """Domenica di Pasqua (calendario gregoriano, algoritmo di Meeus/Jones/Butcher)."""
+    a, b, c = anno % 19, anno // 100, anno % 100
+    d, e = b // 4, b % 4
+    f = (b + 8) // 25
+    g = (b - f + 1) // 3
+    h = (19 * a + b - d - g + 15) % 30
+    i, k = c // 4, c % 4
+    l = (32 + 2 * e + 2 * i - h - k) % 7
+    m = (a + 11 * h + 22 * l) // 451
+    mese = (h + l - 7 * m + 114) // 31
+    giorno = (h + l - 7 * m + 114) % 31 + 1
+    return date(anno, mese, giorno)
+
+
+def lavorativo(giorno: date) -> bool:
+    """Da lunedì a venerdì, escluse le festività nazionali e Pasquetta."""
+    if giorno.weekday() >= 5 or (giorno.month, giorno.day) in FESTIVITA_FISSE:
+        return False
+    return giorno != pasqua(giorno.year) + timedelta(days=1)
+
+
+def aggiungi_giorni_lavorativi(inizio: date, giorni: int) -> date:
+    """Data che cade dopo `giorni` giorni lavorativi a partire dal giorno successivo a `inizio`."""
+    giorno = inizio
+    contati = 0
+    while contati < giorni:
+        giorno += timedelta(days=1)
+        if lavorativo(giorno):
+            contati += 1
+    return giorno
