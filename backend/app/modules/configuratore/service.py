@@ -1,0 +1,765 @@
+"""Funzioni del modulo Configuratore usabili dagli altri moduli e dalle API (PUBBLICO).
+
+Uso tipico da un altro modulo:
+
+    from app.modules.configuratore import service as configuratore
+    c = configuratore.get_configurazione(sessione, cfg_cnf_id)   # snapshot prezzato per la riga del preventivo
+    configuratore.segna_in_uso(sessione, cfg_cnf_id)              # all'invio del preventivo: da qui è bloccata
+
+Tutte le funzioni ricevono come primo argomento la `sessione` SQLAlchemy: il commit lo fa chi chiama.
+Ogni modifica viene registrata in core.audit. Il prezzo che passa al preventivo è sempre quello di listino;
+il prezzo consigliato dall'agente tecnico è solo un suggerimento.
+Specifica: docs/specifiche/03-configuratore.md, sezioni 4 e 6.
+"""
+
+import uuid
+from datetime import UTC, date, datetime
+from decimal import Decimal
+from zoneinfo import ZoneInfo
+
+from sqlalchemy import text
+from sqlalchemy.orm import Session
+
+from app.core.schemas import AzioneAudit
+from app.core.service import audit, eventi
+from app.modules.configuratore import events, prezzi, regole, repository
+from app.modules.configuratore.models import (
+    Configurazione,
+    Prodotto,
+    RigaConfigurazione,
+    RigaDistintaConfigurazione,
+)
+from app.modules.configuratore.schemas import (
+    AnteprimaConfigurazione,
+    CategoriaInfo,
+    ConfigurazionePrezzata,
+    DatiConfigurazione,
+    DettaglioPrezzo,
+    DistintaConfigurazione,
+    EsitoTecnico,
+    EsitoValidazione,
+    FiltriConfigurazioni,
+    Gravita,
+    ListinoInfo,
+    MaterialeInfo,
+    OpzioneInfo,
+    OpzioneScelta,
+    OrigineDistinta,
+    ProdottoDettaglio,
+    ProdottoInfo,
+    RigaDistintaInfo,
+    Scelta,
+    StatoConfigurazione,
+    TipoOpzione,
+    ValoreInfo,
+)
+
+MODULO = "configuratore"
+FUSO_ITALIA = ZoneInfo("Europe/Rome")
+
+
+class ErroreConfiguratore(Exception):
+    """Dato non valido o operazione non permessa."""
+
+
+class NonTrovato(ErroreConfiguratore):
+    pass
+
+
+class ConfigurazioneBloccata(ErroreConfiguratore):
+    """La configurazione è già usata in un preventivo: si crea una nuova versione."""
+
+
+def _oggi() -> date:
+    return datetime.now(FUSO_ITALIA).date()
+
+
+def _adesso() -> datetime:
+    return datetime.now(UTC)
+
+
+def _riga(oggetto) -> dict:
+    valori = {}
+    for colonna in oggetto.__table__.columns:
+        v = getattr(oggetto, colonna.key)
+        valori[colonna.key] = str(v) if isinstance(v, Decimal) else v
+    return valori
+
+
+def _audit(sessione: Session, tabella: str, record_id: uuid.UUID, azione: AzioneAudit, prima, dopo, utente_id):
+    audit.registra(sessione, MODULO, tabella, record_id, azione, prima, dopo, utente_id)
+
+
+# =====================================================================
+# Catalogo
+# =====================================================================
+
+
+def _info_prodotto(p: Prodotto) -> ProdottoInfo:
+    return ProdottoInfo(
+        id=p.cfg_prd_id,
+        categoria_id=p.cfg_prd_cfg_cat_id,
+        codice=p.cfg_prd_codice,
+        nome=p.cfg_prd_nome,
+        descrizione=p.cfg_prd_descrizione,
+        materiale=p.cfg_prd_materiale,
+        sistema=p.cfg_prd_sistema,
+        unita_misura=p.cfg_prd_unita_misura,
+        larghezza_min_mm=p.cfg_prd_larghezza_min_mm,
+        larghezza_max_mm=p.cfg_prd_larghezza_max_mm,
+        altezza_min_mm=p.cfg_prd_altezza_min_mm,
+        altezza_max_mm=p.cfg_prd_altezza_max_mm,
+        peso_anta_max_kg=p.cfg_prd_peso_anta_max_kg,
+        documento_id=p.cfg_prd_cor_doc_id,
+    )
+
+
+def elenca_categorie(sessione: Session) -> list[CategoriaInfo]:
+    return [
+        CategoriaInfo(id=c.cfg_cat_id, padre_id=c.cfg_cat_padre_cfg_cat_id, codice=c.cfg_cat_codice,
+                      nome=c.cfg_cat_nome, ordine=c.cfg_cat_ordine)
+        for c in repository.categorie_attive(sessione)
+    ]
+
+
+def elenca_prodotti(sessione: Session, cfg_cat_id: uuid.UUID | None = None) -> list[ProdottoInfo]:
+    return [_info_prodotto(p) for p in repository.prodotti(sessione, cfg_cat_id)]
+
+
+def get_prodotto(sessione: Session, cfg_prd_id: uuid.UUID) -> ProdottoDettaglio | None:
+    p = repository.prodotto(sessione, cfg_prd_id)
+    if p is None:
+        return None
+    opzioni = repository.opzioni_attive(sessione, p.cfg_prd_id)
+    valori = repository.valori_attivi(sessione, [o.cfg_opz_id for o in opzioni])
+    return ProdottoDettaglio(
+        **_info_prodotto(p).model_dump(),
+        opzioni=[
+            OpzioneInfo(
+                id=o.cfg_opz_id,
+                codice=o.cfg_opz_codice,
+                nome=o.cfg_opz_nome,
+                tipo=TipoOpzione(o.cfg_opz_tipo),
+                obbligatoria=o.cfg_opz_obbligatoria,
+                predefinito_id=o.cfg_opz_predefinito_cfg_val_id,
+                valori=[
+                    ValoreInfo(id=v.cfg_val_id, codice=v.cfg_val_codice, nome=v.cfg_val_nome, documento_id=v.cfg_val_cor_doc_id)
+                    for v in valori
+                    if v.cfg_val_cfg_opz_id == o.cfg_opz_id
+                ],
+            )
+            for o in opzioni
+        ],
+    )
+
+
+def elenca_listini(sessione: Session) -> list[ListinoInfo]:
+    return [
+        ListinoInfo(id=x.cfg_lis_id, codice=x.cfg_lis_codice, nome=x.cfg_lis_nome, valido_dal=x.cfg_lis_valido_dal,
+                    valido_al=x.cfg_lis_valido_al, stato=x.cfg_lis_stato)
+        for x in repository.listini(sessione)
+    ]
+
+
+def elenca_materiali(sessione: Session, filtro: str | None = None) -> list[MaterialeInfo]:
+    """Codici materiale esistenti: l'agente tecnico usa solo questi (specifica 03, §4.3)."""
+    oggi = _oggi()
+    risultato = []
+    for m in repository.materiali(sessione, filtro):
+        prezzo = repository.prezzo_materiale(sessione, m.cfg_mat_id, oggi)
+        risultato.append(MaterialeInfo(
+            id=m.cfg_mat_id, codice=m.cfg_mat_codice, descrizione=m.cfg_mat_descrizione,
+            unita_misura=m.cfg_mat_unita_misura, prezzo_unitario=prezzo.cfg_pma_prezzo_unitario if prezzo else None,
+        ))
+    return risultato
+
+
+# =====================================================================
+# Controllo e prezzo
+# =====================================================================
+
+
+class _Lavoro:
+    """Catalogo di un prodotto e scelte già lette, per controllo, prezzo e salvataggio."""
+
+    def __init__(self, sessione: Session, dati: DatiConfigurazione, giorno: date | None = None):
+        p = repository.prodotto(sessione, dati.prodotto_id)
+        if p is None or p.cfg_prd_stato != "attivo":
+            raise NonTrovato("Prodotto non trovato")
+        self.prodotto = p
+        self.dati = dati
+        opzioni = repository.opzioni_attive(sessione, p.cfg_prd_id)
+        valori = repository.valori_attivi(sessione, [o.cfg_opz_id for o in opzioni])
+        self.opzioni = {o.cfg_opz_codice: o for o in opzioni}
+        self.catalogo = {
+            o.cfg_opz_codice: regole.OpzioneCatalogo(
+                id=o.cfg_opz_id, codice=o.cfg_opz_codice, nome=o.cfg_opz_nome, tipo=o.cfg_opz_tipo,
+                obbligatoria=o.cfg_opz_obbligatoria,
+                valori={v.cfg_val_codice: v.cfg_val_id for v in valori if v.cfg_val_cfg_opz_id == o.cfg_opz_id},
+                nomi_valori={v.cfg_val_codice: v.cfg_val_nome for v in valori if v.cfg_val_cfg_opz_id == o.cfg_opz_id},
+            )
+            for o in opzioni
+        }
+        self.scelte, self.problemi_scelte = regole.leggi_scelte(self.catalogo, dati.scelte)
+        self.contesto = regole.Contesto(
+            scelte=self.scelte, grandezze=regole.grandezze(dati.larghezza_mm, dati.altezza_mm, self.scelte)
+        )
+        self.regole = [
+            regole.RegolaCatalogo(
+                codice=str(r.cfg_reg_id), condizione=r.cfg_reg_condizione,
+                effetto=r.cfg_reg_effetto, gravita=r.cfg_reg_gravita, messaggio=r.cfg_reg_messaggio,
+            )
+            for r in repository.regole_attive(sessione, p.cfg_prd_id)
+        ]
+        self.giorno = giorno or _oggi()
+        self.listino = repository.listino_in_vigore(sessione, p.cfg_prd_id, self.giorno)
+        self._sessione = sessione
+
+    # ---- controllo ----
+
+    def _limiti_prodotto(self) -> list[regole.Problema]:
+        p, d = self.prodotto, self.dati
+        problemi = []
+        for misura, valore, minimo, massimo in (
+            ("Larghezza", d.larghezza_mm, p.cfg_prd_larghezza_min_mm, p.cfg_prd_larghezza_max_mm),
+            ("Altezza", d.altezza_mm, p.cfg_prd_altezza_min_mm, p.cfg_prd_altezza_max_mm),
+        ):
+            if massimo is not None and valore > massimo:
+                problemi.append(regole.Problema(
+                    gravita=Gravita.FUORI_STANDARD,
+                    messaggio=f"{misura} {valore} mm oltre il massimo di {massimo} mm del prodotto",
+                ))
+            if minimo is not None and valore < minimo:
+                problemi.append(regole.Problema(
+                    gravita=Gravita.FUORI_STANDARD,
+                    messaggio=f"{misura} {valore} mm sotto il minimo di {minimo} mm del prodotto",
+                ))
+        return problemi
+
+    def validazione(self) -> EsitoValidazione:
+        problemi = list(self.problemi_scelte)
+        problemi += self._limiti_prodotto()
+        if not any(p.gravita == Gravita.BLOCCA for p in self.problemi_scelte):
+            problemi += regole.applica_regole(self.regole, self.contesto)
+        # Il limite di altezza del prodotto e una regola sulla stessa misura danno lo stesso avviso: uno basta.
+        visti, unici = set(), []
+        for p in problemi:
+            chiave = (p.gravita, p.messaggio)
+            if chiave not in visti:
+                visti.add(chiave)
+                unici.append(p)
+        esito, bloccante = regole.esito(unici)
+        return EsitoValidazione(problemi=unici, esito=esito, bloccante=bloccante)
+
+    # ---- prezzo ----
+
+    def valori_scelti(self) -> dict[uuid.UUID, prezzi.ValoreScelto]:
+        scelti = {}
+        for codice, scelta in self.scelte.items():
+            opzione = self.catalogo[codice]
+            if opzione.tipo in (TipoOpzione.NUMERO, TipoOpzione.TESTO):
+                continue
+            for cod_val in (scelta if isinstance(scelta, set) else {scelta}):
+                if cod_val in opzione.valori:
+                    scelti[opzione.valori[cod_val]] = prezzi.ValoreScelto(
+                        opzione_codice=codice, opzione_nome=opzione.nome, valore_nome=opzione.nomi_valori[cod_val]
+                    )
+        return scelti
+
+    def prezzo(self) -> tuple[DettaglioPrezzo, dict]:
+        righe = []
+        if self.listino is not None:
+            righe = [
+                prezzi.RigaPrezzo(
+                    valore_id=r.cfg_prz_cfg_val_id, tipo=r.cfg_prz_tipo, importo=r.cfg_prz_importo,
+                    larghezza_fino_mm=r.cfg_prz_larghezza_fino_mm, altezza_fino_mm=r.cfg_prz_altezza_fino_mm,
+                    minimo_mq=r.cfg_prz_minimo_mq,
+                )
+                for r in repository.prezzi(self._sessione, self.listino.cfg_lis_id, self.prodotto.cfg_prd_id)
+            ]
+        return prezzi.calcola(
+            righe,
+            self.valori_scelti(),
+            self.dati.larghezza_mm,
+            self.dati.altezza_mm,
+            regole.numero_ante(self.scelte.get("TIPOLOGIA")),
+            self.dati.quantita,
+            listino_id=self.listino.cfg_lis_id if self.listino else None,
+            listino_codice=self.listino.cfg_lis_codice if self.listino else None,
+        )
+
+    # ---- descrizione ----
+
+    def righe_scelte(self) -> list[tuple[regole.OpzioneCatalogo, str | None, str]]:
+        """(opzione, codice valore o None, testo mostrato) nell'ordine del catalogo."""
+        righe = []
+        for codice, opzione_db in self.opzioni.items():
+            scelta = self.scelte.get(codice)
+            opzione = self.catalogo[codice]
+            if scelta is None or scelta == set() or scelta == "":
+                continue
+            if isinstance(scelta, set):
+                for cod_val in sorted(scelta, key=lambda c: list(opzione.valori).index(c)):
+                    righe.append((opzione, cod_val, opzione.nomi_valori[cod_val]))
+            elif opzione.tipo in (TipoOpzione.NUMERO, TipoOpzione.TESTO):
+                testo = f"{scelta}".replace(".", ",") if opzione.tipo == TipoOpzione.NUMERO else str(scelta)
+                righe.append((opzione, None, testo))
+            else:
+                righe.append((opzione, scelta, opzione.nomi_valori[scelta]))
+        return righe
+
+    def descrizione(self) -> str:
+        p, d = self.prodotto, self.dati
+        parti: dict[str, list[str]] = {}
+        for opzione, _cod, testo in self.righe_scelte():
+            parti.setdefault(opzione.nome, []).append(testo)
+        dettagli = " · ".join(f"{nome}: {', '.join(valori)}" for nome, valori in parti.items())
+        misure = f"Misure: L {d.larghezza_mm:,} × H {d.altezza_mm:,} mm".replace(",", ".")
+        testo = p.cfg_prd_descrizione or p.cfg_prd_nome
+        return "\n".join(x for x in (testo, dettagli, misure) if x)
+
+
+def valida_configurazione(sessione: Session, dati: DatiConfigurazione) -> EsitoValidazione:
+    """Controlla scelte e regole del prodotto. Restituisce errori (bloccano) e avvisi."""
+    return _Lavoro(sessione, dati).validazione()
+
+
+def calcola_prezzo(sessione: Session, dati: DatiConfigurazione, data: date | None = None) -> DettaglioPrezzo:
+    """Prezzo di listino con il dettaglio delle voci, dal listino in vigore nel giorno indicato (oggi se vuoto)."""
+    return _Lavoro(sessione, dati, data).prezzo()[0]
+
+
+def anteprima(sessione: Session, dati: DatiConfigurazione) -> AnteprimaConfigurazione:
+    """Controllo, prezzo e descrizione insieme, per la schermata che si aggiorna a ogni scelta."""
+    lavoro = _Lavoro(sessione, dati)
+    return AnteprimaConfigurazione(
+        validazione=lavoro.validazione(), prezzo=lavoro.prezzo()[0], descrizione=lavoro.descrizione()
+    )
+
+
+# =====================================================================
+# Configurazioni
+# =====================================================================
+
+
+def _configurazione_o_errore(sessione: Session, cfg_cnf_id: uuid.UUID, blocca: bool = False) -> Configurazione:
+    c = repository.configurazione(sessione, cfg_cnf_id, blocca=blocca)
+    if c is None:
+        raise NonTrovato("Configurazione non trovata")
+    return c
+
+
+def _info(sessione: Session, c: Configurazione) -> ConfigurazionePrezzata:
+    p = repository.prodotto(sessione, c.cfg_cnf_cfg_prd_id)
+    return ConfigurazionePrezzata(
+        id=c.cfg_cnf_id,
+        codice=c.cfg_cnf_codice,
+        versione=c.cfg_cnf_versione,
+        precedente_id=c.cfg_cnf_precedente_cfg_cnf_id,
+        prodotto_id=c.cfg_cnf_cfg_prd_id,
+        prodotto_codice=p.cfg_prd_codice,
+        prodotto_nome=p.cfg_prd_nome,
+        listino_id=c.cfg_cnf_cfg_lis_id,
+        descrizione=c.cfg_cnf_descrizione,
+        unita_misura=c.cfg_cnf_unita_misura,
+        quantita=c.cfg_cnf_quantita,
+        larghezza_mm=c.cfg_cnf_larghezza_mm,
+        altezza_mm=c.cfg_cnf_altezza_mm,
+        prezzo_unitario_listino=c.cfg_cnf_prezzo_unitario_listino,
+        prezzo_totale_listino=c.cfg_cnf_prezzo_totale_listino,
+        opzioni=[
+            OpzioneScelta(
+                opzione_id=r.cfg_cri_cfg_opz_id, valore_id=r.cfg_cri_cfg_val_id, opzione=r.cfg_cri_opzione_nome,
+                valore=r.cfg_cri_valore_nome, prezzo=r.cfg_cri_prezzo,
+            )
+            for r in repository.righe_configurazione(sessione, c.cfg_cnf_id)
+        ],
+        esito_tecnico=EsitoTecnico(c.cfg_cnf_esito_tecnico),
+        alert=list(c.cfg_cnf_alert or []),
+        prezzo_consigliato=c.cfg_cnf_prezzo_consigliato,
+        validata_da=c.cfg_cnf_validata_da_cor_ute_id,
+        validata_il=c.cfg_cnf_validata_il,
+        nota_validazione=c.cfg_cnf_nota_validazione,
+        documento_id=c.cfg_cnf_cor_doc_id,
+        stato=StatoConfigurazione(c.cfg_cnf_stato),
+        in_uso_dal=c.cfg_cnf_in_uso_dal,
+        creato_il=c.cfg_cnf_creato_il,
+        modificato_il=c.cfg_cnf_modificato_il,
+    )
+
+
+def get_configurazione(sessione: Session, cfg_cnf_id: uuid.UUID) -> ConfigurazionePrezzata | None:
+    """Snapshot prezzato da copiare nella riga del preventivo (specifica 03, §4.6)."""
+    c = repository.configurazione(sessione, cfg_cnf_id)
+    return _info(sessione, c) if c else None
+
+
+def cerca_configurazioni(sessione: Session, filtri: FiltriConfigurazioni) -> list[ConfigurazionePrezzata]:
+    trovate = repository.cerca_configurazioni(
+        sessione, filtri.testo, filtri.prodotto_id, filtri.stato.value if filtri.stato else None,
+        filtri.limite, filtri.salta,
+    )
+    return [_info(sessione, c) for c in trovate]
+
+
+def _nuovo_codice(sessione: Session) -> str:
+    # Un solo salvataggio alla volta assegna il numero (blocco valido fino al commit).
+    sessione.execute(text("SELECT pg_advisory_xact_lock(hashtext('configuratore.codice'))"))
+    prefisso = f"CFG-{_oggi().year}-"
+    return f"{prefisso}{repository.ultimo_numero(sessione, prefisso) + 1:06d}"
+
+
+def _scrivi(sessione: Session, c: Configurazione, lavoro: _Lavoro, utente_id: uuid.UUID | None) -> None:
+    """Scrive su `c` (in bozza) misure, scelte, prezzo e controllo delle regole."""
+    validazione = lavoro.validazione()
+    if validazione.bloccante:
+        errori = [p.messaggio for p in validazione.problemi if p.gravita == Gravita.BLOCCA]
+        raise ErroreConfiguratore("Configurazione non valida: " + "; ".join(errori))
+    dettaglio, per_valore = lavoro.prezzo()
+    d = lavoro.dati
+    c.cfg_cnf_cfg_prd_id = lavoro.prodotto.cfg_prd_id
+    c.cfg_cnf_cfg_lis_id = lavoro.listino.cfg_lis_id if lavoro.listino else None
+    c.cfg_cnf_quantita = d.quantita
+    c.cfg_cnf_larghezza_mm = d.larghezza_mm
+    c.cfg_cnf_altezza_mm = d.altezza_mm
+    c.cfg_cnf_descrizione = lavoro.descrizione()
+    c.cfg_cnf_unita_misura = lavoro.prodotto.cfg_prd_unita_misura
+    c.cfg_cnf_prezzo_unitario_listino = dettaglio.prezzo_unitario
+    c.cfg_cnf_prezzo_totale_listino = dettaglio.prezzo_totale
+    # Esito delle regole; l'agente tecnico lo completa con registra_esito_tecnico.
+    c.cfg_cnf_esito_tecnico = validazione.esito.value
+    c.cfg_cnf_alert = [p.model_dump(mode="json") for p in validazione.problemi]
+    # Dopo una modifica la validazione dell'Ufficio va rifatta e i calcoli dell'agente non valgono più.
+    c.cfg_cnf_validata_da_cor_ute_id = None
+    c.cfg_cnf_validata_il = None
+    c.cfg_cnf_nota_validazione = None
+    c.cfg_cnf_costo_materia_prima = None
+    c.cfg_cnf_ore_officina = None
+    c.cfg_cnf_ore_cantiere = None
+    c.cfg_cnf_costo_industriale = None
+    c.cfg_cnf_prezzo_consigliato = None
+    c.cfg_cnf_aia_ese_id = None
+    c.cfg_cnf_modificato_da = utente_id
+    sessione.flush()
+
+    repository.togli_righe_bozza(sessione, c.cfg_cnf_id)
+    repository.togli_distinta_bozza(sessione, c.cfg_cnf_id)
+    for opzione, cod_val, testo in lavoro.righe_scelte():
+        val_id = opzione.valori.get(cod_val) if cod_val else None
+        sessione.add(RigaConfigurazione(
+            cfg_cri_id=uuid.uuid4(),
+            cfg_cri_cfg_cnf_id=c.cfg_cnf_id,
+            cfg_cri_cfg_opz_id=opzione.id,
+            cfg_cri_cfg_val_id=val_id,
+            cfg_cri_valore_libero=None if val_id else testo,
+            cfg_cri_opzione_nome=opzione.nome,
+            cfg_cri_valore_nome=testo,
+            cfg_cri_prezzo=per_valore.get(val_id, Decimal(0)) if val_id else Decimal(0),
+            cfg_cri_creato_da=utente_id,
+            cfg_cri_modificato_da=utente_id,
+        ))
+    sessione.flush()
+
+
+def _solo_bozza(c: Configurazione) -> None:
+    if c.cfg_cnf_stato != StatoConfigurazione.BOZZA.value:
+        raise ConfigurazioneBloccata(
+            "La configurazione è già usata in un preventivo: per cambiarla crea una nuova versione"
+        )
+
+
+def salva_configurazione(
+    sessione: Session,
+    dati: DatiConfigurazione,
+    cfg_cnf_id: uuid.UUID | None = None,
+    utente_id: uuid.UUID | None = None,
+) -> ConfigurazionePrezzata:
+    """Crea una configurazione in bozza o aggiorna una bozza. Le regole che bloccano impediscono il salvataggio.
+
+    Pubblica configuratore.configurazione_salvata: l'agente tecnico fa il controllo a ogni salvataggio.
+    """
+    lavoro = _Lavoro(sessione, dati)
+    if cfg_cnf_id is None:
+        c = Configurazione(
+            cfg_cnf_id=uuid.uuid4(),
+            cfg_cnf_codice=_nuovo_codice(sessione),
+            cfg_cnf_versione=1,
+            cfg_cnf_stato=StatoConfigurazione.BOZZA.value,
+            cfg_cnf_creato_da=utente_id,
+        )
+        _scrivi_nuova = True
+        prima = None
+    else:
+        c = _configurazione_o_errore(sessione, cfg_cnf_id, blocca=True)
+        _solo_bozza(c)
+        _scrivi_nuova = False
+        prima = _riga(c)
+    if _scrivi_nuova:
+        # I campi obbligatori si scrivono prima di aggiungere la riga.
+        c.cfg_cnf_alert = []
+        c.cfg_cnf_esito_tecnico = EsitoTecnico.DA_CONTROLLARE.value
+        c.cfg_cnf_quantita = dati.quantita
+        c.cfg_cnf_larghezza_mm = dati.larghezza_mm
+        c.cfg_cnf_altezza_mm = dati.altezza_mm
+        c.cfg_cnf_cfg_prd_id = dati.prodotto_id
+        c.cfg_cnf_descrizione = ""
+        c.cfg_cnf_unita_misura = lavoro.prodotto.cfg_prd_unita_misura
+        sessione.add(c)
+        sessione.flush()
+    _scrivi(sessione, c, lavoro, utente_id)
+    _audit(
+        sessione, "configurazioni", c.cfg_cnf_id, AzioneAudit.CREA if prima is None else AzioneAudit.MODIFICA,
+        prima, _riga(c), utente_id,
+    )
+    eventi.pubblica(sessione, events.CONFIGURAZIONE_SALVATA, {
+        "cfg_cnf_id": str(c.cfg_cnf_id), "codice": c.cfg_cnf_codice, "versione": c.cfg_cnf_versione,
+        "prodotto_id": str(c.cfg_cnf_cfg_prd_id),
+    })
+    return _info(sessione, c)
+
+
+def nuova_versione(sessione: Session, cfg_cnf_id: uuid.UUID, utente_id: uuid.UUID | None = None) -> ConfigurazionePrezzata:
+    """Copia la configurazione in una nuova bozza con lo stesso codice e versione +1.
+
+    La vecchia resta com'è; diventa `sostituita` quando Preventivi usa la nuova (segna_in_uso).
+    I prezzi si ricalcolano con il listino in vigore oggi.
+    """
+    vecchia = _configurazione_o_errore(sessione, cfg_cnf_id)
+    scelte: dict[str, Scelta] = {}
+    opzioni = {o.cfg_opz_id: o for o in repository.opzioni_attive(sessione, vecchia.cfg_cnf_cfg_prd_id)}
+    valori = {v.cfg_val_id: v for v in repository.valori_attivi(sessione, list(opzioni))}
+    for r in repository.righe_configurazione(sessione, vecchia.cfg_cnf_id):
+        opzione = opzioni.get(r.cfg_cri_cfg_opz_id)
+        if opzione is None:
+            continue  # opzione archiviata: non si ripropone
+        scelta = scelte.setdefault(opzione.cfg_opz_codice, Scelta(opzione=opzione.cfg_opz_codice))
+        if r.cfg_cri_cfg_val_id:
+            if r.cfg_cri_cfg_val_id in valori:
+                scelta.valori.append(valori[r.cfg_cri_cfg_val_id].cfg_val_codice)
+        else:
+            scelta.testo = r.cfg_cri_valore_libero
+    dati = DatiConfigurazione(
+        prodotto_id=vecchia.cfg_cnf_cfg_prd_id, quantita=vecchia.cfg_cnf_quantita,
+        larghezza_mm=vecchia.cfg_cnf_larghezza_mm, altezza_mm=vecchia.cfg_cnf_altezza_mm, scelte=list(scelte.values()),
+    )
+    lavoro = _Lavoro(sessione, dati)
+    nuova = Configurazione(
+        cfg_cnf_id=uuid.uuid4(),
+        cfg_cnf_codice=vecchia.cfg_cnf_codice,
+        cfg_cnf_versione=repository.ultima_versione(sessione, vecchia.cfg_cnf_codice) + 1,
+        cfg_cnf_precedente_cfg_cnf_id=vecchia.cfg_cnf_id,
+        cfg_cnf_cfg_prd_id=vecchia.cfg_cnf_cfg_prd_id,
+        cfg_cnf_quantita=vecchia.cfg_cnf_quantita,
+        cfg_cnf_larghezza_mm=vecchia.cfg_cnf_larghezza_mm,
+        cfg_cnf_altezza_mm=vecchia.cfg_cnf_altezza_mm,
+        cfg_cnf_descrizione="",
+        cfg_cnf_unita_misura=vecchia.cfg_cnf_unita_misura,
+        cfg_cnf_esito_tecnico=EsitoTecnico.DA_CONTROLLARE.value,
+        cfg_cnf_alert=[],
+        cfg_cnf_cor_doc_id=vecchia.cfg_cnf_cor_doc_id,
+        cfg_cnf_stato=StatoConfigurazione.BOZZA.value,
+        cfg_cnf_creato_da=utente_id,
+    )
+    sessione.add(nuova)
+    sessione.flush()
+    _scrivi(sessione, nuova, lavoro, utente_id)
+    _audit(sessione, "configurazioni", nuova.cfg_cnf_id, AzioneAudit.CREA, None, _riga(nuova), utente_id)
+    eventi.pubblica(sessione, events.CONFIGURAZIONE_SALVATA, {
+        "cfg_cnf_id": str(nuova.cfg_cnf_id), "codice": nuova.cfg_cnf_codice, "versione": nuova.cfg_cnf_versione,
+        "prodotto_id": str(nuova.cfg_cnf_cfg_prd_id),
+    })
+    return _info(sessione, nuova)
+
+
+def segna_in_uso(sessione: Session, cfg_cnf_id: uuid.UUID, utente_id: uuid.UUID | None = None) -> ConfigurazionePrezzata:
+    """Da chiamare da Preventivi all'invio del preventivo: da qui la configurazione non si modifica più.
+
+    Rifiuta una configurazione fuori standard non ancora validata dall'Ufficio. Ripetere la chiamata non fa nulla.
+    Se la configurazione è una nuova versione, la precedente in uso diventa `sostituita`.
+    """
+    c = _configurazione_o_errore(sessione, cfg_cnf_id, blocca=True)
+    if c.cfg_cnf_stato == StatoConfigurazione.IN_USO.value:
+        return _info(sessione, c)
+    _solo_bozza(c)
+    if c.cfg_cnf_esito_tecnico == EsitoTecnico.FUORI_STANDARD.value:
+        raise ErroreConfiguratore("Configurazione fuori standard: serve prima la validazione dell'Ufficio")
+    prima = _riga(c)
+    c.cfg_cnf_stato = StatoConfigurazione.IN_USO.value
+    c.cfg_cnf_in_uso_dal = _adesso()
+    c.cfg_cnf_modificato_da = utente_id
+    sessione.flush()
+    _audit(sessione, "configurazioni", c.cfg_cnf_id, AzioneAudit.MODIFICA, prima, _riga(c), utente_id)
+    if c.cfg_cnf_precedente_cfg_cnf_id:
+        vecchia = repository.configurazione(sessione, c.cfg_cnf_precedente_cfg_cnf_id, blocca=True)
+        if vecchia is not None and vecchia.cfg_cnf_stato == StatoConfigurazione.IN_USO.value:
+            prima_vecchia = _riga(vecchia)
+            vecchia.cfg_cnf_stato = StatoConfigurazione.SOSTITUITA.value
+            vecchia.cfg_cnf_modificato_da = utente_id
+            sessione.flush()
+            _audit(sessione, "configurazioni", vecchia.cfg_cnf_id, AzioneAudit.MODIFICA, prima_vecchia, _riga(vecchia), utente_id)
+    return _info(sessione, c)
+
+
+def valida_fuori_standard(
+    sessione: Session, cfg_cnf_id: uuid.UUID, nota: str, utente_id: uuid.UUID
+) -> ConfigurazionePrezzata:
+    """Validazione di un fuori standard da parte di Ufficio o Amministratore (il ruolo lo controlla l'API)."""
+    c = _configurazione_o_errore(sessione, cfg_cnf_id, blocca=True)
+    _solo_bozza(c)
+    if c.cfg_cnf_esito_tecnico != EsitoTecnico.FUORI_STANDARD.value:
+        raise ErroreConfiguratore("Si valida solo una configurazione con esito fuori standard")
+    if not (nota or "").strip():
+        raise ErroreConfiguratore("Serve una nota per la validazione")
+    prima = _riga(c)
+    c.cfg_cnf_esito_tecnico = EsitoTecnico.VALIDATA_UFFICIO.value
+    c.cfg_cnf_validata_da_cor_ute_id = utente_id
+    c.cfg_cnf_validata_il = _adesso()
+    c.cfg_cnf_nota_validazione = nota.strip()
+    c.cfg_cnf_modificato_da = utente_id
+    sessione.flush()
+    _audit(sessione, "configurazioni", c.cfg_cnf_id, AzioneAudit.MODIFICA, prima, _riga(c), utente_id)
+    eventi.pubblica(sessione, events.ESITO_TECNICO_REGISTRATO, {
+        "cfg_cnf_id": str(c.cfg_cnf_id), "esito": c.cfg_cnf_esito_tecnico,
+    })
+    return _info(sessione, c)
+
+
+# =====================================================================
+# Distinta e agente tecnico
+# =====================================================================
+
+
+def calcola_distinta(sessione: Session, cfg_cnf_id: uuid.UUID) -> list[RigaDistintaInfo]:
+    """Righe di materiale della distinta del prodotto, valorizzate con il prezziario di oggi.
+
+    Vuota se il prodotto non ha distinta (l'agente tecnico allora stima). Non salva nulla.
+    """
+    c = _configurazione_o_errore(sessione, cfg_cnf_id)
+    righe_scelte = repository.righe_configurazione(sessione, c.cfg_cnf_id)
+    opzioni = {o.cfg_opz_id: o.cfg_opz_codice for o in repository.opzioni_attive(sessione, c.cfg_cnf_cfg_prd_id)}
+    valori = {v.cfg_val_id: v.cfg_val_codice for v in repository.valori_attivi(sessione, list(opzioni))}
+    scelte: dict = {}
+    for r in righe_scelte:
+        codice = opzioni.get(r.cfg_cri_cfg_opz_id)
+        if codice is None:
+            continue
+        if r.cfg_cri_cfg_val_id in valori:
+            esistente = scelte.get(codice)
+            nuovo = valori[r.cfg_cri_cfg_val_id]
+            scelte[codice] = (esistente | {nuovo}) if isinstance(esistente, set) else (
+                {esistente, nuovo} if esistente else nuovo
+            )
+        elif r.cfg_cri_valore_libero:
+            scelte[codice] = r.cfg_cri_valore_libero
+    g = regole.grandezze(c.cfg_cnf_larghezza_mm, c.cfg_cnf_altezza_mm, scelte)
+    variabili = {
+        "larghezza_m": g["larghezza_mm"] / 1000,
+        "altezza_m": g["altezza_mm"] / 1000,
+        "larghezza_anta_m": g["larghezza_anta_mm"] / 1000,
+        "superficie_mq": g["superficie_mq"],
+        "numero_ante": g["numero_ante"],
+    }
+    contesto = regole.Contesto(scelte=scelte, grandezze=g)
+    oggi = _oggi()
+    risultato = []
+    for riga in repository.distinta_prodotto(sessione, c.cfg_cnf_cfg_prd_id):
+        condizione = riga.cfg_dst_condizione or {}
+        if condizione and not all(regole._confronta(contesto.valore(k), v) for k, v in condizione.items()):
+            continue
+        materiale = repository.materiale(sessione, riga.cfg_dst_cfg_mat_id)
+        quantita = regole.valuta_formula(riga.cfg_dst_formula_quantita, variabili).quantize(Decimal("0.001"))
+        prezzo = repository.prezzo_materiale(sessione, materiale.cfg_mat_id, oggi)
+        unitario = prezzo.cfg_pma_prezzo_unitario if prezzo else None
+        risultato.append(RigaDistintaInfo(
+            materiale_id=materiale.cfg_mat_id, codice=materiale.cfg_mat_codice, descrizione=materiale.cfg_mat_descrizione,
+            quantita=quantita, unita_misura=materiale.cfg_mat_unita_misura, prezzo_unitario=unitario,
+            totale=prezzi.euro(quantita * unitario) if unitario is not None else Decimal("0.00"),
+            origine=OrigineDistinta.DISTINTA,
+        ))
+    return risultato
+
+
+def registra_esito_tecnico(
+    sessione: Session,
+    cfg_cnf_id: uuid.UUID,
+    esito: EsitoTecnico,
+    alert: list[dict] | None = None,
+    distinta: list[RigaDistintaInfo] | None = None,
+    ore_officina: Decimal | None = None,
+    ore_cantiere: Decimal | None = None,
+    costo_industriale: Decimal | None = None,
+    prezzo_consigliato: Decimal | None = None,
+    aia_ese_id: uuid.UUID | None = None,
+    utente_id: uuid.UUID | None = None,
+) -> ConfigurazionePrezzata:
+    """Salva il risultato dell'agente tecnico (specifica 03, §4.3). Una configurazione in uso non si ricalcola.
+
+    Le righe di distinta con un codice materiale che non esiste vengono rifiutate: l'agente non inventa codici.
+    """
+    c = _configurazione_o_errore(sessione, cfg_cnf_id, blocca=True)
+    _solo_bozza(c)
+    if esito in (EsitoTecnico.DA_CONTROLLARE, EsitoTecnico.VALIDATA_UFFICIO):
+        raise ErroreConfiguratore("L'agente registra solo ok, richiede_revisione o fuori_standard")
+    righe = distinta or []
+    for r in righe:
+        if r.origine == OrigineDistinta.DISTINTA:
+            if r.materiale_id is None or repository.materiale(sessione, r.materiale_id) is None:
+                raise ErroreConfiguratore(f"Codice materiale inesistente nella distinta: {r.codice or r.descrizione}")
+    prima = _riga(c)
+    repository.togli_distinta_bozza(sessione, c.cfg_cnf_id)
+    for r in righe:
+        sessione.add(RigaDistintaConfigurazione(
+            cfg_cdi_id=uuid.uuid4(),
+            cfg_cdi_cfg_cnf_id=c.cfg_cnf_id,
+            cfg_cdi_cfg_mat_id=r.materiale_id,
+            cfg_cdi_codice=r.codice,
+            cfg_cdi_descrizione=r.descrizione,
+            cfg_cdi_quantita=r.quantita,
+            cfg_cdi_unita_misura=r.unita_misura,
+            cfg_cdi_prezzo_unitario=r.prezzo_unitario,
+            cfg_cdi_totale=prezzi.euro(r.totale),
+            cfg_cdi_origine=r.origine.value,
+            cfg_cdi_creato_da=utente_id,
+            cfg_cdi_modificato_da=utente_id,
+        ))
+    c.cfg_cnf_esito_tecnico = esito.value
+    c.cfg_cnf_alert = list(alert or [])
+    c.cfg_cnf_costo_materia_prima = prezzi.euro(sum((r.totale for r in righe), Decimal(0))) if righe else None
+    c.cfg_cnf_ore_officina = ore_officina
+    c.cfg_cnf_ore_cantiere = ore_cantiere
+    c.cfg_cnf_costo_industriale = prezzi.euro(costo_industriale) if costo_industriale is not None else None
+    c.cfg_cnf_prezzo_consigliato = prezzi.euro(prezzo_consigliato) if prezzo_consigliato is not None else None
+    c.cfg_cnf_aia_ese_id = aia_ese_id
+    c.cfg_cnf_validata_da_cor_ute_id = None
+    c.cfg_cnf_validata_il = None
+    c.cfg_cnf_nota_validazione = None
+    c.cfg_cnf_modificato_da = utente_id
+    sessione.flush()
+    _audit(sessione, "configurazioni", c.cfg_cnf_id, AzioneAudit.MODIFICA, prima, _riga(c), utente_id)
+    eventi.pubblica(sessione, events.ESITO_TECNICO_REGISTRATO, {"cfg_cnf_id": str(c.cfg_cnf_id), "esito": esito.value})
+    return _info(sessione, c)
+
+
+def distinta_configurazione(sessione: Session, cfg_cnf_id: uuid.UUID) -> DistintaConfigurazione | None:
+    """Distinta salvata, ore e costi della configurazione (per l'agente di controllo economico)."""
+    c = repository.configurazione(sessione, cfg_cnf_id)
+    if c is None:
+        return None
+    return DistintaConfigurazione(
+        configurazione_id=c.cfg_cnf_id,
+        righe=[
+            RigaDistintaInfo(
+                materiale_id=r.cfg_cdi_cfg_mat_id, codice=r.cfg_cdi_codice, descrizione=r.cfg_cdi_descrizione,
+                quantita=r.cfg_cdi_quantita, unita_misura=r.cfg_cdi_unita_misura,
+                prezzo_unitario=r.cfg_cdi_prezzo_unitario, totale=r.cfg_cdi_totale,
+                origine=OrigineDistinta(r.cfg_cdi_origine),
+            )
+            for r in repository.distinta_configurazione(sessione, c.cfg_cnf_id)
+        ],
+        costo_materia_prima=c.cfg_cnf_costo_materia_prima,
+        ore_officina=c.cfg_cnf_ore_officina,
+        ore_cantiere=c.cfg_cnf_ore_cantiere,
+        costo_industriale=c.cfg_cnf_costo_industriale,
+        prezzo_consigliato=c.cfg_cnf_prezzo_consigliato,
+        esito_tecnico=EsitoTecnico(c.cfg_cnf_esito_tecnico),
+    )

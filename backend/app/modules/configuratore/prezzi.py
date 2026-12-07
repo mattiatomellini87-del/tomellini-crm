@@ -1,0 +1,135 @@
+"""Calcolo del prezzo di listino di una configurazione (uso interno del modulo Configuratore).
+
+Specifica 03, §4.2 e Allegato B. Tipi di riga del listino (configuratore.prezzi):
+- "mq": importo × superficie fatturata (larghezza × altezza, almeno la superficie minima della riga base);
+- "ml": importo × perimetro in metri;
+- "pezzo": importo per pezzo;
+- "tabella": prezzo per pezzo dalla tabella larghezza × altezza (la prima riga che contiene le misure);
+- "maggiorazione_importo": importo per ogni anta;
+- "maggiorazione_percentuale": percentuale sul prezzo della fornitura.
+Una riga senza valore è il prezzo base del prodotto; con un valore vale solo se quel valore è scelto.
+Le percentuali si applicano alla fornitura, cioè a tutte le voci tranne quelle dell'opzione POSA
+(posa e rimozione non hanno maggiorazioni per finitura o ferramenta).
+"""
+
+from dataclasses import dataclass
+from decimal import ROUND_HALF_UP, Decimal
+from typing import Any
+
+from app.modules.configuratore.schemas import DettaglioPrezzo, VocePrezzo
+
+CENTESIMO = Decimal("0.01")
+OPZIONE_SERVIZI = "POSA"
+
+
+def euro(valore: Decimal) -> Decimal:
+    return Decimal(valore).quantize(CENTESIMO, rounding=ROUND_HALF_UP)
+
+
+def _num(valore: Decimal) -> str:
+    testo = f"{valore.normalize():f}"
+    return testo.replace(".", ",")
+
+
+@dataclass
+class RigaPrezzo:
+    valore_id: Any | None
+    tipo: str
+    importo: Decimal
+    larghezza_fino_mm: int | None = None
+    altezza_fino_mm: int | None = None
+    minimo_mq: Decimal | None = None
+
+
+@dataclass
+class ValoreScelto:
+    opzione_codice: str
+    opzione_nome: str
+    valore_nome: str
+
+
+def calcola(
+    righe: list[RigaPrezzo],
+    scelti: dict[Any, ValoreScelto],
+    larghezza_mm: int,
+    altezza_mm: int,
+    numero_ante: int,
+    quantita: Decimal,
+    listino_id=None,
+    listino_codice: str | None = None,
+) -> tuple[DettaglioPrezzo, dict[Any, Decimal]]:
+    """Restituisce il dettaglio del prezzo e la maggiorazione di ogni valore scelto."""
+    superficie = (Decimal(larghezza_mm) * altezza_mm / Decimal(1_000_000)).quantize(Decimal("0.001"))
+    perimetro = (Decimal(2) * (larghezza_mm + altezza_mm) / 1000).quantize(Decimal("0.001"))
+    applicabili = [r for r in righe if r.valore_id is None or r.valore_id in scelti]
+
+    if listino_id is None:
+        vuoto = DettaglioPrezzo(
+            listino_id=None, listino_codice=None, superficie_mq=superficie, superficie_fatturata_mq=superficie,
+            voci=[], prezzo_unitario=None, prezzo_totale=None, avviso="Nessun listino in vigore per questo prodotto",
+        )
+        return vuoto, {}
+
+    minimi = [r.minimo_mq for r in applicabili if r.minimo_mq is not None]
+    fatturata = max([superficie, *minimi])
+    voci: list[VocePrezzo] = []
+    per_valore: dict[Any, Decimal] = {}
+    fornitura = Decimal(0)
+    avviso = None
+
+    def nome(r: RigaPrezzo) -> str:
+        if r.valore_id is None:
+            return "Prezzo base"
+        s = scelti[r.valore_id]
+        return f"{s.opzione_nome}: {s.valore_nome}"
+
+    def aggiungi(r: RigaPrezzo, calcolo: str, importo: Decimal):
+        nonlocal fornitura
+        importo = euro(importo)
+        voci.append(VocePrezzo(descrizione=nome(r), calcolo=calcolo, importo=importo))
+        if r.valore_id is not None:
+            per_valore[r.valore_id] = per_valore.get(r.valore_id, Decimal(0)) + importo
+        servizio = r.valore_id is not None and scelti[r.valore_id].opzione_codice == OPZIONE_SERVIZI
+        if not servizio:
+            fornitura += importo
+
+    tabelle: dict[Any, list[RigaPrezzo]] = {}
+    for r in applicabili:
+        if r.tipo == "mq":
+            aggiungi(r, f"{_num(r.importo)} €/m² × {_num(fatturata)} m²", r.importo * fatturata)
+        elif r.tipo == "ml":
+            aggiungi(r, f"{_num(r.importo)} €/m × {_num(perimetro)} m", r.importo * perimetro)
+        elif r.tipo == "pezzo":
+            aggiungi(r, f"{_num(r.importo)} € a pezzo", r.importo)
+        elif r.tipo == "maggiorazione_importo":
+            aggiungi(r, f"{_num(r.importo)} € × {numero_ante} ante", r.importo * numero_ante)
+        elif r.tipo == "tabella":
+            tabelle.setdefault(r.valore_id, []).append(r)
+    for righe_tabella in tabelle.values():
+        adatte = [
+            r for r in righe_tabella
+            if (r.larghezza_fino_mm or 0) >= larghezza_mm and (r.altezza_fino_mm or 0) >= altezza_mm
+        ]
+        if not adatte:
+            avviso = "Misure oltre la tabella prezzi del listino: prezzo da definire con l'ufficio"
+            continue
+        r = min(adatte, key=lambda x: (x.larghezza_fino_mm, x.altezza_fino_mm))
+        aggiungi(r, f"tabella fino a {r.larghezza_fino_mm} × {r.altezza_fino_mm} mm", r.importo)
+
+    base_percentuali = fornitura
+    for r in applicabili:
+        if r.tipo == "maggiorazione_percentuale":
+            aggiungi(r, f"{_num(r.importo)}% di {_num(euro(base_percentuali))} €", base_percentuali * r.importo / 100)
+
+    unitario = euro(sum((v.importo for v in voci), Decimal(0)))
+    dettaglio = DettaglioPrezzo(
+        listino_id=listino_id,
+        listino_codice=listino_codice,
+        superficie_mq=superficie,
+        superficie_fatturata_mq=fatturata,
+        voci=voci,
+        prezzo_unitario=unitario,
+        prezzo_totale=euro(unitario * quantita),
+        avviso=avviso,
+    )
+    return dettaglio, per_valore

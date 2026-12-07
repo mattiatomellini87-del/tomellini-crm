@@ -1,0 +1,260 @@
+"""Controllo delle regole tecniche di un prodotto (uso interno del modulo Configuratore).
+
+Le regole sono dati (tabella configuratore.regole): una condizione e un effetto in JSON.
+Una regola "scatta" quando la condizione è vera e l'effetto è violato; un effetto vuoto vuol dire
+che la condizione stessa è il problema (es. una misura oltre il limite).
+
+Condizione: {chiave: atteso, ...}, vera se tutte le chiavi sono vere. Le chiavi sono:
+- il codice di un'opzione (es. "APERTURA"): si confronta il codice del valore scelto;
+- una grandezza calcolata: larghezza_mm, altezza_mm, numero_ante, larghezza_anta_mm, superficie_mq,
+  peso_anta_kg (stimato con il parametro "stima_peso" dell'effetto della regola).
+`atteso` può essere un valore (uguale), una lista (uno tra) o un dizionario di operatori:
+">", ">=", "<", "<=", "=", "!=", "in", "non_in", "contiene", "non_contiene", "fuori" ([min, max]).
+
+Effetto:
+- {} → la condizione basta;
+- {"consenti_solo": {"OPZIONE": [valori]}} → violato se la scelta non è tra quelli;
+- {"vieta": {"OPZIONE": [valori]}} → violato se la scelta è tra quelli;
+- {"obbligatorie": ["OPZIONE", ...]} → violato se una di quelle opzioni non è compilata.
+La chiave "stima_peso" dell'effetto è un parametro (kg/m² del vetro e kg/m del profilo), non un effetto.
+"""
+
+import ast
+import operator
+import re
+from dataclasses import dataclass, field
+from decimal import Decimal, InvalidOperation
+from typing import Any
+
+from app.modules.configuratore.schemas import (
+    EsitoTecnico,
+    Gravita,
+    Problema,
+    TipoOpzione,
+)
+
+ANTE = re.compile(r"^ANTE_(\d+)$")
+
+
+@dataclass
+class OpzioneCatalogo:
+    id: Any
+    codice: str
+    nome: str
+    tipo: str
+    obbligatoria: bool
+    valori: dict[str, Any]  # codice valore -> id
+    nomi_valori: dict[str, str]  # codice valore -> nome
+
+
+@dataclass
+class RegolaCatalogo:
+    codice: str
+    condizione: dict
+    effetto: dict
+    gravita: str
+    messaggio: str
+
+
+@dataclass
+class Contesto:
+    """Scelte e grandezze calcolate di una configurazione."""
+
+    scelte: dict[str, Any] = field(default_factory=dict)  # codice opzione -> str | set[str] | Decimal | None
+    grandezze: dict[str, Decimal | None] = field(default_factory=dict)
+
+    def valore(self, chiave: str):
+        if chiave in self.grandezze:
+            return self.grandezze[chiave]
+        return self.scelte.get(chiave)
+
+
+def numero_ante(tipologia: str | None) -> int:
+    """Le tipologie ANTE_n hanno n ante; fisso e vasistas contano come una."""
+    trovato = ANTE.match(tipologia or "")
+    return int(trovato.group(1)) if trovato else 1
+
+
+def grandezze(larghezza_mm: int, altezza_mm: int, scelte: dict[str, Any]) -> dict[str, Decimal]:
+    ante = numero_ante(scelte.get("TIPOLOGIA"))
+    larghezza = Decimal(larghezza_mm)
+    return {
+        "larghezza_mm": larghezza,
+        "altezza_mm": Decimal(altezza_mm),
+        "numero_ante": Decimal(ante),
+        "larghezza_anta_mm": (larghezza / ante).quantize(Decimal("0.1")),
+        "superficie_mq": (larghezza * altezza_mm / Decimal(1_000_000)).quantize(Decimal("0.001")),
+    }
+
+
+def peso_anta_kg(contesto: Contesto, stima: dict) -> Decimal | None:
+    """Peso stimato di un'anta: superficie × kg/m² del vetro + perimetro × kg/m del profilo."""
+    vetro = contesto.scelte.get("VETRO")
+    kg_mq = (stima.get("kg_mq_vetro") or {}).get(vetro) if vetro else None
+    if kg_mq is None:
+        return None
+    larghezza_m = contesto.grandezze["larghezza_anta_mm"] / 1000
+    altezza_m = contesto.grandezze["altezza_mm"] / 1000
+    profilo = Decimal(str(stima.get("kg_m_profilo_anta", 0)))
+    peso = larghezza_m * altezza_m * Decimal(str(kg_mq)) + 2 * (larghezza_m + altezza_m) * profilo
+    return peso.quantize(Decimal("0.1"))
+
+
+def _numero(v):
+    return Decimal(str(v))
+
+
+def _confronta(valore, atteso) -> bool:
+    multiplo = isinstance(valore, set)
+    if isinstance(atteso, dict):
+        return all(_operatore(valore, op, arg) for op, arg in atteso.items())
+    if isinstance(atteso, list):
+        if multiplo:
+            return bool(valore & set(atteso))
+        return valore in atteso
+    if multiplo:
+        return atteso in valore
+    return valore == atteso
+
+
+def _operatore(valore, op: str, arg) -> bool:
+    multiplo = isinstance(valore, set)
+    if op == "non_contiene":
+        return arg not in (valore or set())
+    if op == "contiene":
+        return arg in (valore or set())
+    if valore is None or valore == set():
+        return False
+    if op == "in":
+        return bool(valore & set(arg)) if multiplo else valore in arg
+    if op == "non_in":
+        return not (valore & set(arg)) if multiplo else valore not in arg
+    if op in ("=", "!="):
+        uguale = valore == arg
+        return uguale if op == "=" else not uguale
+    try:
+        numero = _numero(valore)
+    except (InvalidOperation, ValueError):
+        return False
+    if op == "fuori":
+        return numero < _numero(arg[0]) or numero > _numero(arg[1])
+    confronti = {">": operator.gt, ">=": operator.ge, "<": operator.lt, "<=": operator.le}
+    if op not in confronti:
+        raise ValueError(f"Operatore sconosciuto nella regola: {op}")
+    return confronti[op](numero, _numero(arg))
+
+
+def _vuoto(v) -> bool:
+    return v is None or v == "" or v == set()
+
+
+def _effetto_violato(effetto: dict, contesto: Contesto) -> bool:
+    attivi = {k: v for k, v in effetto.items() if k != "stima_peso"}
+    if not attivi:
+        return True
+    for opzione, consentiti in (attivi.get("consenti_solo") or {}).items():
+        scelta = contesto.scelte.get(opzione)
+        scelte = scelta if isinstance(scelta, set) else ({scelta} if not _vuoto(scelta) else set())
+        if scelte - set(consentiti):
+            return True
+    for opzione, vietati in (attivi.get("vieta") or {}).items():
+        scelta = contesto.scelte.get(opzione)
+        scelte = scelta if isinstance(scelta, set) else {scelta}
+        if scelte & set(vietati):
+            return True
+    return any(_vuoto(contesto.scelte.get(opzione)) for opzione in attivi.get("obbligatorie") or [])
+
+
+def applica_regole(regole: list[RegolaCatalogo], contesto: Contesto) -> list[Problema]:
+    problemi = []
+    for regola in regole:
+        stima = (regola.effetto or {}).get("stima_peso")
+        locale = contesto
+        if stima is not None:
+            locale = Contesto(scelte=contesto.scelte, grandezze=dict(contesto.grandezze))
+            locale.grandezze["peso_anta_kg"] = peso_anta_kg(contesto, stima)
+        if all(_confronta(locale.valore(k), atteso) for k, atteso in regola.condizione.items()):
+            if _effetto_violato(regola.effetto or {}, locale):
+                problemi.append(Problema(regola=regola.codice, gravita=Gravita(regola.gravita), messaggio=regola.messaggio))
+    return problemi
+
+
+def leggi_scelte(
+    opzioni: dict[str, OpzioneCatalogo], scelte_inviate: list
+) -> tuple[dict[str, Any], list[Problema]]:
+    """Trasforma le scelte inviate in valori per le regole e controlla codici e opzioni obbligatorie."""
+    valori: dict[str, Any] = {}
+    problemi: list[Problema] = []
+    for scelta in scelte_inviate:
+        opzione = opzioni.get(scelta.opzione)
+        if opzione is None:
+            problemi.append(Problema(gravita=Gravita.BLOCCA, messaggio=f"Opzione sconosciuta: {scelta.opzione}"))
+            continue
+        if opzione.tipo in (TipoOpzione.NUMERO, TipoOpzione.TESTO):
+            testo = (scelta.testo or "").strip()
+            if not testo:
+                continue
+            if opzione.tipo == TipoOpzione.NUMERO:
+                try:
+                    valori[opzione.codice] = Decimal(testo.replace(",", "."))
+                except InvalidOperation:
+                    problemi.append(Problema(gravita=Gravita.BLOCCA, messaggio=f"{opzione.nome}: serve un numero"))
+            else:
+                valori[opzione.codice] = testo
+            continue
+        sconosciuti = [v for v in scelta.valori if v not in opzione.valori]
+        if sconosciuti:
+            problemi.append(
+                Problema(gravita=Gravita.BLOCCA, messaggio=f"{opzione.nome}: valore sconosciuto {', '.join(sconosciuti)}")
+            )
+            continue
+        if opzione.tipo == TipoOpzione.SCELTA_MULTIPLA:
+            valori[opzione.codice] = set(scelta.valori)
+        elif len(scelta.valori) > 1:
+            problemi.append(Problema(gravita=Gravita.BLOCCA, messaggio=f"{opzione.nome}: si sceglie un solo valore"))
+        elif scelta.valori:
+            valori[opzione.codice] = scelta.valori[0]
+    for opzione in opzioni.values():
+        if opzione.tipo == TipoOpzione.SCELTA_MULTIPLA:
+            valori.setdefault(opzione.codice, set())
+        if opzione.obbligatoria and _vuoto(valori.get(opzione.codice)):
+            problemi.append(Problema(gravita=Gravita.BLOCCA, messaggio=f"Manca la scelta: {opzione.nome}"))
+    return valori, problemi
+
+
+def esito(problemi: list[Problema]) -> tuple[EsitoTecnico, bool]:
+    """Esito delle sole regole. Le regole che bloccano impediscono il salvataggio."""
+    gravita = {p.gravita for p in problemi}
+    bloccante = Gravita.BLOCCA in gravita
+    if bloccante or Gravita.RICHIEDE_REVISIONE in gravita:
+        return EsitoTecnico.RICHIEDE_REVISIONE, bloccante
+    if Gravita.FUORI_STANDARD in gravita:
+        return EsitoTecnico.FUORI_STANDARD, False
+    # Nessun problema dalle regole: il controllo completo lo fa l'agente tecnico.
+    return EsitoTecnico.DA_CONTROLLARE, False
+
+
+# ---------- Formule della distinta ----------
+
+_OPERAZIONI = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul, ast.Div: operator.truediv}
+
+
+def valuta_formula(formula: str, variabili: dict[str, Decimal]) -> Decimal:
+    """Calcola una formula della distinta (es. "2*(larghezza_m+altezza_m)"): solo numeri, variabili e + - * /."""
+
+    def calcola(nodo):
+        if isinstance(nodo, ast.Expression):
+            return calcola(nodo.body)
+        if isinstance(nodo, ast.Constant) and isinstance(nodo.value, (int, float)):
+            return Decimal(str(nodo.value))
+        if isinstance(nodo, ast.Name):
+            if nodo.id not in variabili:
+                raise ValueError(f"Variabile sconosciuta nella formula: {nodo.id}")
+            return variabili[nodo.id]
+        if isinstance(nodo, ast.BinOp) and type(nodo.op) in _OPERAZIONI:
+            return _OPERAZIONI[type(nodo.op)](calcola(nodo.left), calcola(nodo.right))
+        if isinstance(nodo, ast.UnaryOp) and isinstance(nodo.op, ast.USub):
+            return -calcola(nodo.operand)
+        raise ValueError(f"Formula non valida: {formula}")
+
+    return calcola(ast.parse(formula, mode="eval"))
