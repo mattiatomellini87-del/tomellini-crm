@@ -270,6 +270,7 @@ Il PDF dell'offerta lo compone Preventivi. Il Configuratore gli consegna ogni co
 - `valida_fuori_standard(cfg_cnf_id, nota)` — solo ruoli Ufficio e Amministratore, solo per esito `fuori_standard`; porta l'esito a `validata_ufficio`
 - `segna_in_uso(cfg_cnf_id)` — chiamata da Preventivi all'invio; da quel momento la configurazione è bloccata. Rifiuta una configurazione con esito `fuori_standard` non ancora validata.
 - `nuova_versione(cfg_cnf_id)` → `cfg_cnf_id` della nuova versione
+- `duplica_configurazione(cfg_cnf_id, utente_id)` → `ConfigurazionePrezzata` di una copia **indipendente** (per "Duplica prodotto" di Preventivi): nuova bozza con nuovo codice e versione 1, stesse scelte, misure, ante, sopraluce e quantità, prezzi ricalcolati sul listino in vigore. Parte anche da una configurazione in uso o sostituita; l'originale non cambia. Le regole ripartono da zero (un fuori standard va validato di nuovo). Aggiunta il 07/12/2026, ok di Mattia.
 
 ## 7. Eventi pubblicati e ascoltati
 
@@ -499,7 +500,7 @@ Regole della schermata:
 - **Avanti** è sempre attivo; i problemi restano segnati nel riquadro. **Salva** è disattivato finché c'è un problema che blocca (come oggi).
 - Le scelte che una regola vieta si mostrano **disattivate** con il motivo al passaggio del mouse (es. a scomparsa oltre 150 kg).
 - Si parte dai valori predefiniti del prodotto: una finestra standard ha già un prezzo al passaggio 2.
-- "Aggiungi prodotto" in Preventivi apre lo stesso percorso e, al salvataggio, riporta al preventivo con la configurazione scelta (la parte di Preventivi la fa la chat Preventivi).
+- "Aggiungi prodotto" in Preventivi apre lo stesso percorso e, al salvataggio, riporta al preventivo con la configurazione scelta (la parte di Preventivi la fa la chat Preventivi). Aggancio concordato il 07/12/2026: il percorso riceve `?ritorno=<percorso>` (accettato solo se inizia con `/preventivi/`); dopo il salvataggio compare **Aggiungi al preventivo**, che apre `<ritorno>` con `configurazione=<cfg_cnf_id>`. Il pulsante è attivo anche con un fuori standard: il blocco resta all'invio del preventivo.
 - Una configurazione in uso si apre al passaggio 6 in sola lettura, con "Nuova versione".
 
 ### C.3 Come le scelte del percorso diventano dati

@@ -730,7 +730,24 @@ def nuova_versione(sessione: Session, cfg_cnf_id: uuid.UUID, utente_id: uuid.UUI
     La vecchia resta com'è; diventa `sostituita` quando Preventivi usa la nuova (segna_in_uso).
     I prezzi si ricalcolano con il listino in vigore oggi.
     """
-    vecchia = _configurazione_o_errore(sessione, cfg_cnf_id)
+    return _copia(sessione, _configurazione_o_errore(sessione, cfg_cnf_id), utente_id, nuova_versione=True)
+
+
+def duplica_configurazione(
+    sessione: Session, cfg_cnf_id: uuid.UUID, utente_id: uuid.UUID | None = None
+) -> ConfigurazionePrezzata:
+    """Copia indipendente per "Duplica prodotto" di Preventivi (specifica 03, §6, 07/12/2026).
+
+    Nuova bozza con un nuovo codice e versione 1: stesse scelte, misure, ante, sopraluce e quantità, prezzi
+    ricalcolati sul listino in vigore. Funziona anche da una configurazione in uso o sostituita; l'originale non
+    cambia. Le regole ripartono da zero: un fuori standard va validato di nuovo dall'Ufficio.
+    """
+    return _copia(sessione, _configurazione_o_errore(sessione, cfg_cnf_id), utente_id, nuova_versione=False)
+
+
+def _copia(
+    sessione: Session, vecchia: Configurazione, utente_id: uuid.UUID | None, nuova_versione: bool
+) -> ConfigurazionePrezzata:
     scelte: dict[str, Scelta] = {}
     opzioni = {o.cfg_opz_id: o for o in repository.opzioni_attive(sessione, vecchia.cfg_cnf_cfg_prd_id)}
     valori = {v.cfg_val_id: v for v in repository.valori_attivi(sessione, list(opzioni))}
@@ -753,9 +770,9 @@ def nuova_versione(sessione: Session, cfg_cnf_id: uuid.UUID, utente_id: uuid.UUI
     lavoro = _Lavoro(sessione, dati)
     nuova = Configurazione(
         cfg_cnf_id=uuid.uuid4(),
-        cfg_cnf_codice=vecchia.cfg_cnf_codice,
-        cfg_cnf_versione=repository.ultima_versione(sessione, vecchia.cfg_cnf_codice) + 1,
-        cfg_cnf_precedente_cfg_cnf_id=vecchia.cfg_cnf_id,
+        cfg_cnf_codice=vecchia.cfg_cnf_codice if nuova_versione else _nuovo_codice(sessione),
+        cfg_cnf_versione=repository.ultima_versione(sessione, vecchia.cfg_cnf_codice) + 1 if nuova_versione else 1,
+        cfg_cnf_precedente_cfg_cnf_id=vecchia.cfg_cnf_id if nuova_versione else None,
         cfg_cnf_cfg_prd_id=vecchia.cfg_cnf_cfg_prd_id,
         cfg_cnf_quantita=vecchia.cfg_cnf_quantita,
         cfg_cnf_larghezza_mm=vecchia.cfg_cnf_larghezza_mm,

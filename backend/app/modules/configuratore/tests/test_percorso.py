@@ -142,3 +142,15 @@ def test_punta_del_simbolo_sul_lato_maniglia():
     assert len(linee) == 2
     assert all(x2 > x1 for x1, _, x2, _ in linee)
     assert linee[0][2] == linee[1][2]  # le due linee finiscono nello stesso punto, a destra
+
+
+def test_duplica_configurazione_indipendente(sessione, dati):
+    ante = _ante((AR, SX), (BAT, DX))
+    originale = service.salva_configurazione(sessione, dati(ante=ante, sopraluce_mm=None, quantita=3))
+    service.segna_in_uso(sessione, originale.id)
+    copia = service.duplica_configurazione(sessione, originale.id)
+    assert copia.id != originale.id and copia.codice != originale.codice and copia.versione == 1
+    assert copia.stato == StatoConfigurazione.BOZZA and copia.quantita == 3
+    assert [a.apertura for a in copia.ante] == [AR, BAT]
+    assert copia.prezzo_unitario_listino == originale.prezzo_unitario_listino
+    assert service.get_configurazione(sessione, originale.id).stato == StatoConfigurazione.IN_USO

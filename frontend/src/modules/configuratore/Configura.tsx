@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import {
   Accordion,
   Alert,
+  Anchor,
   Badge,
   Button,
   Card,
@@ -32,7 +33,7 @@ import {
 } from "@mantine/core";
 import { useDebouncedValue } from "@mantine/hooks";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { formattaDataOra, formattaEuro } from "../../core/formati";
 import { avvisaErrore, avvisaOk } from "../../core/notifiche";
 import {
@@ -526,10 +527,23 @@ function Domanda({
   );
 }
 
+/** Indirizzo di ritorno al preventivo (specifica 03, C.2): accettato solo dentro il modulo Preventivi. */
+function ritornoValido(valore: string | null): string | null {
+  return valore && valore.startsWith("/preventivi/") && !valore.startsWith("//") ? valore : null;
+}
+
+/** Indirizzo del preventivo con la configurazione da aggiungere. */
+function urlRitorno(ritorno: string, cfgId: string): string {
+  return `${ritorno}${ritorno.includes("?") ? "&" : "?"}configurazione=${encodeURIComponent(cfgId)}`;
+}
+
 /** Schermata "Configura": percorso a 6 passaggi con disegno e prezzo sempre visibili. */
 export function Configura() {
   const { id } = useParams();
   const naviga = useNavigate();
+  const [parametri] = useSearchParams();
+  const ritorno = ritornoValido(parametri.get("ritorno"));
+  const coda = ritorno ? `?ritorno=${encodeURIComponent(ritorno)}` : "";
   const qc = useQueryClient();
 
   const { data: salvata, error: erroreSalvata } = useQuery({
@@ -630,7 +644,7 @@ export function Configura() {
     onSuccess: (c) => {
       avvisaOk(`Configurazione ${c.codice} salvata`);
       aggiorna();
-      if (!salvata) naviga(`/configuratore/configurazioni/${c.id}`, { replace: true });
+      if (!salvata) naviga(`/configuratore/configurazioni/${c.id}${coda}`, { replace: true });
     },
     onError: avvisaErrore,
   });
@@ -640,7 +654,7 @@ export function Configura() {
       avvisaOk(`Creata la versione ${c.versione}`);
       aggiorna();
       setPasso(0);
-      naviga(`/configuratore/configurazioni/${c.id}`);
+      naviga(`/configuratore/configurazioni/${c.id}${coda}`);
     },
     onError: avvisaErrore,
   });
@@ -958,8 +972,22 @@ export function Configura() {
               Nuova versione
             </Button>
           )}
+          {ritorno && salvata && (
+            <Button color="green" onClick={() => naviga(urlRitorno(ritorno, salvata.id))}>
+              Aggiungi al preventivo
+            </Button>
+          )}
         </Group>
       </Group>
+
+      {ritorno && (
+        <Alert color="green" variant="light" mb="md">
+          Stai configurando un prodotto per un preventivo. Salva la configurazione, poi usa "Aggiungi al preventivo".{" "}
+          <Anchor component={Link} to={ritorno} size="sm">
+            Torna al preventivo senza aggiungere
+          </Anchor>
+        </Alert>
+      )}
 
       {salvata && !modificabile && (
         <Alert color="blue" mb="md">
