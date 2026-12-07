@@ -608,3 +608,48 @@ Il disegno SVG traccia il telaio, il sopraluce o le ante con il lato alto curvo 
 
 1. ~~Maggiorazione dell'arco~~: chiusa il 07/12/2026, +50% approvato da Mattia (resta una STIMA da rivedere con i prezzi AluK).
 2. Limite di 2.000 mm per l'arco (R15): da confermare con l'ufficio tecnico, non blocca l'approvazione.
+
+## Allegato E — Finestra a trapezio (Revisione 3)
+
+> Stato: **APPROVATA** (07/12/2026, Mattia: "perfetto", maggiorazione +30% compresa). Richiesta di Mattia del 07/12/2026: finestre a forma di trapezio.
+> Tutte le modifiche sono **aggiunte**, come nell'Allegato D: nessuna colonna nuova, le configurazioni salvate non cambiano.
+
+### E.1 Forma
+
+Alla domanda **Forma** del passaggio 2 (Allegato D) si aggiunge il valore `TRAPEZIO`: il lato alto è **inclinato**, i lati sinistro e destro sono verticali e il lato basso è orizzontale (la forma più comune sotto le falde del tetto). Con `TRAPEZIO` si chiedono:
+
+| Opzione | Tipo | Significato |
+|---|---|---|
+| `LATO_ALTO` | scelta singola: sinistra / destra | da che parte la finestra è più alta, vista dall'interno |
+| `ALTEZZA_MINORE` | numero, mm | altezza del lato più basso; l'altezza della finestra resta quella del lato più alto |
+
+Come per l'arco, se c'è un sopraluce l'inclinazione sta sul sopraluce; altrimenti sta sulle ante.
+
+### E.2 Regole nuove
+
+| # | Tipo | Condizione | Gravità e messaggio |
+|---|---|---|---|
+| R16 | obbligo | `TRAPEZIO` senza `LATO_ALTO` o senza `ALTEZZA_MINORE` | blocca: "Per il trapezio indica il lato più alto e l'altezza del lato più basso" |
+| R17 | limite_misura | altezza minore < 300 mm, oppure ≥ altezza totale (nel codice R17 e R17B) | blocca: "L'altezza del lato più basso va da 300 mm all'altezza totale" |
+| R18 | limite_misura | con sopraluce: la differenza tra le due altezze ≥ altezza del sopraluce | blocca: "L'inclinazione è più alta del sopraluce: aumenta il sopraluce" |
+| R19 | incompatibilita | trapezio senza sopraluce e un'anta a ribalta o anta-ribalta | blocca: "Un'anta a trapezio si apre solo a battente: scegli battente o aggiungi un sopraluce fisso a trapezio" |
+| R20 | incompatibilita | trapezio con sopraluce a vasistas | blocca: "Il sopraluce a trapezio può essere solo fisso" |
+| R21 | limite_misura | trapezio con inclinazione oltre 45° | fuori_standard: "Inclinazione oltre 45°: serve la validazione dell'Ufficio" (STIMA, da confermare con l'ufficio tecnico) |
+
+### E.3 Prezzo
+
+| Valore | Tipo | Importo | Fonte |
+|---|---|---|---|
+| `TRAPEZIO` | maggiorazione_percentuale | +30% della fornitura | **STIMA**: meno dell'arco, perché i profili si tagliano dritti e non si curvano; nei prezzari regionali consultati non c'è una voce |
+
+Superficie per il prezzo al m²: larghezza × altezza maggiore (il rettangolo che contiene il trapezio), come per l'arco.
+
+### E.4 Dati e disegno
+
+- Migrazione di soli inserimenti: valore `TRAPEZIO` in `FORMA`; opzioni `LATO_ALTO` e `ALTEZZA_MINORE` (passo misure, visibili solo con il trapezio); regole R16–R21; prezzo E.3 nel listino `LIS-2027-01`.
+- Disegno SVG: il telaio, il sopraluce o le ante e i vetri hanno il lato alto inclinato, con lo stesso profilo di D.1. Il simbolo di apertura parte dagli angoli inclinati.
+
+### E.5 Domande aperte
+
+1. ~~Maggiorazione per il trapezio~~: chiusa il 07/12/2026, +30% approvato da Mattia (resta una STIMA da rivedere con i prezzi AluK).
+2. Limite di 45° (R21): da confermare con l'ufficio tecnico, non blocca.

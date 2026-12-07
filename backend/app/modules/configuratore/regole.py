@@ -10,7 +10,9 @@ Condizione: {chiave: atteso, ...}, vera se tutte le chiavi sono vere. Le chiavi 
   peso_anta_kg (stimato con il parametro "stima_peso" dell'effetto della regola);
   per la finestra ad arco (Allegato D): freccia_arco_mm, arco_sulle_ante (1 senza sopraluce in alto),
   arco_margine_larghezza_mm (metà larghezza − freccia), arco_margine_altezza_mm (altezza della parte ad arco
-  − freccia), ante_ribalta (ante a ribalta o anta-ribalta). Senza arco queste grandezze sono vuote.
+  − freccia), ante_ribalta (ante a ribalta o anta-ribalta). Senza arco queste grandezze sono vuote;
+  per il trapezio (Allegato E): trapezio_dislivello_mm (altezza − altezza minore), trapezio_sulle_ante,
+  trapezio_margine_sopraluce_mm (altezza del sopraluce − dislivello), trapezio_inclinazione_gradi.
 `atteso` può essere un valore (uguale), una lista (uno tra) o un dizionario di operatori:
 ">", ">=", "<", "<=", "=", "!=", "in", "non_in", "contiene", "non_contiene", "fuori" ([min, max]).
 
@@ -23,6 +25,7 @@ La chiave "stima_peso" dell'effetto è un parametro (kg/m² del vetro e kg/m del
 """
 
 import ast
+import math
 import operator
 import re
 from dataclasses import dataclass, field
@@ -127,6 +130,32 @@ def _grandezze_arco(
     }
 
 
+def _grandezze_trapezio(
+    larghezza_mm: int, altezza_mm: int, scelte: dict[str, Any], altezza_sopraluce_mm: int | None
+) -> dict[str, Decimal | None]:
+    vuote = dict.fromkeys(
+        ("trapezio_dislivello_mm", "trapezio_sulle_ante", "trapezio_margine_sopraluce_mm",
+         "trapezio_inclinazione_gradi"), None,
+    )
+    if scelte.get("FORMA") != "TRAPEZIO" or scelte.get("ALTEZZA_MINORE") is None:
+        return vuote
+    try:
+        dislivello = Decimal(altezza_mm) - Decimal(str(scelte["ALTEZZA_MINORE"]))
+    except InvalidOperation:
+        return vuote
+    sulle_ante = scelte.get("SOPRALUCE") not in SOPRALUCE_IN_ALTO
+    margine = None
+    if not sulle_ante and altezza_sopraluce_mm:
+        margine = Decimal(altezza_sopraluce_mm) - dislivello
+    gradi = Decimal(str(math.degrees(math.atan2(float(dislivello), larghezza_mm)))).quantize(Decimal("0.1"))
+    return {
+        "trapezio_dislivello_mm": dislivello,
+        "trapezio_sulle_ante": Decimal(1 if sulle_ante else 0),
+        "trapezio_margine_sopraluce_mm": margine,
+        "trapezio_inclinazione_gradi": gradi,
+    }
+
+
 def grandezze(
     larghezza_mm: int,
     altezza_mm: int,
@@ -150,6 +179,7 @@ def grandezze(
         "larghezza_anta_mm": larghezza_anta,
         "superficie_mq": (larghezza * altezza_mm / Decimal(1_000_000)).quantize(Decimal("0.001")),
         **_grandezze_arco(larghezza_mm, altezza_mm, scelte, aperture_ante, altezza_sopraluce_mm),
+        **_grandezze_trapezio(larghezza_mm, altezza_mm, scelte, altezza_sopraluce_mm),
     }
 
 

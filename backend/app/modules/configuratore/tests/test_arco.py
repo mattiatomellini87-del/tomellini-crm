@@ -17,7 +17,7 @@ def _messaggi(esito):
 def test_forma_nel_passaggio_misure(sessione, c77k):
     opzioni = {o.codice: o for o in service.get_prodotto(sessione, c77k).opzioni}
     assert opzioni["FORMA"].passo == PassoPercorso.MISURE
-    assert [v.codice for v in opzioni["FORMA"].valori] == ["RETTANGOLARE", "ARCO_TUTTO_SESTO", "ARCO_RIBASSATO"]
+    assert [v.codice for v in opzioni["FORMA"].valori] [:3] == ["RETTANGOLARE", "ARCO_TUTTO_SESTO", "ARCO_RIBASSATO"]
     assert opzioni["FRECCIA_ARCO"].tipo == "numero"
 
 
