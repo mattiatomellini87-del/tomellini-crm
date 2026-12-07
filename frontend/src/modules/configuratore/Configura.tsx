@@ -9,6 +9,7 @@ import {
   Card,
   Checkbox,
   Chip,
+  Divider,
   ColorSwatch,
   Grid,
   Group,
@@ -206,6 +207,8 @@ function nomeMateriale(categoria: string): string {
 const monocolore = (codice: string) => (codice.endsWith(SUFFISSO_BICOLORE) ? codice.slice(0, -SUFFISSO_BICOLORE.length) : null);
 // Opzioni che il percorso mostra con controlli propri.
 const SPECIALI = new Set(["TIPOLOGIA", "APERTURA", "FINITURA", "COLORE_INTERNO", "COLORE_ESTERNO", "COLORE_ALTRO"]);
+// Complementi della finestra (Allegato G), mostrati in un riquadro a parte nel passaggio 5.
+const COMPLEMENTI = new Set(["ZANZARIERA", "TAPPARELLA", "SCURO"]);
 
 function sceltePredefinite(p: ProdottoDettaglio): Scelte {
   const scelte: Scelte = {};
@@ -678,9 +681,10 @@ export function Configura() {
   const prezzo = calcolo?.prezzo;
   const disabilitato = !modificabile;
   const passoCorrente = PASSI[passo].passo;
-  const domande = (p: string) =>
+  const domande = (p: string, solo?: (codice: string) => boolean) =>
     (prodotto?.opzioni ?? [])
       .filter((o) => o.passo === p && o.visibile && !SPECIALI.has(o.codice))
+      .filter((o) => !solo || solo(o.codice))
       // La freccia si chiede solo per l'arco ribassato (Allegato D).
       .filter((o) => o.codice !== "FRECCIA_ARCO" || scelte.FORMA?.[0] === "ARCO_RIBASSATO")
       // Lato più alto e altezza minore solo per il trapezio (Allegato E).
@@ -940,7 +944,18 @@ export function Configura() {
         {domande("colori")}
       </Stack>
     ),
-    vetri_accessori: <Stack>{domande("vetri_accessori")}</Stack>,
+    vetri_accessori: (
+      <Stack>
+        {domande("vetri_accessori", (c) => !COMPLEMENTI.has(c))}
+        {/* Zanzariera, tapparella e scuro (Allegato G): riquadro a parte. */}
+        {(prodotto?.opzioni ?? []).some((o) => COMPLEMENTI.has(o.codice)) && (
+          <>
+            <Divider label="Complementi" labelPosition="left" />
+            {domande("vetri_accessori", (c) => COMPLEMENTI.has(c))}
+          </>
+        )}
+      </Stack>
+    ),
     riepilogo: (
       <Stack>
         {disegnoUrl && <Image src={disegnoUrl} alt="Disegno della finestra" mah={420} fit="contain" />}

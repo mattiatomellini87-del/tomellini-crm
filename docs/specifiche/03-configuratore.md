@@ -1,6 +1,6 @@
 # Modulo Configuratore — Specifica
 
-> Stato: APPROVATA (06/12/2026) · Revisione 1 (percorso guidato, Allegato C): APPROVATA il 07/12/2026
+> Stato: APPROVATA (06/12/2026) · Revisione 1 (percorso guidato, Allegato C): APPROVATA il 07/12/2026 · Revisioni 2-5 (Allegati D-G): APPROVATE il 07/12/2026
 > Codice modulo: `cfg` · Schema Postgres: `configuratore`
 > Regole del modulo: `backend/app/modules/configuratore/CLAUDE.md`
 > Dipende da: `core`, `anagrafiche`
@@ -754,3 +754,89 @@ Rispetto all'alluminio (Allegato B.3), **STIMA**: officina PVC ×0,9, legno ×1,
 
 1. ~~Legno e tagliafuoco~~: chiusa il 07/12/2026. Legno in abete o hemlock; tagliafuoco con il sistema di profili indicato da Mattia, senza scriverne il nome.
 2. ~~Prezzo dell'acciaio~~: chiusa il 07/12/2026, si parte da 1.000 €/m². Il tagliafuoco resta una STIMA.
+
+## Allegato G — Zanzariere, tapparelle e scuri (Revisione 5)
+
+> Stato: **APPROVATA** (07/12/2026, Mattia: "1 neoscenica 2 ok"). Solo aggiunte: nessuna colonna nuova, nessuna tabella nuova.
+
+Richiesta di Mattia del 07/12/2026: aggiungere al configuratore
+- zanzariere **Bettio Neoscenica**, verticale e orizzontale (laterale);
+- tapparelle **Sera Plastica** in alluminio e in PVC;
+- scuri in alluminio o in legno.
+
+I prezzi sono **stime da internet** (indicazione di Mattia del 07/12): nel listino e nel dettaglio del prezzo ogni riga è scritta "stima da internet".
+
+### G.1 Dove si sceglie
+
+Nel passaggio 5 "Vetri e accessori" compare un riquadro **Complementi** con tre domande, ognuna facoltativa, con "Nessuna/Nessuno" come valore predefinito:
+
+| Opzione (codice) | Valori |
+|---|---|
+| Zanzariera (`ZANZARIERA`) | Nessuna · Bettio Neoscenica verticale · Bettio Neoscenica orizzontale (laterale) |
+| Tapparella (`TAPPARELLA`) | Nessuna · Sera Plastica alluminio coibentato · Sera Plastica PVC |
+| Scuro (`SCURO`) | Nessuno · Alluminio · Legno |
+
+- Il colore di tapparella e scuro segue il **colore esterno** della finestra (niente domanda in più, deciso il 07/12/2026).
+- Nel riepilogo e nella descrizione per il preventivo un complemento "Nessuna/Nessuno" non compare.
+- Le misure sono quelle della finestra: il complemento si prezza sulla superficie del foro (larghezza × altezza).
+- Valgono per tutti i serramenti (C77K, VEKA 76, legno, Secco EBE 85), **non** per il tagliafuoco.
+- Nel disegno: per ora nessun cambiamento; il complemento compare nel riepilogo, nella descrizione e nella riga del preventivo.
+
+### G.2 Fonti (consultate il 07/12/2026)
+
+| # | Fonte | Dato |
+|---|---|---|
+| H1 | [lezanzariere.com, Bettio Neoscenica V1](https://www.lezanzariere.com/zanzariere/zanzariere-bettio-su-misura/zanzariere-per-porte-finestre-bettio/bettio-neoscenica-v1-standard.html) | Neoscenica laterale da circa 120 €/m², minimo fatturato 2 m² |
+| H2 | [zanzartech.com, Neoscenica laterale](https://www.zanzartech.com/prodotto/zanzariere-laterali-maxi-1-anta-senza-barriera/) | circa 109 €/m², minimo 2 m², misure massime L 2.500 × H 3.400 mm |
+| H3 | [letapparelle.com, zanzariere Bettio](https://www.letapparelle.com/zanzariere/index.php?s=22) | verticali Bettio a molla da 52 a 100 €/m² |
+| H4 | [letapparelle.com, alluminio coibentato](https://www.letapparelle.com/tapparelle_avvolgibili_in_alluminio_coibentato_52.html) | tapparella alluminio coibentato circa 53 €/m² IVA inclusa |
+| H5 | [tapparelle.shop, confronto prezzi](https://www.tapparelle.shop/tapparelle/tapparelle-avvolgibili-prezzi-confronto) | PVC 28–36 €/m², alluminio 38–60 €/m² IVA inclusa |
+| H6 | [blogbisacchi.it, scuri in legno](https://www.blogbisacchi.it/prezzo-scuri-in-legno/) | scuri a battente 250–500 €/m² |
+| F4 | Provincia di Ravenna (già in Allegato B) | avvolgibile alluminio 56,23 €/m² |
+
+Non ho trovato listini ufficiali Bettio o Sera Plastica; i siti sono negozi online con prezzi al pubblico.
+
+### G.3 Listino `LIS-2027-01`: righe nuove (solo fornitura, IVA esclusa)
+
+| Valore | Prezzo | Minimo fatturato | Come l'ho ricavato |
+|---|---|---|---|
+| Zanzariera Neoscenica verticale | **95 €/m²** | 1,5 m² | stima da internet: fascia alta delle verticali Bettio (H3) |
+| Zanzariera Neoscenica orizzontale | **125 €/m²** | 2,0 m² | stima da internet: H1, H2 |
+| Tapparella Sera Plastica alluminio coibentato | **65 €/m²** | 1,7 m² | stima da internet: H4, H5, F4, più guide e rullo |
+| Tapparella Sera Plastica PVC | **45 €/m²** | 1,7 m² | stima da internet: H5, più guide e rullo |
+| Scuro alluminio | **420 €/m²** | 1,5 m² | stima da internet: H6, alluminio un po' sopra il legno |
+| Scuro legno | **380 €/m²** | 1,5 m² | stima da internet: H6, metà alta della fascia |
+
+Due regole di calcolo nuove:
+1. Ogni complemento usa il **suo** minimo fatturato, non quello della finestra.
+2. Le maggiorazioni in percentuale della finestra (finiture, arco e trapezio +50%, essenza, classe fuoco…) **non** si applicano ai complementi, come già succede per la posa.
+
+Esempio: finestra 1.200 × 1.400 mm (1,68 m²) con tapparella alluminio = 65 × 1,70 = 110,50 €; con scuro in legno = 380 × 1,68 = 638,40 €.
+
+### G.4 Regole
+
+| Codice | Quando | Esito | Messaggio |
+|---|---|---|---|
+| R22 | tapparella su finestra ad arco o a trapezio | blocca | "La tapparella si monta solo su finestre rettangolari" |
+| R23A, R23B | zanzariera (A) o scuro (B) su finestra ad arco o a trapezio | fuori standard | "Zanzariera (Scuro) su finestra ad arco o a trapezio: misura da verificare con l'ufficio tecnico" |
+| R24A, R24B | zanzariera verticale con larghezza oltre 1.800 mm o altezza oltre 2.500 mm | fuori standard | "Zanzariera verticale oltre 1.800 × 2.500 mm: scegli l'orizzontale o verifica con l'ufficio" |
+| R25A, R25B | zanzariera orizzontale con larghezza oltre 2.500 mm o altezza oltre 3.400 mm | fuori standard | "Zanzariera orizzontale oltre 2.500 × 3.400 mm (limite del modello)" |
+| R26 | tapparella e scuro insieme | avviso | "Tapparella e scuro insieme: controlla che servano entrambi" |
+| R27 | tapparella senza "Predisposizione avvolgibile" | avviso | "Con la tapparella di solito serve la predisposizione avvolgibile" |
+
+R24 è una **stima** (limite tipico delle verticali a molla); R25 viene da H2. Il tagliafuoco non mostra le tre domande.
+
+### G.5 Dati nuovi (solo aggiunte)
+
+- Migrazione `0008_complementi`: le opzioni `ZANZARIERA`, `TAPPARELLA`, `SCURO` con i loro valori, per ogni serramento tranne il tagliafuoco; righe di listino della G.3; regole R22–R27.
+- Il valore "Zanzariera" generico dentro `ACCESSORI` (oggi +45 €/m² STIMA) passa allo stato **archiviato**: non si vede più nelle configurazioni nuove, le configurazioni già salvate restano come sono. "Predisposizione avvolgibile" resta.
+- Nessuna colonna nuova, nessuna tabella nuova. Una piccola modifica al calcolo del prezzo (G.3, punti 1 e 2).
+
+### G.6 Tempi di riferimento (da passare alla chat [08] Agenti IA)
+
+Stime: montaggio in cantiere zanzariera 0,5 h, tapparella 1,0 h, scuro 1,5 h per finestra.
+
+### G.7 Domande aperte
+
+1. ~~Modello verticale~~: chiusa il 07/12/2026, Neoscenica anche per la verticale.
+2. ~~Colore di tapparelle e scuri~~: chiusa il 07/12/2026, segue il colore esterno della finestra.

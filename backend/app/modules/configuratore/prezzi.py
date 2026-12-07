@@ -10,6 +10,8 @@ Specifica 03, §4.2 e Allegato B. Tipi di riga del listino (configuratore.prezzi
 Una riga senza valore è il prezzo base del prodotto; con un valore vale solo se quel valore è scelto.
 Le percentuali si applicano alla fornitura, cioè a tutte le voci tranne quelle dell'opzione POSA
 (posa e rimozione non hanno maggiorazioni per finitura o ferramenta).
+Complementi (Allegato G: zanzariera, tapparella, scuro): ogni riga usa il proprio minimo fatturato, non quello
+della finestra, e non riceve le percentuali della finestra; nel calcolo si scrive "stima da internet".
 """
 
 from dataclasses import dataclass
@@ -20,6 +22,8 @@ from app.modules.configuratore.schemas import DettaglioPrezzo, VocePrezzo
 
 CENTESIMO = Decimal("0.01")
 OPZIONE_SERVIZI = "POSA"
+OPZIONI_COMPLEMENTI = frozenset({"ZANZARIERA", "TAPPARELLA", "SCURO"})
+NOTA_COMPLEMENTI = "stima da internet"
 
 
 def euro(valore: Decimal) -> Decimal:
@@ -63,6 +67,9 @@ def calcola(
     perimetro = (Decimal(2) * (larghezza_mm + altezza_mm) / 1000).quantize(Decimal("0.001"))
     applicabili = [r for r in righe if r.valore_id is None or r.valore_id in scelti]
 
+    def complemento(r: RigaPrezzo) -> bool:
+        return r.valore_id is not None and scelti[r.valore_id].opzione_codice in OPZIONI_COMPLEMENTI
+
     if listino_id is None:
         vuoto = DettaglioPrezzo(
             listino_id=None, listino_codice=None, superficie_mq=superficie, superficie_fatturata_mq=superficie,
@@ -70,7 +77,7 @@ def calcola(
         )
         return vuoto, {}
 
-    minimi = [r.minimo_mq for r in applicabili if r.minimo_mq is not None]
+    minimi = [r.minimo_mq for r in applicabili if r.minimo_mq is not None and not complemento(r)]
     fatturata = max([superficie, *minimi])
     voci: list[VocePrezzo] = []
     per_valore: dict[Any, Decimal] = {}
@@ -90,12 +97,15 @@ def calcola(
         if r.valore_id is not None:
             per_valore[r.valore_id] = per_valore.get(r.valore_id, Decimal(0)) + importo
         servizio = r.valore_id is not None and scelti[r.valore_id].opzione_codice == OPZIONE_SERVIZI
-        if not servizio:
+        if not servizio and not complemento(r):
             fornitura += importo
 
     tabelle: dict[Any, list[RigaPrezzo]] = {}
     for r in applicabili:
-        if r.tipo == "mq":
+        if r.tipo == "mq" and complemento(r):
+            mq = max(superficie, r.minimo_mq or Decimal(0))
+            aggiungi(r, f"{_num(r.importo)} €/m² × {_num(mq)} m² ({NOTA_COMPLEMENTI})", r.importo * mq)
+        elif r.tipo == "mq":
             aggiungi(r, f"{_num(r.importo)} €/m² × {_num(fatturata)} m²", r.importo * fatturata)
         elif r.tipo == "ml":
             aggiungi(r, f"{_num(r.importo)} €/m × {_num(perimetro)} m", r.importo * perimetro)

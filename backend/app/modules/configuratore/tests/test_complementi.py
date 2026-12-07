@@ -1,0 +1,75 @@
+"""Complementi (specifica 03, Allegato G): zanzariere Bettio Neoscenica, tapparelle Sera Plastica, scuri."""
+
+from decimal import Decimal
+
+from app.modules.configuratore import service
+from app.modules.configuratore.schemas import Gravita
+from app.modules.configuratore.tests.test_materiali import BASE, _dati, _prodotto
+
+
+def _prezzo(sessione, prodotto_id, scelte, **misure):
+    return service.calcola_prezzo(sessione, _dati(prodotto_id, scelte, **misure))
+
+
+def _problemi(sessione, prodotto_id, scelte, **misure):
+    esito = service.valida_configurazione(sessione, _dati(prodotto_id, scelte, **misure))
+    return {p.messaggio: p.gravita for p in esito.problemi}
+
+
+def test_opzioni_su_tutti_i_serramenti_tranne_tagliafuoco(sessione):
+    for codice in ("ALU-C77K", "PVC-VEKA76", "LEG-78", "ACC-EBE85"):
+        opzioni = {o.codice: o for o in service.get_prodotto(sessione, _prodotto(sessione, codice).id).opzioni}
+        assert {v.codice for v in opzioni["ZANZARIERA"].valori} == {
+            "NESSUNA", "NEOSCENICA_VERTICALE", "NEOSCENICA_ORIZZONTALE"}
+        assert {v.codice for v in opzioni["TAPPARELLA"].valori} == {"NESSUNA", "SERA_ALLUMINIO", "SERA_PVC"}
+        assert {v.codice for v in opzioni["SCURO"].valori} == {"NESSUNO", "ALLUMINIO", "LEGNO"}
+        # la zanzariera generica degli accessori è archiviata (G.5)
+        assert "ZANZARIERA" not in {v.codice for v in opzioni["ACCESSORI"].valori}
+    rei = {o.codice for o in service.get_prodotto(sessione, _prodotto(sessione, "REI-ACC").id).opzioni}
+    assert not rei & {"ZANZARIERA", "TAPPARELLA", "SCURO"}
+
+
+def test_prezzo_tapparella_con_minimo_proprio(sessione, c77k):
+    scelte = {**BASE, "FINITURA": ["VERNICIATO"], "ESTETICA": ["PIANO"]}
+    senza = _prezzo(sessione, c77k, scelte)
+    con = _prezzo(sessione, c77k, {**scelte, "TAPPARELLA": ["SERA_ALLUMINIO"]})
+    # Esempio G.3: 1.200 × 1.400 = 1,68 m², minimo 1,7 m² → 65 × 1,7 = 110,50 €
+    assert con.prezzo_unitario - senza.prezzo_unitario == Decimal("110.50")
+    voce = next(v for v in con.voci if v.descrizione.startswith("Tapparella"))
+    assert "stima da internet" in voce.calcolo
+
+
+def test_percentuali_della_finestra_non_toccano_i_complementi(sessione):
+    legno = _prodotto(sessione, "LEG-78")
+    scelte = {**BASE, "FINITURA": ["LACCATO"], "ESSENZA": ["HEMLOCK"]}
+    senza = _prezzo(sessione, legno.id, scelte)
+    con = _prezzo(sessione, legno.id, {**scelte, "SCURO": ["LEGNO"], "ZANZARIERA": ["NEOSCENICA_ORIZZONTALE"]})
+    # scuro legno 380 × 1,68 = 638,40; zanzariera orizzontale 125 × 2,0 (minimo) = 250,00; niente +10% +10%
+    assert con.prezzo_unitario - senza.prezzo_unitario == Decimal("888.40")
+
+
+def test_regole(sessione, c77k):
+    scelte = {**BASE, "FINITURA": ["VERNICIATO"], "ESTETICA": ["PIANO"]}
+    arco = {**scelte, "FORMA": ["ARCO_TUTTO_SESTO"], "TAPPARELLA": ["SERA_PVC"], "SCURO": ["LEGNO"]}
+    messaggi = _problemi(sessione, c77k, arco)
+    assert messaggi["La tapparella si monta solo su finestre rettangolari"] == Gravita.BLOCCA
+    assert messaggi[
+        "Scuro su finestra ad arco o a trapezio: misura da verificare con l'ufficio tecnico"] == Gravita.FUORI_STANDARD
+    assert messaggi["Tapparella e scuro insieme: controlla che servano entrambi"] == Gravita.AVVISO
+    assert messaggi["Con la tapparella di solito serve la predisposizione avvolgibile"] == Gravita.AVVISO
+
+    con_predisposizione = {**scelte, "TAPPARELLA": ["SERA_PVC"], "ACCESSORI": ["AVVOLGIBILE"]}
+    assert "Con la tapparella di solito serve la predisposizione avvolgibile" not in _problemi(
+        sessione, c77k, con_predisposizione)
+
+    larga = {**scelte, "ZANZARIERA": ["NEOSCENICA_VERTICALE"], "TIPOLOGIA": ["ANTE_2"]}
+    messaggi = _problemi(sessione, c77k, larga, larghezza=2000)
+    assert any(m.startswith("Zanzariera verticale oltre") for m in messaggi)
+
+
+def test_descrizione_senza_complementi_non_scelti(sessione, c77k):
+    scelte = {**BASE, "FINITURA": ["VERNICIATO"], "ZANZARIERA": ["NESSUNA"], "TAPPARELLA": ["SERA_PVC"],
+              "SCURO": ["NESSUNO"]}
+    anteprima = service.anteprima(sessione, _dati(c77k, scelte))
+    assert "Tapparella: Sera Plastica PVC" in anteprima.descrizione
+    assert "Zanzariera" not in anteprima.descrizione and "Scuro" not in anteprima.descrizione
