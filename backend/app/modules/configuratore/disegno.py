@@ -1,9 +1,10 @@
 """Disegno SVG della finestra (specifica 03, Allegato C, C.1 e C.6). Funzioni pure, senza database.
 
 Il disegno è in proporzione alle misure: telaio, ante con il simbolo di apertura, maniglia, sopraluce o
-sottoluce. Simboli di apertura (vista dall'interno): la punta del triangolo indica il lato delle cerniere;
-battente = triangolo con la punta sul lato cerniere, ribalta = triangolo con la punta in basso,
-anta-ribalta = entrambi. Dall'esterno il disegno è specchiato.
+sottoluce. Simboli di apertura (vista dall'interno): la punta del triangolo indica il lato della maniglia
+(Mattia, 07/12/2026); battente = linee che partono dagli angoli sul lato cerniere e si chiudono sul lato
+maniglia, ribalta = punta in alto (cerniere in basso), anta-ribalta = entrambi. Dall'esterno il disegno è
+specchiato. Ante e sopraluce hanno lo stesso profilo (ANTA_MM), fisse comprese (Mattia, 07/12/2026).
 """
 
 from dataclasses import dataclass
@@ -71,12 +72,17 @@ def svg(
         else:
             y_luce, h_luce = altezza_mm - altezza_sopraluce_mm, altezza_sopraluce_mm
             h0 = altezza_mm - altezza_sopraluce_mm
-        rett(TELAIO_MM, y_luce + TELAIO_MM, larghezza_mm - 2 * TELAIO_MM, h_luce - 1.5 * TELAIO_MM, vetro)
+        # Il sopraluce ha lo stesso profilo delle ante.
+        ly = y_luce + (TELAIO_MM if sopraluce.startswith("sopra") else TELAIO_MM / 2)
+        lh = h_luce - 1.5 * TELAIO_MM
+        rett(TELAIO_MM, ly, larghezza_mm - 2 * TELAIO_MM, lh, colore)
+        xa, xb = TELAIO_MM + ANTA_MM, larghezza_mm - TELAIO_MM - ANTA_MM
+        ya, yb = ly + ANTA_MM, ly + lh - ANTA_MM
+        rett(xa, ya, xb - xa, yb - ya, vetro)
         if sopraluce == "sopra_vasistas":
-            xa, xb = TELAIO_MM, larghezza_mm - TELAIO_MM
-            ya, yb = y_luce + TELAIO_MM, y_luce + h_luce - TELAIO_MM / 2
-            segmento(xa, ya, (xa + xb) / 2, yb)
-            segmento(xb, ya, (xa + xb) / 2, yb)
+            # Cerniere in basso, punta in alto.
+            segmento(xa, yb, (xa + xb) / 2, ya)
+            segmento(xb, yb, (xa + xb) / 2, ya)
         # Traverso tra luce e finestra.
         y_trav = y0 if sopraluce.startswith("sopra") else h0
         rett(0, y_trav - TELAIO_MM / 2, larghezza_mm, TELAIO_MM, colore)
@@ -100,7 +106,7 @@ def svg(
     for anta in elenco:
         w = anta.larghezza_mm * scala
         apribile = anta.apertura != "fissa"
-        bordo = ANTA_MM if apribile else ANTA_MM / 3
+        bordo = ANTA_MM
         rett(x, y_in, w, h_in, colore)
         vx, vy, vw, vh = x + bordo, y_in + bordo, w - 2 * bordo, h_in - 2 * bordo
         rett(vx, vy, vw, vh, vetro)
@@ -108,14 +114,14 @@ def svg(
         if anta.apertura in ("battente", "anta_ribalta") and anta.lato in ("sinistra", "destra"):
             cerniera_x = vx if anta.lato == "sinistra" else vx + vw
             maniglia_x = vx + vw if anta.lato == "sinistra" else vx
-            segmento(maniglia_x, vy, cerniera_x, vy + vh / 2, tratteggio)
-            segmento(maniglia_x, vy + vh, cerniera_x, vy + vh / 2, tratteggio)
+            segmento(cerniera_x, vy, maniglia_x, vy + vh / 2, tratteggio)
+            segmento(cerniera_x, vy + vh, maniglia_x, vy + vh / 2, tratteggio)
             # Maniglia sul lato opposto alle cerniere.
             mx = x + (w - bordo / 2 - bordo * 0.18 if anta.lato == "sinistra" else bordo / 2 - bordo * 0.18)
             rett(mx, y_in + h_in / 2 - bordo * 1.2, bordo * 0.36, bordo * 2.4, linea)
         if anta.apertura in ("ribalta", "anta_ribalta"):
-            segmento(vx, vy, vx + vw / 2, vy + vh, tratteggio)
-            segmento(vx + vw, vy, vx + vw / 2, vy + vh, tratteggio)
+            segmento(vx, vy + vh, vx + vw / 2, vy, tratteggio)
+            segmento(vx + vw, vy + vh, vx + vw / 2, vy, tratteggio)
             if anta.apertura == "ribalta":
                 rett(x + w / 2 - bordo * 1.2, y_in + bordo / 2 - bordo * 0.18, bordo * 2.4, bordo * 0.36, linea)
         if not apribile:

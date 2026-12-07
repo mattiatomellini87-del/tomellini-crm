@@ -131,3 +131,14 @@ def test_avvisi_dicono_il_passaggio(sessione, dati):
     pesante = dati(larghezza=1500, altezza=2500, scelte={"VETRO": ["TRIPLO"]}, ante=_ante((BAT, SX)))
     esito = service.valida_configurazione(sessione, pesante)
     assert any("kit peso" in p.messaggio and p.passo == PassoPercorso.VETRI_ACCESSORI for p in esito.problemi)
+
+
+def test_punta_del_simbolo_sul_lato_maniglia():
+    """Battente con cerniere a sinistra: le linee si chiudono a destra, dove c'è la maniglia (Mattia, 07/12)."""
+    import re
+
+    svg = disegno.svg(1000, 1400, [disegno.AntaDisegno(1000, "battente", "sinistra")])
+    linee = [tuple(map(float, m)) for m in re.findall(r'<line x1="([\d.]+)" y1="([\d.]+)" x2="([\d.]+)" y2="([\d.]+)"', svg)]
+    assert len(linee) == 2
+    assert all(x2 > x1 for x1, _, x2, _ in linee)
+    assert linee[0][2] == linee[1][2]  # le due linee finiscono nello stesso punto, a destra
