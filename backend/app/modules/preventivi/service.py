@@ -344,6 +344,14 @@ def cerca_configurazioni(sessione: Session, filtri: FiltriConfigurazioni) -> lis
     return configuratore.cerca_configurazioni(sessione, filtri)
 
 
+def leggi_configurazione(sessione: Session, cfg_cnf_id: uuid.UUID) -> ConfigurazionePrezzata:
+    """Una configurazione del Configuratore, per aggiungerla come riga al ritorno dal percorso guidato."""
+    cfg = configuratore.get_configurazione(sessione, cfg_cnf_id)
+    if cfg is None:
+        raise NonTrovato("Configurazione non trovata nel Configuratore")
+    return cfg
+
+
 def cerca_preventivi(sessione: Session, filtri: FiltriPreventivi | None = None) -> list[PreventivoInfo]:
     f = filtri or FiltriPreventivi()
     trovati = repository.cerca(

@@ -1,9 +1,40 @@
-import { useEffect, useState } from "react";
-import { ActionIcon, Button, Checkbox, Group, NumberInput, Paper, Select, Stack, Table, Text, TextInput, Textarea, Title } from "@mantine/core";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useRef, useState } from "react";
+import {
+  ActionIcon,
+  Anchor,
+  Badge,
+  Button,
+  Checkbox,
+  Group,
+  Menu,
+  Modal,
+  NumberInput,
+  Paper,
+  Select,
+  Stack,
+  Table,
+  Text,
+  TextInput,
+  Textarea,
+  Title,
+} from "@mantine/core";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { useUtente } from "../../core/autenticazione";
 import { formattaEuro } from "../../core/formati";
 import { avvisaErrore, avvisaOk } from "../../core/notifiche";
-import { salvaRighe, type DatiRiga, type RegimeIva, type Versione } from "./api";
+import {
+  apriNelConfiguratore,
+  configuraNuovo,
+  elencoConfigurazioni,
+  leggiConfigurazione,
+  puoConfigurare,
+  salvaRighe,
+  type Configurazione,
+  type DatiRiga,
+  type RegimeIva,
+  type Versione,
+} from "./api";
 import { REGIMI_IVA, TIPI_RIGA, numero, opzioni } from "./etichette";
 
 const nuovaRiga = (tipo: DatiRiga["tipo"]): DatiRiga => ({
@@ -18,7 +49,105 @@ const nuovaRiga = (tipo: DatiRiga["tipo"]): DatiRiga => ({
   regime_iva: tipo === "libera" ? "ordinaria_22" : null,
   bene_significativo: false,
   valore_bene_significativo: null,
+  configurazione_id: null,
 });
+
+/** Riga di un prodotto del Configuratore: prezzo di listino, IVA da scegliere (parte dal 22%). */
+const rigaDaConfigurazione = (c: Configurazione): DatiRiga => ({
+  tipo: "prodotto_configurato",
+  codice: c.codice,
+  descrizione: c.descrizione,
+  unita_misura: c.unita_misura,
+  quantita: numero(c.quantita),
+  prezzo_listino: numero(c.prezzo_unitario_listino),
+  prezzo_unitario: numero(c.prezzo_unitario_listino),
+  sconto_percentuale: null,
+  regime_iva: "ordinaria_22",
+  bene_significativo: false,
+  valore_bene_significativo: null,
+  configurazione_id: c.id,
+});
+
+/** Inserisce o aggiorna la riga della configurazione tornata dal Configuratore.
+ *  Stessa configurazione o sua nuova versione: si aggiorna la riga esistente (prezzo riportato al nuovo listino). */
+function conConfigurazione(righe: DatiRiga[], c: Configurazione): DatiRiga[] {
+  const i = righe.findIndex((r) => r.configurazione_id === c.id || (!!c.precedente_id && r.configurazione_id === c.precedente_id));
+  if (i < 0) return [...righe, rigaDaConfigurazione(c)];
+  const r = righe[i];
+  const listinoCambiato = numero(r.prezzo_listino) !== numero(c.prezzo_unitario_listino);
+  const aggiornata: DatiRiga = {
+    ...r,
+    configurazione_id: c.id,
+    codice: c.codice,
+    unita_misura: c.unita_misura,
+    quantita: numero(c.quantita),
+    prezzo_listino: numero(c.prezzo_unitario_listino),
+    prezzo_unitario: listinoCambiato ? numero(c.prezzo_unitario_listino) : r.prezzo_unitario,
+    descrizione: r.configurazione_id === c.id ? r.descrizione : c.descrizione,
+  };
+  return righe.map((x, j) => (j === i ? aggiornata : x));
+}
+
+const misure = (c: Configurazione | undefined) => (c ? `${c.larghezza_mm} × ${c.altezza_mm} mm` : "");
+
+/** Configurazioni salvate nel Configuratore, da aggiungere come righe. */
+function SceltaConfigurazione({ aperta, chiudi, scegli }: { aperta: boolean; chiudi: () => void; scegli: (c: Configurazione) => void }) {
+  const [testo, setTesto] = useState("");
+  const { data = [], isLoading } = useQuery({
+    queryKey: ["preventivi", "configurazioni", testo],
+    queryFn: () => elencoConfigurazioni(testo),
+    enabled: aperta,
+  });
+  const usabili = data.filter((c) => c.stato === "bozza" || c.stato === "in_uso");
+  return (
+    <Modal opened={aperta} onClose={chiudi} title="Scegli una configurazione salvata" size="xl">
+      <TextInput placeholder="Cerca per codice o descrizione" value={testo} onChange={(e) => setTesto(e.currentTarget.value)} mb="sm" />
+      {isLoading ? (
+        <Text c="dimmed">Caricamento…</Text>
+      ) : !usabili.length ? (
+        <Text c="dimmed">Nessuna configurazione trovata.</Text>
+      ) : (
+        <Table highlightOnHover>
+          <Table.Thead>
+            <Table.Tr>
+              <Table.Th>Codice</Table.Th>
+              <Table.Th>Prodotto</Table.Th>
+              <Table.Th>Misure</Table.Th>
+              <Table.Th ta="right">Listino</Table.Th>
+              <Table.Th />
+            </Table.Tr>
+          </Table.Thead>
+          <Table.Tbody>
+            {usabili.map((c) => (
+              <Table.Tr key={c.id}>
+                <Table.Td>
+                  {c.codice} v{c.versione}
+                  {c.esito_tecnico === "fuori_standard" && (
+                    <Badge ml="xs" size="xs" color="orange">
+                      fuori standard
+                    </Badge>
+                  )}
+                </Table.Td>
+                <Table.Td>
+                  <Text size="sm" lineClamp={2}>
+                    {c.descrizione || c.prodotto_nome}
+                  </Text>
+                </Table.Td>
+                <Table.Td>{misure(c)}</Table.Td>
+                <Table.Td ta="right">{c.prezzo_unitario_listino !== null ? formattaEuro(Number(c.prezzo_unitario_listino)) : "—"}</Table.Td>
+                <Table.Td>
+                  <Button size="xs" disabled={c.prezzo_unitario_listino === null} onClick={() => (scegli(c), chiudi())}>
+                    Aggiungi
+                  </Button>
+                </Table.Td>
+              </Table.Tr>
+            ))}
+          </Table.Tbody>
+        </Table>
+      )}
+    </Modal>
+  );
+}
 
 // Solo i campi che il backend accetta in scrittura.
 const datiDi = (r: DatiRiga): DatiRiga => ({
@@ -33,6 +162,7 @@ const datiDi = (r: DatiRiga): DatiRiga => ({
   regime_iva: r.regime_iva,
   bene_significativo: r.bene_significativo,
   valore_bene_significativo: numero(r.valore_bene_significativo),
+  configurazione_id: r.configurazione_id ?? null,
 });
 
 const num = (v: string | number) => (v === "" ? null : Number(v));
@@ -40,13 +170,53 @@ const num = (v: string | number) => (v === "" ? null : Number(v));
 /** Righe della versione (spec 04 §4.2, 4.2-bis, 4.2-ter). Modificabili solo in bozza; i totali li calcola il backend. */
 export function Righe({ versione, modificabile }: { versione: Versione; modificabile: boolean }) {
   const qc = useQueryClient();
+  const naviga = useNavigate();
+  const utente = useUtente();
+  const configura = puoConfigurare(utente.ruolo);
+  const [parametri, setParametri] = useSearchParams();
   const [righe, setRighe] = useState<DatiRiga[]>(() => versione.righe.map(datiDi));
   const [modificate, setModificate] = useState(false);
+  const [scelta, setScelta] = useState(false);
+  // Dati del Configuratore per mostrare misure e listino delle righe prodotto.
+  const [configurazioni, setConfigurazioni] = useState<Record<string, Configurazione>>({});
 
   useEffect(() => {
     setRighe(versione.righe.map(datiDi));
     setModificate(false);
+    const dallaVersione: Record<string, Configurazione> = {};
+    for (const r of versione.righe) if (r.configurazione_id && r.configurazione_snapshot) dallaVersione[r.configurazione_id] = r.configurazione_snapshot;
+    setConfigurazioni((c) => ({ ...c, ...dallaVersione }));
   }, [versione]);
+
+  // Ritorno dal percorso guidato del Configuratore: ?configurazione=<id>&versione=<id> (spec 03, Allegato C.2).
+  const cfgRitorno = parametri.get("configurazione");
+  const versioneRitorno = parametri.get("versione");
+  const gestito = useRef<string | null>(null);
+  useEffect(() => {
+    if (!cfgRitorno || gestito.current === cfgRitorno) return;
+    if (versioneRitorno && versioneRitorno !== versione.id) return;
+    gestito.current = cfgRitorno;
+    const pulisci = () => {
+      const p = new URLSearchParams(parametri);
+      p.delete("configurazione");
+      p.delete("versione");
+      setParametri(p, { replace: true });
+    };
+    if (!modificabile) {
+      avvisaErrore(new Error("La versione non è più in bozza: il prodotto non è stato aggiunto"));
+      pulisci();
+      return;
+    }
+    leggiConfigurazione(cfgRitorno)
+      .then(async (c) => {
+        setConfigurazioni((x) => ({ ...x, [c.id]: c }));
+        await salvaRighe(versione.id, conConfigurazione(versione.righe.map(datiDi), c));
+        avvisaOk(`Prodotto ${c.codice} nel preventivo`);
+        qc.invalidateQueries({ queryKey: ["preventivi"] });
+      })
+      .catch(avvisaErrore)
+      .finally(pulisci);
+  }, [cfgRitorno, versioneRitorno, versione, modificabile, parametri, setParametri, qc]);
 
   const salva = useMutation({
     mutationFn: () => salvaRighe(versione.id, righe),
@@ -70,6 +240,19 @@ export function Righe({ versione, modificabile }: { versione: Versione; modifica
   const togli = (i: number) => {
     setRighe(righe.filter((_, j) => j !== i));
     setModificate(true);
+  };
+  const duplica = (i: number) => {
+    setRighe([...righe.slice(0, i + 1), { ...righe[i] }, ...righe.slice(i + 1)]);
+    setModificate(true);
+  };
+  const aggiungiConfigurazione = (c: Configurazione) => {
+    setConfigurazioni((x) => ({ ...x, [c.id]: c }));
+    setRighe(conConfigurazione(righe, c));
+    setModificate(true);
+  };
+  const datiProdotto = (r: DatiRiga) => {
+    const c = r.configurazione_id ? configurazioni[r.configurazione_id] : undefined;
+    return [r.codice, c && `v${c.versione}`, misure(c)].filter(Boolean).join(" · ");
   };
 
   if (!modificabile) {
@@ -105,7 +288,14 @@ export function Righe({ versione, modificabile }: { versione: Versione; modifica
                 </Table.Tr>
               ) : (
                 <Table.Tr key={r.id}>
-                  <Table.Td style={{ whiteSpace: "pre-wrap" }}>{r.descrizione}</Table.Td>
+                  <Table.Td style={{ whiteSpace: "pre-wrap" }}>
+                    {r.tipo === "prodotto_configurato" && (
+                      <Text size="xs" c="dimmed">
+                        {datiProdotto(r)}
+                      </Text>
+                    )}
+                    {r.descrizione}
+                  </Table.Td>
                   <Table.Td ta="right">
                     {numero(r.quantita)?.toLocaleString("it-IT")} {r.unita_misura}
                   </Table.Td>
@@ -136,16 +326,30 @@ export function Righe({ versione, modificabile }: { versione: Versione; modifica
           <Button size="xs" variant="light" onClick={() => (setRighe([...righe, nuovaRiga("testo")]), setModificate(true))}>
             + Testo
           </Button>
-          <Button size="xs" variant="default" disabled title="Arriva con il modulo Configuratore">
-            + Prodotto dal Configuratore
-          </Button>
+          <Menu position="bottom-end">
+            <Menu.Target>
+              <Button size="xs">+ Prodotto dal Configuratore</Button>
+            </Menu.Target>
+            <Menu.Dropdown>
+              <Menu.Item onClick={() => setScelta(true)}>Scegli tra le configurazioni salvate</Menu.Item>
+              {configura && (
+                <Menu.Item
+                  disabled={modificate}
+                  title={modificate ? "Salva prima le righe" : undefined}
+                  onClick={() => naviga(configuraNuovo(versione.preventivo_id, versione.id))}
+                >
+                  Configura un prodotto nuovo{modificate ? " (salva prima le righe)" : ""}
+                </Menu.Item>
+              )}
+            </Menu.Dropdown>
+          </Menu>
         </Group>
       </Group>
 
       <Stack gap="xs">
         {!righe.length && (
           <Text size="sm" c="dimmed">
-            Nessuna riga. Aggiungi una voce, un titolo o un testo.
+            Nessuna riga. Aggiungi un prodotto dal Configuratore, una voce, un titolo o un testo.
           </Text>
         )}
         {righe.map((r, i) => (
@@ -160,9 +364,28 @@ export function Righe({ versione, modificabile }: { versione: Versione; modifica
                 </ActionIcon>
               </Stack>
               <Stack gap={4} style={{ flex: 1 }}>
-                <Text size="xs" c="dimmed">
-                  {r.tipo === "prodotto_configurato" ? "Prodotto configurato" : TIPI_RIGA[r.tipo as keyof typeof TIPI_RIGA] ?? r.tipo}
-                </Text>
+                {r.tipo === "prodotto_configurato" ? (
+                  <Group gap="xs">
+                    <Text size="xs" c="dimmed">
+                      Prodotto configurato · {datiProdotto(r)}
+                      {numero(r.prezzo_listino) !== null && ` · listino ${formattaEuro(numero(r.prezzo_listino)!)}`}
+                    </Text>
+                    {r.configurazione_id && configurazioni[r.configurazione_id]?.esito_tecnico === "fuori_standard" && (
+                      <Badge size="xs" color="orange" title="Prima dell'invio serve la validazione dell'Ufficio">
+                        fuori standard
+                      </Badge>
+                    )}
+                    {configura && r.configurazione_id && !modificate && (
+                      <Anchor size="xs" component={Link} to={apriNelConfiguratore(r.configurazione_id, versione.preventivo_id, versione.id)}>
+                        apri nel Configuratore
+                      </Anchor>
+                    )}
+                  </Group>
+                ) : (
+                  <Text size="xs" c="dimmed">
+                    {TIPI_RIGA[r.tipo as keyof typeof TIPI_RIGA] ?? r.tipo}
+                  </Text>
+                )}
                 {r.tipo === "sezione" ? (
                   <TextInput aria-label="Titolo" value={r.descrizione ?? ""} onChange={(e) => cambia(i, { descrizione: e.currentTarget.value })} />
                 ) : (
@@ -184,7 +407,13 @@ export function Righe({ versione, modificabile }: { versione: Versione; modifica
                       value={r.quantita ?? ""}
                       onChange={(v) => cambia(i, { quantita: num(v) })}
                     />
-                    <TextInput label="U.m." w={60} value={r.unita_misura ?? ""} onChange={(e) => cambia(i, { unita_misura: e.currentTarget.value || null })} />
+                    <TextInput
+                      label="U.m."
+                      w={60}
+                      readOnly={r.tipo === "prodotto_configurato"}
+                      value={r.unita_misura ?? ""}
+                      onChange={(e) => cambia(i, { unita_misura: e.currentTarget.value || null })}
+                    />
                     <NumberInput
                       label="Prezzo unitario"
                       w={130}
@@ -236,13 +465,22 @@ export function Righe({ versione, modificabile }: { versione: Versione; modifica
                   </Group>
                 )}
               </Stack>
-              <ActionIcon variant="subtle" color="gray" aria-label="Togli riga" onClick={() => togli(i)}>
-                ✕
-              </ActionIcon>
+              <Stack gap={4} align="center">
+                <ActionIcon variant="subtle" color="gray" aria-label="Togli riga" onClick={() => togli(i)}>
+                  ✕
+                </ActionIcon>
+                {r.tipo !== "prodotto_configurato" && (
+                  <Button size="compact-xs" variant="subtle" onClick={() => duplica(i)}>
+                    Duplica
+                  </Button>
+                )}
+              </Stack>
             </Group>
           </Paper>
         ))}
       </Stack>
+
+      <SceltaConfigurazione aperta={scelta} chiudi={() => setScelta(false)} scegli={aggiungiConfigurazione} />
 
       <Group justify="space-between" mt="sm">
         <Text size="xs" c="dimmed">

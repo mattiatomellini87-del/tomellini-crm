@@ -26,14 +26,34 @@ export interface DatiRiga {
   regime_iva: RegimeIva | null;
   bene_significativo: boolean;
   valore_bene_significativo: Importo | null;
+  configurazione_id: string | null; // solo per "prodotto_configurato"
 }
 
 export interface Riga extends DatiRiga {
   id: string;
   ordine: number;
-  configurazione_id: string | null;
+  configurazione_snapshot: Configurazione | null;
   aliquota_iva: string | null;
   imponibile: string | null;
+}
+
+// Configurazione del Configuratore, letta tramite /api/preventivi (anche gli Agenti la vedono).
+export interface Configurazione {
+  id: string;
+  codice: string;
+  versione: number;
+  precedente_id: string | null;
+  prodotto_nome: string;
+  descrizione: string;
+  unita_misura: string;
+  quantita: string;
+  larghezza_mm: number;
+  altezza_mm: number;
+  prezzo_unitario_listino: string | null;
+  prezzo_totale_listino: string | null;
+  esito_tecnico: "da_controllare" | "ok" | "richiede_revisione" | "fuori_standard" | "validata_ufficio";
+  stato: "bozza" | "in_uso" | "sostituita" | "archiviata";
+  modificato_il: string;
 }
 
 export interface Invio {
@@ -171,6 +191,20 @@ export const registraAccettazione = (
   campi: { metodo: MetodoFirma; firmatario_nome: string | null; firmatario_cognome: string | null; firmatario_recapito: string | null; contatto_id: string | null; conferma_fuori_validita: boolean },
   file: File | null,
 ) => inviaModulo<Versione>(`${B}/versioni/${id}/accettazione`, campi, file);
+
+export const elencoConfigurazioni = (testo: string) =>
+  chiamaApi<Configurazione[]>(`${B}/configurazioni`, { parametri: { testo: testo || undefined, limite: 50 } });
+export const leggiConfigurazione = (id: string) => chiamaApi<Configurazione>(`${B}/configurazioni/${id}`);
+
+// Percorso guidato del Configuratore (spec 03, Allegato C.2): al salvataggio torna qui con ?configurazione=<id>.
+export const ritornoDa = (preventivoId: string, versioneId: string) =>
+  encodeURIComponent(`/preventivi/${preventivoId}?versione=${versioneId}`);
+export const configuraNuovo = (preventivoId: string, versioneId: string) =>
+  `/configuratore/nuova?ritorno=${ritornoDa(preventivoId, versioneId)}`;
+export const apriNelConfiguratore = (cfgId: string, preventivoId: string, versioneId: string) =>
+  `/configuratore/configurazioni/${cfgId}?ritorno=${ritornoDa(preventivoId, versioneId)}`;
+// Le schermate del Configuratore sono solo per Ufficio e Amministratore (spec 03).
+export const puoConfigurare = (r: Ruolo) => r === "amministratore" || r === "ufficio";
 
 export const testiModello = (tipo?: TipoTesto) => chiamaApi<TestoModello[]>(`${B}/testi-modello`, { parametri: { tipo } });
 export const creaTesto = (d: { nome: string; tipo: TipoTesto; testo: string; predefinito: boolean }) =>

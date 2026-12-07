@@ -105,6 +105,11 @@ def configurazioni(sessione: Sessione, _u: Operatore, filtri: Annotated[FiltriCo
     return service.cerca_configurazioni(sessione, filtri)
 
 
+@router.get("/configurazioni/{cfg_cnf_id}", response_model=ConfigurazionePrezzata)
+def configurazione(cfg_cnf_id: uuid.UUID, sessione: Sessione, _u: Operatore):
+    return _esegui(service.leggi_configurazione, sessione, cfg_cnf_id)
+
+
 # ---------- Preventivi ----------
 
 
