@@ -18,9 +18,12 @@ from app.modules.anagrafiche.schemas import DatiIndirizzo, DatiReferente, DatiSo
 from app.modules.preventivi import service
 from app.modules.preventivi.schemas import DatiRiga, NuovoPreventivo, RegimeIva, TipoRiga
 
+# Id fissi dei testi predefiniti (migrazione 0002).
+ID_PAGAMENTO = "0b7e6a3c-5d1f-4c2a-9e8b-7a6f50000001"
+ID_CONDIZIONI = "0b7e6a3c-5d1f-4c2a-9e8b-7a6f50000002"
+
 TABELLE = (
     "preventivi.firme, preventivi.invii, preventivi.righe, preventivi.versioni, preventivi.preventivi, "
-    "preventivi.testi_modello, "
     "anagrafiche.contatti_documenti, anagrafiche.contatti, anagrafiche.recapiti, anagrafiche.indirizzi, "
     "anagrafiche.referenti, anagrafiche.soggetti, "
     "core.calendario, core.documenti, core.audit, core.eventi, core.utenti"
@@ -32,6 +35,14 @@ def pulizia():
     yield
     with motore().begin() as conn:
         conn.execute(text(f"TRUNCATE {TABELLE} CASCADE"))
+        # I testi predefiniti della migrazione 0002 restano (come il catalogo del Configuratore): si tolgono
+        # solo quelli creati dai test e si rimettono i predefiniti com'erano.
+        conn.execute(text(
+            "DELETE FROM preventivi.testi_modello WHERE pre_tmo_id NOT IN (:pagamento, :condizioni)"
+        ), {"pagamento": str(ID_PAGAMENTO), "condizioni": str(ID_CONDIZIONI)})
+        conn.execute(text(
+            "UPDATE preventivi.testi_modello SET pre_tmo_predefinito = true, pre_tmo_stato = 'attivo'"
+        ))
 
 
 @pytest.fixture

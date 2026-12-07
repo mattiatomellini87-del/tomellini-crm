@@ -184,11 +184,12 @@ qualsiasi stato non firmato ──▶ archiviato (cancellazione logica)
 - Una versione inviata non si modifica più. "Modifica" crea la versione successiva copiando le righe.
 - Quando si invia una nuova versione, una richiesta di firma ancora aperta sulla precedente viene annullata.
 - Un preventivo firmato non si modifica e non si archivia.
-- Validità standard: **30 giorni** dalla data di emissione, modificabile sulla singola versione.
+- Validità standard: **30 giorni lavorativi** dalla data di emissione (esclusi sabati, domeniche, festività nazionali e Pasquetta), modificabile sulla singola versione (decisione 07/12/2026).
 - Ogni notte un controllo segna come scadute le versioni oltre `pre_ver_valida_fino`.
 - **Promemoria al cliente:** 3 giorni prima della scadenza, se la versione è inviata e non ancora firmata o rifiutata, il cliente riceve un promemoria sugli stessi canali dell'invio (WhatsApp ed email) con il link per firmare. Si manda una sola volta (`pre_ver_promemoria_inviato_il`) e resta nello storico degli invii come `promemoria_scadenza`.
 
 ### 4.4 PDF
+- Le condizioni della versione vanno nel PDF come allegato, su una pagina a parte "CONDIZIONI GENERALI DI VENDITA", con la firma del cliente ("Il sottoscritto … Timbro, data e firma") (decisione 07/12/2026).
 - Generato dal modulo con la libreria reportlab (decisione 05/12/2026); salvato con `documenti.salva(file, modulo="preventivi", nome_originale, riferimento_id=pre_ver_id)` (`/data/documenti/preventivi/<anno>/<mese>/<uuid>.pdf`).
 - Finché non arriva il modello grafico dell'azienda si usa un'impaginazione semplice e provvisoria; cambiarla non tocca la specifica.
 - Contenuto: intestazione aziendale e logo, numero e revisione, data e validità, cliente e indirizzo del lavoro, righe, totali con riepilogo IVA per aliquota, condizioni e pagamento, spazio per la firma.
@@ -306,6 +307,9 @@ Costanti in `core.events`, pubblicati da Integrazioni per conto del Core. Preven
 - 05/12/2026 — Per i messaggi il `riferimento_id` è l'invio (`pre_inv_id`), non la versione: una versione può avere più invii e promemoria, e lo stato va aggiornato su quello giusto.
 - 05/12/2026 — Nei dati degli eventi gli importi viaggiano come testo (es. `"1220.00"`), per non perdere i centesimi.
 - 07/12/2026 — Con il Configuratore in main (PR 35) si abilitano le righe `prodotto_configurato`: codice, descrizione, misure, quantità e prezzo di listino arrivano da `get_configurazione`, il prezzo applicato parte dal listino; l'IVA la sceglie l'operatore. Una configurazione sostituita o archiviata non si aggiunge. All'invio una configurazione fuori standard non validata dall'Ufficio blocca l'invio. Gli Agenti scelgono tra le configurazioni salvate dall'elenco del modulo (`/api/preventivi/configurazioni`).
+- 07/12/2026 — La validità standard diventa di 30 giorni lavorativi (sostituisce i 30 giorni del 04/12/2026).
+- 07/12/2026 — Pagamento con menu a tendina dalle modalità salvate nei testi modello; predefinita "50% anticipo, saldo a fine lavori". "Altro" per scriverla a mano.
+- 07/12/2026 — Le condizioni generali di vendita fornite da Mattia sono il testo modello predefinito delle condizioni (migrazione 0002, con tre refusi corretti) e vanno nel PDF come allegato con la firma del cliente.
 
 ## 9. Domande aperte
 

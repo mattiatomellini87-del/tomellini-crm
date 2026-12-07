@@ -9,7 +9,7 @@ from app.core import events as core_events
 from app.core import service as core
 from app.modules.anagrafiche import service as anagrafiche
 from app.modules.anagrafiche.schemas import Canale, Direzione, NuovoContatto
-from app.modules.preventivi import ascoltatori, events, service
+from app.modules.preventivi import ascoltatori, calcoli, events, service
 from app.modules.preventivi.models import Versione
 from app.modules.preventivi.schemas import (
     CanaleInvio,
@@ -86,7 +86,7 @@ def test_invio_blocca_la_versione(sessione, pubblicati, preventivo, messaggi, fi
     v = service.invia(sessione, preventivo.versione_corrente_id, INVIO_WHATSAPP)
     assert v.stato == StatoVersione.INVIATA and v.bloccata_il and v.documento_id
     assert v.cliente_snapshot["denominazione"]
-    assert v.valida_fino == v.data_emissione + timedelta(days=30)
+    assert v.valida_fino == calcoli.aggiungi_giorni_lavorativi(v.data_emissione, 30)
     # Messaggio: riferimento = il singolo invio, allegato il PDF della versione.
     assert messaggi.inviati[0].destinatario == "+393330000000"
     assert messaggi.inviati[0].riferimento_id == v.invii[0].id

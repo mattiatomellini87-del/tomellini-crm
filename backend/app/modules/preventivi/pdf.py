@@ -12,9 +12,9 @@ from xml.sax.saxutils import escape
 
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
-from reportlab.lib.styles import getSampleStyleSheet
+from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import mm
-from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+from reportlab.platypus import PageBreak, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
 INTESTAZIONE = "Tomellini Corp"  # provvisoria: logo e dati aziendali arrivano con il modello grafico
 
@@ -70,6 +70,12 @@ def _data(valore: date | None) -> str:
 
 def _testo(valore: str | None) -> str:
     return escape(valore or "").replace("\n", "<br/>")
+
+
+def _blocco_condizioni(blocco: str) -> str:
+    """Un punto delle condizioni: la prima riga (il titolo, es. "1. CONDIZIONI DI PAGAMENTO") in grassetto."""
+    titolo, _, resto = blocco.strip().partition("\n")
+    return f"<b>{escape(titolo)}</b>" + (f"<br/>{_testo(resto)}" if resto else "")
 
 
 def genera(dati: DatiPdf) -> bytes:
@@ -149,11 +155,24 @@ def genera(dati: DatiPdf) -> bytes:
 
     if dati.pagamento:
         parti += [Paragraph("<b>Pagamento</b>", normale), Paragraph(_testo(dati.pagamento), normale)]
-    if dati.condizioni:
-        parti += [Spacer(1, 3 * mm), Paragraph("<b>Condizioni</b>", normale), Paragraph(_testo(dati.condizioni), normale)]
-    parti += [
-        Spacer(1, 12 * mm),
-        Paragraph("Per accettazione: ____________________________ &nbsp;&nbsp; Data: ______________", normale),
-    ]
+    if not dati.condizioni:
+        parti += [
+            Spacer(1, 12 * mm),
+            Paragraph("Per accettazione: ____________________________ &nbsp;&nbsp; Data: ______________", normale),
+        ]
+    else:
+        # Allegato: condizioni generali di vendita su pagina a parte, con la firma del cliente (decisione 07/12/2026).
+        condizioni = ParagraphStyle("condizioni", parent=normale, fontSize=8, leading=10, spaceAfter=4)
+        parti += [
+            PageBreak(),
+            Paragraph(f"Allegato al preventivo n. {escape(dati.numero)} — rev. {dati.revisione}", piccolo),
+            Paragraph("CONDIZIONI GENERALI DI VENDITA", stili["Heading2"]),
+            *[Paragraph(_blocco_condizioni(b), condizioni) for b in dati.condizioni.split("\n\n") if b.strip()],
+            Spacer(1, 12 * mm),
+            Paragraph(
+                "Il sottoscritto: _________________________ &nbsp;&nbsp; Timbro, data e firma: _________________________",
+                normale,
+            ),
+        ]
     documento.build(parti)
     return buffer.getvalue()

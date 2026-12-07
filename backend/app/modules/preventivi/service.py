@@ -796,7 +796,7 @@ def _genera_pdf(sessione: Session, p: Preventivo, v: Versione, snapshot: dict) -
         numero=p.pre_pre_numero,
         revisione=v.pre_ver_numero,
         data_emissione=v.pre_ver_data_emissione or _oggi(),
-        valida_fino=v.pre_ver_valida_fino or (_oggi() + timedelta(days=VALIDITA_GIORNI)),
+        valida_fino=v.pre_ver_valida_fino or calcoli.aggiungi_giorni_lavorativi(_oggi(), VALIDITA_GIORNI),
         oggetto=p.pre_pre_oggetto,
         cliente=snapshot,
         testo_introduttivo=v.pre_ver_testo_introduttivo,
@@ -856,7 +856,7 @@ def _blocca(sessione: Session, p: Preventivo, v: Versione, utente_id) -> None:
     oggi = _oggi()
     v.pre_ver_data_emissione = oggi
     if v.pre_ver_valida_fino is None:
-        v.pre_ver_valida_fino = oggi + timedelta(days=VALIDITA_GIORNI)
+        v.pre_ver_valida_fino = calcoli.aggiungi_giorni_lavorativi(oggi, VALIDITA_GIORNI)
     v.pre_ver_cliente_snapshot = _snapshot_cliente(sessione, p)
     contenuto = _genera_pdf(sessione, p, v, v.pre_ver_cliente_snapshot)
     v.pre_ver_cor_doc_id = core.documenti.salva(
