@@ -8,6 +8,8 @@ Regole principali:
 - una versione inviata si blocca (bloccata_il) e non si modifica più: si crea la versione successiva;
 - il PDF di una versione bloccata e i file di accettazione del cliente non si sostituiscono mai;
 - sconto massimo 20% rispetto al prezzo del Configuratore; oltre, solo l'Amministratore (deroga in audit);
+- i prodotti configurati arrivano da configuratore.service con il prezzo di listino; al primo invio
+  le configurazioni si segnano "in uso" (segna_in_uso);
 - l'invio e la firma passano da core.messaggi e core.firma, implementati da Integrazioni;
 - il cliente accetta con il codice WhatsApp, con un'email scritta da lui o con il PDF firmato da lui.
 """
@@ -23,6 +25,8 @@ from sqlalchemy.orm import Session
 from app.core import service as core
 from app.core.schemas import AzioneAudit, CanaleMessaggio, RichiestaFirma, RichiestaMessaggio, StatoMessaggio
 from app.modules.anagrafiche import service as anagrafiche
+from app.modules.configuratore import service as configuratore
+from app.modules.configuratore.schemas import ConfigurazionePrezzata, FiltriConfigurazioni, StatoConfigurazione
 from app.modules.preventivi import calcoli, events, pdf, repository
 from app.modules.preventivi.models import Firma, Invio, Preventivo, Riga, TestoModello, Versione
 from app.modules.preventivi.schemas import (
@@ -335,6 +339,11 @@ def get_versione_firmata(sessione: Session, preventivo_id: uuid.UUID) -> Version
     )
 
 
+def cerca_configurazioni(sessione: Session, filtri: FiltriConfigurazioni) -> list[ConfigurazionePrezzata]:
+    """Configurazioni salvate nel Configuratore, per scegliere il prodotto da aggiungere (anche per gli Agenti)."""
+    return configuratore.cerca_configurazioni(sessione, filtri)
+
+
 def cerca_preventivi(sessione: Session, filtri: FiltriPreventivi | None = None) -> list[PreventivoInfo]:
     f = filtri or FiltriPreventivi()
     trovati = repository.cerca(
@@ -603,9 +612,10 @@ def _ricalcola(sessione: Session, versione: Versione) -> None:
 
 def _controlla_riga(posizione: int, r: DatiRiga) -> None:
     if r.tipo == TipoRiga.PRODOTTO_CONFIGURATO:
-        raise ErrorePreventivi(
-            "I prodotti del Configuratore non sono ancora disponibili: usa una riga libera"
-        )
+        if r.configurazione_id is None:
+            raise ErrorePreventivi(f"Riga {posizione}: scegli la configurazione del prodotto")
+        if r.regime_iva is None:
+            raise ErrorePreventivi(f"Riga {posizione}: manca l'IVA")
     if r.tipo in (TipoRiga.LIBERA, TipoRiga.SCONTO):
         if r.prezzo_unitario is None:
             raise ErrorePreventivi(f"Riga {posizione}: manca il prezzo")
@@ -615,6 +625,33 @@ def _controlla_riga(posizione: int, r: DatiRiga) -> None:
         raise ErrorePreventivi(f"Riga {posizione}: un bene significativo va con l'IVA mista 10/22")
     if r.regime_iva == RegimeIva.MISTA_10_22 and r.bene_significativo and r.valore_bene_significativo is None:
         raise ErrorePreventivi(f"Riga {posizione}: indica il valore del bene significativo")
+
+
+def _con_configurazione(sessione: Session, posizione: int, r: DatiRiga) -> tuple[DatiRiga, dict | None]:
+    """Per un prodotto configurato: completa la riga con i dati del Configuratore e ne restituisce la copia.
+
+    Il prezzo di listino arriva sempre dal Configuratore; il prezzo applicato parte dal listino se non indicato.
+    """
+    if r.tipo != TipoRiga.PRODOTTO_CONFIGURATO:
+        return r.model_copy(update={"configurazione_id": None}), None
+    cfg = configuratore.get_configurazione(sessione, r.configurazione_id)
+    if cfg is None:
+        raise ErrorePreventivi(f"Riga {posizione}: configurazione non trovata nel Configuratore")
+    if cfg.stato in (StatoConfigurazione.SOSTITUITA, StatoConfigurazione.ARCHIVIATA):
+        raise ErrorePreventivi(
+            f"Riga {posizione}: la configurazione {cfg.codice} v{cfg.versione} è {cfg.stato.value}: usa la versione attuale"
+        )
+    if cfg.prezzo_unitario_listino is None:
+        raise ErrorePreventivi(f"Riga {posizione}: la configurazione {cfg.codice} non ha un prezzo di listino")
+    completa = r.model_copy(update={
+        "codice": cfg.codice,
+        "descrizione": r.descrizione or cfg.descrizione,
+        "unita_misura": cfg.unita_misura,
+        "quantita": r.quantita if r.quantita is not None else cfg.quantita,
+        "prezzo_listino": cfg.prezzo_unitario_listino,
+        "prezzo_unitario": r.prezzo_unitario if r.prezzo_unitario is not None else cfg.prezzo_unitario_listino,
+    })
+    return completa, cfg.model_dump(mode="json")
 
 
 def imposta_righe(
@@ -633,13 +670,15 @@ def imposta_righe(
     _controlla_bozza(v)
     for posizione, r in enumerate(righe, start=1):
         _controlla_riga(posizione, r)
+    complete = [_con_configurazione(sessione, posizione, r) for posizione, r in enumerate(righe, start=1)]
+    righe = [r for r, _ in complete]
     _controlla_sconti(sessione, v, righe, v.pre_ver_sconto_percentuale, deroga_sconto, utente_id)
 
     prima = [_valori(r) for r in repository.righe_di(sessione, v.pre_ver_id)]
     for vecchia in repository.righe_di(sessione, v.pre_ver_id):
         sessione.delete(vecchia)
     sessione.flush()
-    for ordine, r in enumerate(righe, start=1):
+    for ordine, (r, snapshot) in enumerate(complete, start=1):
         sessione.add(Riga(
             pre_rig_id=uuid.uuid4(),
             pre_rig_pre_ver_id=v.pre_ver_id,
@@ -655,6 +694,8 @@ def imposta_righe(
             pre_rig_regime_iva=r.regime_iva.value if r.regime_iva else None,
             pre_rig_bene_significativo=r.bene_significativo,
             pre_rig_valore_bene_significativo=r.valore_bene_significativo,
+            pre_rig_cfg_cnf_id=r.configurazione_id,
+            pre_rig_configurazione_snapshot=snapshot,
             pre_rig_creato_da=utente_id,
             pre_rig_modificato_da=utente_id,
         ))
@@ -777,10 +818,22 @@ def _nome_file(p: Preventivo, v: Versione) -> str:
     return f"Preventivo {p.pre_pre_numero.replace('/', '-')} rev {v.pre_ver_numero}.pdf"
 
 
+def _segna_configurazioni_in_uso(sessione: Session, v: Versione, utente_id) -> None:
+    """Da qui le configurazioni non si modificano più nel Configuratore (specifica 04, §4.2)."""
+    for r in repository.righe_di(sessione, v.pre_ver_id):
+        if r.pre_rig_tipo != TipoRiga.PRODOTTO_CONFIGURATO or r.pre_rig_cfg_cnf_id is None:
+            continue
+        try:
+            configuratore.segna_in_uso(sessione, r.pre_rig_cfg_cnf_id, utente_id)
+        except configuratore.ErroreConfiguratore as e:
+            raise ErrorePreventivi(f"Riga {r.pre_rig_ordine} ({r.pre_rig_codice or 'prodotto'}): {e}") from e
+
+
 def _blocca(sessione: Session, p: Preventivo, v: Versione, utente_id) -> None:
     """Primo invio: copia del cliente, date, PDF definitivo della versione, blocco."""
     if not any(r.pre_rig_tipo in calcoli.TIPI_CON_IMPORTO for r in repository.righe_di(sessione, v.pre_ver_id)):
         raise ErrorePreventivi("Il preventivo non ha righe con un importo")
+    _segna_configurazioni_in_uso(sessione, v, utente_id)
     prima = _valori(v)
     oggi = _oggi()
     v.pre_ver_data_emissione = oggi

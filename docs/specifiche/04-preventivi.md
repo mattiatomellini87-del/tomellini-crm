@@ -305,6 +305,7 @@ Costanti in `core.events`, pubblicati da Integrazioni per conto del Core. Preven
 - 05/12/2026 — Finché il Configuratore non ha il codice, il preventivo accetta solo righe libere, titoli, testi e sconti; la colonna `pre_rig_cfg_cnf_id` esiste già e le righe `prodotto_configurato` si abilitano quando arriva `configuratore.service`.
 - 05/12/2026 — Per i messaggi il `riferimento_id` è l'invio (`pre_inv_id`), non la versione: una versione può avere più invii e promemoria, e lo stato va aggiornato su quello giusto.
 - 05/12/2026 — Nei dati degli eventi gli importi viaggiano come testo (es. `"1220.00"`), per non perdere i centesimi.
+- 07/12/2026 — Con il Configuratore in main (PR 35) si abilitano le righe `prodotto_configurato`: codice, descrizione, misure, quantità e prezzo di listino arrivano da `get_configurazione`, il prezzo applicato parte dal listino; l'IVA la sceglie l'operatore. Una configurazione sostituita o archiviata non si aggiunge. All'invio una configurazione fuori standard non validata dall'Ufficio blocca l'invio. Gli Agenti scelgono tra le configurazioni salvate dall'elenco del modulo (`/api/preventivi/configurazioni`).
 
 ## 9. Domande aperte
 
