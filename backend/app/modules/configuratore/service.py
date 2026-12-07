@@ -22,7 +22,7 @@ from sqlalchemy.orm import Session
 
 from app.core.schemas import AzioneAudit
 from app.core.service import audit, eventi
-from app.modules.configuratore import events, prezzi, regole, repository
+from app.modules.configuratore import disegno, events, prezzi, regole, repository
 from app.modules.configuratore.models import (
     Configurazione,
     Prodotto,
@@ -30,7 +30,9 @@ from app.modules.configuratore.models import (
     RigaDistintaConfigurazione,
 )
 from app.modules.configuratore.schemas import (
+    Anta,
     AnteprimaConfigurazione,
+    AperturaAnta,
     CategoriaInfo,
     ConfigurazionePrezzata,
     DatiConfigurazione,
@@ -45,6 +47,7 @@ from app.modules.configuratore.schemas import (
     OpzioneInfo,
     OpzioneScelta,
     OrigineDistinta,
+    PassoPercorso,
     ProdottoDettaglio,
     ProdottoInfo,
     RigaDistintaInfo,
@@ -142,8 +145,12 @@ def get_prodotto(sessione: Session, cfg_prd_id: uuid.UUID) -> ProdottoDettaglio 
                 tipo=TipoOpzione(o.cfg_opz_tipo),
                 obbligatoria=o.cfg_opz_obbligatoria,
                 predefinito_id=o.cfg_opz_predefinito_cfg_val_id,
+                passo=_passo(o),
+                aiuto=o.cfg_opz_aiuto,
+                visibile=o.cfg_opz_visibile,
                 valori=[
-                    ValoreInfo(id=v.cfg_val_id, codice=v.cfg_val_codice, nome=v.cfg_val_nome, documento_id=v.cfg_val_cor_doc_id)
+                    ValoreInfo(id=v.cfg_val_id, codice=v.cfg_val_codice, nome=v.cfg_val_nome, documento_id=v.cfg_val_cor_doc_id,
+                               colore_hex=v.cfg_val_colore_hex, descrizione=v.cfg_val_descrizione)
                     for v in valori
                     if v.cfg_val_cfg_opz_id == o.cfg_opz_id
                 ],
@@ -179,6 +186,76 @@ def elenca_materiali(sessione: Session, filtro: str | None = None) -> list[Mater
 # =====================================================================
 
 
+NOMI_APERTURE = {
+    AperturaAnta.FISSA: "fissa",
+    AperturaAnta.BATTENTE: "battente",
+    AperturaAnta.RIBALTA: "a ribalta",
+    AperturaAnta.ANTA_RIBALTA: "anta-ribalta",
+}
+SOPRALUCE_DISEGNO = {"SOPRALUCE_FISSO": "sopra_fisso", "SOPRALUCE_VASISTAS": "sopra_vasistas", "SOTTOLUCE_FISSO": "sotto_fisso"}
+
+
+def _ante_risolte(dati: DatiConfigurazione) -> tuple[list[Anta], list[regole.Problema]]:
+    """Ante con la larghezza in mm (uguali se non indicata) e i problemi trovati (Allegato C, C.3)."""
+    if not dati.ante:
+        return [], []
+    problemi: list[regole.Problema] = []
+    n = len(dati.ante)
+    indicate = [a.larghezza_mm for a in dati.ante]
+    if all(x is None for x in indicate):
+        base, resto = divmod(dati.larghezza_mm, n)
+        larghezze = [base + (1 if i < resto else 0) for i in range(n)]
+    elif any(x is None for x in indicate):
+        # Le ante senza larghezza si dividono quello che resta.
+        libere = [i for i, x in enumerate(indicate) if x is None]
+        resto_totale = dati.larghezza_mm - sum(x for x in indicate if x is not None)
+        base, resto = divmod(max(resto_totale, 0), len(libere))
+        larghezze = list(indicate)
+        for k, i in enumerate(libere):
+            larghezze[i] = base + (1 if k < resto else 0)
+    else:
+        larghezze = list(indicate)
+    if sum(larghezze) != dati.larghezza_mm or min(larghezze) <= 0:
+        problemi.append(regole.Problema(
+            gravita=Gravita.BLOCCA,
+            messaggio=f"La somma delle ante ({sum(larghezze):,} mm) deve essere uguale alla larghezza "
+                      f"({dati.larghezza_mm:,} mm)".replace(",", "."),
+        ))
+    ante = []
+    for i, (a, larghezza) in enumerate(zip(dati.ante, larghezze, strict=True), start=1):
+        lato = a.lato
+        if a.apertura in (AperturaAnta.BATTENTE, AperturaAnta.ANTA_RIBALTA):
+            if lato is None:
+                problemi.append(regole.Problema(
+                    gravita=Gravita.BLOCCA, messaggio=f"Anta {i}: indica il lato delle cerniere"
+                ))
+        else:
+            lato = None
+        ante.append(Anta(larghezza_mm=larghezza, apertura=a.apertura, lato=lato))
+    return ante, problemi
+
+
+def _scelte_dalle_ante(scelte: list[Scelta], ante: list[Anta]) -> list[Scelta]:
+    """TIPOLOGIA e APERTURA si ricavano dalle ante, così regole e listino restano quelli di prima."""
+    if not ante:
+        return scelte
+    aperture = [a.apertura for a in ante]
+    if all(x == AperturaAnta.FISSA for x in aperture):
+        tipologia, apertura = "FISSO", "NESSUNA"
+    elif len(ante) == 1 and aperture[0] == AperturaAnta.RIBALTA:
+        tipologia, apertura = "VASISTAS", "VASISTAS"
+    else:
+        tipologia = f"ANTE_{len(ante)}"
+        if AperturaAnta.ANTA_RIBALTA in aperture:
+            apertura = "ANTA_RIBALTA"
+        elif all(x in (AperturaAnta.RIBALTA, AperturaAnta.FISSA) for x in aperture):
+            apertura = "VASISTAS"
+        else:
+            apertura = "BATTENTE"
+    altre = [x for x in scelte if x.opzione not in ("TIPOLOGIA", "APERTURA")]
+    return [*altre, Scelta(opzione="TIPOLOGIA", valori=[tipologia]), Scelta(opzione="APERTURA", valori=[apertura])]
+
+
 class _Lavoro:
     """Catalogo di un prodotto e scelte già lette, per controllo, prezzo e salvataggio."""
 
@@ -200,9 +277,20 @@ class _Lavoro:
             )
             for o in opzioni
         }
-        self.scelte, self.problemi_scelte = regole.leggi_scelte(self.catalogo, dati.scelte)
+        self.ante, problemi_ante = _ante_risolte(dati)
+        self.scelte, self.problemi_scelte = regole.leggi_scelte(
+            self.catalogo, _scelte_dalle_ante(dati.scelte, self.ante)
+        )
+        self.problemi_scelte = problemi_ante + self.problemi_scelte + self._sopraluce()
+        self.valori_hex = {
+            (o.cfg_opz_codice, v.cfg_val_codice): v.cfg_val_colore_hex
+            for o in opzioni for v in valori if v.cfg_val_cfg_opz_id == o.cfg_opz_id
+        }
         self.contesto = regole.Contesto(
-            scelte=self.scelte, grandezze=regole.grandezze(dati.larghezza_mm, dati.altezza_mm, self.scelte)
+            scelte=self.scelte,
+            grandezze=regole.grandezze(
+                dati.larghezza_mm, dati.altezza_mm, self.scelte, [a.larghezza_mm for a in self.ante] or None
+            ),
         )
         self.regole = [
             regole.RegolaCatalogo(
@@ -214,6 +302,28 @@ class _Lavoro:
         self.giorno = giorno or _oggi()
         self.listino = repository.listino_in_vigore(sessione, p.cfg_prd_id, self.giorno)
         self._sessione = sessione
+
+    def _sopraluce(self) -> list[regole.Problema]:
+        h = self.dati.altezza_sopraluce_mm
+        scelta = next((x for x in self.dati.scelte if x.opzione == "SOPRALUCE"), None)
+        con_luce = bool(scelta and scelta.valori and scelta.valori[0] != "NESSUNO")
+        if con_luce and h is None and self.dati.ante:
+            return [regole.Problema(gravita=Gravita.BLOCCA, messaggio="Indica l'altezza del sopraluce o sottoluce")]
+        if h is not None and h >= self.dati.altezza_mm:
+            return [regole.Problema(
+                gravita=Gravita.BLOCCA, messaggio="Il sopraluce deve essere più basso dell'altezza totale"
+            )]
+        return []
+
+    # ---- disegno ----
+
+    def disegno(self, lato_vista: str = "interno") -> str:
+        int_ = self.scelte.get("COLORE_INTERNO")
+        est = self.scelte.get("COLORE_ESTERNO") or int_
+        codice = int_ if lato_vista == "interno" else est
+        colore = self.valori_hex.get(("COLORE_INTERNO" if lato_vista == "interno" else "COLORE_ESTERNO", codice))
+        return _disegna(self.dati.larghezza_mm, self.dati.altezza_mm, self.ante, self.scelte, colore,
+                        self.dati.altezza_sopraluce_mm, lato_vista)
 
     # ---- controllo ----
 
@@ -282,7 +392,7 @@ class _Lavoro:
             self.valori_scelti(),
             self.dati.larghezza_mm,
             self.dati.altezza_mm,
-            regole.numero_ante(self.scelte.get("TIPOLOGIA")),
+            int(self.contesto.grandezze["numero_ante"]),
             self.dati.quantita,
             listino_id=self.listino.cfg_lis_id if self.listino else None,
             listino_codice=self.listino.cfg_lis_codice if self.listino else None,
@@ -293,7 +403,7 @@ class _Lavoro:
     def righe_scelte(self) -> list[tuple[regole.OpzioneCatalogo, str | None, str]]:
         """(opzione, codice valore o None, testo mostrato) nell'ordine del catalogo."""
         righe = []
-        for codice, opzione_db in self.opzioni.items():
+        for codice in self.opzioni:
             scelta = self.scelte.get(codice)
             opzione = self.catalogo[codice]
             if scelta is None or scelta == set() or scelta == "":
@@ -315,8 +425,17 @@ class _Lavoro:
             parti.setdefault(opzione.nome, []).append(testo)
         dettagli = " · ".join(f"{nome}: {', '.join(valori)}" for nome, valori in parti.items())
         misure = f"Misure: L {d.larghezza_mm:,} × H {d.altezza_mm:,} mm".replace(",", ".")
+        if d.altezza_sopraluce_mm:
+            misure += f", sopraluce/sottoluce H {d.altezza_sopraluce_mm:,} mm".replace(",", ".")
+        ante = ""
+        if self.ante:
+            ante = "Ante (vista interna, da sinistra): " + " · ".join(
+                f"{i}) {a.larghezza_mm:,} mm {NOMI_APERTURE[a.apertura]}".replace(",", ".")
+                + (f", cerniere a {a.lato.value}" if a.lato else "")
+                for i, a in enumerate(self.ante, start=1)
+            )
         testo = p.cfg_prd_descrizione or p.cfg_prd_nome
-        return "\n".join(x for x in (testo, dettagli, misure) if x)
+        return "\n".join(x for x in (testo, dettagli, ante, misure) if x)
 
 
 def valida_configurazione(sessione: Session, dati: DatiConfigurazione) -> EsitoValidazione:
@@ -333,8 +452,26 @@ def anteprima(sessione: Session, dati: DatiConfigurazione) -> AnteprimaConfigura
     """Controllo, prezzo e descrizione insieme, per la schermata che si aggiorna a ogni scelta."""
     lavoro = _Lavoro(sessione, dati)
     return AnteprimaConfigurazione(
-        validazione=lavoro.validazione(), prezzo=lavoro.prezzo()[0], descrizione=lavoro.descrizione()
+        validazione=lavoro.validazione(), prezzo=lavoro.prezzo()[0], descrizione=lavoro.descrizione(),
+        disegno_interno=lavoro.disegno("interno"), disegno_esterno=lavoro.disegno("esterno"),
     )
+
+
+def _disegna(larghezza_mm, altezza_mm, ante: list[Anta], scelte: dict, colore, altezza_sopraluce_mm, lato_vista):
+    if ante:
+        elenco = [disegno.AntaDisegno(a.larghezza_mm, a.apertura.value, a.lato.value if a.lato else None) for a in ante]
+    else:
+        # Configurazioni senza ante (salvate prima della revisione 1): ante uguali dalla tipologia.
+        n = regole.numero_ante(scelte.get("TIPOLOGIA"))
+        apertura = {"NESSUNA": "fissa", "VASISTAS": "ribalta", "ANTA_RIBALTA": "anta_ribalta"}.get(
+            scelte.get("APERTURA"), "battente"
+        )
+        elenco = [
+            disegno.AntaDisegno(larghezza_mm // n, apertura, "sinistra" if i < n / 2 else "destra") for i in range(n)
+        ]
+    sopraluce = SOPRALUCE_DISEGNO.get(scelte.get("SOPRALUCE") or "")
+    altezza_luce = altezza_sopraluce_mm or (400 if sopraluce else None)
+    return disegno.svg(larghezza_mm, altezza_mm, elenco, colore, sopraluce, altezza_luce, lato_vista)
 
 
 # =====================================================================
@@ -351,6 +488,11 @@ def _configurazione_o_errore(sessione: Session, cfg_cnf_id: uuid.UUID, blocca: b
 
 def _info(sessione: Session, c: Configurazione) -> ConfigurazionePrezzata:
     p = repository.prodotto(sessione, c.cfg_cnf_cfg_prd_id)
+    righe = repository.righe_configurazione(sessione, c.cfg_cnf_id)
+    opzioni = {o.cfg_opz_id: o for o in repository.opzioni_per_id(sessione, {r.cfg_cri_cfg_opz_id for r in righe})}
+    valori = {v.cfg_val_id: v for v in repository.valori_per_id(
+        sessione, {r.cfg_cri_cfg_val_id for r in righe if r.cfg_cri_cfg_val_id}
+    )}
     return ConfigurazionePrezzata(
         id=c.cfg_cnf_id,
         codice=c.cfg_cnf_codice,
@@ -365,14 +507,19 @@ def _info(sessione: Session, c: Configurazione) -> ConfigurazionePrezzata:
         quantita=c.cfg_cnf_quantita,
         larghezza_mm=c.cfg_cnf_larghezza_mm,
         altezza_mm=c.cfg_cnf_altezza_mm,
+        ante=[Anta(**a) for a in (c.cfg_cnf_ante or [])],
+        altezza_sopraluce_mm=c.cfg_cnf_altezza_sopraluce_mm,
         prezzo_unitario_listino=c.cfg_cnf_prezzo_unitario_listino,
         prezzo_totale_listino=c.cfg_cnf_prezzo_totale_listino,
         opzioni=[
             OpzioneScelta(
                 opzione_id=r.cfg_cri_cfg_opz_id, valore_id=r.cfg_cri_cfg_val_id, opzione=r.cfg_cri_opzione_nome,
                 valore=r.cfg_cri_valore_nome, prezzo=r.cfg_cri_prezzo,
+                opzione_codice=opzioni[r.cfg_cri_cfg_opz_id].cfg_opz_codice if r.cfg_cri_cfg_opz_id in opzioni else None,
+                valore_codice=valori[r.cfg_cri_cfg_val_id].cfg_val_codice if r.cfg_cri_cfg_val_id in valori else None,
+                passo=_passo(opzioni.get(r.cfg_cri_cfg_opz_id)),
             )
-            for r in repository.righe_configurazione(sessione, c.cfg_cnf_id)
+            for r in righe
         ],
         esito_tecnico=EsitoTecnico(c.cfg_cnf_esito_tecnico),
         alert=list(c.cfg_cnf_alert or []),
@@ -386,6 +533,40 @@ def _info(sessione: Session, c: Configurazione) -> ConfigurazionePrezzata:
         creato_il=c.cfg_cnf_creato_il,
         modificato_il=c.cfg_cnf_modificato_il,
     )
+
+
+def _passo(o) -> PassoPercorso | None:
+    if o is None:
+        return None
+    try:
+        return PassoPercorso(o.cfg_opz_passo) if o.cfg_opz_passo else PassoPercorso.VETRI_ACCESSORI
+    except ValueError:
+        return PassoPercorso.VETRI_ACCESSORI
+
+
+def disegno_configurazione(sessione: Session, cfg_cnf_id: uuid.UUID, lato: str = "interno") -> str | None:
+    """Disegno SVG della configurazione salvata (Allegato C, C.6): lo stesso del gestionale, per il PDF."""
+    c = repository.configurazione(sessione, cfg_cnf_id)
+    if c is None:
+        return None
+    righe = repository.righe_configurazione(sessione, c.cfg_cnf_id)
+    opzioni = {o.cfg_opz_id: o for o in repository.opzioni_per_id(sessione, {r.cfg_cri_cfg_opz_id for r in righe})}
+    valori = {v.cfg_val_id: v for v in repository.valori_per_id(
+        sessione, {r.cfg_cri_cfg_val_id for r in righe if r.cfg_cri_cfg_val_id}
+    )}
+    scelte, colori = {}, {}
+    for r in righe:
+        o, v = opzioni.get(r.cfg_cri_cfg_opz_id), valori.get(r.cfg_cri_cfg_val_id)
+        if o and v:
+            scelte[o.cfg_opz_codice] = v.cfg_val_codice
+            colori[o.cfg_opz_codice] = v.cfg_val_colore_hex
+    if lato == "interno":
+        colore = colori.get("COLORE_INTERNO")
+    else:
+        colore = colori.get("COLORE_ESTERNO") or colori.get("COLORE_INTERNO")
+    ante = [Anta(**a) for a in (c.cfg_cnf_ante or [])]
+    return _disegna(c.cfg_cnf_larghezza_mm, c.cfg_cnf_altezza_mm, ante, scelte, colore,
+                    c.cfg_cnf_altezza_sopraluce_mm, lato)
 
 
 def get_configurazione(sessione: Session, cfg_cnf_id: uuid.UUID) -> ConfigurazionePrezzata | None:
@@ -422,6 +603,8 @@ def _scrivi(sessione: Session, c: Configurazione, lavoro: _Lavoro, utente_id: uu
     c.cfg_cnf_quantita = d.quantita
     c.cfg_cnf_larghezza_mm = d.larghezza_mm
     c.cfg_cnf_altezza_mm = d.altezza_mm
+    c.cfg_cnf_ante = [a.model_dump(mode="json") for a in lavoro.ante] or None
+    c.cfg_cnf_altezza_sopraluce_mm = d.altezza_sopraluce_mm
     c.cfg_cnf_descrizione = lavoro.descrizione()
     c.cfg_cnf_unita_misura = lavoro.prodotto.cfg_prd_unita_misura
     c.cfg_cnf_prezzo_unitario_listino = dettaglio.prezzo_unitario
@@ -541,6 +724,8 @@ def nuova_versione(sessione: Session, cfg_cnf_id: uuid.UUID, utente_id: uuid.UUI
     dati = DatiConfigurazione(
         prodotto_id=vecchia.cfg_cnf_cfg_prd_id, quantita=vecchia.cfg_cnf_quantita,
         larghezza_mm=vecchia.cfg_cnf_larghezza_mm, altezza_mm=vecchia.cfg_cnf_altezza_mm, scelte=list(scelte.values()),
+        ante=[Anta(**a) for a in (vecchia.cfg_cnf_ante or [])],
+        altezza_sopraluce_mm=vecchia.cfg_cnf_altezza_sopraluce_mm,
     )
     lavoro = _Lavoro(sessione, dati)
     nuova = Configurazione(

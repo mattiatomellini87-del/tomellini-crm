@@ -170,3 +170,14 @@ def togli_distinta_bozza(sessione: Session, configurazione_id: uuid.UUID) -> Non
     sessione.execute(
         delete(RigaDistintaConfigurazione).where(RigaDistintaConfigurazione.cfg_cdi_cfg_cnf_id == configurazione_id)
     )
+
+
+def opzioni_per_id(sessione: Session, ids) -> list[Opzione]:
+    """Opzioni in qualsiasi stato (anche archiviate), per leggere le configurazioni salvate."""
+    ids = list(ids)
+    return list(sessione.scalars(select(Opzione).where(Opzione.cfg_opz_id.in_(ids)))) if ids else []
+
+
+def valori_per_id(sessione: Session, ids) -> list[Valore]:
+    ids = list(ids)
+    return list(sessione.scalars(select(Valore).where(Valore.cfg_val_id.in_(ids)))) if ids else []

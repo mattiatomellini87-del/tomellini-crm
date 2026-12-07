@@ -8,6 +8,16 @@ export type TipoOpzione = "scelta_singola" | "scelta_multipla" | "numero" | "tes
 export type Gravita = "blocca" | "richiede_revisione" | "fuori_standard" | "avviso";
 export type EsitoTecnico = "da_controllare" | "ok" | "richiede_revisione" | "fuori_standard" | "validata_ufficio";
 export type StatoConfigurazione = "bozza" | "in_uso" | "sostituita" | "archiviata";
+export type Passo = "prodotto" | "misure" | "apertura" | "colori" | "vetri_accessori";
+export type AperturaAnta = "fissa" | "battente" | "ribalta" | "anta_ribalta";
+export type Lato = "sinistra" | "destra";
+
+/** Un'anta, da sinistra a destra vista dall'interno. larghezza_mm null = ante uguali. */
+export interface Anta {
+  larghezza_mm: number | null;
+  apertura: AperturaAnta;
+  lato: Lato | null;
+}
 
 export interface Categoria {
   id: string;
@@ -22,6 +32,8 @@ export interface Valore {
   codice: string;
   nome: string;
   documento_id: string | null;
+  colore_hex: string | null;
+  descrizione: string | null;
 }
 
 export interface Opzione {
@@ -32,6 +44,9 @@ export interface Opzione {
   obbligatoria: boolean;
   predefinito_id: string | null;
   valori: Valore[];
+  passo: Passo;
+  aiuto: string | null;
+  visibile: boolean;
 }
 
 export interface Prodotto {
@@ -76,6 +91,8 @@ export interface DatiConfigurazione {
   larghezza_mm: number;
   altezza_mm: number;
   scelte: Scelta[];
+  ante?: Anta[];
+  altezza_sopraluce_mm?: number | null;
 }
 
 export interface Problema {
@@ -105,6 +122,8 @@ export interface Anteprima {
   validazione: EsitoValidazione;
   prezzo: DettaglioPrezzo;
   descrizione: string;
+  disegno_interno: string;
+  disegno_esterno: string;
 }
 
 export interface OpzioneScelta {
@@ -113,6 +132,9 @@ export interface OpzioneScelta {
   opzione: string;
   valore: string;
   prezzo: string;
+  opzione_codice: string | null;
+  valore_codice: string | null;
+  passo: Passo | null;
 }
 
 export interface Configurazione {
@@ -129,6 +151,8 @@ export interface Configurazione {
   quantita: string;
   larghezza_mm: number;
   altezza_mm: number;
+  ante: Anta[];
+  altezza_sopraluce_mm: number | null;
   prezzo_unitario_listino: string | null;
   prezzo_totale_listino: string | null;
   opzioni: OpzioneScelta[];
@@ -200,3 +224,22 @@ export const GRAVITA: Record<Gravita, { nome: string; colore: string }> = {
 /** "1041.00" -> 1041 (null resta null). */
 export const numero = (v: string | number | null | undefined): number | null =>
   v === null || v === undefined || v === "" ? null : Number(v);
+
+export const PASSI: { passo: Passo | "riepilogo"; nome: string }[] = [
+  { passo: "prodotto", nome: "Prodotto" },
+  { passo: "misure", nome: "Forma e misure" },
+  { passo: "apertura", nome: "Apertura" },
+  { passo: "colori", nome: "Colori" },
+  { passo: "vetri_accessori", nome: "Vetri e accessori" },
+  { passo: "riepilogo", nome: "Riepilogo" },
+];
+
+export const APERTURE: { value: AperturaAnta; label: string }[] = [
+  { value: "fissa", label: "Fissa" },
+  { value: "battente", label: "Battente" },
+  { value: "ribalta", label: "Ribalta" },
+  { value: "anta_ribalta", label: "Anta-ribalta" },
+];
+
+/** Disegno SVG del backend come immagine (niente HTML iniettato nella pagina). */
+export const urlDisegno = (svg: string) => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;

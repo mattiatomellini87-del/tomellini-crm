@@ -40,6 +40,30 @@ class StatoConfigurazione(StrEnum):
     ARCHIVIATA = "archiviata"
 
 
+class PassoPercorso(StrEnum):
+    """Passaggi del percorso guidato (specifica 03, Allegato C)."""
+
+    PRODOTTO = "prodotto"
+    MISURE = "misure"
+    APERTURA = "apertura"
+    COLORI = "colori"
+    VETRI_ACCESSORI = "vetri_accessori"
+
+
+class AperturaAnta(StrEnum):
+    FISSA = "fissa"
+    BATTENTE = "battente"
+    RIBALTA = "ribalta"
+    ANTA_RIBALTA = "anta_ribalta"
+
+
+class LatoCerniere(StrEnum):
+    """Lato delle cerniere visto dall'interno."""
+
+    SINISTRA = "sinistra"
+    DESTRA = "destra"
+
+
 class OrigineDistinta(StrEnum):
     DISTINTA = "distinta"
     STIMA_IA = "stima_ia"
@@ -61,6 +85,8 @@ class ValoreInfo(BaseModel):
     codice: str
     nome: str
     documento_id: uuid.UUID | None = None
+    colore_hex: str | None = None
+    descrizione: str | None = None
 
 
 class OpzioneInfo(BaseModel):
@@ -71,6 +97,10 @@ class OpzioneInfo(BaseModel):
     obbligatoria: bool
     predefinito_id: uuid.UUID | None
     valori: list[ValoreInfo] = []
+    passo: PassoPercorso = PassoPercorso.VETRI_ACCESSORI
+    aiuto: str | None = None
+    # Falso per le opzioni ricavate dalle ante (TIPOLOGIA, APERTURA): non si chiedono.
+    visibile: bool = True
 
 
 class ProdottoInfo(BaseModel):
@@ -125,12 +155,26 @@ class Scelta(BaseModel):
     testo: str | None = None
 
 
+class Anta(BaseModel):
+    """Un'anta della finestra, da sinistra a destra vista dall'interno.
+
+    larghezza_mm vuota = ante tutte uguali. Il lato delle cerniere serve per battente e anta-ribalta.
+    """
+
+    larghezza_mm: int | None = Field(default=None, gt=0)
+    apertura: AperturaAnta
+    lato: LatoCerniere | None = None
+
+
 class DatiConfigurazione(BaseModel):
     prodotto_id: uuid.UUID
     quantita: Decimal = Field(default=Decimal(1), gt=0)
     larghezza_mm: int = Field(gt=0)
     altezza_mm: int = Field(gt=0)
     scelte: list[Scelta] = []
+    # Revisione 1 (Allegato C). Facoltativi: senza ante si usano TIPOLOGIA e APERTURA come prima.
+    ante: list[Anta] = Field(default=[], max_length=4)
+    altezza_sopraluce_mm: int | None = Field(default=None, gt=0)
 
 
 class Problema(BaseModel):
@@ -167,6 +211,9 @@ class AnteprimaConfigurazione(BaseModel):
     validazione: EsitoValidazione
     prezzo: DettaglioPrezzo
     descrizione: str
+    # Disegno SVG della finestra vista dall'interno e dall'esterno.
+    disegno_interno: str
+    disegno_esterno: str
 
 
 class OpzioneScelta(BaseModel):
@@ -175,6 +222,9 @@ class OpzioneScelta(BaseModel):
     opzione: str
     valore: str
     prezzo: Decimal
+    opzione_codice: str | None = None
+    valore_codice: str | None = None
+    passo: PassoPercorso | None = None
 
 
 class RigaDistintaInfo(BaseModel):
@@ -204,6 +254,8 @@ class ConfigurazionePrezzata(BaseModel):
     quantita: Decimal
     larghezza_mm: int
     altezza_mm: int
+    ante: list[Anta] = []
+    altezza_sopraluce_mm: int | None = None
     prezzo_unitario_listino: Decimal | None
     prezzo_totale_listino: Decimal | None
     opzioni: list[OpzioneScelta]

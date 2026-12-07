@@ -57,7 +57,7 @@ def test_r6_fisso_solo_senza_apertura(sessione, dati):
 def test_r8_bicolore_chiede_colore_esterno(sessione, dati):
     bicolore = {"FINITURA": ["VERNICIATO_BICOLORE"]}
     assert service.valida_configurazione(sessione, dati(scelte=bicolore)).bloccante
-    ok = service.valida_configurazione(sessione, dati(scelte=bicolore, testi={"COLORE_EST": "RAL 7016"}))
+    ok = service.valida_configurazione(sessione, dati(scelte={**bicolore, "COLORE_ESTERNO": ["RAL_7016"]}))
     assert not ok.bloccante
 
 

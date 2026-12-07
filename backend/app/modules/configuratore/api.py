@@ -7,7 +7,7 @@ Gli altri moduli (es. Preventivi) non passano dalle API: usano le funzioni di se
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy.orm import Session
 
 from app.core.db import get_sessione
@@ -126,3 +126,10 @@ def valida(cfg_cnf_id: uuid.UUID, dati: Validazione, sessione: Sessione, utente:
 @router.get("/configurazioni/{cfg_cnf_id}/distinta", response_model=DistintaConfigurazione)
 def distinta(cfg_cnf_id: uuid.UUID, sessione: Sessione, _u: Ufficio):
     return _trovato(service.distinta_configurazione(sessione, cfg_cnf_id), "Configurazione non trovata")
+
+
+@router.get("/configurazioni/{cfg_cnf_id}/disegno", response_class=Response)
+def disegno(cfg_cnf_id: uuid.UUID, sessione: Sessione, _u: Ufficio, lato: str = Query("interno", pattern="^(interno|esterno)$")):
+    """Disegno SVG della finestra salvata, vista interna o esterna."""
+    svg = _trovato(service.disegno_configurazione(sessione, cfg_cnf_id, lato), "Configurazione non trovata")
+    return Response(content=svg, media_type="image/svg+xml")
