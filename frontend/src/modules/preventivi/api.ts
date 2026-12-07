@@ -195,6 +195,8 @@ export const registraAccettazione = (
 export const elencoConfigurazioni = (testo: string) =>
   chiamaApi<Configurazione[]>(`${B}/configurazioni`, { parametri: { testo: testo || undefined, limite: 50 } });
 export const leggiConfigurazione = (id: string) => chiamaApi<Configurazione>(`${B}/configurazioni/${id}`);
+export const leggiDisegno = (id: string) =>
+  chiamaApi<{ configurazione_id: string; interno: string; esterno: string }>(`${B}/configurazioni/${id}/disegno`);
 export const duplicaConfigurazione = (id: string) => chiamaApi<Configurazione>(`${B}/configurazioni/${id}/duplica`, { metodo: "POST" });
 
 // Percorso guidato del Configuratore (spec 03, Allegato C.2): al salvataggio torna qui con ?configurazione=<id>.

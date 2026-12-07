@@ -189,6 +189,7 @@ qualsiasi stato non firmato ──▶ archiviato (cancellazione logica)
 - **Promemoria al cliente:** 3 giorni prima della scadenza, se la versione è inviata e non ancora firmata o rifiutata, il cliente riceve un promemoria sugli stessi canali dell'invio (WhatsApp ed email) con il link per firmare. Si manda una sola volta (`pre_ver_promemoria_inviato_il`) e resta nello storico degli invii come `promemoria_scadenza`.
 
 ### 4.4 PDF
+- Nelle righe prodotto il PDF mostra il disegno della finestra (vista interna, dal Configuratore con `disegno_configurazione`) accanto alla descrizione; nella scheda c'è la stessa anteprima, apribile in grande con vista interna ed esterna (decisione 07/12/2026).
 - Le condizioni della versione vanno nel PDF come allegato, su una pagina a parte "CONDIZIONI GENERALI DI VENDITA", con la firma del cliente ("Il sottoscritto … Timbro, data e firma") (decisione 07/12/2026).
 - Generato dal modulo con la libreria reportlab (decisione 05/12/2026); salvato con `documenti.salva(file, modulo="preventivi", nome_originale, riferimento_id=pre_ver_id)` (`/data/documenti/preventivi/<anno>/<mese>/<uuid>.pdf`).
 - Finché non arriva il modello grafico dell'azienda si usa un'impaginazione semplice e provvisoria; cambiarla non tocca la specifica.
@@ -310,6 +311,7 @@ Costanti in `core.events`, pubblicati da Integrazioni per conto del Core. Preven
 - 07/12/2026 — La validità standard diventa di 30 giorni lavorativi (sostituisce i 30 giorni del 04/12/2026).
 - 07/12/2026 — Pagamento con menu a tendina dalle modalità salvate nei testi modello; predefinita "50% anticipo, saldo a fine lavori". "Altro" per scriverla a mano.
 - 07/12/2026 — Le condizioni generali di vendita fornite da Mattia sono il testo modello predefinito delle condizioni (migrazione 0002, con tre refusi corretti) e vanno nel PDF come allegato con la firma del cliente.
+- 07/12/2026 — Anteprima della finestra nella scheda e nel PDF delle righe prodotto (libreria svglib per il PDF).
 
 ## 9. Domande aperte
 

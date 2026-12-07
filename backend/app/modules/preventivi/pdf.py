@@ -4,6 +4,7 @@ Quando arriva il modello grafico aziendale si cambia solo questo file.
 Il PDF di una versione bloccata non si rigenera: si genera una volta, al primo invio.
 """
 
+import logging
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
@@ -15,6 +16,9 @@ from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import mm
 from reportlab.platypus import PageBreak, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+from svglib.svglib import svg2rlg
+
+log = logging.getLogger("crm.preventivi")
 
 INTESTAZIONE = "Tomellini Corp"  # provvisoria: logo e dati aziendali arrivano con il modello grafico
 
@@ -30,6 +34,7 @@ class RigaPdf:
     sconto_percentuale: Decimal | None
     totale: Decimal | None
     iva: str
+    disegno_svg: str | None = None  # finestra del Configuratore (vista interna), solo per i prodotti
 
 
 @dataclass
@@ -49,6 +54,27 @@ class DatiPdf:
     totale_imponibile: Decimal
     totale_iva: Decimal
     totale: Decimal
+
+
+DISEGNO_LARGHEZZA = 26 * mm
+DISEGNO_ALTEZZA = 30 * mm
+
+
+def _disegno(svg: str | None):
+    """SVG del Configuratore → disegno reportlab, in proporzione dentro 26 × 30 mm. None se non si riesce."""
+    if not svg:
+        return None
+    try:
+        disegno = svg2rlg(BytesIO(svg.encode("utf-8")))
+    except Exception:  # noqa: BLE001 - un disegno illeggibile non deve fermare il PDF
+        log.warning("Disegno della finestra non leggibile: PDF senza anteprima")
+        return None
+    if disegno is None or not disegno.width or not disegno.height:
+        return None
+    scala = min(DISEGNO_LARGHEZZA / disegno.width, DISEGNO_ALTEZZA / disegno.height)
+    disegno.width, disegno.height = disegno.width * scala, disegno.height * scala
+    disegno.scale(scala, scala)
+    return disegno
 
 
 def _euro(valore: Decimal | None) -> str:
@@ -125,6 +151,15 @@ def genera(dati: DatiPdf) -> bytes:
             tabella.append(["", descrizione, "", "", "", "", "", ""])
             stile.append(("SPAN", (1, indice), (-1, indice)))
             continue
+        disegno = _disegno(r.disegno_svg)
+        if disegno is not None:
+            accanto = Table([[disegno, descrizione]], colWidths=[DISEGNO_LARGHEZZA + 2 * mm, None])
+            accanto.setStyle(TableStyle([
+                ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                ("LEFTPADDING", (0, 0), (-1, -1), 0),
+                ("RIGHTPADDING", (0, 0), (0, 0), 2 * mm),
+            ]))
+            descrizione = accanto
         tabella.append([
             r.codice or "", descrizione, r.unita_misura or "", _numero(r.quantita),
             _euro(r.prezzo_unitario), _numero(r.sconto_percentuale), _euro(r.totale), r.iva,
