@@ -344,6 +344,24 @@ def cerca_configurazioni(sessione: Session, filtri: FiltriConfigurazioni) -> lis
     return configuratore.cerca_configurazioni(sessione, filtri)
 
 
+def leggi_configurazione(sessione: Session, cfg_cnf_id: uuid.UUID) -> ConfigurazionePrezzata:
+    """Una configurazione del Configuratore, per aggiungerla come riga al ritorno dal percorso guidato."""
+    cfg = configuratore.get_configurazione(sessione, cfg_cnf_id)
+    if cfg is None:
+        raise NonTrovato("Configurazione non trovata nel Configuratore")
+    return cfg
+
+
+def duplica_configurazione(sessione: Session, cfg_cnf_id: uuid.UUID, utente_id: uuid.UUID | None = None) -> ConfigurazionePrezzata:
+    """"Duplica prodotto": copia indipendente della configurazione (nuovo codice), da mettere nella riga copiata."""
+    try:
+        return configuratore.duplica_configurazione(sessione, cfg_cnf_id, utente_id)
+    except configuratore.NonTrovato as e:
+        raise NonTrovato(str(e)) from e
+    except configuratore.ErroreConfiguratore as e:
+        raise ErrorePreventivi(str(e)) from e
+
+
 def cerca_preventivi(sessione: Session, filtri: FiltriPreventivi | None = None) -> list[PreventivoInfo]:
     f = filtri or FiltriPreventivi()
     trovati = repository.cerca(

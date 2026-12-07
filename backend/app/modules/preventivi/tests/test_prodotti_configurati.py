@@ -1,5 +1,6 @@
 """Righe con i prodotti del Configuratore (specifica 04, §4.2). Catalogo C77K dalla migrazione del Configuratore."""
 
+import uuid
 from decimal import Decimal as D
 
 import pytest
@@ -122,3 +123,22 @@ def test_configurazione_sostituita_rifiutata(sessione, preventivo, configurazion
 def test_elenco_configurazioni(sessione, configurazione):
     cfg = configurazione()
     assert [c.id for c in service.cerca_configurazioni(sessione, FiltriConfigurazioni())] == [cfg.id]
+
+
+def test_leggi_configurazione(sessione, configurazione):
+    cfg = configurazione()
+    assert service.leggi_configurazione(sessione, cfg.id).id == cfg.id
+    with pytest.raises(service.NonTrovato):
+        service.leggi_configurazione(sessione, uuid.uuid4())
+
+
+def test_duplica_prodotto(sessione, preventivo, configurazione):
+    cfg = configurazione()
+    configuratore.segna_in_uso(sessione, cfg.id)
+    copia = service.duplica_configurazione(sessione, cfg.id)
+    assert copia.id != cfg.id and copia.codice != cfg.codice and copia.stato == StatoConfigurazione.BOZZA
+    assert configuratore.get_configurazione(sessione, cfg.id).stato == StatoConfigurazione.IN_USO
+    v = service.imposta_righe(sessione, preventivo.versione_corrente_id, [_riga(cfg.id), _riga(copia.id)])
+    assert [r.configurazione_id for r in v.righe] == [cfg.id, copia.id]
+    with pytest.raises(service.NonTrovato):
+        service.duplica_configurazione(sessione, uuid.uuid4())
