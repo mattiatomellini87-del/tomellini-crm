@@ -672,6 +672,8 @@ export function Configura() {
       .filter((o) => o.passo === p && o.visibile && !SPECIALI.has(o.codice))
       // La freccia si chiede solo per l'arco ribassato (Allegato D).
       .filter((o) => o.codice !== "FRECCIA_ARCO" || scelte.FORMA?.[0] === "ARCO_RIBASSATO")
+      // Lato più alto e altezza minore solo per il trapezio (Allegato E).
+      .filter((o) => !["LATO_ALTO", "ALTEZZA_MINORE"].includes(o.codice) || scelte.FORMA?.[0] === "TRAPEZIO")
       .map((o) => <Domanda key={o.id} opzione={o} scelte={scelte} testi={testi} setScelte={setScelte} setTesti={setTesti} disabilitato={disabilitato} />);
 
   const sommaAnte = ante.reduce((s, a) => s + (a.larghezza_mm ?? 0), 0);

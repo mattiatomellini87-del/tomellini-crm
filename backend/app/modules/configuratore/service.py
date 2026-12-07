@@ -491,8 +491,14 @@ def _disegna(larghezza_mm, altezza_mm, ante: list[Anta], scelte: dict, colore, a
     sopraluce = SOPRALUCE_DISEGNO.get(scelte.get("SOPRALUCE") or "")
     altezza_luce = altezza_sopraluce_mm or (400 if sopraluce else None)
     freccia = regole.freccia_arco(larghezza_mm, scelte)
+    trapezio = None
+    if scelte.get("FORMA") == "TRAPEZIO" and scelte.get("ALTEZZA_MINORE") is not None:
+        try:
+            trapezio = (str(scelte.get("LATO_ALTO") or "SINISTRA").lower(), float(scelte["ALTEZZA_MINORE"]))
+        except ValueError:
+            trapezio = None
     return disegno.svg(larghezza_mm, altezza_mm, elenco, colore, sopraluce, altezza_luce, lato_vista,
-                       float(freccia) if freccia else None)
+                       float(freccia) if freccia else None, trapezio)
 
 
 # =====================================================================

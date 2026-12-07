@@ -611,7 +611,7 @@ Il disegno SVG traccia il telaio, il sopraluce o le ante con il lato alto curvo 
 
 ## Allegato E — Finestra a trapezio (Revisione 3)
 
-> Stato: **BOZZA** (07/12/2026). Richiesta di Mattia del 07/12/2026: finestre a forma di trapezio.
+> Stato: **APPROVATA** (07/12/2026, Mattia: "perfetto", maggiorazione +30% compresa). Richiesta di Mattia del 07/12/2026: finestre a forma di trapezio.
 > Tutte le modifiche sono **aggiunte**, come nell'Allegato D: nessuna colonna nuova, le configurazioni salvate non cambiano.
 
 ### E.1 Forma
@@ -630,7 +630,7 @@ Come per l'arco, se c'è un sopraluce l'inclinazione sta sul sopraluce; altrimen
 | # | Tipo | Condizione | Gravità e messaggio |
 |---|---|---|---|
 | R16 | obbligo | `TRAPEZIO` senza `LATO_ALTO` o senza `ALTEZZA_MINORE` | blocca: "Per il trapezio indica il lato più alto e l'altezza del lato più basso" |
-| R17 | limite_misura | altezza minore < 300 mm, oppure ≥ altezza totale | blocca: "L'altezza del lato più basso va da 300 mm all'altezza totale" |
+| R17 | limite_misura | altezza minore < 300 mm, oppure ≥ altezza totale (nel codice R17 e R17B) | blocca: "L'altezza del lato più basso va da 300 mm all'altezza totale" |
 | R18 | limite_misura | con sopraluce: la differenza tra le due altezze ≥ altezza del sopraluce | blocca: "L'inclinazione è più alta del sopraluce: aumenta il sopraluce" |
 | R19 | incompatibilita | trapezio senza sopraluce e un'anta a ribalta o anta-ribalta | blocca: "Un'anta a trapezio si apre solo a battente: scegli battente o aggiungi un sopraluce fisso a trapezio" |
 | R20 | incompatibilita | trapezio con sopraluce a vasistas | blocca: "Il sopraluce a trapezio può essere solo fisso" |
@@ -651,4 +651,5 @@ Superficie per il prezzo al m²: larghezza × altezza maggiore (il rettangolo ch
 
 ### E.5 Domande aperte
 
-1. Maggiorazione per il trapezio: +30% (STIMA) va bene?
+1. ~~Maggiorazione per il trapezio~~: chiusa il 07/12/2026, +30% approvato da Mattia (resta una STIMA da rivedere con i prezzi AluK).
+2. Limite di 45° (R21): da confermare con l'ufficio tecnico, non blocca.

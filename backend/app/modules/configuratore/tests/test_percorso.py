@@ -26,7 +26,9 @@ def test_prodotto_ha_passi_e_campioni(sessione, c77k):
     assert not opzioni["TIPOLOGIA"].visibile and not opzioni["APERTURA"].visibile
     antracite = next(v for v in opzioni["COLORE_ESTERNO"].valori if v.codice == "RAL_7016")
     assert antracite.colore_hex == "#383E42"
-    assert [o.codice for o in p.opzioni][:5] == ["USO", "FORMA", "FRECCIA_ARCO", "TIPOLOGIA", "SOPRALUCE"]
+    assert [o.codice for o in p.opzioni][:7] == [
+        "USO", "FORMA", "FRECCIA_ARCO", "TIPOLOGIA", "ALTEZZA_MINORE", "LATO_ALTO", "SOPRALUCE"
+    ]
     archiviata = sessione.execute(
         text("SELECT cfg_opz_stato FROM configuratore.opzioni WHERE cfg_opz_codice = 'COLORE_EST'")
     ).scalar()

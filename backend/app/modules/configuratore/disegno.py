@@ -40,11 +40,14 @@ def svg(
     altezza_sopraluce_mm: int | None = None,
     lato_vista: str = "interno",
     freccia_arco_mm: float | None = None,
+    trapezio: tuple[str, float] | None = None,
 ) -> str:
     """Restituisce l'SVG. sopraluce: None, "sopra_fisso", "sopra_vasistas" o "sotto_fisso".
 
     freccia_arco_mm: finestra ad arco (Allegato D), il lato alto è un arco con questa freccia (metà della
     larghezza = tutto sesto). Le parti in alto (telaio, sopraluce o ante, vetri) seguono archi concentrici.
+    trapezio: (lato più alto visto dall'interno, altezza del lato più basso in mm) per la finestra a trapezio
+    (Allegato E): il lato alto è inclinato e le parti in alto seguono linee parallele.
     """
     colore = colore or "#F1ECE1"
     linea = "#E8E8E8" if _scuro(colore) else "#2B2B2B"
@@ -56,15 +59,36 @@ def svg(
         freccia = min(freccia, larghezza_mm / 2)
         raggio = (larghezza_mm ** 2 / 4 + freccia ** 2) / (2 * freccia)
         centro_x = larghezza_mm / 2
+    # Trapezio: dislivello tra i due lati; dall'esterno il lato alto è dall'altra parte.
+    dislivello, alto_a_sinistra = 0.0, True
+    zona_alta = altezza_mm
+    if trapezio and not freccia:
+        lato_alto, minore = trapezio
+        if minore and 0 < float(minore) < altezza_mm:
+            dislivello = altezza_mm - float(minore)
+            alto_a_sinistra = (lato_alto == "sinistra") == (lato_vista == "interno")
+    if sopraluce and sopraluce.startswith("sopra") and altezza_sopraluce_mm and 0 < altezza_sopraluce_mm < altezza_mm:
+        zona_alta = altezza_sopraluce_mm
+    pendenza = dislivello / larghezza_mm
 
     def y_arco(x, y):
-        """Punto più alto ammesso a quella x per un elemento che parte da y (arco concentrico a quello esterno)."""
+        """Punto più alto ammesso a quella x per un elemento che parte da y (arco o linea inclinata, paralleli
+        al lato alto del telaio)."""
+        if dislivello and y < zona_alta:
+            base = dislivello * (x / larghezza_mm if alto_a_sinistra else 1 - x / larghezza_mm)
+            return max(y, base + y * math.sqrt(1 + pendenza ** 2))
         if not freccia or y >= freccia:
             return y
         r = raggio - y
         return max(y, raggio - math.sqrt(max(0.0, r * r - (x - centro_x) ** 2)))
 
     def rett(x, y, w, h, riempi, tratto=linea, extra="", arco=True):
+        if arco and dislivello and y < zona_alta:
+            parti.append(
+                f'<path d="M{x:.1f} {y + h:.1f} L{x:.1f} {y_arco(x, y):.1f} L{x + w:.1f} {y_arco(x + w, y):.1f} '
+                f'L{x + w:.1f} {y + h:.1f} Z" fill="{riempi}" stroke="{tratto}" stroke-width="{spessore:.2f}" {extra}/>'
+            )
+            return
         if arco and freccia and y < freccia:
             r = raggio - y
             ys, yd = y_arco(x, y), y_arco(x + w, y)
@@ -101,17 +125,18 @@ def svg(
         # Il sopraluce ha lo stesso profilo delle ante.
         ly = y_luce + (TELAIO_MM if sopraluce.startswith("sopra") else TELAIO_MM / 2)
         lh = h_luce - 1.5 * TELAIO_MM
-        rett(TELAIO_MM, ly, larghezza_mm - 2 * TELAIO_MM, lh, colore)
+        in_alto = sopraluce.startswith("sopra")
+        rett(TELAIO_MM, ly, larghezza_mm - 2 * TELAIO_MM, lh, colore, arco=in_alto)
         xa, xb = TELAIO_MM + ANTA_MM, larghezza_mm - TELAIO_MM - ANTA_MM
         ya, yb = ly + ANTA_MM, ly + lh - ANTA_MM
-        rett(xa, ya, xb - xa, yb - ya, vetro)
+        rett(xa, ya, xb - xa, yb - ya, vetro, arco=in_alto)
         if sopraluce == "sopra_vasistas":
             # Cerniere in basso, punta in alto.
             segmento(xa, yb, (xa + xb) / 2, y_arco((xa + xb) / 2, ya))
             segmento(xb, yb, (xa + xb) / 2, y_arco((xa + xb) / 2, ya))
         # Traverso tra luce e finestra.
         y_trav = y0 if sopraluce.startswith("sopra") else h0
-        rett(0, y_trav - TELAIO_MM / 2, larghezza_mm, TELAIO_MM, colore)
+        rett(0, y_trav - TELAIO_MM / 2, larghezza_mm, TELAIO_MM, colore, arco=False)
 
     # Ante: dall'esterno l'ordine e i lati sono specchiati.
     elenco = list(ante) or [AntaDisegno(larghezza_mm, "fissa", None)]
