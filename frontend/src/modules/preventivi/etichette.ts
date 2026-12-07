@@ -6,7 +6,7 @@ export const STATI_PREVENTIVO: Record<StatoPreventivo, { etichetta: string; colo
   firmato: { etichetta: "Firmato", colore: "green" },
   rifiutato: { etichetta: "Rifiutato", colore: "red" },
   scaduto: { etichetta: "Scaduto", colore: "orange" },
-  archiviato: { etichetta: "Archiviato", colore: "dark" },
+  archiviato: { etichetta: "Eliminato", colore: "dark" }, // eliminazione logica: resta nel database
 };
 
 export const STATI_VERSIONE: Record<StatoVersione, { etichetta: string; colore: string }> = {
