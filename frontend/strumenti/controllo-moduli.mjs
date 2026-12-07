@@ -1,7 +1,7 @@
 // Confini tra moduli nel gestionale (specifica 09, §4.7).
 // - src/modules/<A>/ non importa da src/modules/<B>/
 // - src/core/ non importa da nessun modulo
-// - src/modules/<A>/ chiama solo /api/<A> e /api/core
+// - src/modules/<A>/ chiama solo /api/<A>, /api/core e le API dei moduli da cui <A> dipende
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -12,6 +12,20 @@ const moduli = join(src, "modules");
 
 // Cartella del frontend -> prefisso delle sue API nel backend.
 const prefissoApi = { agenti_ia: "agenti-ia" };
+const api = (m) => prefissoApi[m] ?? m;
+
+// API di altri moduli che una cartella può leggere: le dipendenze del backend (CLAUDE.md §4.5, spec 09 §4.7).
+const TUTTI = ["anagrafiche", "agenti", "configuratore", "preventivi", "commesse", "cantieri", "integrazioni"];
+const dipendenze = {
+  anagrafiche: [],
+  agenti: ["anagrafiche"],
+  configuratore: ["anagrafiche"],
+  preventivi: ["anagrafiche", "configuratore", "agenti"],
+  commesse: ["anagrafiche", "preventivi"],
+  cantieri: ["anagrafiche", "commesse"],
+  integrazioni: TUTTI.filter((m) => m !== "integrazioni"),
+  agenti_ia: TUTTI,
+};
 
 function file(dir) {
   return readdirSync(dir).flatMap((n) => {
@@ -39,7 +53,7 @@ for (const f of file(src)) {
       errori.push(`${relative(radice, f)}: il modulo "${mio}" non può importare dal modulo "${arrivo}"`);
   }
   if (mio !== null) {
-    const ammessi = ["core", prefissoApi[mio] ?? mio];
+    const ammessi = ["core", api(mio), ...(dipendenze[mio] ?? []).map(api)];
     for (const m of testo.matchAll(/["'`]\/api\/([a-z_-]+)/g)) {
       if (!ammessi.includes(m[1]))
         errori.push(`${relative(radice, f)}: il modulo "${mio}" non può chiamare /api/${m[1]}`);

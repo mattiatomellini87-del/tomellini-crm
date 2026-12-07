@@ -24,6 +24,6 @@ npm run build              # tipi + compilazione in dist/
 ## Struttura
 
 - `src/core/` parti comuni: collegamento alle API, accesso, menu, tema, formati.
-- `src/modules/<modulo>/` schermate di un solo modulo. Chiamano solo `/api/<modulo>` e `/api/core`
-  e non importano niente dalle cartelle degli altri moduli.
+- `src/modules/<modulo>/` schermate di un solo modulo. Chiamano `/api/<modulo>` e `/api/core`, leggono le API
+  dei moduli da cui dipendono nel backend e non importano niente dalle cartelle degli altri moduli.
 - `src/App.tsx` collega le pagine dei moduli al menu.

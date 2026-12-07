@@ -76,9 +76,9 @@ Ogni modulo ha le sue schermate in `frontend/src/modules/<modulo>/`, descritte n
 
 ### 4.7 Confini tra moduli nel gestionale
 Valgono le stesse regole del backend (CLAUDE.md §4), adattate:
-1. La cartella di un modulo chiama solo le API del proprio modulo (`/api/<modulo>`) e del Core (`/api/core`).
+1. La cartella di un modulo chiama le API del proprio modulo (`/api/<modulo>`) e del Core (`/api/core`). Può anche **leggere** le API dei moduli che il suo modulo usa nel backend, secondo la tabella delle dipendenze di CLAUDE.md §4.5 (per esempio Preventivi legge Anagrafiche, Configuratore e Agenti; Commesse legge Anagrafiche e Preventivi). Le scritture passano sempre dalle API del proprio modulo.
 2. Una cartella di modulo non importa niente dalla cartella di un altro modulo. Le parti comuni (menu, collegamento alle API, componenti condivisi) stanno in `frontend/src/core/`.
-3. Per mostrare un dato di un altro modulo si usa quello che restituisce l'API del proprio modulo, oppure un collegamento alla pagina dell'altro modulo.
+3. Per un dato di un modulo che non è tra le dipendenze si usa quello che restituisce l'API del proprio modulo, oppure un collegamento alla pagina dell'altro modulo.
 4. Il controllo è automatico: la CI fallisce se una cartella di modulo importa da un'altra.
 
 ## 5. Cosa NON fa
@@ -102,6 +102,7 @@ Nessuno.
 3. (06/12/2026) Il ruolo Cantiere usa soprattutto l'app; nel gestionale vede solo Calendario, Anagrafiche in sola lettura e Cantieri.
 4. (06/12/2026) Logo e colori aziendali si prendono dal sito tomellini.com.
 5. (06/12/2026) Specifica approvata da Mattia ("ok procedi").
+6. (06/12/2026) Una cartella di modulo può leggere le API dei moduli da cui il suo modulo dipende nel backend (§4.7), per esempio il nome del cliente nei Preventivi. Scelta di Mattia.
 
 ## 9. Domande aperte
 

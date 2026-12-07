@@ -8,6 +8,9 @@ import { Elenco as ElencoAnagrafiche } from "./modules/anagrafiche/Elenco";
 import { Importa as ImportaAnagrafiche } from "./modules/anagrafiche/Importa";
 import { Scheda as SchedaSoggetto } from "./modules/anagrafiche/Scheda";
 import { Accesso } from "./modules/core/Accesso";
+import { Elenco as ElencoPreventivi } from "./modules/preventivi/Elenco";
+import { Scheda as SchedaPreventivo } from "./modules/preventivi/Scheda";
+import { TestiModello } from "./modules/preventivi/TestiModello";
 import { Calendario } from "./modules/core/Calendario";
 import { Utenti } from "./modules/core/Utenti";
 
@@ -34,7 +37,9 @@ export function App() {
         <Route path="/anagrafiche/importa" element={<ImportaAnagrafiche />} />
         <Route path="/anagrafiche/:id" element={<SchedaSoggetto />} />
         <Route path="/configuratore/*" element={<PaginaInArrivo titolo="Configuratore" />} />
-        <Route path="/preventivi/*" element={<PaginaInArrivo titolo="Preventivi" />} />
+        <Route path="/preventivi" element={<ElencoPreventivi />} />
+        <Route path="/preventivi/testi-modello" element={<TestiModello />} />
+        <Route path="/preventivi/:id" element={<SchedaPreventivo />} />
         <Route path="/commesse/*" element={<PaginaInArrivo titolo="Commesse" />} />
         <Route path="/cantieri/*" element={<PaginaInArrivo titolo="Cantieri" />} />
         <Route path="/proposte-ia/*" element={<PaginaInArrivo titolo="Proposte IA" />} />

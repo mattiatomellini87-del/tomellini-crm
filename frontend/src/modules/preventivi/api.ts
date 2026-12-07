@@ -1,0 +1,190 @@
+// Chiamate a /api/preventivi (vedi backend/app/modules/preventivi/schemas.py)
+// e lettura dei clienti da /api/anagrafiche (dipendenza ammessa, spec 09 §4.7).
+// Gli importi arrivano dal backend come testo decimale (es. "1234.50").
+import { chiamaApi, inviaModulo, type Parametri } from "../../core/api";
+import type { Ruolo, Utente } from "../../core/tipi";
+
+export type StatoPreventivo = "bozza" | "inviato" | "firmato" | "rifiutato" | "scaduto" | "archiviato";
+export type StatoVersione = "bozza" | "inviata" | "firmata" | "rifiutata" | "scaduta" | "superata";
+export type TipoRiga = "prodotto_configurato" | "libera" | "sezione" | "testo" | "sconto";
+export type RegimeIva = "ordinaria_22" | "ridotta_10" | "mista_10_22";
+export type CanaleInvio = "email" | "whatsapp" | "a_mano";
+export type MetodoFirma = "codice_whatsapp" | "email_cliente" | "pdf_firmato_cliente";
+export type TipoTesto = "introduzione" | "condizioni" | "pagamento" | "messaggio_invio" | "messaggio_promemoria";
+
+export type Importo = string | number;
+
+export interface DatiRiga {
+  tipo: TipoRiga;
+  codice: string | null;
+  descrizione: string | null;
+  unita_misura: string | null;
+  quantita: Importo | null;
+  prezzo_listino: Importo | null;
+  prezzo_unitario: Importo | null;
+  sconto_percentuale: Importo | null;
+  regime_iva: RegimeIva | null;
+  bene_significativo: boolean;
+  valore_bene_significativo: Importo | null;
+}
+
+export interface Riga extends DatiRiga {
+  id: string;
+  ordine: number;
+  configurazione_id: string | null;
+  aliquota_iva: string | null;
+  imponibile: string | null;
+}
+
+export interface Invio {
+  id: string;
+  tipo: "preventivo" | "promemoria_scadenza";
+  canale: CanaleInvio;
+  destinatario: string | null;
+  stato: "in_coda" | "inviato" | "consegnato" | "letto" | "errore";
+  data_ora: string;
+  errore: string | null;
+}
+
+export interface Firma {
+  id: string;
+  metodo: MetodoFirma;
+  stato: "richiesta" | "firmata" | "rifiutata" | "annullata" | "scaduta";
+  richiesta_il: string | null;
+  esito_il: string | null;
+  firmatario_nome: string | null;
+  firmatario_cognome: string | null;
+  firmatario_recapito: string | null;
+  motivo_rifiuto: string | null;
+  documento_id: string | null;
+  prova_documento_id: string | null;
+}
+
+export interface Versione {
+  id: string;
+  preventivo_id: string;
+  numero: number;
+  stato: StatoVersione;
+  data_emissione: string | null;
+  valida_fino: string | null;
+  testo_introduttivo: string | null;
+  condizioni: string | null;
+  pagamento: string | null;
+  sconto_percentuale: string | null;
+  totale_imponibile: string;
+  totale_iva: string;
+  riepilogo_iva: { aliquota: string; imponibile: string; imposta: string }[];
+  totale: string;
+  documento_id: string | null;
+  bloccata_il: string | null;
+  righe: Riga[];
+  invii: Invio[];
+  firme: Firma[];
+}
+
+export interface Preventivo {
+  id: string;
+  numero: string;
+  soggetto_id: string;
+  referente_id: string | null;
+  indirizzo_id: string | null;
+  responsabile_id: string | null;
+  oggetto: string | null;
+  stato: StatoPreventivo;
+  versione_corrente_id: string | null;
+  revisione: number | null;
+  totale: string | null;
+  note_interne: string | null;
+  variante_di_id: string | null;
+  creato_il: string;
+}
+
+export interface PreventivoDettaglio extends Preventivo {
+  versioni: { id: string; numero: number; stato: StatoVersione; totale: string; bloccata_il: string | null }[];
+  varianti: string[];
+  versione_corrente: Versione | null;
+}
+
+export interface TestoModello {
+  id: string;
+  nome: string;
+  tipo: TipoTesto;
+  testo: string;
+  predefinito: boolean;
+  stato?: string;
+}
+
+export interface Destinatario {
+  canale: CanaleInvio;
+  destinatario: string | null;
+  recapito_id: string | null;
+}
+
+export interface FiltriPreventivi extends Parametri {
+  testo?: string;
+  stato?: StatoPreventivo | null;
+  soggetto_id?: string | null;
+  limite?: number;
+  salta?: number;
+}
+
+// Dalle Anagrafiche: solo lettura.
+export interface Cliente {
+  id: string;
+  denominazione: string;
+  referenti: { id: string; nome: string | null; cognome: string | null }[];
+  indirizzi: { id: string; tipo: string; via: string | null; cap: string | null; comune: string | null; provincia: string | null }[];
+  recapiti: { id: string; tipo: "telefono" | "cellulare" | "email"; valore: string; referente_id: string | null; whatsapp: boolean; principale: boolean }[];
+}
+export interface ClienteBreve {
+  id: string;
+  denominazione: string;
+}
+
+// Permessi (spec 04 §4.7): Amministratore, Ufficio e Agente lavorano sui preventivi; i testi modello solo Amministratore e Ufficio.
+export const puoLavorare = (r: Ruolo) => r === "amministratore" || r === "ufficio" || r === "agente";
+export const puoGestireTesti = (r: Ruolo) => r === "amministratore" || r === "ufficio";
+
+const B = "/api/preventivi";
+
+export const elencoPreventivi = (f: FiltriPreventivi) => chiamaApi<Preventivo[]>(B, { parametri: f });
+export const leggiPreventivo = (id: string) => chiamaApi<PreventivoDettaglio>(`${B}/${id}`);
+export const creaPreventivo = (d: { soggetto_id: string; referente_id: string | null; indirizzo_id: string | null; oggetto: string | null; note_interne: string | null }) =>
+  chiamaApi<PreventivoDettaglio>(B, { corpo: d });
+export const modificaPreventivo = (id: string, d: { referente_id?: string | null; indirizzo_id?: string | null; oggetto?: string | null; note_interne?: string | null }) =>
+  chiamaApi<PreventivoDettaglio>(`${B}/${id}`, { metodo: "PATCH", corpo: d });
+export const archiviaPreventivo = (id: string) => chiamaApi<PreventivoDettaglio>(`${B}/${id}/archivia`, { metodo: "POST" });
+export const nuovaVersione = (id: string) => chiamaApi<PreventivoDettaglio>(`${B}/${id}/nuova-versione`, { metodo: "POST" });
+export const nuovaVariante = (id: string) => chiamaApi<PreventivoDettaglio>(`${B}/${id}/variante`, { metodo: "POST" });
+
+export const leggiVersione = (id: string) => chiamaApi<Versione>(`${B}/versioni/${id}`);
+export const modificaVersione = (
+  id: string,
+  d: { testo_introduttivo?: string | null; condizioni?: string | null; pagamento?: string | null; sconto_percentuale?: Importo | null; valida_fino?: string | null },
+) => chiamaApi<Versione>(`${B}/versioni/${id}`, { metodo: "PATCH", corpo: d });
+export const salvaRighe = (id: string, righe: DatiRiga[]) => chiamaApi<Versione>(`${B}/versioni/${id}/righe`, { metodo: "PUT", corpo: righe });
+export const anteprimaPdf = (id: string) => `${B}/versioni/${id}/anteprima-pdf`;
+export const inviaVersione = (id: string, d: { destinatari: Destinatario[]; messaggio: string | null; firmatario_nome: string | null; firmatario_cellulare: string | null }) =>
+  chiamaApi<Versione>(`${B}/versioni/${id}/invia`, { corpo: d });
+export const registraAccettazione = (
+  id: string,
+  campi: { metodo: MetodoFirma; firmatario_nome: string | null; firmatario_cognome: string | null; firmatario_recapito: string | null; contatto_id: string | null; conferma_fuori_validita: boolean },
+  file: File | null,
+) => inviaModulo<Versione>(`${B}/versioni/${id}/accettazione`, campi, file);
+
+export const testiModello = (tipo?: TipoTesto) => chiamaApi<TestoModello[]>(`${B}/testi-modello`, { parametri: { tipo } });
+export const creaTesto = (d: { nome: string; tipo: TipoTesto; testo: string; predefinito: boolean }) =>
+  chiamaApi<TestoModello>(`${B}/testi-modello`, { corpo: d });
+export const modificaTesto = (id: string, d: { nome?: string; testo?: string; predefinito?: boolean }) =>
+  chiamaApi<TestoModello>(`${B}/testi-modello/${id}`, { metodo: "PATCH", corpo: d });
+export const archiviaTesto = (id: string) => chiamaApi<TestoModello>(`${B}/testi-modello/${id}/archivia`, { metodo: "POST" });
+
+const A = "/api/anagrafiche";
+export const leggiCliente = (id: string) => chiamaApi<Cliente>(`${A}/soggetti/${id}`);
+export const cercaClienti = (testo: string) => chiamaApi<ClienteBreve[]>(`${A}/soggetti`, { parametri: { testo, limite: 20 } });
+export const timelineCliente = (id: string) =>
+  chiamaApi<{ id: string; canale: string; data_ora: string; oggetto: string | null; testo: string | null; direzione: string | null }[]>(`${A}/soggetti/${id}/timeline`, {
+    parametri: { limite: 50, piu_recenti_prima: true },
+  });
+
+export const elencoUtenti = () => chiamaApi<Utente[]>("/api/core/utenti");

@@ -1,0 +1,203 @@
+import { useState } from "react";
+import { Badge, Button, Group, Modal, Select, Stack, Table, Text, TextInput, Textarea, Title } from "@mantine/core";
+import { useDebouncedValue } from "@mantine/hooks";
+import { keepPreviousData, useMutation, useQuery } from "@tanstack/react-query";
+import { Link, useNavigate } from "react-router-dom";
+import { useUtente } from "../../core/autenticazione";
+import { formattaData, formattaEuro } from "../../core/formati";
+import { avvisaErrore, avvisaOk } from "../../core/notifiche";
+import { creaPreventivo, elencoPreventivi, puoGestireTesti, puoLavorare, type StatoPreventivo } from "./api";
+import { descriviIndirizzo, useCliente, useNomiClienti, useRicercaClienti } from "./clienti";
+import { STATI_PREVENTIVO, numero, vuotoANull } from "./etichette";
+
+const PER_PAGINA = 50;
+
+function NuovoPreventivo({ onChiudi }: { onChiudi: () => void }) {
+  const naviga = useNavigate();
+  const ricerca = useRicercaClienti();
+  const [clienteId, setClienteId] = useState<string | null>(null);
+  const [indirizzoId, setIndirizzoId] = useState<string | null>(null);
+  const [referenteId, setReferenteId] = useState<string | null>(null);
+  const [oggetto, setOggetto] = useState("");
+  const [note, setNote] = useState("");
+  const { data: cliente } = useCliente(clienteId);
+
+  const crea = useMutation({
+    mutationFn: () =>
+      creaPreventivo({ soggetto_id: clienteId!, indirizzo_id: indirizzoId, referente_id: referenteId, oggetto: vuotoANull(oggetto), note_interne: vuotoANull(note) }),
+    onSuccess: (p) => {
+      avvisaOk(`Preventivo ${p.numero} creato`);
+      naviga(`/preventivi/${p.id}`);
+    },
+    onError: avvisaErrore,
+  });
+
+  return (
+    <Stack>
+      <Select
+        label="Cliente"
+        required
+        placeholder="Scrivi almeno 2 lettere"
+        searchable
+        searchValue={ricerca.testo}
+        onSearchChange={ricerca.setTesto}
+        filter={({ options }) => options}
+        data={ricerca.risultati.map((c) => ({ value: c.id, label: c.denominazione || "(senza nome)" }))}
+        value={clienteId}
+        onChange={(v) => {
+          setClienteId(v);
+          setIndirizzoId(null);
+          setReferenteId(null);
+        }}
+        nothingFoundMessage={ricerca.cercaAttiva ? "Nessun cliente trovato" : undefined}
+      />
+      {cliente && (
+        <Select
+          label="Indirizzo del lavoro"
+          clearable
+          placeholder={cliente.indirizzi.length ? "Scegli" : "Il cliente non ha indirizzi"}
+          data={cliente.indirizzi.map((i) => ({ value: i.id, label: descriviIndirizzo(i) || i.tipo }))}
+          value={indirizzoId}
+          onChange={setIndirizzoId}
+        />
+      )}
+      {cliente && cliente.referenti.length > 0 && (
+        <Select
+          label="Referente"
+          clearable
+          data={cliente.referenti.map((r) => ({ value: r.id, label: `${r.nome ?? ""} ${r.cognome ?? ""}`.trim() || "(senza nome)" }))}
+          value={referenteId}
+          onChange={setReferenteId}
+        />
+      )}
+      <TextInput label="Oggetto" placeholder="es. Sostituzione finestre piano terra" value={oggetto} onChange={(e) => setOggetto(e.currentTarget.value)} />
+      <Textarea label="Note interne" autosize minRows={2} value={note} onChange={(e) => setNote(e.currentTarget.value)} />
+      <Group justify="flex-end">
+        <Button variant="default" onClick={onChiudi}>
+          Annulla
+        </Button>
+        <Button disabled={!clienteId} loading={crea.isPending} onClick={() => crea.mutate()}>
+          Crea preventivo
+        </Button>
+      </Group>
+    </Stack>
+  );
+}
+
+/** Elenco dei preventivi (spec 04 §4.1). */
+export function Elenco() {
+  const utente = useUtente();
+  const naviga = useNavigate();
+  const [testo, setTesto] = useState("");
+  const [cerca] = useDebouncedValue(testo, 300);
+  const [stato, setStato] = useState<string | null>(null);
+  const [pagina, setPagina] = useState(0);
+  const [nuovo, setNuovo] = useState(false);
+
+  const filtri = { testo: cerca.trim() || undefined, stato: stato as StatoPreventivo | null, limite: PER_PAGINA, salta: pagina * PER_PAGINA };
+  const { data: preventivi = [], isFetching } = useQuery({
+    queryKey: ["preventivi", "elenco", filtri],
+    queryFn: () => elencoPreventivi(filtri),
+    placeholderData: keepPreviousData,
+  });
+  const nomi = useNomiClienti(preventivi.map((p) => p.soggetto_id));
+
+  return (
+    <>
+      <Group justify="space-between" mb="md">
+        <Title order={2}>Preventivi</Title>
+        <Group gap="xs">
+          {puoGestireTesti(utente.ruolo) && (
+            <Button variant="default" component={Link} to="/preventivi/testi-modello">
+              Testi modello
+            </Button>
+          )}
+          {puoLavorare(utente.ruolo) && <Button onClick={() => setNuovo(true)}>Nuovo preventivo</Button>}
+        </Group>
+      </Group>
+
+      <Group mb="md" align="flex-end">
+        <TextInput
+          label="Cerca"
+          placeholder="Numero o oggetto"
+          value={testo}
+          onChange={(e) => {
+            setTesto(e.currentTarget.value);
+            setPagina(0);
+          }}
+          style={{ flex: 1 }}
+        />
+        <Select
+          label="Stato"
+          clearable
+          placeholder="Tutti"
+          w={160}
+          data={Object.entries(STATI_PREVENTIVO).map(([value, s]) => ({ value, label: s.etichetta }))}
+          value={stato}
+          onChange={(v) => {
+            setStato(v);
+            setPagina(0);
+          }}
+        />
+      </Group>
+
+      <Table striped highlightOnHover>
+        <Table.Thead>
+          <Table.Tr>
+            <Table.Th>Numero</Table.Th>
+            <Table.Th>Cliente</Table.Th>
+            <Table.Th>Oggetto</Table.Th>
+            <Table.Th>Stato</Table.Th>
+            <Table.Th ta="right">Totale</Table.Th>
+            <Table.Th>Creato il</Table.Th>
+          </Table.Tr>
+        </Table.Thead>
+        <Table.Tbody>
+          {preventivi.map((p) => (
+            <Table.Tr key={p.id} style={{ cursor: "pointer" }} onClick={() => naviga(`/preventivi/${p.id}`)}>
+              <Table.Td fw={600}>
+                {p.numero}
+                {p.revisione && p.revisione > 1 ? ` rev.${p.revisione}` : ""}
+              </Table.Td>
+              <Table.Td>{nomi[p.soggetto_id] ?? "…"}</Table.Td>
+              <Table.Td>{p.oggetto}</Table.Td>
+              <Table.Td>
+                <Badge variant="light" color={STATI_PREVENTIVO[p.stato].colore}>
+                  {STATI_PREVENTIVO[p.stato].etichetta}
+                </Badge>
+                {p.variante_di_id && (
+                  <Badge variant="outline" ml={4}>
+                    variante
+                  </Badge>
+                )}
+              </Table.Td>
+              <Table.Td ta="right">{p.totale !== null ? formattaEuro(numero(p.totale)!) : ""}</Table.Td>
+              <Table.Td>{formattaData(p.creato_il)}</Table.Td>
+            </Table.Tr>
+          ))}
+          {!preventivi.length && !isFetching && (
+            <Table.Tr>
+              <Table.Td colSpan={6}>
+                <Text c="dimmed">Nessun preventivo trovato.</Text>
+              </Table.Td>
+            </Table.Tr>
+          )}
+        </Table.Tbody>
+      </Table>
+
+      <Group justify="center" mt="md">
+        <Button variant="default" size="xs" disabled={pagina === 0} onClick={() => setPagina(pagina - 1)}>
+          ‹ Precedenti
+        </Button>
+        <Text size="sm">Pagina {pagina + 1}</Text>
+        <Button variant="default" size="xs" disabled={preventivi.length < PER_PAGINA} onClick={() => setPagina(pagina + 1)}>
+          Successivi ›
+        </Button>
+      </Group>
+
+      <Modal opened={nuovo} onClose={() => setNuovo(false)} title="Nuovo preventivo" size="lg">
+        {nuovo && <NuovoPreventivo onChiudi={() => setNuovo(false)} />}
+      </Modal>
+    </>
+  );
+}
