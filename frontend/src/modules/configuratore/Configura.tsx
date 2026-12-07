@@ -195,8 +195,15 @@ export function Configurazioni() {
 type Scelte = Record<string, string[]>;
 type Testi = Record<string, string>;
 
-const BICOLORE: Record<string, string> = { VERNICIATO: "VERNICIATO_BICOLORE", ANODIZZATO: "ANODIZZATO_BICOLORE" };
-const MONOCOLORE: Record<string, string> = { VERNICIATO_BICOLORE: "VERNICIATO", ANODIZZATO_BICOLORE: "ANODIZZATO" };
+// Finitura bicolore: per ogni finitura X il prodotto può avere X_BICOLORE (Allegato C.3 e F.3).
+const SUFFISSO_BICOLORE = "_BICOLORE";
+
+/** "Serramenti in legno" → "Legno": il nome del materiale dalla sottocategoria. */
+function nomeMateriale(categoria: string): string {
+  const nome = categoria.replace(/^Serramenti (in )?/, "");
+  return nome.charAt(0).toUpperCase() + nome.slice(1);
+}
+const monocolore = (codice: string) => (codice.endsWith(SUFFISSO_BICOLORE) ? codice.slice(0, -SUFFISSO_BICOLORE.length) : null);
 // Opzioni che il percorso mostra con controlli propri.
 const SPECIALI = new Set(["TIPOLOGIA", "APERTURA", "FINITURA", "COLORE_INTERNO", "COLORE_ESTERNO", "COLORE_ALTRO"]);
 
@@ -555,6 +562,7 @@ export function Configura() {
   const { data: categorie = [] } = useQuery({ queryKey: ["configuratore", "categorie"], queryFn: elencoCategorie });
 
   const [prodottoId, setProdottoId] = useState<string | null>(null);
+  const [materiale, setMateriale] = useState<string | null>(null);
   const [quantita, setQuantita] = useState<number | string>(1);
   const [larghezza, setLarghezza] = useState<number | string>(1200);
   const [altezza, setAltezza] = useState<number | string>(1400);
@@ -606,13 +614,15 @@ export function Configura() {
   const conSopraluce = !!scelte.SOPRALUCE?.[0] && scelte.SOPRALUCE[0] !== "NESSUNO";
 
   // Finitura e colori: "stesso colore" sceglie la finitura monocolore, altrimenti la bicolore (Allegato C, C.3).
-  const finituraBase = MONOCOLORE[scelte.FINITURA?.[0] ?? ""] ?? scelte.FINITURA?.[0] ?? null;
+  const finituraBase = monocolore(scelte.FINITURA?.[0] ?? "") ?? scelte.FINITURA?.[0] ?? null;
   const scelteInviate = useMemo<Scelte>(() => {
     const s = { ...scelte };
-    if (finituraBase) s.FINITURA = [!stessoColore && BICOLORE[finituraBase] ? BICOLORE[finituraBase] : finituraBase];
+    const bicolore = finituraBase ? `${finituraBase}${SUFFISSO_BICOLORE}` : null;
+    const haBicolore = !!bicolore && !!prodotto?.opzioni.find((o) => o.codice === "FINITURA")?.valori.some((v) => v.codice === bicolore);
+    if (finituraBase) s.FINITURA = [!stessoColore && haBicolore ? bicolore! : finituraBase];
     if (stessoColore && s.COLORE_INTERNO?.length) s.COLORE_ESTERNO = [...s.COLORE_INTERNO];
     return s;
-  }, [scelte, stessoColore, finituraBase]);
+  }, [scelte, stessoColore, finituraBase, prodotto]);
 
   const dati: DatiConfigurazione | null = useMemo(() => {
     if (!prodotto || !pronto || !Number(larghezza) || !Number(altezza) || !Number(quantita)) return null;
@@ -662,7 +672,8 @@ export function Configura() {
   if (erroreSalvata) return <Alert color="red">{(erroreSalvata as Error).message}</Alert>;
   if (id && !salvata) return <Loader />;
 
-  const nomeCategoria = (cid: string) => categorie.find((c) => c.id === cid)?.nome ?? "";
+  const materiali = categorie.filter((c) => prodotti.some((p) => p.categoria_id === c.id));
+  const materialeScelto = materiale ?? prodotti.find((p) => p.id === idProdotto)?.categoria_id ?? null;
   const bloccante = calcolo?.validazione.bloccante ?? false;
   const prezzo = calcolo?.prezzo;
   const disabilitato = !modificabile;
@@ -683,17 +694,53 @@ export function Configura() {
   const contenuto: Record<string, React.ReactNode> = {
     prodotto: (
       <Stack>
-        <Select
-          label="Prodotto"
-          disabled={!!salvata}
-          placeholder="Scegli il prodotto"
-          data={prodotti.map((p) => ({ value: p.id, label: `${p.nome} (${nomeCategoria(p.categoria_id)})` }))}
-          value={idProdotto}
-          onChange={(v) => {
-            setPronto(false);
-            setProdottoId(v);
-          }}
-        />
+        {/* Prima il materiale (sottocategoria), poi il prodotto di quel materiale (Allegato F.1). */}
+        <Radio.Group label={<Text fw={600} size="sm">Materiale</Text>} value={materialeScelto} onChange={(v) => { setMateriale(v); setProdottoId(null); setPronto(false); }}>
+          <SimpleGrid cols={{ base: 2, sm: 3 }} spacing="xs" mt="xs">
+            {materiali.map((c) => (
+              <Radio.Card key={c.id} value={c.id} p="sm" radius="md" disabled={!!salvata}>
+                <Group wrap="nowrap">
+                  <Radio.Indicator />
+                  <Text size="sm" fw={500}>
+                    {nomeMateriale(c.nome)}
+                  </Text>
+                </Group>
+              </Radio.Card>
+            ))}
+          </SimpleGrid>
+        </Radio.Group>
+        {materialeScelto && (
+          <Radio.Group
+            label={<Text fw={600} size="sm">Prodotto</Text>}
+            value={idProdotto}
+            onChange={(v) => {
+              setPronto(false);
+              setProdottoId(v);
+            }}
+          >
+            <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="xs" mt="xs">
+              {prodotti
+                .filter((p) => p.categoria_id === materialeScelto)
+                .map((p) => (
+                  <Radio.Card key={p.id} value={p.id} p="sm" radius="md" disabled={!!salvata}>
+                    <Group wrap="nowrap" align="flex-start">
+                      <Radio.Indicator />
+                      <div>
+                        <Text size="sm" fw={500}>
+                          {p.nome}
+                        </Text>
+                        {p.sistema && (
+                          <Text size="xs" c="dimmed">
+                            {p.sistema}
+                          </Text>
+                        )}
+                      </div>
+                    </Group>
+                  </Radio.Card>
+                ))}
+            </SimpleGrid>
+          </Radio.Group>
+        )}
         {prodotto && (
           <Card withBorder bg="gray.0">
             <Text fw={600}>{prodotto.nome}</Text>
@@ -729,7 +776,7 @@ export function Configura() {
         <Group grow align="flex-start">
           <NumberInput
             label="Larghezza (mm)"
-            description={prodotto?.larghezza_max_mm ? `Fino a ${mm(prodotto.larghezza_max_mm)} mm` : "Anta fino a 1.500 mm"}
+            description={prodotto?.larghezza_max_mm ? `Fino a ${mm(prodotto.larghezza_max_mm)} mm` : undefined}
             min={1}
             disabled={disabilitato}
             value={larghezza}
@@ -863,7 +910,7 @@ export function Configura() {
             <Group mt="xs">
               {opzioni
                 .get("FINITURA")!
-                .valori.filter((v) => !MONOCOLORE[v.codice])
+                .valori.filter((v) => !monocolore(v.codice))
                 .map((v) => (
                   <Radio key={v.id} value={v.codice} label={v.nome.replace(" monocolore", "")} disabled={disabilitato} />
                 ))}
