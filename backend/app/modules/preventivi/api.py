@@ -125,8 +125,8 @@ def duplica_configurazione(cfg_cnf_id: uuid.UUID, sessione: Sessione, utente: Op
 
 
 @router.post("/configurazioni/{cfg_cnf_id}/misure", response_model=ConfigurazionePrezzata)
-def modifica_misure(cfg_cnf_id: uuid.UUID, misure: NuoveMisure, sessione: Sessione, utente: Ufficio):
-    """"Modifica misure" su una riga prodotto. Solo Ufficio e Amministratore, come il Configuratore.
+def modifica_misure(cfg_cnf_id: uuid.UUID, misure: NuoveMisure, sessione: Sessione, utente: Operatore):
+    """"Modifica misure" su una riga prodotto: per tutti i ruoli che lavorano sui preventivi (decisione 09/12/2026).
 
     Restituisce la configurazione aggiornata (o la nuova versione, se era già in uso): la riga va salvata con questa.
     """

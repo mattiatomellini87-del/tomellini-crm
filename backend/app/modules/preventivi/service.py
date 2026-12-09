@@ -181,13 +181,17 @@ def _testo_predefinito(sessione: Session, tipo: TipoTesto) -> str | None:
 
 
 def _descrizione_essenziale(r: Riga) -> str | None:
-    """Testo breve dei prodotti del Configuratore; None se l'ufficio ha riscritto la descrizione."""
+    """Testo breve dei prodotti del Configuratore; None se la descrizione è stata riscritta a mano.
+
+    Dal 09/12/2026 i nuovi prodotti partono già dal testo breve; le righe più vecchie hanno la descrizione completa.
+    """
     snapshot = r.pre_rig_configurazione_snapshot
     if r.pre_rig_tipo != TipoRiga.PRODOTTO_CONFIGURATO or not snapshot:
         return None
-    if (r.pre_rig_descrizione or "") != (snapshot.get("descrizione") or ""):
+    breve = descrizioni.essenziale(snapshot)
+    if (r.pre_rig_descrizione or "") not in ((snapshot.get("descrizione") or ""), breve or ""):
         return None
-    return descrizioni.essenziale(snapshot)
+    return breve
 
 
 def _testo_pdf(r: Riga) -> str | None:
@@ -745,15 +749,18 @@ def _con_configurazione(sessione: Session, posizione: int, r: DatiRiga) -> tuple
         )
     if cfg.prezzo_unitario_listino is None:
         raise ErrorePreventivi(f"Riga {posizione}: la configurazione {cfg.codice} non ha un prezzo di listino")
+    copia = cfg.model_dump(mode="json")
+    # Codice, descrizione e unità di misura si possono scrivere a mano (decisione 09/12/2026); vuoti, partono dal
+    # Configuratore e la descrizione dal testo breve.
     completa = r.model_copy(update={
-        "codice": cfg.codice,
-        "descrizione": r.descrizione or cfg.descrizione,
-        "unita_misura": cfg.unita_misura,
+        "codice": r.codice or cfg.codice,
+        "descrizione": r.descrizione or descrizioni.essenziale(copia) or cfg.descrizione,
+        "unita_misura": r.unita_misura or cfg.unita_misura,
         "quantita": r.quantita if r.quantita is not None else cfg.quantita,
         "prezzo_listino": cfg.prezzo_unitario_listino,
         "prezzo_unitario": r.prezzo_unitario if r.prezzo_unitario is not None else cfg.prezzo_unitario_listino,
     })
-    return completa, cfg.model_dump(mode="json")
+    return completa, copia
 
 
 def imposta_righe(

@@ -73,3 +73,12 @@ def test_elenco_configurazioni_anche_per_agenti(client, token_di):
     h = token_di(client, Ruolo.AGENTE)
     r = client.get("/api/preventivi/configurazioni", headers=h)
     assert r.status_code == 200 and r.json() == []
+
+
+def test_modifica_misure_anche_per_agenti(client, token_di):
+    """Decisione 09/12/2026: "Modifica misure" per tutti i ruoli. Configurazione inesistente: 404, non 403."""
+    import uuid
+
+    h = token_di(client, Ruolo.AGENTE)
+    r = client.post(f"/api/preventivi/configurazioni/{uuid.uuid4()}/misure", json={"larghezza_mm": 1000, "altezza_mm": 1200}, headers=h)
+    assert r.status_code == 404
