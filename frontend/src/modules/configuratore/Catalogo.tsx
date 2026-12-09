@@ -3,7 +3,8 @@
 import { useState } from "react";
 import { Accordion, Badge, Button, Group, Stack, Table, Text, Title } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "react-router-dom";
+import { Link, Navigate } from "react-router-dom";
+import { useUtente } from "../../core/autenticazione";
 import { formattaData } from "../../core/formati";
 import { elencoCategorie, elencoListini, elencoProdotti, leggiProdotto, type Prodotto } from "./api";
 
@@ -60,8 +61,14 @@ function DettaglioProdotto({ prodotto }: { prodotto: Prodotto }) {
   );
 }
 
-/** Prodotti del catalogo con opzioni e valori, e listini con la loro validità. */
+/** Catalogo e listini solo per l'Amministratore (Allegato H, 09/12/2026): gli altri tornano all'elenco. */
 export function Catalogo() {
+  if (useUtente().ruolo !== "amministratore") return <Navigate to="/configuratore" replace />;
+  return <CatalogoListini />;
+}
+
+/** Prodotti del catalogo con opzioni e valori, e listini con la loro validità. */
+function CatalogoListini() {
   const { data: categorie = [] } = useQuery({ queryKey: ["configuratore", "categorie"], queryFn: elencoCategorie });
   const { data: prodotti = [] } = useQuery({ queryKey: ["configuratore", "prodotti"], queryFn: elencoProdotti });
   const { data: listini = [] } = useQuery({ queryKey: ["configuratore", "listini"], queryFn: elencoListini });

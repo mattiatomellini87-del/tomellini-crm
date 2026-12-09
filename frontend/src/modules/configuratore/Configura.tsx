@@ -35,6 +35,7 @@ import {
 import { useDebouncedValue } from "@mantine/hooks";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { useUtente } from "../../core/autenticazione";
 import { formattaDataOra, formattaEuro } from "../../core/formati";
 import { avvisaErrore, avvisaOk } from "../../core/notifiche";
 import {
@@ -78,6 +79,8 @@ const mm = (n: number) => new Intl.NumberFormat("it-IT").format(n);
 /** Elenco delle configurazioni salvate. */
 export function Configurazioni() {
   const naviga = useNavigate();
+  // Catalogo e listini solo per l'Amministratore (Allegato H, 09/12/2026).
+  const amministratore = useUtente().ruolo === "amministratore";
   const [testo, setTesto] = useState("");
   const [cerca] = useDebouncedValue(testo, 300);
   const [stato, setStato] = useState<string | null>(null);
@@ -95,9 +98,11 @@ export function Configurazioni() {
       <Group justify="space-between" mb="md">
         <Title order={2}>Configuratore</Title>
         <Group gap="xs">
-          <Button variant="default" component={Link} to="/configuratore/catalogo">
-            Catalogo e listini
-          </Button>
+          {amministratore && (
+            <Button variant="default" component={Link} to="/configuratore/catalogo">
+              Catalogo e listini
+            </Button>
+          )}
           <Button component={Link} to="/configuratore/nuova">
             Nuova configurazione
           </Button>
@@ -549,6 +554,7 @@ function urlRitorno(ritorno: string, cfgId: string): string {
 
 /** Schermata "Configura": percorso a 6 passaggi con disegno e prezzo sempre visibili. */
 export function Configura() {
+  const amministratore = useUtente().ruolo === "amministratore";
   const { id } = useParams();
   const naviga = useNavigate();
   const [parametri] = useSearchParams();
@@ -996,8 +1002,8 @@ export function Configura() {
             </Group>
             {salvata.esito_tecnico === "fuori_standard" && modificabile && (
               <Group justify="space-between" mt="xs">
-                <Text size="sm">Serve la validazione dell'ufficio per usarla in un preventivo.</Text>
-                <Valida configurazione={salvata} onFatto={aggiorna} />
+                <Text size="sm">Serve la validazione dell'Amministratore per usarla in un preventivo.</Text>
+                {amministratore && <Valida configurazione={salvata} onFatto={aggiorna} />}
               </Group>
             )}
             {salvata.nota_validazione && (

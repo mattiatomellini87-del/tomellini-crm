@@ -5,6 +5,9 @@ sottoluce. Simboli di apertura (vista dall'interno): la punta del triangolo indi
 (Mattia, 07/12/2026); battente = linee che partono dagli angoli sul lato cerniere e si chiudono sul lato
 maniglia, ribalta = punta in alto (cerniere in basso), anta-ribalta = entrambi. Dall'esterno il disegno è
 specchiato. Ante e sopraluce hanno lo stesso profilo (ANTA_MM), fisse comprese (Mattia, 07/12/2026).
+I simboli di apertura sono sempre neri (Mattia, 09/12/2026). Complementi (Allegato H): tapparella = cassonetto
+sopra la finestra con le stecche e guide ai lati; zanzariera = cassonetto sottile in alto (verticale) o sul lato
+(orizzontale) e rete sul vetro; scuro = ante aperte ai lati, con le doghe, nel colore esterno.
 """
 
 import math
@@ -14,6 +17,18 @@ from xml.sax.saxutils import escape
 TELAIO_MM = 70
 ANTA_MM = 55
 GRIGIO = "#9AA1A6"
+NERO = "#1A1A1A"
+CASSONETTO_TAPPARELLA_MM = 250
+GUIDA_MM = 35
+CASSONETTO_ZANZARIERA_MM = 70
+DISTACCO_MM = 30
+
+
+@dataclass
+class Complementi:
+    tapparella: bool = False
+    zanzariera: str | None = None  # "verticale" / "orizzontale"
+    scuro: bool = False
 
 
 @dataclass
@@ -41,6 +56,8 @@ def svg(
     lato_vista: str = "interno",
     freccia_arco_mm: float | None = None,
     trapezio: tuple[str, float] | None = None,
+    complementi: Complementi | None = None,
+    colore_esterno: str | None = None,
 ) -> str:
     """Restituisce l'SVG. sopraluce: None, "sopra_fisso", "sopra_vasistas" o "sotto_fisso".
 
@@ -48,6 +65,8 @@ def svg(
     larghezza = tutto sesto). Le parti in alto (telaio, sopraluce o ante, vetri) seguono archi concentrici.
     trapezio: (lato più alto visto dall'interno, altezza del lato più basso in mm) per la finestra a trapezio
     (Allegato E): il lato alto è inclinato e le parti in alto seguono linee parallele.
+    complementi: tapparella, zanzariera e scuro da disegnare attorno alla finestra (Allegato H), con il colore
+    esterno.
     """
     colore = colore or "#F1ECE1"
     linea = "#E8E8E8" if _scuro(colore) else "#2B2B2B"
@@ -105,7 +124,7 @@ def svg(
     def segmento(x1, y1, x2, y2, tratteggio=False):
         dash = f' stroke-dasharray="{spessore * 4:.1f} {spessore * 3:.1f}"' if tratteggio else ""
         parti.append(
-            f'<line x1="{x1:.1f}" y1="{y1:.1f}" x2="{x2:.1f}" y2="{y2:.1f}" stroke="{linea}" '
+            f'<line x1="{x1:.1f}" y1="{y1:.1f}" x2="{x2:.1f}" y2="{y2:.1f}" stroke="{NERO}" '
             f'stroke-width="{spessore * 0.8:.2f}"{dash}/>'
         )
 
@@ -186,6 +205,12 @@ def svg(
             )
         x += w
 
+    # Complementi attorno alla finestra (Allegato H).
+    sinistra, destra, sopra = _complementi(
+        parti, complementi or Complementi(), larghezza_mm, altezza_mm, elenco, colore_esterno or colore, spessore,
+        freccia or dislivello,
+    )
+
     # Quote in basso e a destra.
     quota = margine * 0.6
     testo = max(larghezza_mm, altezza_mm) * 0.035
@@ -194,13 +219,93 @@ def svg(
         f'text-anchor="middle" fill="{GRIGIO}" font-family="sans-serif">{larghezza_mm} mm</text>'
     )
     parti.append(
-        f'<text x="{larghezza_mm + quota:.1f}" y="{altezza_mm / 2:.1f}" font-size="{testo:.1f}" '
+        f'<text x="{larghezza_mm + destra + quota:.1f}" y="{altezza_mm / 2:.1f}" font-size="{testo:.1f}" '
         f'text-anchor="middle" fill="{GRIGIO}" font-family="sans-serif" '
-        f'transform="rotate(90 {larghezza_mm + quota:.1f} {altezza_mm / 2:.1f})">{altezza_mm} mm</text>'
+        f'transform="rotate(90 {larghezza_mm + destra + quota:.1f} {altezza_mm / 2:.1f})">{altezza_mm} mm</text>'
     )
     titolo = escape(f"Finestra {larghezza_mm} × {altezza_mm} mm, vista {lato_vista}")
-    vista = f"{-margine:.1f} {-margine:.1f} {larghezza_mm + 2.5 * margine:.1f} {altezza_mm + 2.5 * margine:.1f}"
+    vista = (f"{-margine - sinistra:.1f} {-margine - sopra:.1f} {larghezza_mm + sinistra + destra + 2.5 * margine:.1f} "
+             f"{altezza_mm + sopra + 2.5 * margine:.1f}")
     return (
         f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{vista}" role="img" aria-label="{titolo}">'
         f"<title>{titolo}</title>{''.join(parti)}</svg>"
     )
+
+
+def _complementi(
+    parti: list[str], c: Complementi, larghezza: float, altezza: float, ante: list[AntaDisegno], colore: str,
+    spessore: float, sagoma: float,
+) -> tuple[float, float, float]:
+    """Disegna tapparella, zanzariera e scuro; restituisce lo spazio occupato a sinistra, a destra e sopra."""
+    if not (c.tapparella or c.zanzariera or c.scuro):
+        return 0.0, 0.0, 0.0
+    linea = "#E8E8E8" if _scuro(colore) else "#2B2B2B"
+
+    def rett(x, y, w, h, riempi, extra=""):
+        parti.append(
+            f'<rect x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="{h:.1f}" fill="{riempi}" stroke="{linea}" '
+            f'stroke-width="{spessore:.2f}" {extra}/>'
+        )
+
+    def riga(x1, y1, x2, y2, colore_riga=None, fine=0.5):
+        parti.append(
+            f'<line x1="{x1:.1f}" y1="{y1:.1f}" x2="{x2:.1f}" y2="{y2:.1f}" stroke="{colore_riga or linea}" '
+            f'stroke-width="{spessore * fine:.2f}"/>'
+        )
+
+    sinistra = destra = sopra = 0.0
+    # Zanzariera: rete sul vetro (sotto la sagoma di arco o trapezio non si disegna) e cassonetto.
+    if c.zanzariera:
+        y_rete = TELAIO_MM + sagoma
+        if altezza - TELAIO_MM - y_rete > 0:
+            passo = max(larghezza, altezza) / 45
+            parti.append(
+                f'<defs><pattern id="rete" width="{passo:.1f}" height="{passo:.1f}" patternUnits="userSpaceOnUse">'
+                f'<path d="M0 0 L{passo:.1f} {passo:.1f} M{passo:.1f} 0 L0 {passo:.1f}" stroke="{GRIGIO}" '
+                f'stroke-width="{spessore * 0.6:.2f}"/></pattern></defs>'
+            )
+            parti.append(
+                f'<rect x="{TELAIO_MM:.1f}" y="{y_rete:.1f}" width="{larghezza - 2 * TELAIO_MM:.1f}" '
+                f'height="{altezza - TELAIO_MM - y_rete:.1f}" fill="url(#rete)" opacity="0.8"/>'
+            )
+        if c.zanzariera == "orizzontale":
+            sinistra += CASSONETTO_ZANZARIERA_MM
+            rett(-sinistra, 0, CASSONETTO_ZANZARIERA_MM, altezza, colore)
+        else:
+            sopra += CASSONETTO_ZANZARIERA_MM
+            rett(0, -sopra, larghezza, CASSONETTO_ZANZARIERA_MM, colore)
+    # Tapparella: guide ai lati e cassonetto sopra, con le stecche.
+    if c.tapparella:
+        rett(-sinistra - GUIDA_MM, 0, GUIDA_MM, altezza, colore)
+        rett(larghezza + destra, 0, GUIDA_MM, altezza, colore)
+        sinistra += GUIDA_MM
+        destra += GUIDA_MM
+        sopra += CASSONETTO_TAPPARELLA_MM
+        rett(-sinistra, -sopra, larghezza + sinistra + destra, CASSONETTO_TAPPARELLA_MM, colore)
+        for i in range(1, 5):
+            y = -sopra + CASSONETTO_TAPPARELLA_MM * i / 5
+            riga(-sinistra + GUIDA_MM, y, larghezza + destra - GUIDA_MM, y)
+    # Scuro: ante aperte ai lati (una sola, dal lato delle cerniere, se la finestra ha un'anta).
+    if c.scuro:
+        lati = ["sinistra", "destra"]
+        if len(ante) == 1:
+            lati = [ante[0].lato or "sinistra"]
+        larghezza_anta = larghezza / len(lati)
+        for lato in lati:
+            if lato == "sinistra":
+                x = -sinistra - DISTACCO_MM - larghezza_anta
+            else:
+                x = larghezza + destra + DISTACCO_MM
+            rett(x, 0, larghezza_anta, altezza, colore)
+            doghe = max(2, round(larghezza_anta / 120))
+            for i in range(1, doghe):
+                xi = x + larghezza_anta * i / doghe
+                riga(xi, 0, xi, altezza)
+            # Traversi in alto e in basso.
+            for y in (altezza * 0.15, altezza * 0.85):
+                riga(x, y, x + larghezza_anta, y, fine=0.8)
+        if "sinistra" in lati:
+            sinistra += DISTACCO_MM + larghezza_anta
+        if "destra" in lati:
+            destra += DISTACCO_MM + larghezza_anta
+    return sinistra, destra, sopra

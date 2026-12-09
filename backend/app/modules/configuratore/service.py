@@ -325,8 +325,9 @@ class _Lavoro:
         est = self.scelte.get("COLORE_ESTERNO") or int_
         codice = int_ if lato_vista == "interno" else est
         colore = self.valori_hex.get(("COLORE_INTERNO" if lato_vista == "interno" else "COLORE_ESTERNO", codice))
+        esterno = self.valori_hex.get(("COLORE_ESTERNO", est)) or self.valori_hex.get(("COLORE_INTERNO", est))
         return _disegna(self.dati.larghezza_mm, self.dati.altezza_mm, self.ante, self.scelte, colore,
-                        self.dati.altezza_sopraluce_mm, lato_vista)
+                        self.dati.altezza_sopraluce_mm, lato_vista, esterno)
 
     # ---- controllo ----
 
@@ -478,7 +479,10 @@ def anteprima(sessione: Session, dati: DatiConfigurazione) -> AnteprimaConfigura
     )
 
 
-def _disegna(larghezza_mm, altezza_mm, ante: list[Anta], scelte: dict, colore, altezza_sopraluce_mm, lato_vista):
+def _disegna(
+    larghezza_mm, altezza_mm, ante: list[Anta], scelte: dict, colore, altezza_sopraluce_mm, lato_vista,
+    colore_esterno=None,
+):
     if ante:
         elenco = [disegno.AntaDisegno(a.larghezza_mm, a.apertura.value, a.lato.value if a.lato else None) for a in ante]
     else:
@@ -499,8 +503,20 @@ def _disegna(larghezza_mm, altezza_mm, ante: list[Anta], scelte: dict, colore, a
             trapezio = (str(scelte.get("LATO_ALTO") or "SINISTRA").lower(), float(scelte["ALTEZZA_MINORE"]))
         except ValueError:
             trapezio = None
+    complementi = disegno.Complementi(
+        tapparella=_scelta_unica(scelte.get("TAPPARELLA")) not in (None, "NESSUNA"),
+        zanzariera={"NEOSCENICA_VERTICALE": "verticale", "NEOSCENICA_ORIZZONTALE": "orizzontale"}.get(
+            _scelta_unica(scelte.get("ZANZARIERA")) or ""),
+        scuro=_scelta_unica(scelte.get("SCURO")) not in (None, "NESSUNO"),
+    )
     return disegno.svg(larghezza_mm, altezza_mm, elenco, colore, sopraluce, altezza_luce, lato_vista,
-                       float(freccia) if freccia else None, trapezio)
+                       float(freccia) if freccia else None, trapezio, complementi, colore_esterno)
+
+
+def _scelta_unica(valore):
+    if isinstance(valore, (set, list, tuple)):
+        return next(iter(valore), None)
+    return valore
 
 
 # =====================================================================
@@ -591,13 +607,11 @@ def disegno_configurazione(sessione: Session, cfg_cnf_id: uuid.UUID, lato: str =
             colori[o.cfg_opz_codice] = v.cfg_val_colore_hex
         elif o and r.cfg_cri_valore_libero:
             scelte[o.cfg_opz_codice] = r.cfg_cri_valore_libero
-    if lato == "interno":
-        colore = colori.get("COLORE_INTERNO")
-    else:
-        colore = colori.get("COLORE_ESTERNO") or colori.get("COLORE_INTERNO")
+    esterno = colori.get("COLORE_ESTERNO") or colori.get("COLORE_INTERNO")
+    colore = colori.get("COLORE_INTERNO") if lato == "interno" else esterno
     ante = [Anta(**a) for a in (c.cfg_cnf_ante or [])]
     return _disegna(c.cfg_cnf_larghezza_mm, c.cfg_cnf_altezza_mm, ante, scelte, colore,
-                    c.cfg_cnf_altezza_sopraluce_mm, lato)
+                    c.cfg_cnf_altezza_sopraluce_mm, lato, esterno)
 
 
 def get_configurazione(sessione: Session, cfg_cnf_id: uuid.UUID) -> ConfigurazionePrezzata | None:
