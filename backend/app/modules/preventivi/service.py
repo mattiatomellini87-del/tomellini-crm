@@ -26,12 +26,16 @@ from app.core import service as core
 from app.core.schemas import AzioneAudit, CanaleMessaggio, RichiestaFirma, RichiestaMessaggio, StatoMessaggio
 from app.modules.anagrafiche import service as anagrafiche
 from app.modules.configuratore import service as configuratore
-from app.modules.configuratore.schemas import ConfigurazionePrezzata, FiltriConfigurazioni, StatoConfigurazione
+from app.modules.configuratore.schemas import (
+    ConfigurazionePrezzata,
+    DatiConfigurazione,
+    FiltriConfigurazioni,
+    Scelta,
+    StatoConfigurazione,
+)
 from app.modules.preventivi import calcoli, descrizioni, events, pdf, repository
 from app.modules.preventivi.models import Firma, Invio, Preventivo, Riga, TestoModello, Versione
 from app.modules.preventivi.schemas import (
-    GIORNI_PROMEMORIA,
-    VALIDITA_GIORNI,
     CanaleInvio,
     DatiAccettazione,
     DatiRiga,
@@ -39,11 +43,13 @@ from app.modules.preventivi.schemas import (
     DisegnoFinestra,
     FiltriPreventivi,
     FirmaInfo,
+    GIORNI_PROMEMORIA,
     InvioInfo,
     MetodoFirma,
     ModificaPreventivo,
     ModificaTestoModello,
     ModificaVersione,
+    NuoveMisure,
     NuovoPreventivo,
     PreventivoDettaglio,
     PreventivoInfo,
@@ -58,6 +64,7 @@ from app.modules.preventivi.schemas import (
     TipoInvio,
     TipoRiga,
     TipoTesto,
+    VALIDITA_GIORNI,
     VersioneBreve,
     VersioneFirmata,
     VersioneInfo,
@@ -383,6 +390,56 @@ def duplica_configurazione(sessione: Session, cfg_cnf_id: uuid.UUID, utente_id: 
     """"Duplica prodotto": copia indipendente della configurazione (nuovo codice), da mettere nella riga copiata."""
     try:
         return configuratore.duplica_configurazione(sessione, cfg_cnf_id, utente_id)
+    except configuratore.NonTrovato as e:
+        raise NonTrovato(str(e)) from e
+    except configuratore.ErroreConfiguratore as e:
+        raise ErrorePreventivi(str(e)) from e
+
+
+def _dati_da_configurazione(cfg: ConfigurazionePrezzata) -> DatiConfigurazione:
+    """Le scelte di una configurazione salvata, per salvarla di nuovo con altre misure."""
+    scelte: dict[str, Scelta] = {}
+    for o in cfg.opzioni:
+        if not o.opzione_codice:
+            continue
+        scelta = scelte.setdefault(o.opzione_codice, Scelta(opzione=o.opzione_codice))
+        if o.valore_codice:
+            scelta.valori.append(o.valore_codice)
+        else:
+            scelta.testo = o.valore
+    return DatiConfigurazione(
+        prodotto_id=cfg.prodotto_id,
+        quantita=cfg.quantita,
+        larghezza_mm=cfg.larghezza_mm,
+        altezza_mm=cfg.altezza_mm,
+        scelte=list(scelte.values()),
+        ante=cfg.ante,
+        altezza_sopraluce_mm=cfg.altezza_sopraluce_mm,
+    )
+
+
+def modifica_misure(
+    sessione: Session, cfg_cnf_id: uuid.UUID, misure: NuoveMisure, utente_id: uuid.UUID | None = None
+) -> ConfigurazionePrezzata:
+    """"Modifica misure" su una riga prodotto (decisione 09/12/2026).
+
+    Bozza: si salva la stessa configurazione. Già usata in un preventivo: nuova versione del Configuratore
+    (la vecchia non cambia). Ante con larghezze a mano che non tornano più: diventano uguali.
+    """
+    cfg = leggi_configurazione(sessione, cfg_cnf_id)
+    dati = _dati_da_configurazione(cfg)
+    dati.larghezza_mm = misure.larghezza_mm
+    dati.altezza_mm = misure.altezza_mm
+    if cfg.altezza_sopraluce_mm:
+        dati.altezza_sopraluce_mm = misure.altezza_sopraluce_mm or cfg.altezza_sopraluce_mm
+    fissate = [a.larghezza_mm for a in dati.ante if a.larghezza_mm]
+    tutte = len(fissate) == len(dati.ante)
+    if fissate and (sum(fissate) != misure.larghezza_mm if tutte else sum(fissate) >= misure.larghezza_mm):
+        dati.ante = [a.model_copy(update={"larghezza_mm": None}) for a in dati.ante]
+    try:
+        if cfg.stato != StatoConfigurazione.BOZZA:
+            cfg = configuratore.nuova_versione(sessione, cfg_cnf_id, utente_id)
+        return configuratore.salva_configurazione(sessione, dati, cfg.id, utente_id)
     except configuratore.NonTrovato as e:
         raise NonTrovato(str(e)) from e
     except configuratore.ErroreConfiguratore as e:

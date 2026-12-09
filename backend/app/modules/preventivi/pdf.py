@@ -132,6 +132,8 @@ def genera(dati: DatiPdf) -> bytes:
     parti.append(Paragraph("<br/>".join(righe_cliente), normale))
     if dati.oggetto:
         parti += [Spacer(1, 3 * mm), Paragraph(f"<b>Oggetto:</b> {escape(dati.oggetto)}", normale)]
+    if dati.pagamento:  # in alto, sotto l'oggetto (decisione 09/12/2026)
+        parti += [Spacer(1, 2 * mm), Paragraph(f"<b>Pagamento:</b> {_testo(dati.pagamento)}", normale)]
     if dati.testo_introduttivo:
         parti += [Spacer(1, 3 * mm), Paragraph(_testo(dati.testo_introduttivo), normale)]
     parti.append(Spacer(1, 5 * mm))
@@ -189,8 +191,6 @@ def genera(dati: DatiPdf) -> bytes:
     ]))
     parti += [riquadro, Spacer(1, 5 * mm)]
 
-    if dati.pagamento:
-        parti += [Paragraph("<b>Pagamento</b>", normale), Paragraph(_testo(dati.pagamento), normale)]
     if not dati.condizioni:
         parti += [
             Spacer(1, 12 * mm),

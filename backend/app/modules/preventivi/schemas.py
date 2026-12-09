@@ -312,6 +312,14 @@ class TestoModelloInfo(DatiTestoModello):
     stato: str
 
 
+class NuoveMisure(BaseModel):
+    """"Modifica misure" su una riga prodotto: il Configuratore ricalcola prezzo, disegno e controlli."""
+
+    larghezza_mm: int = Field(gt=0)
+    altezza_mm: int = Field(gt=0)
+    altezza_sopraluce_mm: int | None = Field(default=None, gt=0)
+
+
 class DisegnoFinestra(BaseModel):
     """Disegno SVG della finestra (dal Configuratore), vista dall'interno e dall'esterno."""
 

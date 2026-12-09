@@ -46,12 +46,69 @@ import { Righe } from "./Righe";
 const euro = (v: string | null | undefined) => (v === null || v === undefined ? "" : formattaEuro(Number(v)));
 
 /** Testi, sconto sul totale e validità della versione in bozza (spec 04 §4.2, 4.2-bis, 4.3). */
+/** Pagamento in cima alla scheda (decisioni 07/12 e 09/12/2026): menu a tendina con le modalità salvate in
+ *  "Testi modello", "Altro" per scriverla a mano. La scelta dal menu si salva subito. */
+function Pagamento({ versione, modificabile }: { versione: Versione; modificabile: boolean }) {
+  const qc = useQueryClient();
+  const [testo, setTesto] = useState(versione.pagamento ?? "");
+  const [libero, setLibero] = useState(false);
+  useEffect(() => {
+    setTesto(versione.pagamento ?? "");
+    setLibero(false);
+  }, [versione]);
+  const { data: testi = [] } = useQuery({ queryKey: ["preventivi", "testi"], queryFn: () => testiModello(), enabled: modificabile });
+  const salva = useMutation({
+    mutationFn: (pagamento: string) => modificaVersione(versione.id, { pagamento: vuotoANull(pagamento) }),
+    onSuccess: () => {
+      avvisaOk("Pagamento salvato");
+      qc.invalidateQueries({ queryKey: ["preventivi"] });
+    },
+    onError: avvisaErrore,
+  });
+  const modalita = testi.filter((t) => t.tipo === "pagamento" && t.stato !== "archiviato");
+  const scelta = modalita.find((t) => t.testo === testo);
+  const aMano = libero || (!!testo && !scelta);
+
+  if (!modificabile)
+    return (
+      <Paper withBorder p="md">
+        <Text size="sm">
+          <b>Pagamento:</b> {versione.pagamento || "non indicato"}
+        </Text>
+      </Paper>
+    );
+  return (
+    <Paper withBorder p="md">
+      <Select
+        label="Pagamento"
+        allowDeselect={false}
+        data={[...modalita.map((t) => ({ value: t.id, label: t.nome })), { value: "altro", label: "Altro (scrivi a mano)" }]}
+        value={aMano ? "altro" : (scelta?.id ?? null)}
+        placeholder="Scegli la modalità di pagamento"
+        onChange={(id) => {
+          const t = modalita.find((x) => x.id === id);
+          setLibero(!t);
+          setTesto(t ? t.testo : "");
+          if (t) salva.mutate(t.testo);
+        }}
+      />
+      {aMano && (
+        <Group align="flex-end" mt={4} wrap="nowrap">
+          <Textarea autosize minRows={1} aria-label="Pagamento" style={{ flex: 1 }} value={testo} onChange={(e) => setTesto(e.currentTarget.value)} />
+          <Button disabled={testo === (versione.pagamento ?? "")} loading={salva.isPending} onClick={() => salva.mutate(testo)}>
+            Salva
+          </Button>
+        </Group>
+      )}
+    </Paper>
+  );
+}
+
 function Condizioni({ versione, modificabile }: { versione: Versione; modificabile: boolean }) {
   const qc = useQueryClient();
   const [d, setD] = useState({
     testo_introduttivo: versione.testo_introduttivo ?? "",
     condizioni: versione.condizioni ?? "",
-    pagamento: versione.pagamento ?? "",
     sconto_percentuale: numero(versione.sconto_percentuale) ?? ("" as number | string),
     valida_fino: versione.valida_fino,
   });
@@ -60,7 +117,6 @@ function Condizioni({ versione, modificabile }: { versione: Versione; modificabi
     setD({
       testo_introduttivo: versione.testo_introduttivo ?? "",
       condizioni: versione.condizioni ?? "",
-      pagamento: versione.pagamento ?? "",
       sconto_percentuale: numero(versione.sconto_percentuale) ?? "",
       valida_fino: versione.valida_fino,
     });
@@ -73,7 +129,6 @@ function Condizioni({ versione, modificabile }: { versione: Versione; modificabi
       modificaVersione(versione.id, {
         testo_introduttivo: vuotoANull(d.testo_introduttivo),
         condizioni: vuotoANull(d.condizioni),
-        pagamento: vuotoANull(d.pagamento),
         sconto_percentuale: d.sconto_percentuale === "" ? null : d.sconto_percentuale,
         valida_fino: d.valida_fino,
       }),
@@ -84,46 +139,7 @@ function Condizioni({ versione, modificabile }: { versione: Versione; modificabi
     onError: avvisaErrore,
   });
 
-  // Pagamento (decisione 07/12/2026): menu a tendina con le modalità salvate in "Testi modello"; "Altro" per scriverla a mano.
-  const [pagamentoLibero, setPagamentoLibero] = useState(false);
-  const campoPagamento = () => {
-    const modalita = testi.filter((t) => t.tipo === "pagamento" && t.stato !== "archiviato");
-    const scelta = modalita.find((t) => t.testo === d.pagamento);
-    const libero = pagamentoLibero || (!!d.pagamento && !scelta);
-    if (!modificabile || !modalita.length) return campoTesto("pagamento", "pagamento", "Pagamento");
-    return (
-      <div>
-        <Select
-          label="Pagamento"
-          allowDeselect={false}
-          data={[...modalita.map((t) => ({ value: t.id, label: t.nome })), { value: "altro", label: "Altro (scrivi a mano)" }]}
-          value={libero ? "altro" : scelta?.id ?? null}
-          placeholder="Scegli la modalità di pagamento"
-          onChange={(id) => {
-            const t = modalita.find((x) => x.id === id);
-            setPagamentoLibero(!t);
-            setD({ ...d, pagamento: t ? t.testo : "" });
-            setModificato(true);
-          }}
-        />
-        {libero && (
-          <Textarea
-            mt={4}
-            autosize
-            minRows={2}
-            aria-label="Pagamento"
-            value={d.pagamento}
-            onChange={(e) => {
-              setD({ ...d, pagamento: e.currentTarget.value });
-              setModificato(true);
-            }}
-          />
-        )}
-      </div>
-    );
-  };
-
-  const campoTesto = (chiave: "testo_introduttivo" | "condizioni" | "pagamento", tipo: TipoTesto, etichetta: string) => {
+  const campoTesto = (chiave: "testo_introduttivo" | "condizioni", tipo: TipoTesto, etichetta: string) => {
     const modelli = testi.filter((t) => t.tipo === tipo && t.stato !== "archiviato");
     if (!modificabile)
       return d[chiave] ? (
@@ -205,7 +221,6 @@ function Condizioni({ versione, modificabile }: { versione: Versione; modificabi
         )}
         {campoTesto("testo_introduttivo", "introduzione", "Introduzione")}
         {campoTesto("condizioni", "condizioni", "Condizioni")}
-        {campoPagamento()}
         {modificabile && (
           <Group justify="flex-end">
             <Button disabled={!modificato} loading={salva.isPending} onClick={() => salva.mutate()}>
@@ -483,6 +498,7 @@ export function Scheda() {
                   Stai guardando la versione {v.numero} ({STATI_VERSIONE[v.stato].etichetta.toLowerCase()}), che non è quella in vigore.
                 </Alert>
               )}
+              <Pagamento versione={v} modificabile={lavora && inBozza} />
               <Righe versione={v} modificabile={lavora && inBozza} />
               <Condizioni versione={v} modificabile={lavora && inBozza} />
             </Stack>
