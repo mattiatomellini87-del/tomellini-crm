@@ -22,6 +22,7 @@ Descritte nella specifica, sezione 3: categorie, prodotti, opzioni, valori, rego
 ## Regole specifiche
 - Una configurazione già usata in un preventivo non si modifica: si crea una nuova versione.
 - I listini hanno data di validità: un prezzo passato non si sovrascrive.
+- Permessi: Ufficio e Amministratore configurano; Catalogo e listini e la validazione dei fuori standard solo Amministratore (Allegato H, 09/12/2026).
 
 ## Funzioni pubbliche ed eventi
 Vedi la specifica, sezioni 6 e 7. Funzioni principali per gli altri moduli: `get_configurazione` (snapshot prezzato per la riga del preventivo), `segna_in_uso` (all'invio del preventivo: da lì la configurazione non si modifica), `nuova_versione`, `duplica_configurazione` (copia indipendente per "Duplica prodotto"), `registra_esito_tecnico` e `distinta_configurazione` (per agenti_ia).

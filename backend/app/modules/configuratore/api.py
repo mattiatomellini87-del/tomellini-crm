@@ -1,6 +1,7 @@
 """Endpoint HTTP del modulo Configuratore (prefisso /api/configuratore).
 
 Permessi (specifica 03, decisione del 06/12/2026): solo Ufficio e Amministratore. Agente e Cantiere non accedono.
+Dal 09/12/2026 (Allegato H) listini, materiali e validazione dei fuori standard sono solo dell'Amministratore.
 Gli altri moduli (es. Preventivi) non passano dalle API: usano le funzioni di service.py.
 """
 
@@ -33,6 +34,7 @@ router = APIRouter(prefix="/api/configuratore", tags=["configuratore"])
 Sessione = Annotated[Session, Depends(get_sessione)]
 # L'amministratore passa sempre (core.richiede_ruolo).
 Ufficio = Annotated[UtenteInfo, Depends(richiede_ruolo(Ruolo.UFFICIO))]
+Amministratore = Annotated[UtenteInfo, Depends(richiede_ruolo(Ruolo.AMMINISTRATORE))]
 
 
 def _esegui(funzione, *args, **kwargs):
@@ -72,12 +74,12 @@ def prodotto(prodotto_id: uuid.UUID, sessione: Sessione, _u: Ufficio):
 
 
 @router.get("/listini", response_model=list[ListinoInfo])
-def listini(sessione: Sessione, _u: Ufficio):
+def listini(sessione: Sessione, _u: Amministratore):
     return service.elenca_listini(sessione)
 
 
 @router.get("/materiali", response_model=list[MaterialeInfo])
-def materiali(sessione: Sessione, _u: Ufficio, testo: str | None = None):
+def materiali(sessione: Sessione, _u: Amministratore, testo: str | None = None):
     return service.elenca_materiali(sessione, testo)
 
 
@@ -118,7 +120,7 @@ def nuova_versione(cfg_cnf_id: uuid.UUID, sessione: Sessione, utente: Ufficio):
 
 
 @router.post("/configurazioni/{cfg_cnf_id}/valida", response_model=ConfigurazionePrezzata)
-def valida(cfg_cnf_id: uuid.UUID, dati: Validazione, sessione: Sessione, utente: Ufficio):
+def valida(cfg_cnf_id: uuid.UUID, dati: Validazione, sessione: Sessione, utente: Amministratore):
     """Validazione di un fuori standard, con nota obbligatoria."""
     return _esegui(service.valida_fuori_standard, sessione, cfg_cnf_id, dati.nota, utente.id)
 

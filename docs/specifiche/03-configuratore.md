@@ -1,6 +1,6 @@
 # Modulo Configuratore — Specifica
 
-> Stato: APPROVATA (06/12/2026) · Revisione 1 (percorso guidato, Allegato C): APPROVATA il 07/12/2026 · Revisioni 2-5 (Allegati D-G): APPROVATE il 07/12/2026
+> Stato: APPROVATA (06/12/2026) · Revisione 1 (percorso guidato, Allegato C): APPROVATA il 07/12/2026 · Revisioni 2-5 (Allegati D-G): APPROVATE il 07/12/2026 · Revisione 6 (Allegato H): APPROVATA il 09/12/2026
 > Codice modulo: `cfg` · Schema Postgres: `configuratore`
 > Regole del modulo: `backend/app/modules/configuratore/CLAUDE.md`
 > Dipende da: `core`, `anagrafiche`
@@ -243,7 +243,7 @@ L'agente tecnico del Configuratore è un agente IA. Come tutti gli agenti IA viv
 Una configurazione in stato `in_uso` (usata in un preventivo inviato) non si modifica più. Per cambiarla si crea una nuova versione (`nuova_versione`), con lo stesso codice e versione +1; la vecchia diventa `sostituita` solo quando Preventivi usa la nuova.
 
 ### 4.5 Gestione del catalogo (solo admin e ufficio)
-Il configuratore, sia la configurazione dei prodotti sia la gestione del catalogo, lo usano **solo i ruoli Ufficio e Amministratore**. Gli agenti commerciali non vi accedono.
+Il configuratore, sia la configurazione dei prodotti sia la gestione del catalogo, lo usano **solo i ruoli Ufficio e Amministratore**. Gli agenti commerciali non vi accedono. Dal 09/12/2026 (Allegato H) **Catalogo e listini** e la **validazione dei fuori standard** sono solo dell'Amministratore.
 Schermate per categorie, prodotti, opzioni, valori, regole, materiali, prezziario, distinte e listini. Un listino si prepara in bozza e si pubblica con una data di inizio.
 
 ### 4.6 Layout unico per il cliente
@@ -267,7 +267,7 @@ Il PDF dell'offerta lo compone Preventivi. Il Configuratore gli consegna ogni co
 - `distinta_configurazione(cfg_cnf_id)` → distinta salvata, ore officina e cantiere, costi (per l'agente di controllo economico)
 - `elenca_materiali(filtro)` → codici materiale esistenti (per l'agente tecnico)
 - `registra_esito_tecnico(cfg_cnf_id, esito, alert, distinta, ore_officina, ore_cantiere, costo_industriale, prezzo_consigliato, aia_ese_id)`
-- `valida_fuori_standard(cfg_cnf_id, nota)` — solo ruoli Ufficio e Amministratore, solo per esito `fuori_standard`; porta l'esito a `validata_ufficio`
+- `valida_fuori_standard(cfg_cnf_id, nota)` — solo Amministratore dal 09/12/2026 (prima Ufficio e Amministratore), solo per esito `fuori_standard`; porta l'esito a `validata_ufficio`
 - `segna_in_uso(cfg_cnf_id)` — chiamata da Preventivi all'invio; da quel momento la configurazione è bloccata. Rifiuta una configurazione con esito `fuori_standard` non ancora validata.
 - `nuova_versione(cfg_cnf_id)` → `cfg_cnf_id` della nuova versione
 - `duplica_configurazione(cfg_cnf_id, utente_id)` → `ConfigurazionePrezzata` di una copia **indipendente** (per "Duplica prodotto" di Preventivi): nuova bozza con nuovo codice e versione 1, stesse scelte, misure, ante, sopraluce e quantità, prezzi ricalcolati sul listino in vigore. Parte anche da una configurazione in uso o sostituita; l'originale non cambia. Le regole ripartono da zero (un fuori standard va validato di nuovo). Aggiunta il 07/12/2026, ok di Mattia.
@@ -840,3 +840,24 @@ Stime: montaggio in cantiere zanzariera 0,5 h, tapparella 1,0 h, scuro 1,5 h per
 
 1. ~~Modello verticale~~: chiusa il 07/12/2026, Neoscenica anche per la verticale.
 2. ~~Colore di tapparelle e scuri~~: chiusa il 07/12/2026, segue il colore esterno della finestra.
+
+## Allegato H — Seraplastic, complementi nel disegno, simboli neri, permessi (Revisione 6)
+
+> Stato: **APPROVATA** (09/12/2026, Mattia: "procedi", e scelta "Catalogo e Valida solo Admin"). Solo aggiunte e aggiornamenti di dati: nessuna colonna nuova, nessuna tabella nuova.
+
+### H.1 Nome delle tapparelle
+I valori della tapparella si chiamano **"Seraplastic alluminio coibentato"** e **"Seraplastic PVC"** (prima "Sera Plastica"). I codici `SERA_ALLUMINIO` e `SERA_PVC` non cambiano. Migrazione `0009_seraplastic`: aggiorna solo `cfg_val_nome` e il testo di aiuto dell'opzione. Le configurazioni già salvate tengono il testo con cui sono state salvate.
+
+### H.2 Simboli di apertura
+Le linee del simbolo di apertura (battente, ribalta, anta-ribalta, sopraluce a vasistas) sono **sempre nere**, anche su telai scuri. Il contorno di telaio e ante segue ancora il colore (chiaro su telaio scuro).
+
+### H.3 Complementi nel disegno
+Nella vista interna e in quella esterna, nel colore esterno della finestra:
+- **tapparella**: cassonetto sopra la finestra (250 mm) con le righe delle stecche e guide sui due lati;
+- **zanzariera verticale**: cassonetto sottile in alto (70 mm) e rete grigia leggera sul vetro;
+- **zanzariera orizzontale**: cassonetto sottile sul lato e la stessa rete;
+- **scuro**: due ante aperte ai lati, con doghe verticali e due traversi; con una finestra a un'anta, una sola anta di scuro, aperta dal lato delle cerniere.
+Il disegno si allarga per farli stare; le quote restano quelle della finestra. Sulle finestre ad arco o a trapezio la rete non copre la parte sagomata.
+
+### H.4 Permessi
+L'Ufficio continua a configurare, salvare, fare nuove versioni e duplicare. **Solo l'Amministratore**: pagina Catalogo e listini (con gli indirizzi `/listini` e `/materiali`) e pulsante **Valida** dei fuori standard (`/configurazioni/{id}/valida`). L'Ufficio vede l'avviso "Serve la validazione dell'Amministratore".

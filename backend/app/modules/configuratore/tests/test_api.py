@@ -1,4 +1,4 @@
-"""Endpoint HTTP: solo Ufficio e Amministratore."""
+"""Endpoint HTTP: Ufficio e Amministratore; listini, materiali e Valida solo Amministratore (Allegato H)."""
 
 from app.core.schemas import Ruolo
 
@@ -30,11 +30,16 @@ def test_flusso_ufficio(client, token_di, dati):
     assert client.put(f"/api/configuratore/configurazioni/{cid}", json=_corpo(dati), headers=h).status_code == 200
     v = client.post(f"/api/configuratore/configurazioni/{cid}/nuova-versione", headers=h)
     assert v.status_code == 201 and v.json()["versione"] == 2
-    # Valida su una configurazione non fuori standard: errore 400.
-    assert client.post(f"/api/configuratore/configurazioni/{cid}/valida", json={"nota": "ok"}, headers=h).status_code == 400
+    # Valida, listini e materiali: solo Amministratore (Allegato H, 09/12/2026).
+    assert client.post(f"/api/configuratore/configurazioni/{cid}/valida", json={"nota": "ok"}, headers=h).status_code == 403
+    assert client.get("/api/configuratore/listini", headers=h).status_code == 403
+    assert client.get("/api/configuratore/materiali", headers=h).status_code == 403
     assert client.get("/api/configuratore/configurazioni/00000000-0000-0000-0000-000000000000", headers=h).status_code == 404
 
 
-def test_amministratore_accede(client, token_di):
+def test_amministratore_accede(client, token_di, dati):
     h = token_di(client, Ruolo.AMMINISTRATORE, "admin@prova.test")
     assert client.get("/api/configuratore/listini", headers=h).status_code == 200
+    cid = client.post("/api/configuratore/configurazioni", json=_corpo(dati), headers=h).json()["id"]
+    # Valida su una configurazione non fuori standard: errore 400 (non 403).
+    assert client.post(f"/api/configuratore/configurazioni/{cid}/valida", json={"nota": "ok"}, headers=h).status_code == 400

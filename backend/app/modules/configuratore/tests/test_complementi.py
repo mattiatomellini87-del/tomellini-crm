@@ -1,4 +1,4 @@
-"""Complementi (specifica 03, Allegato G): zanzariere Bettio Neoscenica, tapparelle Sera Plastica, scuri."""
+"""Complementi (specifica 03, Allegato G): zanzariere Bettio Neoscenica, tapparelle Seraplastic, scuri."""
 
 from decimal import Decimal
 
@@ -71,5 +71,20 @@ def test_descrizione_senza_complementi_non_scelti(sessione, c77k):
     scelte = {**BASE, "FINITURA": ["VERNICIATO"], "ZANZARIERA": ["NESSUNA"], "TAPPARELLA": ["SERA_PVC"],
               "SCURO": ["NESSUNO"]}
     anteprima = service.anteprima(sessione, _dati(c77k, scelte))
-    assert "Tapparella: Sera Plastica PVC" in anteprima.descrizione
+    assert "Tapparella: Seraplastic PVC" in anteprima.descrizione
     assert "Zanzariera" not in anteprima.descrizione and "Scuro" not in anteprima.descrizione
+
+
+def test_disegno_complementi(sessione, c77k):
+    """Allegato H: complementi nel disegno, simboli di apertura neri."""
+    scelte = {**BASE, "FINITURA": ["VERNICIATO"], "ESTETICA": ["PIANO"]}
+    semplice = service.anteprima(sessione, _dati(c77k, scelte)).disegno_interno
+    assert 'stroke="#1A1A1A"' in semplice and "url(#rete)" not in semplice
+    con = service.anteprima(sessione, _dati(c77k, {
+        **scelte, "TAPPARELLA": ["SERA_PVC"], "ZANZARIERA": ["NEOSCENICA_VERTICALE"], "SCURO": ["LEGNO"]}))
+    for svg in (con.disegno_interno, con.disegno_esterno):
+        assert "url(#rete)" in svg
+        assert svg.count("<rect") > semplice.count("<rect") + 4  # cassonetti, guide e ante dello scuro
+    # il disegno si allarga per far stare gli scuri aperti ai lati
+    vista = lambda s: float(s.split('viewBox="')[1].split()[2])  # noqa: E731
+    assert vista(con.disegno_interno) > vista(semplice) + 1200
