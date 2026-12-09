@@ -61,7 +61,7 @@ const nuovaRiga = (tipo: DatiRiga["tipo"]): DatiRiga => ({
 const rigaDaConfigurazione = (c: Configurazione): DatiRiga => ({
   tipo: "prodotto_configurato",
   codice: c.codice,
-  descrizione: c.descrizione,
+  descrizione: null, // vuota: il backend parte dal testo breve del prodotto
   unita_misura: c.unita_misura,
   quantita: numero(c.quantita),
   prezzo_listino: numero(c.prezzo_unitario_listino),
@@ -88,7 +88,7 @@ function conConfigurazione(righe: DatiRiga[], c: Configurazione): DatiRiga[] {
     quantita: numero(c.quantita),
     prezzo_listino: numero(c.prezzo_unitario_listino),
     prezzo_unitario: listinoCambiato ? numero(c.prezzo_unitario_listino) : r.prezzo_unitario,
-    descrizione: r.configurazione_id === c.id ? r.descrizione : c.descrizione,
+    descrizione: r.configurazione_id === c.id ? r.descrizione : null,
   };
   return righe.map((x, j) => (j === i ? aggiornata : x));
 }
@@ -249,6 +249,31 @@ function FinestraMisure({
   );
 }
 
+/** Riga prodotto in modifica: la descrizione si scrive liberamente; sotto, il testo completo del Configuratore. */
+function TestoCompleto({ testo, usa, children }: { testo: string; usa: () => void; children: ReactNode }) {
+  const [aperto, setAperto] = useState(false);
+  return (
+    <Stack gap={2}>
+      {children}
+      <Group gap="xs">
+        <Anchor size="xs" component="button" type="button" onClick={() => setAperto((a) => !a)}>
+          {aperto ? "Nascondi testo completo" : "Testo completo del Configuratore"}
+        </Anchor>
+        {aperto && (
+          <Anchor size="xs" component="button" type="button" onClick={usa}>
+            Usa questo testo
+          </Anchor>
+        )}
+      </Group>
+      {aperto && (
+        <Text size="xs" c="dimmed" style={{ whiteSpace: "pre-wrap" }}>
+          {testo}
+        </Text>
+      )}
+    </Stack>
+  );
+}
+
 /** Prodotto del Configuratore: testo essenziale, la descrizione completa si apre a richiesta. */
 function TestoEssenziale({ breve, children }: { breve: string; children: ReactNode }) {
   const [aperto, setAperto] = useState(false);
@@ -266,10 +291,14 @@ function TestoEssenziale({ breve, children }: { breve: string; children: ReactNo
 }
 
 // Solo i campi che il backend accetta in scrittura.
-const datiDi = (r: DatiRiga): DatiRiga => ({
+// Righe salvate prima del 09/12/2026 con la descrizione completa del Configuratore: si parte dal testo breve.
+const datiDi = (r: DatiRiga & { descrizione_essenziale?: string | null; configurazione_snapshot?: Configurazione | null }): DatiRiga => ({
   tipo: r.tipo,
   codice: r.codice,
-  descrizione: r.descrizione,
+  descrizione:
+    r.descrizione_essenziale && r.configurazione_snapshot && r.descrizione === r.configurazione_snapshot.descrizione
+      ? r.descrizione_essenziale
+      : r.descrizione,
   unita_misura: r.unita_misura,
   quantita: numero(r.quantita),
   prezzo_listino: numero(r.prezzo_listino),
@@ -370,7 +399,7 @@ export function Righe({ versione, modificabile }: { versione: Versione; modifica
       const r = righe[i];
       const vecchia = r.configurazione_id ? configurazioni[r.configurazione_id] : undefined;
       // La descrizione segue le nuove misure, salvo che l'ufficio l'abbia riscritta a mano.
-      const riscritta = !!vecchia && r.descrizione !== vecchia.descrizione;
+      const riscritta = !!r.descrizione && r.descrizione !== vecchia?.descrizione && r.descrizione !== essenziale(r);
       setConfigurazioni((x) => ({ ...x, [c.id]: c }));
       const nuove = righe.map((x, j) =>
         j === i
@@ -378,7 +407,7 @@ export function Righe({ versione, modificabile }: { versione: Versione; modifica
               ...x,
               configurazione_id: c.id,
               codice: c.codice,
-              descrizione: riscritta ? x.descrizione : c.descrizione,
+              descrizione: riscritta ? x.descrizione : null,
               prezzo_listino: numero(c.prezzo_unitario_listino),
               prezzo_unitario: numero(c.prezzo_unitario_listino),
             }
@@ -582,12 +611,24 @@ export function Righe({ versione, modificabile }: { versione: Versione; modifica
                         onChange={(e) => cambia(i, { descrizione: e.currentTarget.value })}
                       />
                     );
-                    const breve = r.tipo === "prodotto_configurato" ? essenziale(r) : null;
-                    return breve ? <TestoEssenziale breve={breve}>{testo}</TestoEssenziale> : testo;
+                    const completo = r.configurazione_id ? configurazioni[r.configurazione_id]?.descrizione : undefined;
+                    return r.tipo === "prodotto_configurato" && completo ? (
+                      <TestoCompleto testo={completo} usa={() => cambia(i, { descrizione: completo })}>
+                        {testo}
+                      </TestoCompleto>
+                    ) : (
+                      testo
+                    );
                   })()
                 )}
                 {(r.tipo === "libera" || r.tipo === "prodotto_configurato") && (
                   <Group gap="xs" align="flex-end">
+                    <TextInput
+                      label="Codice"
+                      w={140}
+                      value={r.codice ?? ""}
+                      onChange={(e) => cambia(i, { codice: e.currentTarget.value || null })}
+                    />
                     <NumberInput
                       label="Quantità"
                       w={90}
@@ -599,7 +640,6 @@ export function Righe({ versione, modificabile }: { versione: Versione; modifica
                     <TextInput
                       label="U.m."
                       w={60}
-                      readOnly={r.tipo === "prodotto_configurato"}
                       value={r.unita_misura ?? ""}
                       onChange={(e) => cambia(i, { unita_misura: e.currentTarget.value || null })}
                     />
@@ -658,7 +698,7 @@ export function Righe({ versione, modificabile }: { versione: Versione; modifica
                 <Button size="compact-xs" variant="light" color="red" disabled={salva.isPending} onClick={() => setDaEliminare(i)}>
                   Elimina
                 </Button>
-                {configura && r.tipo === "prodotto_configurato" && r.configurazione_id && (
+                {r.tipo === "prodotto_configurato" && r.configurazione_id && (
                   <Button size="compact-xs" variant="subtle" onClick={() => setMisureDi(i)}>
                     Modifica misure
                   </Button>

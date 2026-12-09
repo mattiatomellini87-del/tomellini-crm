@@ -176,7 +176,7 @@ def test_descrizione_essenziale_nella_riga_e_nel_pdf(sessione, preventivo, confi
         "Finestra alluminio AluK C77K\n"
         "L 1.200 × H 1.400 mm · 2 ante battente · Cerniere: A vista (AK PLUS) · Vetro: Doppio vetro Ug 1,0"
     )
-    assert v.righe[0].descrizione == cfg.descrizione  # la descrizione completa resta nella riga
+    assert v.righe[0].descrizione == breve  # dal 09/12/2026 la riga parte dal testo breve, modificabile
 
     righe_pdf = []
     monkeypatch.setattr(pdf, "genera", lambda dati: righe_pdf.extend(dati.righe) or b"%PDF")
@@ -189,6 +189,22 @@ def test_descrizione_essenziale_nella_riga_e_nel_pdf(sessione, preventivo, confi
     righe_pdf.clear()
     service.anteprima_pdf(sessione, preventivo.versione_corrente_id)
     assert righe_pdf[0].descrizione == "Finestra su misura"
+
+    # Righe salvate prima del 09/12/2026, con la descrizione completa: si mostra ancora il testo breve.
+    v = service.imposta_righe(sessione, preventivo.versione_corrente_id, [_riga(cfg.id, descrizione=cfg.descrizione)])
+    assert v.righe[0].descrizione_essenziale == breve
+
+
+def test_codice_e_unita_di_misura_modificabili(sessione, preventivo, configurazione):
+    cfg = configurazione()
+    v = service.imposta_righe(sessione, preventivo.versione_corrente_id, [_riga(cfg.id)])
+    assert (v.righe[0].codice, v.righe[0].unita_misura) == (cfg.codice, cfg.unita_misura)  # vuoti: dal Configuratore
+    v = service.imposta_righe(
+        sessione, preventivo.versione_corrente_id, [_riga(cfg.id, codice="F1", unita_misura="cad")]
+    )
+    r = v.righe[0]
+    assert (r.codice, r.unita_misura) == ("F1", "cad")
+    assert r.configurazione_id == cfg.id and r.prezzo_listino == cfg.prezzo_unitario_listino  # il listino resta fisso
 
 
 def test_modifica_misure_di_una_bozza(sessione, configurazione):
