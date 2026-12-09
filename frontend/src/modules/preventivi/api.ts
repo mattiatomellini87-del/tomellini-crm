@@ -50,6 +50,7 @@ export interface Configurazione {
   quantita: string;
   larghezza_mm: number;
   altezza_mm: number;
+  altezza_sopraluce_mm: number | null;
   prezzo_unitario_listino: string | null;
   prezzo_totale_listino: string | null;
   esito_tecnico: "da_controllare" | "ok" | "richiede_revisione" | "fuori_standard" | "validata_ufficio";
@@ -198,6 +199,14 @@ export const elencoConfigurazioni = (testo: string) =>
 export const leggiConfigurazione = (id: string) => chiamaApi<Configurazione>(`${B}/configurazioni/${id}`);
 export const leggiDisegno = (id: string) =>
   chiamaApi<{ configurazione_id: string; interno: string; esterno: string }>(`${B}/configurazioni/${id}/disegno`);
+export interface NuoveMisure {
+  larghezza_mm: number;
+  altezza_mm: number;
+  altezza_sopraluce_mm: number | null;
+}
+// "Modifica misure" (solo Ufficio e Amministratore): restituisce la configurazione aggiornata o la sua nuova versione.
+export const modificaMisure = (id: string, d: NuoveMisure) =>
+  chiamaApi<Configurazione>(`${B}/configurazioni/${id}/misure`, { metodo: "POST", corpo: d });
 export const duplicaConfigurazione = (id: string) => chiamaApi<Configurazione>(`${B}/configurazioni/${id}/duplica`, { metodo: "POST" });
 
 // Percorso guidato del Configuratore (spec 03, Allegato C.2): al salvataggio torna qui con ?configurazione=<id>.

@@ -30,6 +30,8 @@ import {
   duplicaConfigurazione,
   elencoConfigurazioni,
   leggiConfigurazione,
+  modificaMisure,
+  type NuoveMisure,
   leggiDisegno,
   puoConfigurare,
   salvaRighe,
@@ -190,6 +192,63 @@ function SceltaConfigurazione({ aperta, chiudi, scegli }: { aperta: boolean; chi
   );
 }
 
+/** "Modifica misure" di una riga prodotto: il Configuratore ricalcola prezzo, disegno e controlli. */
+function FinestraMisure({
+  configurazione,
+  chiudi,
+  conferma,
+  inCorso,
+}: {
+  configurazione: Configurazione | null;
+  chiudi: () => void;
+  conferma: (m: NuoveMisure) => void;
+  inCorso: boolean;
+}) {
+  const [m, setM] = useState<NuoveMisure>({ larghezza_mm: 0, altezza_mm: 0, altezza_sopraluce_mm: null });
+  useEffect(() => {
+    if (configurazione)
+      setM({
+        larghezza_mm: configurazione.larghezza_mm,
+        altezza_mm: configurazione.altezza_mm,
+        altezza_sopraluce_mm: configurazione.altezza_sopraluce_mm ?? null,
+      });
+  }, [configurazione]);
+  const valide = m.larghezza_mm > 0 && m.altezza_mm > 0;
+  return (
+    <Modal opened={!!configurazione} onClose={chiudi} title={`Modifica misure ${configurazione?.codice ?? ""}`}>
+      <Stack>
+        <Group grow>
+          <NumberInput label="Larghezza (mm)" min={1} thousandSeparator="." decimalSeparator="," allowDecimal={false} value={m.larghezza_mm} onChange={(v) => setM({ ...m, larghezza_mm: Number(v) || 0 })} />
+          <NumberInput label="Altezza (mm)" min={1} thousandSeparator="." decimalSeparator="," allowDecimal={false} value={m.altezza_mm} onChange={(v) => setM({ ...m, altezza_mm: Number(v) || 0 })} />
+        </Group>
+        {configurazione?.altezza_sopraluce_mm ? (
+          <NumberInput
+            label="Altezza sopraluce/sottoluce (mm)"
+            min={1}
+            thousandSeparator="."
+            decimalSeparator=","
+            allowDecimal={false}
+            value={m.altezza_sopraluce_mm ?? ""}
+            onChange={(v) => setM({ ...m, altezza_sopraluce_mm: Number(v) || null })}
+          />
+        ) : null}
+        <Text size="xs" c="dimmed">
+          Prezzo di listino, disegno e controlli si ricalcolano; lo sconto resta. Se il prodotto era già in un preventivo inviato si crea una
+          nuova versione e la vecchia non cambia.
+        </Text>
+        <Group justify="flex-end">
+          <Button variant="default" onClick={chiudi}>
+            Annulla
+          </Button>
+          <Button disabled={!valide} loading={inCorso} onClick={() => conferma(m)}>
+            Applica
+          </Button>
+        </Group>
+      </Stack>
+    </Modal>
+  );
+}
+
 /** Prodotto del Configuratore: testo essenziale, la descrizione completa si apre a richiesta. */
 function TestoEssenziale({ breve, children }: { breve: string; children: ReactNode }) {
   const [aperto, setAperto] = useState(false);
@@ -277,8 +336,8 @@ export function Righe({ versione, modificabile }: { versione: Versione; modifica
 
   const salva = useMutation({
     mutationFn: (da?: DatiRiga[]) => salvaRighe(versione.id, da ?? righe),
-    onSuccess: (_r, da) => {
-      avvisaOk(da ? "Riga tolta, totali ricalcolati" : "Righe salvate, totali ricalcolati");
+    onSuccess: () => {
+      avvisaOk("Righe salvate, totali ricalcolati");
       qc.invalidateQueries({ queryKey: ["preventivi"] });
     },
     onError: avvisaErrore,
@@ -301,6 +360,37 @@ export function Righe({ versione, modificabile }: { versione: Versione; modifica
     setModificate(true);
     salva.mutate(nuove);
   };
+  // Elimina riga con conferma; per i prodotti la configurazione resta salvata nel Configuratore.
+  const [daEliminare, setDaEliminare] = useState<number | null>(null);
+  // "Modifica misure": indice della riga prodotto aperta nella finestra.
+  const [misureDi, setMisureDi] = useState<number | null>(null);
+  const cambiaMisure = useMutation({
+    mutationFn: ({ i, m }: { i: number; m: NuoveMisure }) => modificaMisure(righe[i].configurazione_id!, m).then((c) => ({ i, c })),
+    onSuccess: ({ i, c }) => {
+      const r = righe[i];
+      const vecchia = r.configurazione_id ? configurazioni[r.configurazione_id] : undefined;
+      // La descrizione segue le nuove misure, salvo che l'ufficio l'abbia riscritta a mano.
+      const riscritta = !!vecchia && r.descrizione !== vecchia.descrizione;
+      setConfigurazioni((x) => ({ ...x, [c.id]: c }));
+      const nuove = righe.map((x, j) =>
+        j === i
+          ? {
+              ...x,
+              configurazione_id: c.id,
+              codice: c.codice,
+              descrizione: riscritta ? x.descrizione : c.descrizione,
+              prezzo_listino: numero(c.prezzo_unitario_listino),
+              prezzo_unitario: numero(c.prezzo_unitario_listino),
+            }
+          : x,
+      );
+      setMisureDi(null);
+      setRighe(nuove);
+      setModificate(true);
+      salva.mutate(nuove);
+    },
+    onError: avvisaErrore,
+  });
   const inserisciDopo = (i: number, r: DatiRiga) => {
     setRighe((attuali) => [...attuali.slice(0, i + 1), r, ...attuali.slice(i + 1)]);
     setModificate(true);
@@ -565,9 +655,14 @@ export function Righe({ versione, modificabile }: { versione: Versione; modifica
                 )}
               </Stack>
               <Stack gap={4} align="center">
-                <ActionIcon variant="subtle" color="gray" aria-label="Togli riga" disabled={salva.isPending} onClick={() => togli(i)}>
-                  ✕
-                </ActionIcon>
+                <Button size="compact-xs" variant="light" color="red" disabled={salva.isPending} onClick={() => setDaEliminare(i)}>
+                  Elimina
+                </Button>
+                {configura && r.tipo === "prodotto_configurato" && r.configurazione_id && (
+                  <Button size="compact-xs" variant="subtle" onClick={() => setMisureDi(i)}>
+                    Modifica misure
+                  </Button>
+                )}
                 <Button
                   size="compact-xs"
                   variant="subtle"
@@ -582,6 +677,33 @@ export function Righe({ versione, modificabile }: { versione: Versione; modifica
         ))}
       </Stack>
 
+      <FinestraMisure
+        configurazione={misureDi !== null && righe[misureDi]?.configurazione_id ? (configurazioni[righe[misureDi].configurazione_id!] ?? null) : null}
+        chiudi={() => setMisureDi(null)}
+        conferma={(m) => misureDi !== null && cambiaMisure.mutate({ i: misureDi, m })}
+        inCorso={cambiaMisure.isPending || salva.isPending}
+      />
+      <Modal opened={daEliminare !== null} onClose={() => setDaEliminare(null)} title="Eliminare la riga?">
+        <Text size="sm" mb="md">
+          {daEliminare !== null && righe[daEliminare]?.tipo === "prodotto_configurato"
+            ? "Il prodotto esce dal preventivo e i totali si ricalcolano. La configurazione resta salvata nel Configuratore."
+            : "La riga esce dal preventivo e i totali si ricalcolano."}
+        </Text>
+        <Group justify="flex-end">
+          <Button variant="default" onClick={() => setDaEliminare(null)}>
+            Annulla
+          </Button>
+          <Button
+            color="red"
+            onClick={() => {
+              if (daEliminare !== null) togli(daEliminare);
+              setDaEliminare(null);
+            }}
+          >
+            Elimina
+          </Button>
+        </Group>
+      </Modal>
       <SceltaConfigurazione aperta={scelta} chiudi={() => setScelta(false)} scegli={aggiungiConfigurazione} />
 
       <Group justify="space-between" mt="sm">

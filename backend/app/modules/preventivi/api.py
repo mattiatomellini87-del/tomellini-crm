@@ -30,6 +30,7 @@ from app.modules.preventivi.schemas import (
     ModificaPreventivo,
     ModificaTestoModello,
     ModificaVersione,
+    NuoveMisure,
     NuovoPreventivo,
     PreventivoDettaglio,
     PreventivoInfo,
@@ -121,6 +122,15 @@ def disegno_finestra(cfg_cnf_id: uuid.UUID, sessione: Sessione, _u: Operatore):
 def duplica_configurazione(cfg_cnf_id: uuid.UUID, sessione: Sessione, utente: Operatore):
     """"Duplica prodotto" su una riga: la copia ha una configurazione propria, modificabile senza toccare l'originale."""
     return _esegui(service.duplica_configurazione, sessione, cfg_cnf_id, utente.id)
+
+
+@router.post("/configurazioni/{cfg_cnf_id}/misure", response_model=ConfigurazionePrezzata)
+def modifica_misure(cfg_cnf_id: uuid.UUID, misure: NuoveMisure, sessione: Sessione, utente: Ufficio):
+    """"Modifica misure" su una riga prodotto. Solo Ufficio e Amministratore, come il Configuratore.
+
+    Restituisce la configurazione aggiornata (o la nuova versione, se era già in uso): la riga va salvata con questa.
+    """
+    return _esegui(service.modifica_misure, sessione, cfg_cnf_id, misure, utente.id)
 
 
 # ---------- Preventivi ----------

@@ -189,3 +189,35 @@ def test_descrizione_essenziale_nella_riga_e_nel_pdf(sessione, preventivo, confi
     righe_pdf.clear()
     service.anteprima_pdf(sessione, preventivo.versione_corrente_id)
     assert righe_pdf[0].descrizione == "Finestra su misura"
+
+
+def test_modifica_misure_di_una_bozza(sessione, configurazione):
+    from app.modules.preventivi.schemas import NuoveMisure
+
+    cfg = configurazione()
+    nuova = service.modifica_misure(sessione, cfg.id, NuoveMisure(larghezza_mm=1500, altezza_mm=1600))
+    assert nuova.id == cfg.id and nuova.versione == cfg.versione  # bozza: stessa configurazione
+    assert (nuova.larghezza_mm, nuova.altezza_mm) == (1500, 1600)
+    assert nuova.prezzo_unitario_listino > cfg.prezzo_unitario_listino
+    assert {(o.opzione_codice, o.valore_codice) for o in nuova.opzioni} == {(o.opzione_codice, o.valore_codice) for o in cfg.opzioni}
+
+
+def test_modifica_misure_di_un_prodotto_gia_inviato(sessione, preventivo, configurazione):
+    from app.modules.preventivi.schemas import NuoveMisure
+
+    cfg = configurazione()
+    service.imposta_righe(sessione, preventivo.versione_corrente_id, [_riga(cfg.id)])
+    service.invia(sessione, preventivo.versione_corrente_id, A_MANO)
+    nuova = service.modifica_misure(sessione, cfg.id, NuoveMisure(larghezza_mm=1000, altezza_mm=1200))
+    assert nuova.id != cfg.id and nuova.precedente_id == cfg.id and nuova.versione == cfg.versione + 1
+    assert configuratore.get_configurazione(sessione, cfg.id).larghezza_mm == 1200  # la vecchia non cambia
+
+
+def test_modifica_misure_oltre_i_limiti(sessione, configurazione):
+    from app.modules.preventivi.schemas import NuoveMisure
+
+    cfg = configurazione()
+    with pytest.raises(service.ErrorePreventivi):
+        service.modifica_misure(sessione, cfg.id, NuoveMisure(larghezza_mm=1200, altezza_mm=9000))
+    with pytest.raises(service.NonTrovato):
+        service.modifica_misure(sessione, uuid.uuid4(), NuoveMisure(larghezza_mm=1200, altezza_mm=1400))

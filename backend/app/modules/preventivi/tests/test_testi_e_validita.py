@@ -27,7 +27,9 @@ def test_testi_predefiniti_nella_nuova_versione(sessione, cliente):
     p = service.crea_preventivo(sessione, NuovoPreventivo(soggetto_id=cliente["id"]))
     v = p.versione_corrente
     assert v.pagamento == "50% anticipo, saldo a fine lavori"
-    assert v.condizioni.startswith("1. CONDIZIONI DI PAGAMENTO")
+    # Dal 09/12/2026 (migrazione 0003) il pagamento non è più tra le condizioni: si sceglie dal menu.
+    assert v.condizioni.startswith("1. TEMPI DI CONSEGNA")
+    assert "CONDIZIONI DI PAGAMENTO" not in v.condizioni and "12. CLAUSOLA DI RISERVA DI PROPRIETÀ" in v.condizioni
     assert "raccomandata A/R" in v.condizioni
     nomi = {t.nome for t in service.elenco_testi_modello(sessione, TipoTesto.PAGAMENTO)}
     assert "50% anticipo, saldo a fine lavori" in nomi
