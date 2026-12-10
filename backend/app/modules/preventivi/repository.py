@@ -34,6 +34,7 @@ def cerca(
     sessione: Session,
     testo: str | None,
     stato: str | None,
+    archiviati: bool | None,
     soggetto_id: uuid.UUID | None,
     agente_id: uuid.UUID | None,
     dal: date | None,
@@ -49,6 +50,10 @@ def cerca(
         q = q.where(Preventivo.pre_pre_stato == stato)
     else:  # i preventivi eliminati (archiviati) si vedono solo chiedendoli col filtro
         q = q.where(Preventivo.pre_pre_stato != "archiviato")
+    if archiviati is True:
+        q = q.where(Preventivo.pre_pre_archiviato_il.is_not(None))
+    elif archiviati is False:
+        q = q.where(Preventivo.pre_pre_archiviato_il.is_(None))
     if soggetto_id:
         q = q.where(Preventivo.pre_pre_ana_sog_id == soggetto_id)
     if agente_id:
@@ -59,6 +64,13 @@ def cerca(
         q = q.where(func.date(Preventivo.pre_pre_creato_il) <= al)
     q = q.order_by(Preventivo.pre_pre_anno.desc(), Preventivo.pre_pre_progressivo.desc()).limit(limite).offset(salta)
     return list(sessione.scalars(q))
+
+
+def numero_usato(sessione: Session, numero: str, escluso: uuid.UUID | None = None) -> bool:
+    q = select(Preventivo.pre_pre_id).where(func.lower(Preventivo.pre_pre_numero) == numero.lower())
+    if escluso is not None:
+        q = q.where(Preventivo.pre_pre_id != escluso)
+    return sessione.scalar(q.limit(1)) is not None
 
 
 def varianti_di(sessione: Session, preventivo_id: uuid.UUID) -> list[Preventivo]:

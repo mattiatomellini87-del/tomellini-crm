@@ -42,7 +42,7 @@ Un **preventivo** è la pratica (numero, cliente, agente). Ha una o più **versi
 | Colonna | Tipo | Note |
 |---|---|---|
 | `pre_pre_id` | uuid | chiave primaria |
-| `pre_pre_numero` | testo | es. `2026/0001`, unico |
+| `pre_pre_numero` | testo | es. `2026/0001`, unico (anche senza distinguere maiuscole); dal 10/12/2026 si può scrivere a mano |
 | `pre_pre_anno` | intero | anno della numerazione |
 | `pre_pre_progressivo` | intero | progressivo nell'anno |
 | `pre_pre_ana_sog_id` | uuid | cliente (Anagrafiche), senza foreign key |
@@ -55,6 +55,7 @@ Un **preventivo** è la pratica (numero, cliente, agente). Ha una o più **versi
 | `pre_pre_corrente_pre_ver_id` | uuid | versione in vigore |
 | `pre_pre_note_interne` | testo | non vanno nel PDF |
 | `pre_pre_variante_di_pre_pre_id` | uuid | facoltativo: preventivo originale di cui questo è una variante in corso d'opera |
+| `pre_pre_archiviato_il` | timestamptz | aggiunta 10/12/2026: quando il preventivo è stato messo in archivio; vuota se non è in archivio |
 
 ### preventivi.versioni — prefisso `pre_ver_`
 | Colonna | Tipo | Note |
@@ -154,6 +155,8 @@ Testi standard da scegliere quando si prepara una versione. Il testo scelto vien
 ### 4.1 Creazione
 - Da elenco o dalla scheda del cliente in Anagrafiche: "Nuovo preventivo".
 - Il numero si assegna al primo salvataggio (`anno/progressivo`, riparte ogni anno).
+- **Numero manuale** (10/12/2026): alla creazione si può scrivere il numero a mano; vuoto, resta automatico. Si può cambiare dalla scheda finché il preventivo è in bozza. Deve essere unico: se è già usato da un altro preventivo il CRM lo rifiuta. Il progressivo automatico continua a contare anche quando si scrive il numero a mano.
+- **Archivio** (10/12/2026), diverso da "Elimina": "Archivia" mette da parte il preventivo, in qualsiasi stato (anche firmato), che tiene il suo stato. Esce dall'elenco e si ritrova col filtro "Archiviati"; resta nell'elenco della scheda del cliente. Mentre è in archivio non si modifica, non si invia e non partono promemoria al cliente: "Ripristina" lo rimette negli elenchi. "Elimina" resta l'eliminazione logica di prima (stato archiviato, firmati esclusi).
 - **Variante in corso d'opera:** su un preventivo firmato c'è il pulsante "Nuova variante". Crea un nuovo preventivo, con numero proprio, per lo stesso cliente e indirizzo del lavoro, con `pre_pre_variante_di_pre_pre_id` = il preventivo originale. Si prepara, invia e firma come ogni altro preventivo. La scheda dell'originale mostra l'elenco delle sue varianti; la scheda della variante mostra il collegamento all'originale.
 - L'agente si propone in automatico dall'agente del cliente (`agenti.service`), modificabile.
 
@@ -332,6 +335,7 @@ Costanti in `core.events`, pubblicati da Integrazioni per conto del Core. Preven
 - 10/12/2026 — Prodotti divisi in voci (serramento e ogni accessorio scelto) con prezzi scorporati; per ogni voce costo materiale, ore officina e ore montaggio con stime di partenza modificabili, manodopera 35 €/h, costi generali 10%, utile 20% e margine. Costi visibili solo ad Amministratore e Ufficio (scelta di Mattia); nel PDF solo i prezzi. Vedi §4.2-quater.
 - 10/12/2026 — Su richiesta di Mattia tolti dai preventivi costo materiale, ore officina, ore montaggio, costi generali 10%, utile 20% e margine (gestionale, API e calcoli). Restano le voci separate con i prezzi scorporati. Le colonne `pre_rig_costo_materiale`, `pre_rig_ore_officina`, `pre_rig_ore_montaggio`, `pre_rig_costi_stimati` sono DEPRECATE: restano nel database e non si scrivono più.
 - 10/12/2026 — Mattia ha richiesto di nuovo, per ogni voce, costo materiale, ore officina e ore cantiere con stime di partenza (senza generali, utile e margine): le quattro colonne tornano in uso. Pulsante "Dividi in voci" per le righe prodotto salvate prima delle voci separate. Vedi §4.2-quater.
+- 10/12/2026 — Numero del preventivo scrivibile a mano (unico, cambiabile in bozza) e archivio separato da "Elimina" con "Ripristina" e filtro "Archiviati" (scelta di Mattia). Colonna `pre_pre_archiviato_il` (migrazione 0005). Vedi §4.1.
 
 ## 9. Domande aperte
 

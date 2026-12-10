@@ -125,6 +125,7 @@ export interface Preventivo {
   totale: string | null;
   note_interne: string | null;
   variante_di_id: string | null;
+  archiviato_il: string | null; // in archivio (diverso da Eliminato), spec 04 §4.1
   creato_il: string;
 }
 
@@ -152,6 +153,7 @@ export interface Destinatario {
 export interface FiltriPreventivi extends Parametri {
   testo?: string;
   stato?: StatoPreventivo | null;
+  archiviati?: boolean; // true: solo quelli in archivio
   soggetto_id?: string | null;
   limite?: number;
   salta?: number;
@@ -178,11 +180,13 @@ const B = "/api/preventivi";
 
 export const elencoPreventivi = (f: FiltriPreventivi) => chiamaApi<Preventivo[]>(B, { parametri: f });
 export const leggiPreventivo = (id: string) => chiamaApi<PreventivoDettaglio>(`${B}/${id}`);
-export const creaPreventivo = (d: { soggetto_id: string; referente_id: string | null; indirizzo_id: string | null; oggetto: string | null; note_interne: string | null }) =>
+export const creaPreventivo = (d: { numero?: string | null; soggetto_id: string; referente_id: string | null; indirizzo_id: string | null; oggetto: string | null; note_interne: string | null }) =>
   chiamaApi<PreventivoDettaglio>(B, { corpo: d });
-export const modificaPreventivo = (id: string, d: { referente_id?: string | null; indirizzo_id?: string | null; oggetto?: string | null; note_interne?: string | null }) =>
+export const modificaPreventivo = (id: string, d: { numero?: string | null; referente_id?: string | null; indirizzo_id?: string | null; oggetto?: string | null; note_interne?: string | null }) =>
   chiamaApi<PreventivoDettaglio>(`${B}/${id}`, { metodo: "PATCH", corpo: d });
 export const archiviaPreventivo = (id: string) => chiamaApi<PreventivoDettaglio>(`${B}/${id}/archivia`, { metodo: "POST" });
+export const mettiInArchivio = (id: string) => chiamaApi<PreventivoDettaglio>(`${B}/${id}/metti-in-archivio`, { metodo: "POST" });
+export const ripristinaPreventivo = (id: string) => chiamaApi<PreventivoDettaglio>(`${B}/${id}/ripristina`, { metodo: "POST" });
 export const nuovaVersione = (id: string) => chiamaApi<PreventivoDettaglio>(`${B}/${id}/nuova-versione`, { metodo: "POST" });
 export const nuovaVariante = (id: string) => chiamaApi<PreventivoDettaglio>(`${B}/${id}/variante`, { metodo: "POST" });
 

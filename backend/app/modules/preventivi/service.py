@@ -151,7 +151,19 @@ def _controlla_modificabile(p: Preventivo) -> None:
     if p.pre_pre_stato == StatoPreventivo.FIRMATO:
         raise ErrorePreventivi("Il preventivo è firmato e non si modifica più")
     if p.pre_pre_stato == StatoPreventivo.ARCHIVIATO:
-        raise ErrorePreventivi("Il preventivo è archiviato")
+        raise ErrorePreventivi("Il preventivo è eliminato")
+    if p.pre_pre_archiviato_il is not None:
+        raise ErrorePreventivi("Il preventivo è in archivio: ripristinalo per modificarlo")
+
+
+def _numero_manuale(sessione: Session, numero: str | None, escluso: uuid.UUID | None = None) -> str | None:
+    """Numero scritto a mano (10/12/2026): unico tra tutti i preventivi, maiuscole e minuscole comprese."""
+    numero = (numero or "").strip()
+    if not numero:
+        return None
+    if repository.numero_usato(sessione, numero, escluso):
+        raise ErrorePreventivi(f"Il numero {numero} è già usato da un altro preventivo")
+    return numero
 
 
 def _controlla_bozza(v: Versione) -> None:
@@ -308,6 +320,7 @@ def _info_preventivo(sessione: Session, p: Preventivo) -> PreventivoInfo:
         totale=corrente.pre_ver_totale if corrente else None,
         note_interne=p.pre_pre_note_interne,
         variante_di_id=p.pre_pre_variante_di_pre_pre_id,
+        archiviato_il=p.pre_pre_archiviato_il,
         creato_il=p.pre_pre_creato_il,
         modificato_il=p.pre_pre_modificato_il,
     )
@@ -458,7 +471,7 @@ def modifica_misure(
 def cerca_preventivi(sessione: Session, filtri: FiltriPreventivi | None = None) -> list[PreventivoInfo]:
     f = filtri or FiltriPreventivi()
     trovati = repository.cerca(
-        sessione, f.testo, f.stato.value if f.stato else None, f.soggetto_id, f.agente_id, f.dal, f.al,
+        sessione, f.testo, f.stato.value if f.stato else None, f.archiviati, f.soggetto_id, f.agente_id, f.dal, f.al,
         f.limite, f.salta,
     )
     return [_info_preventivo(sessione, p) for p in trovati]
@@ -466,7 +479,7 @@ def cerca_preventivi(sessione: Session, filtri: FiltriPreventivi | None = None) 
 
 def elenca_preventivi_soggetto(sessione: Session, soggetto_id: uuid.UUID) -> list[PreventivoInfo]:
     """Per la scheda del cliente in Anagrafiche."""
-    return cerca_preventivi(sessione, FiltriPreventivi(soggetto_id=soggetto_id, limite=500))
+    return cerca_preventivi(sessione, FiltriPreventivi(soggetto_id=soggetto_id, archiviati=None, limite=500))
 
 
 # =====================================================================
@@ -504,9 +517,13 @@ def crea_preventivo(
     _controlla_cliente(sessione, dati.soggetto_id, dati.referente_id, dati.indirizzo_id)
     anno = _oggi().year
     progressivo = repository.prossimo_progressivo(sessione, anno)
+    manuale = _numero_manuale(sessione, dati.numero)
+    automatico = f"{anno}/{progressivo:04d}"
+    if manuale is None and repository.numero_usato(sessione, automatico):
+        raise ErrorePreventivi(f"Il numero {automatico} è già usato a mano: scrivi un numero")
     p = Preventivo(
         pre_pre_id=uuid.uuid4(),
-        pre_pre_numero=f"{anno}/{progressivo:04d}",
+        pre_pre_numero=manuale or automatico,
         pre_pre_anno=anno,
         pre_pre_progressivo=progressivo,
         pre_pre_ana_sog_id=dati.soggetto_id,
@@ -547,11 +564,18 @@ def modifica_preventivo(
     p = _preventivo(sessione, preventivo_id, per_modifica=True)
     _controlla_modificabile(p)
     cambi = dati.model_dump(exclude_unset=True)
+    if "numero" in cambi:
+        nuovo = (cambi.pop("numero") or "").strip()
+        if nuovo and nuovo != p.pre_pre_numero:
+            if p.pre_pre_stato != StatoPreventivo.BOZZA:
+                raise ErrorePreventivi("Il numero si cambia solo finché il preventivo è in bozza")
+            cambi["numero"] = _numero_manuale(sessione, nuovo, p.pre_pre_id)
     _controlla_cliente(
         sessione, p.pre_pre_ana_sog_id, cambi.get("referente_id"), cambi.get("indirizzo_id")
     )
     prima = _valori(p)
     colonne = {
+        "numero": "pre_pre_numero",
         "referente_id": "pre_pre_ana_ref_id",
         "indirizzo_id": "pre_pre_ana_ind_id",
         "agente_id": "pre_pre_age_age_id",
@@ -636,6 +660,35 @@ def archivia_preventivo(sessione: Session, preventivo_id: uuid.UUID, utente_id: 
     p.pre_pre_modificato_da = utente_id
     sessione.flush()
     _audit(sessione, "preventivi", p.pre_pre_id, AzioneAudit.ARCHIVIA, prima, _valori(p), utente_id)
+    return get_preventivo(sessione, p.pre_pre_id)
+
+
+def metti_in_archivio(sessione: Session, preventivo_id: uuid.UUID, utente_id: uuid.UUID | None = None) -> PreventivoDettaglio:
+    """Archivio (10/12/2026): il preventivo esce dagli elenchi ma tiene il suo stato, anche firmato; si ripristina."""
+    p = _preventivo(sessione, preventivo_id, per_modifica=True)
+    if p.pre_pre_stato == StatoPreventivo.ARCHIVIATO:
+        raise ErrorePreventivi("Il preventivo è eliminato")
+    if p.pre_pre_archiviato_il is not None:
+        raise ErrorePreventivi("Il preventivo è già in archivio")
+    prima = _valori(p)
+    p.pre_pre_archiviato_il = _adesso()
+    p.pre_pre_modificato_da = utente_id
+    sessione.flush()
+    _audit(sessione, "preventivi", p.pre_pre_id, AzioneAudit.MODIFICA, prima, _valori(p), utente_id)
+    return get_preventivo(sessione, p.pre_pre_id)
+
+
+def ripristina_da_archivio(
+    sessione: Session, preventivo_id: uuid.UUID, utente_id: uuid.UUID | None = None
+) -> PreventivoDettaglio:
+    p = _preventivo(sessione, preventivo_id, per_modifica=True)
+    if p.pre_pre_archiviato_il is None:
+        raise ErrorePreventivi("Il preventivo non è in archivio")
+    prima = _valori(p)
+    p.pre_pre_archiviato_il = None
+    p.pre_pre_modificato_da = utente_id
+    sessione.flush()
+    _audit(sessione, "preventivi", p.pre_pre_id, AzioneAudit.MODIFICA, prima, _valori(p), utente_id)
     return get_preventivo(sessione, p.pre_pre_id)
 
 
@@ -1411,6 +1464,8 @@ def controlla_scadenze(sessione: Session) -> None:
     for v in repository.versioni_da_ricordare(sessione, oggi, oggi + timedelta(days=GIORNI_PROMEMORIA)):
         p = _preventivo(sessione, v.pre_ver_pre_pre_id)
         if p.pre_pre_corrente_pre_ver_id != v.pre_ver_id or p.pre_pre_stato != StatoPreventivo.INVIATO:
+            continue
+        if p.pre_pre_archiviato_il is not None:  # in archivio: niente promemoria al cliente
             continue
         destinatari = []
         for i in repository.invii_di(sessione, v.pre_ver_id):
