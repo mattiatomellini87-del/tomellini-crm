@@ -34,6 +34,7 @@ import {
   type NuoveMisure,
   leggiDisegno,
   puoConfigurare,
+  vedeCosti,
   vociConfigurazione,
   salvaRighe,
   type Configurazione,
@@ -62,7 +63,7 @@ const delProdotto = (r: DatiRiga, ids: (string | null | undefined)[]) =>
   (r.tipo === "prodotto_configurato" || r.tipo === "voce_prodotto") && !!r.configurazione_id && ids.includes(r.configurazione_id);
 
 /** Inserisce o aggiorna le righe di un prodotto del Configuratore (spec 04 §4.2-quater): titolo di sezione,
- *  serramento e una voce per ogni accessorio scelto, con prezzi scorporati dal backend.
+ *  serramento e una voce per ogni accessorio scelto, con prezzi scorporati e stime di costo dal backend.
  *  Stessa configurazione o sua nuova versione: le sue righe si rifanno al nuovo listino (IVA e sconto restano). */
 async function conProdotto(righe: DatiRiga[], c: Configurazione): Promise<DatiRiga[]> {
   const nuove = await vociConfigurazione(c.id);
@@ -81,6 +82,27 @@ async function conProdotto(righe: DatiRiga[], c: Configurazione): Promise<DatiRi
   const resto = righe.filter((r) => !delProdotto(r, ids));
   const dove = righe.slice(0, i).filter((r) => !delProdotto(r, ids)).length;
   return [...resto.slice(0, dove), ...tenute, ...resto.slice(dove)];
+}
+
+/** Costo materiale e ore di una riga, per unità (solo Amministratore e Ufficio, spec 04 §4.2-quater). */
+function CostiRiga({ r }: { r: DatiRiga }) {
+  const m = numero(r.costo_materiale ?? null);
+  const o = numero(r.ore_officina ?? null);
+  const c = numero(r.ore_montaggio ?? null);
+  if (m === null && o === null && c === null) return null;
+  const ore = (x: number | null) => (x ?? 0).toLocaleString("it-IT");
+  return (
+    <Group gap="xs" wrap="wrap">
+      {r.costi_stimati && (
+        <Badge size="xs" variant="light" color="gray" title="Costo e ore sono la stima automatica: correggili con i dati veri">
+          stima
+        </Badge>
+      )}
+      <Text size="xs" c="dimmed">
+        Costo materiale {formattaEuro(m ?? 0)} · Ore officina {ore(o)} · Ore cantiere {ore(c)}
+      </Text>
+    </Group>
+  );
 }
 
 // Il disegno arriva come testo SVG dal backend: si mostra come immagine (nessuno script viene eseguito).
@@ -299,6 +321,10 @@ const datiDi = (r: DatiRiga & { descrizione_essenziale?: string | null; configur
   valore_bene_significativo: numero(r.valore_bene_significativo),
   configurazione_id: r.configurazione_id ?? null,
   voce: r.voce ?? null,
+  costo_materiale: numero(r.costo_materiale ?? null),
+  ore_officina: numero(r.ore_officina ?? null),
+  ore_montaggio: numero(r.ore_montaggio ?? null),
+  costi_stimati: r.costi_stimati ?? false,
 });
 
 const num = (v: string | number) => (v === "" ? null : Number(v));
@@ -309,6 +335,7 @@ export function Righe({ versione, modificabile }: { versione: Versione; modifica
   const naviga = useNavigate();
   const utente = useUtente();
   const configura = puoConfigurare(utente.ruolo);
+  const costi = vedeCosti(utente.ruolo);
   const [parametri, setParametri] = useSearchParams();
   const [righe, setRighe] = useState<DatiRiga[]>(() => versione.righe.map(datiDi));
   const [modificate, setModificate] = useState(false);
@@ -423,6 +450,16 @@ export function Righe({ versione, modificabile }: { versione: Versione; modifica
     },
     onError: avvisaErrore,
   });
+  // Righe prodotto salvate prima delle voci separate (10/12/2026): "Dividi in voci" le rifà come serramento più voci.
+  const dividi = useMutation({
+    mutationFn: async (i: number) => conProdotto(righe, await leggiConfigurazione(righe[i].configurazione_id!)),
+    onSuccess: (nuove) => {
+      setRighe(nuove);
+      setModificate(true);
+      salva.mutate(nuove);
+    },
+    onError: avvisaErrore,
+  });
   const duplica = (i: number) =>
     righe[i].tipo === "prodotto_configurato" && righe[i].configurazione_id ? duplicaProdotto.mutate(i) : inserisciDopo(i, { ...righe[i] });
   const aggiungiConfigurazione = (c: Configurazione) => {
@@ -484,6 +521,7 @@ export function Righe({ versione, modificabile }: { versione: Versione; modifica
                           </Text>
                         )}
                         {r.descrizione_essenziale ? <TestoEssenziale breve={r.descrizione_essenziale}>{r.descrizione}</TestoEssenziale> : r.descrizione}
+                        {costi && <CostiRiga r={r} />}
                       </div>
                     </Group>
                   </Table.Td>
@@ -680,6 +718,46 @@ export function Righe({ versione, modificabile }: { versione: Versione; modifica
                     {r.regime_iva === "mista_10_22" && <Checkbox label="Bene significativo" checked readOnly />}
                   </Group>
                 )}
+                {costi && (r.tipo === "libera" || r.tipo === "prodotto_configurato" || r.tipo === "voce_prodotto") && (
+                  <Stack gap={4}>
+                    <Group gap="xs" align="flex-end">
+                      <NumberInput
+                        label="Costo materiale"
+                        w={130}
+                        min={0}
+                        decimalScale={2}
+                        decimalSeparator=","
+                        thousandSeparator="."
+                        prefix="€ "
+                        value={r.costo_materiale ?? ""}
+                        onChange={(v) => cambia(i, { costo_materiale: num(v), costi_stimati: false })}
+                      />
+                      <NumberInput
+                        label="Ore officina"
+                        w={100}
+                        min={0}
+                        decimalScale={2}
+                        decimalSeparator=","
+                        value={r.ore_officina ?? ""}
+                        onChange={(v) => cambia(i, { ore_officina: num(v), costi_stimati: false })}
+                      />
+                      <NumberInput
+                        label="Ore cantiere"
+                        w={110}
+                        min={0}
+                        decimalScale={2}
+                        decimalSeparator=","
+                        value={r.ore_montaggio ?? ""}
+                        onChange={(v) => cambia(i, { ore_montaggio: num(v), costi_stimati: false })}
+                      />
+                    </Group>
+                    {r.costi_stimati && (
+                      <Badge size="xs" variant="light" color="gray" title="Costo e ore sono la stima automatica: correggili con i dati veri">
+                        stima
+                      </Badge>
+                    )}
+                  </Stack>
+                )}
               </Stack>
               <Stack gap={4} align="center">
                 <Button size="compact-xs" variant="light" color="red" disabled={salva.isPending} onClick={() => setDaEliminare(i)}>
@@ -688,6 +766,17 @@ export function Righe({ versione, modificabile }: { versione: Versione; modifica
                 {r.tipo === "prodotto_configurato" && r.configurazione_id && (
                   <Button size="compact-xs" variant="subtle" onClick={() => setMisureDi(i)}>
                     Modifica misure
+                  </Button>
+                )}
+                {r.tipo === "prodotto_configurato" && r.configurazione_id && !r.voce && (
+                  <Button
+                    size="compact-xs"
+                    variant="light"
+                    loading={dividi.isPending && dividi.variables === i}
+                    disabled={salva.isPending}
+                    onClick={() => dividi.mutate(i)}
+                  >
+                    Dividi in voci
                   </Button>
                 )}
                 <Button

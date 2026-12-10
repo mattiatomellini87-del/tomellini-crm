@@ -27,8 +27,13 @@ export interface DatiRiga {
   bene_significativo: boolean;
   valore_bene_significativo: Importo | null;
   configurazione_id: string | null; // prodotto_configurato e sue voci (voce_prodotto)
-  // Voci separate (spec 04 §4.2-quater). voce: "SERRAMENTO" o codice dell'opzione.
+  // Voci separate e costi (spec 04 §4.2-quater). voce: "SERRAMENTO" o codice dell'opzione. Costi e ore per unità:
+  // li ricevono solo Amministratore e Ufficio.
   voce?: string | null;
+  costo_materiale?: Importo | null;
+  ore_officina?: Importo | null;
+  ore_montaggio?: Importo | null;
+  costi_stimati?: boolean;
 }
 
 export interface Riga extends DatiRiga {
@@ -220,7 +225,9 @@ export const apriNelConfiguratore = (cfgId: string, preventivoId: string, versio
   `/configuratore/configurazioni/${cfgId}?ritorno=${ritornoDa(preventivoId, versioneId)}`;
 // Le schermate del Configuratore sono solo per Ufficio e Amministratore (spec 03).
 export const puoConfigurare = (r: Ruolo) => r === "amministratore" || r === "ufficio";
-// Righe di un prodotto da aggiungere: serramento e voci separate, con prezzi scorporati.
+// Costo materiale e ore delle righe: solo Amministratore e Ufficio (scelta di Mattia, 10/12/2026).
+export const vedeCosti = (r: Ruolo) => r === "amministratore" || r === "ufficio";
+// Righe di un prodotto da aggiungere: serramento e voci separate, con prezzi scorporati e stime.
 export const vociConfigurazione = (id: string) => chiamaApi<DatiRiga[]>(`${B}/configurazioni/${id}/voci`);
 
 export const testiModello = (tipo?: TipoTesto) => chiamaApi<TestoModello[]>(`${B}/testi-modello`, { parametri: { tipo } });
