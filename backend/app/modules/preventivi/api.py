@@ -35,6 +35,7 @@ from app.modules.preventivi.schemas import (
     PreventivoDettaglio,
     PreventivoInfo,
     RichiestaInvio,
+    RigaInfo,
     TestoModelloInfo,
     TipoTesto,
     VersioneInfo,
@@ -45,6 +46,31 @@ router = APIRouter(prefix="/api/preventivi", tags=["preventivi"])
 Sessione = Annotated[Session, Depends(get_sessione)]
 Operatore = Annotated[UtenteInfo, Depends(richiede_ruolo(Ruolo.UFFICIO, Ruolo.AGENTE))]
 Ufficio = Annotated[UtenteInfo, Depends(richiede_ruolo(Ruolo.UFFICIO))]
+
+
+def _vede_costi(utente: UtenteInfo) -> bool:
+    """Costi, ore e margini delle righe: solo Amministratore e Ufficio (specifica 04, §4.2-quater)."""
+    return utente.ruolo in (Ruolo.AMMINISTRATORE, Ruolo.UFFICIO)
+
+
+_CAMPI_COSTI = {"costo_materiale": None, "ore_officina": None, "ore_montaggio": None, "costi_stimati": False}
+
+
+def _senza_costi(risultato, utente: UtenteInfo):
+    """Toglie costi, ore e margini dalle righe per chi non li deve vedere (Agenti)."""
+    if _vede_costi(utente):
+        return risultato
+    if isinstance(risultato, list):
+        return [_senza_costi(x, utente) for x in risultato]
+    if isinstance(risultato, RigaInfo):
+        return risultato.model_copy(update={**_CAMPI_COSTI, "conti": None})
+    if isinstance(risultato, DatiRiga):
+        return risultato.model_copy(update=_CAMPI_COSTI)
+    if isinstance(risultato, VersioneInfo):
+        return risultato.model_copy(update={"righe": _senza_costi(risultato.righe, utente)})
+    if isinstance(risultato, PreventivoDettaglio) and risultato.versione_corrente is not None:
+        return risultato.model_copy(update={"versione_corrente": _senza_costi(risultato.versione_corrente, utente)})
+    return risultato
 
 
 def _esegui(funzione, *args, **kwargs):
@@ -133,6 +159,12 @@ def modifica_misure(cfg_cnf_id: uuid.UUID, misure: NuoveMisure, sessione: Sessio
     return _esegui(service.modifica_misure, sessione, cfg_cnf_id, misure, utente.id)
 
 
+@router.get("/configurazioni/{cfg_cnf_id}/voci", response_model=list[DatiRiga])
+def voci_configurazione(cfg_cnf_id: uuid.UUID, sessione: Sessione, utente: Operatore):
+    """Righe di un prodotto da aggiungere: serramento e voci separate con prezzi scorporati e stime (§4.2-quater)."""
+    return _senza_costi(_esegui(service.voci_configurazione, sessione, cfg_cnf_id), utente)
+
+
 # ---------- Preventivi ----------
 
 
@@ -143,7 +175,7 @@ def elenco(sessione: Sessione, _u: Operatore, filtri: Annotated[FiltriPreventivi
 
 @router.post("", response_model=PreventivoDettaglio, status_code=status.HTTP_201_CREATED)
 def nuovo(dati: NuovoPreventivo, sessione: Sessione, utente: Operatore):
-    return _esegui(service.crea_preventivo, sessione, dati, utente.id)
+    return _senza_costi(_esegui(service.crea_preventivo, sessione, dati, utente.id), utente)
 
 
 @router.get("/soggetti/{soggetto_id}", response_model=list[PreventivoInfo])
@@ -152,46 +184,49 @@ def preventivi_del_soggetto(soggetto_id: uuid.UUID, sessione: Sessione, _u: Oper
 
 
 @router.get("/{preventivo_id}", response_model=PreventivoDettaglio)
-def dettaglio(preventivo_id: uuid.UUID, sessione: Sessione, _u: Operatore):
-    return _trovato(service.get_preventivo(sessione, preventivo_id), "Preventivo non trovato")
+def dettaglio(preventivo_id: uuid.UUID, sessione: Sessione, utente: Operatore):
+    return _senza_costi(_trovato(service.get_preventivo(sessione, preventivo_id), "Preventivo non trovato"), utente)
 
 
 @router.patch("/{preventivo_id}", response_model=PreventivoDettaglio)
 def modifica(preventivo_id: uuid.UUID, dati: ModificaPreventivo, sessione: Sessione, utente: Operatore):
-    return _esegui(service.modifica_preventivo, sessione, preventivo_id, dati, utente.id)
+    return _senza_costi(_esegui(service.modifica_preventivo, sessione, preventivo_id, dati, utente.id), utente)
 
 
 @router.post("/{preventivo_id}/archivia", response_model=PreventivoDettaglio)
 def archivia(preventivo_id: uuid.UUID, sessione: Sessione, utente: Operatore):
-    return _esegui(service.archivia_preventivo, sessione, preventivo_id, utente.id)
+    return _senza_costi(_esegui(service.archivia_preventivo, sessione, preventivo_id, utente.id), utente)
 
 
 @router.post("/{preventivo_id}/nuova-versione", response_model=PreventivoDettaglio)
 def nuova_versione(preventivo_id: uuid.UUID, sessione: Sessione, utente: Operatore):
-    return _esegui(service.nuova_versione, sessione, preventivo_id, utente.id)
+    return _senza_costi(_esegui(service.nuova_versione, sessione, preventivo_id, utente.id), utente)
 
 
 @router.post("/{preventivo_id}/variante", response_model=PreventivoDettaglio, status_code=status.HTTP_201_CREATED)
 def variante(preventivo_id: uuid.UUID, sessione: Sessione, utente: Operatore):
-    return _esegui(service.nuova_variante, sessione, preventivo_id, utente.id)
+    return _senza_costi(_esegui(service.nuova_variante, sessione, preventivo_id, utente.id), utente)
 
 
 # ---------- Versioni ----------
 
 
 @router.get("/versioni/{versione_id}", response_model=VersioneInfo)
-def versione(versione_id: uuid.UUID, sessione: Sessione, _u: Operatore):
-    return _trovato(service.get_versione(sessione, versione_id), "Versione non trovata")
+def versione(versione_id: uuid.UUID, sessione: Sessione, utente: Operatore):
+    return _senza_costi(_trovato(service.get_versione(sessione, versione_id), "Versione non trovata"), utente)
 
 
 @router.patch("/versioni/{versione_id}", response_model=VersioneInfo)
 def modifica_versione(versione_id: uuid.UUID, dati: ModificaVersione, sessione: Sessione, utente: Operatore):
-    return _esegui(service.modifica_versione, sessione, versione_id, dati, utente.id, deroga_sconto=_deroga(utente))
+    return _senza_costi(_esegui(service.modifica_versione, sessione, versione_id, dati, utente.id, deroga_sconto=_deroga(utente)), utente)
 
 
 @router.put("/versioni/{versione_id}/righe", response_model=VersioneInfo)
 def righe(versione_id: uuid.UUID, dati: list[DatiRiga], sessione: Sessione, utente: Operatore):
-    return _esegui(service.imposta_righe, sessione, versione_id, dati, utente.id, deroga_sconto=_deroga(utente))
+    return _senza_costi(_esegui(
+        service.imposta_righe, sessione, versione_id, dati, utente.id,
+        deroga_sconto=_deroga(utente), vede_costi=_vede_costi(utente),
+    ), utente)
 
 
 @router.get("/versioni/{versione_id}/anteprima-pdf")
@@ -206,7 +241,7 @@ def anteprima_pdf(versione_id: uuid.UUID, sessione: Sessione, _u: Operatore) -> 
 
 @router.post("/versioni/{versione_id}/invia", response_model=VersioneInfo)
 def invia(versione_id: uuid.UUID, dati: RichiestaInvio, sessione: Sessione, utente: Operatore):
-    return _esegui(service.invia, sessione, versione_id, dati, utente.id)
+    return _senza_costi(_esegui(service.invia, sessione, versione_id, dati, utente.id), utente)
 
 
 @router.post("/versioni/{versione_id}/accettazione", response_model=VersioneInfo)
@@ -233,4 +268,4 @@ def accettazione(
     )
     contenuto = file.file.read() if file is not None else None
     nome = file.filename if file is not None else None
-    return _esegui(service.registra_accettazione, sessione, versione_id, dati, contenuto or None, nome, utente.id)
+    return _senza_costi(_esegui(service.registra_accettazione, sessione, versione_id, dati, contenuto or None, nome, utente.id), utente)

@@ -131,6 +131,12 @@ class Riga(Base):
     pre_rig_bene_significativo: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     pre_rig_valore_bene_significativo: Mapped[Decimal | None] = _importo()
     pre_rig_totale: Mapped[Decimal | None] = _importo()
+    # Voci separate, costi e margini (specifica 04, §4.2-quater, 10/12/2026). Costi e ore per unità.
+    pre_rig_voce: Mapped[str | None] = mapped_column(Text)
+    pre_rig_costo_materiale: Mapped[Decimal | None] = _importo()
+    pre_rig_ore_officina: Mapped[Decimal | None] = mapped_column(Numeric(8, 2))
+    pre_rig_ore_montaggio: Mapped[Decimal | None] = mapped_column(Numeric(8, 2))
+    pre_rig_costi_stimati: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
     pre_rig_creato_il: Mapped[datetime] = _creato_il()
     pre_rig_modificato_il: Mapped[datetime] = _modificato_il()
     pre_rig_creato_da: Mapped[uuid.UUID | None] = _utente()

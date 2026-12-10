@@ -18,7 +18,7 @@ export const STATI_VERSIONE: Record<StatoVersione, { etichetta: string; colore: 
   superata: { etichetta: "Superata", colore: "gray" },
 };
 
-export const TIPI_RIGA: Record<Exclude<TipoRiga, "prodotto_configurato" | "sconto">, string> = {
+export const TIPI_RIGA: Record<Exclude<TipoRiga, "prodotto_configurato" | "voce_prodotto" | "sconto">, string> = {
   libera: "Voce",
   sezione: "Titolo di sezione",
   testo: "Solo testo",

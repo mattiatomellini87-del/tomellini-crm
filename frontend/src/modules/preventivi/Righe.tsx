@@ -34,6 +34,9 @@ import {
   type NuoveMisure,
   leggiDisegno,
   puoConfigurare,
+  vedeCosti,
+  vociConfigurazione,
+  type ContiRiga,
   salvaRighe,
   type Configurazione,
   type DatiRiga,
@@ -57,40 +60,81 @@ const nuovaRiga = (tipo: DatiRiga["tipo"]): DatiRiga => ({
   configurazione_id: null,
 });
 
-/** Riga di un prodotto del Configuratore: prezzo di listino, IVA da scegliere (parte dal 22%). */
-const rigaDaConfigurazione = (c: Configurazione): DatiRiga => ({
-  tipo: "prodotto_configurato",
-  codice: c.codice,
-  descrizione: null, // vuota: il backend parte dal testo breve del prodotto
-  unita_misura: c.unita_misura,
-  quantita: numero(c.quantita),
-  prezzo_listino: numero(c.prezzo_unitario_listino),
-  prezzo_unitario: numero(c.prezzo_unitario_listino),
-  sconto_percentuale: null,
-  regime_iva: "ordinaria_22",
-  bene_significativo: false,
-  valore_bene_significativo: null,
-  configurazione_id: c.id,
-});
+const delProdotto = (r: DatiRiga, ids: (string | null | undefined)[]) =>
+  (r.tipo === "prodotto_configurato" || r.tipo === "voce_prodotto") && !!r.configurazione_id && ids.includes(r.configurazione_id);
 
-/** Inserisce o aggiorna la riga della configurazione tornata dal Configuratore.
- *  Stessa configurazione o sua nuova versione: si aggiorna la riga esistente (prezzo riportato al nuovo listino). */
-function conConfigurazione(righe: DatiRiga[], c: Configurazione): DatiRiga[] {
-  const i = righe.findIndex((r) => r.configurazione_id === c.id || (!!c.precedente_id && r.configurazione_id === c.precedente_id));
-  if (i < 0) return [...righe, rigaDaConfigurazione(c)];
-  const r = righe[i];
-  const listinoCambiato = numero(r.prezzo_listino) !== numero(c.prezzo_unitario_listino);
-  const aggiornata: DatiRiga = {
-    ...r,
-    configurazione_id: c.id,
-    codice: c.codice,
-    unita_misura: c.unita_misura,
-    quantita: numero(c.quantita),
-    prezzo_listino: numero(c.prezzo_unitario_listino),
-    prezzo_unitario: listinoCambiato ? numero(c.prezzo_unitario_listino) : r.prezzo_unitario,
-    descrizione: r.configurazione_id === c.id ? r.descrizione : null,
+/** Inserisce o aggiorna le righe di un prodotto del Configuratore (spec 04 §4.2-quater): titolo di sezione,
+ *  serramento e una voce per ogni accessorio scelto, con prezzi scorporati e stime di costo dal backend.
+ *  Stessa configurazione o sua nuova versione: le sue righe si rifanno al nuovo listino (IVA e sconto restano). */
+async function conProdotto(righe: DatiRiga[], c: Configurazione): Promise<DatiRiga[]> {
+  const nuove = await vociConfigurazione(c.id);
+  const ids = [c.id, c.precedente_id];
+  const i = righe.findIndex((r) => delProdotto(r, ids));
+  if (i < 0) {
+    const titolo: DatiRiga = { ...nuovaRiga("sezione"), descrizione: `${c.prodotto_nome} · ${c.codice}` };
+    return [...righe, titolo, ...nuove];
+  }
+  const prima = righe[i];
+  const tenute = nuove.map((n) => ({
+    ...n,
+    regime_iva: prima.regime_iva ?? n.regime_iva,
+    sconto_percentuale: prima.sconto_percentuale,
+  }));
+  const resto = righe.filter((r) => !delProdotto(r, ids));
+  const dove = righe.slice(0, i).filter((r) => !delProdotto(r, ids)).length;
+  return [...resto.slice(0, dove), ...tenute, ...resto.slice(dove)];
+}
+
+/** Conti di una riga per unità, come nel backend: manodopera 35 €/h, generali 10%, utile 20%. */
+function contiDi(r: DatiRiga): ContiRiga | null {
+  const m = numero(r.costo_materiale ?? null);
+  const o = numero(r.ore_officina ?? null);
+  const a = numero(r.ore_montaggio ?? null);
+  if (m === null && o === null && a === null) return null;
+  const c2 = (x: number) => Math.round(x * 100) / 100;
+  const manodopera = c2(((o ?? 0) + (a ?? 0)) * 35);
+  const diretto = c2((m ?? 0) + manodopera);
+  const generali = c2(diretto * 0.1);
+  const totale = c2(diretto + generali);
+  const utile = c2(totale * 0.2);
+  const prezzo = numero(r.prezzo_unitario);
+  const margine = prezzo === null ? null : c2((prezzo * (100 - (numero(r.sconto_percentuale) ?? 0))) / 100 - totale);
+  const testo = (x: number) => x.toFixed(2);
+  return {
+    manodopera: testo(manodopera),
+    costo_diretto: testo(diretto),
+    costi_generali: testo(generali),
+    costo_totale: testo(totale),
+    utile: testo(utile),
+    prezzo_calcolato: testo(totale + utile),
+    margine: margine === null ? null : testo(margine),
+    margine_percentuale: margine === null || !totale ? null : testo((margine / totale) * 100),
+    sotto_utile: margine !== null && margine < c2(totale * 0.2) - 0.01,
   };
-  return righe.map((x, j) => (j === i ? aggiornata : x));
+}
+
+/** Riepilogo dei conti di una riga (solo Amministratore e Ufficio). */
+function RigaConti({ conti, stimati }: { conti: ContiRiga; stimati?: boolean }) {
+  const e = (x: string) => formattaEuro(Number(x));
+  return (
+    <Group gap="xs" wrap="wrap">
+      {stimati && (
+        <Badge size="xs" variant="light" color="gray" title="Costo e ore sono la stima automatica: correggili con i dati veri">
+          stima
+        </Badge>
+      )}
+      <Text size="xs" c="dimmed">
+        Manodopera {e(conti.manodopera)} · Costo diretto {e(conti.costo_diretto)} · Generali 10% {e(conti.costi_generali)} · Costo
+        totale {e(conti.costo_totale)} · Utile 20% {e(conti.utile)} · Prezzo calcolato {e(conti.prezzo_calcolato)}
+      </Text>
+      {conti.margine !== null && (
+        <Badge size="sm" variant="light" color={conti.sotto_utile ? "red" : "green"}>
+          Margine {e(conti.margine)}
+          {conti.margine_percentuale !== null && ` (${Number(conti.margine_percentuale).toLocaleString("it-IT")}%)`}
+        </Badge>
+      )}
+    </Group>
+  );
 }
 
 // Il disegno arriva come testo SVG dal backend: si mostra come immagine (nessuno script viene eseguito).
@@ -308,6 +352,11 @@ const datiDi = (r: DatiRiga & { descrizione_essenziale?: string | null; configur
   bene_significativo: r.bene_significativo,
   valore_bene_significativo: numero(r.valore_bene_significativo),
   configurazione_id: r.configurazione_id ?? null,
+  voce: r.voce ?? null,
+  costo_materiale: numero(r.costo_materiale ?? null),
+  ore_officina: numero(r.ore_officina ?? null),
+  ore_montaggio: numero(r.ore_montaggio ?? null),
+  costi_stimati: r.costi_stimati ?? false,
 });
 
 const num = (v: string | number) => (v === "" ? null : Number(v));
@@ -318,6 +367,7 @@ export function Righe({ versione, modificabile }: { versione: Versione; modifica
   const naviga = useNavigate();
   const utente = useUtente();
   const configura = puoConfigurare(utente.ruolo);
+  const costi = vedeCosti(utente.ruolo);
   const [parametri, setParametri] = useSearchParams();
   const [righe, setRighe] = useState<DatiRiga[]>(() => versione.righe.map(datiDi));
   const [modificate, setModificate] = useState(false);
@@ -355,7 +405,7 @@ export function Righe({ versione, modificabile }: { versione: Versione; modifica
     leggiConfigurazione(cfgRitorno)
       .then(async (c) => {
         setConfigurazioni((x) => ({ ...x, [c.id]: c }));
-        await salvaRighe(versione.id, conConfigurazione(versione.righe.map(datiDi), c));
+        await salvaRighe(versione.id, await conProdotto(versione.righe.map(datiDi), c));
         avvisaOk(`Prodotto ${c.codice} nel preventivo`);
         qc.invalidateQueries({ queryKey: ["preventivi"] });
       })
@@ -383,8 +433,10 @@ export function Righe({ versione, modificabile }: { versione: Versione; modifica
     setModificate(true);
   };
   // Togliere una riga salva subito: prezzo e totali non devono restare quelli della riga tolta.
+  // Togliere il serramento toglie anche le sue voci.
   const togli = (i: number) => {
-    const nuove = righe.filter((_, j) => j !== i);
+    const r = righe[i];
+    const nuove = righe.filter((x, j) => j !== i && !(r.tipo === "prodotto_configurato" && delProdotto(x, [r.configurazione_id])));
     setRighe(nuove);
     setModificate(true);
     salva.mutate(nuove);
@@ -394,25 +446,12 @@ export function Righe({ versione, modificabile }: { versione: Versione; modifica
   // "Modifica misure": indice della riga prodotto aperta nella finestra.
   const [misureDi, setMisureDi] = useState<number | null>(null);
   const cambiaMisure = useMutation({
-    mutationFn: ({ i, m }: { i: number; m: NuoveMisure }) => modificaMisure(righe[i].configurazione_id!, m).then((c) => ({ i, c })),
-    onSuccess: ({ i, c }) => {
-      const r = righe[i];
-      const vecchia = r.configurazione_id ? configurazioni[r.configurazione_id] : undefined;
-      // La descrizione segue le nuove misure, salvo che l'ufficio l'abbia riscritta a mano.
-      const riscritta = !!r.descrizione && r.descrizione !== vecchia?.descrizione && r.descrizione !== essenziale(r);
+    mutationFn: async ({ i, m }: { i: number; m: NuoveMisure }) => {
+      const c = await modificaMisure(righe[i].configurazione_id!, m);
+      return { c, nuove: await conProdotto(righe, c) };
+    },
+    onSuccess: ({ c, nuove }) => {
       setConfigurazioni((x) => ({ ...x, [c.id]: c }));
-      const nuove = righe.map((x, j) =>
-        j === i
-          ? {
-              ...x,
-              configurazione_id: c.id,
-              codice: c.codice,
-              descrizione: riscritta ? x.descrizione : null,
-              prezzo_listino: numero(c.prezzo_unitario_listino),
-              prezzo_unitario: numero(c.prezzo_unitario_listino),
-            }
-          : x,
-      );
       setMisureDi(null);
       setRighe(nuove);
       setModificate(true);
@@ -424,20 +463,21 @@ export function Righe({ versione, modificabile }: { versione: Versione; modifica
     setRighe((attuali) => [...attuali.slice(0, i + 1), r, ...attuali.slice(i + 1)]);
     setModificate(true);
   };
-  // Un prodotto configurato si copia con una configurazione propria (nuovo codice): la copia si modifica da sola.
+  // Un prodotto configurato si copia con una configurazione propria (nuovo codice) e tutte le sue voci.
   const duplicaProdotto = useMutation({
-    mutationFn: (i: number) => duplicaConfigurazione(righe[i].configurazione_id!).then((c) => ({ i, c })),
-    onSuccess: ({ i, c }) => {
-      const r = righe[i];
+    mutationFn: async (i: number) => {
+      const c = await duplicaConfigurazione(righe[i].configurazione_id!);
+      return { i, c, voci: await vociConfigurazione(c.id) };
+    },
+    onSuccess: ({ i, c, voci }) => {
       setConfigurazioni((x) => ({ ...x, [c.id]: c }));
-      const stessoListino = numero(r.prezzo_listino) === numero(c.prezzo_unitario_listino);
-      inserisciDopo(i, {
-        ...r,
-        configurazione_id: c.id,
-        codice: c.codice,
-        prezzo_listino: numero(c.prezzo_unitario_listino),
-        prezzo_unitario: stessoListino ? r.prezzo_unitario : numero(c.prezzo_unitario_listino),
-      });
+      const ids = [righe[i].configurazione_id];
+      let fine = i;
+      while (fine + 1 < righe.length && delProdotto(righe[fine + 1], ids)) fine += 1;
+      const titolo: DatiRiga = { ...nuovaRiga("sezione"), descrizione: `${c.prodotto_nome} · ${c.codice}` };
+      const copie = voci.map((v) => ({ ...v, regime_iva: righe[i].regime_iva ?? v.regime_iva }));
+      setRighe((attuali) => [...attuali.slice(0, fine + 1), titolo, ...copie, ...attuali.slice(fine + 1)]);
+      setModificate(true);
       avvisaOk(`Prodotto duplicato come ${c.codice}: salva le righe`);
     },
     onError: avvisaErrore,
@@ -446,12 +486,13 @@ export function Righe({ versione, modificabile }: { versione: Versione; modifica
     righe[i].tipo === "prodotto_configurato" && righe[i].configurazione_id ? duplicaProdotto.mutate(i) : inserisciDopo(i, { ...righe[i] });
   const aggiungiConfigurazione = (c: Configurazione) => {
     setConfigurazioni((x) => ({ ...x, [c.id]: c }));
-    setRighe(conConfigurazione(righe, c));
-    setModificate(true);
+    conProdotto(righe, c)
+      .then((nuove) => {
+        setRighe(nuove);
+        setModificate(true);
+      })
+      .catch(avvisaErrore);
   };
-  // Testo essenziale calcolato dal backend per le righe salvate (assente se l'ufficio ha riscritto la descrizione).
-  const essenziale = (r: DatiRiga) =>
-    (r.configurazione_id && versione.righe.find((x) => x.configurazione_id === r.configurazione_id)?.descrizione_essenziale) || null;
   const datiProdotto = (r: DatiRiga) => {
     const c = r.configurazione_id ? configurazioni[r.configurazione_id] : undefined;
     return [r.codice, c && `v${c.versione}`, misure(c)].filter(Boolean).join(" · ");
@@ -490,7 +531,7 @@ export function Righe({ versione, modificabile }: { versione: Versione; modifica
                 </Table.Tr>
               ) : (
                 <Table.Tr key={r.id}>
-                  <Table.Td style={{ whiteSpace: "pre-wrap" }}>
+                  <Table.Td style={{ whiteSpace: "pre-wrap", paddingLeft: r.tipo === "voce_prodotto" ? 32 : undefined }}>
                     <Group gap="sm" align="flex-start" wrap="nowrap">
                       {r.tipo === "prodotto_configurato" && r.configurazione_id && (
                         <AnteprimaFinestra configurazioneId={r.configurazione_id} titolo={r.codice ?? "Finestra"} />
@@ -502,6 +543,7 @@ export function Righe({ versione, modificabile }: { versione: Versione; modifica
                           </Text>
                         )}
                         {r.descrizione_essenziale ? <TestoEssenziale breve={r.descrizione_essenziale}>{r.descrizione}</TestoEssenziale> : r.descrizione}
+                        {costi && r.conti && <RigaConti conti={r.conti} stimati={r.costi_stimati} />}
                       </div>
                     </Group>
                   </Table.Td>
@@ -562,7 +604,7 @@ export function Righe({ versione, modificabile }: { versione: Versione; modifica
           </Text>
         )}
         {righe.map((r, i) => (
-          <Paper key={i} withBorder p="xs" bg={r.tipo === "sezione" ? "gray.0" : undefined}>
+          <Paper key={i} withBorder p="xs" ml={r.tipo === "voce_prodotto" ? "xl" : undefined} bg={r.tipo === "sezione" ? "gray.0" : undefined}>
             <Group align="flex-start" gap="xs" wrap="nowrap">
               <Stack gap={0}>
                 <ActionIcon size="sm" variant="subtle" color="gray" aria-label="Su" disabled={i === 0} onClick={() => sposta(i, -1)}>
@@ -593,6 +635,11 @@ export function Righe({ versione, modificabile }: { versione: Versione; modifica
                       </Anchor>
                     )}
                   </Group>
+                ) : r.tipo === "voce_prodotto" ? (
+                  <Text size="xs" c="dimmed">
+                    Voce di {r.codice}
+                    {numero(r.prezzo_listino) !== null && ` · listino ${formattaEuro(numero(r.prezzo_listino)!)}`}
+                  </Text>
                 ) : (
                   <Text size="xs" c="dimmed">
                     {TIPI_RIGA[r.tipo as keyof typeof TIPI_RIGA] ?? r.tipo}
@@ -621,7 +668,7 @@ export function Righe({ versione, modificabile }: { versione: Versione; modifica
                     );
                   })()
                 )}
-                {(r.tipo === "libera" || r.tipo === "prodotto_configurato") && (
+                {(r.tipo === "libera" || r.tipo === "prodotto_configurato" || r.tipo === "voce_prodotto") && (
                   <Group gap="xs" align="flex-end">
                     <TextInput
                       label="Codice"
@@ -693,6 +740,45 @@ export function Righe({ versione, modificabile }: { versione: Versione; modifica
                     {r.regime_iva === "mista_10_22" && <Checkbox label="Bene significativo" checked readOnly />}
                   </Group>
                 )}
+                {costi && (r.tipo === "libera" || r.tipo === "prodotto_configurato" || r.tipo === "voce_prodotto") && (
+                  <Stack gap={4}>
+                    <Group gap="xs" align="flex-end">
+                      <NumberInput
+                        label="Costo materiale"
+                        w={130}
+                        min={0}
+                        decimalScale={2}
+                        decimalSeparator=","
+                        thousandSeparator="."
+                        prefix="€ "
+                        value={r.costo_materiale ?? ""}
+                        onChange={(v) => cambia(i, { costo_materiale: num(v), costi_stimati: false })}
+                      />
+                      <NumberInput
+                        label="Ore officina"
+                        w={100}
+                        min={0}
+                        decimalScale={2}
+                        decimalSeparator=","
+                        value={r.ore_officina ?? ""}
+                        onChange={(v) => cambia(i, { ore_officina: num(v), costi_stimati: false })}
+                      />
+                      <NumberInput
+                        label="Ore montaggio"
+                        w={110}
+                        min={0}
+                        decimalScale={2}
+                        decimalSeparator=","
+                        value={r.ore_montaggio ?? ""}
+                        onChange={(v) => cambia(i, { ore_montaggio: num(v), costi_stimati: false })}
+                      />
+                    </Group>
+                    {(() => {
+                      const conti = contiDi(r);
+                      return conti ? <RigaConti conti={conti} stimati={r.costi_stimati} /> : null;
+                    })()}
+                  </Stack>
+                )}
               </Stack>
               <Stack gap={4} align="center">
                 <Button size="compact-xs" variant="light" color="red" disabled={salva.isPending} onClick={() => setDaEliminare(i)}>
@@ -726,7 +812,7 @@ export function Righe({ versione, modificabile }: { versione: Versione; modifica
       <Modal opened={daEliminare !== null} onClose={() => setDaEliminare(null)} title="Eliminare la riga?">
         <Text size="sm" mb="md">
           {daEliminare !== null && righe[daEliminare]?.tipo === "prodotto_configurato"
-            ? "Il prodotto esce dal preventivo e i totali si ricalcolano. La configurazione resta salvata nel Configuratore."
+            ? "Il prodotto esce dal preventivo con tutte le sue voci e i totali si ricalcolano. La configurazione resta salvata nel Configuratore."
             : "La riga esce dal preventivo e i totali si ricalcolano."}
         </Text>
         <Group justify="flex-end">

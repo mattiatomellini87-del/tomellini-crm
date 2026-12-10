@@ -19,7 +19,7 @@ CENT = Decimal("0.01")
 ZERO = Decimal("0")
 CENTO = Decimal("100")
 ALIQUOTA = {RegimeIva.ORDINARIA_22: Decimal("22"), RegimeIva.RIDOTTA_10: Decimal("10")}
-TIPI_CON_IMPORTO = {TipoRiga.PRODOTTO_CONFIGURATO, TipoRiga.LIBERA, TipoRiga.SCONTO}
+TIPI_CON_IMPORTO = {TipoRiga.PRODOTTO_CONFIGURATO, TipoRiga.VOCE_PRODOTTO, TipoRiga.LIBERA, TipoRiga.SCONTO}
 
 
 class ErroreCalcolo(ValueError):
