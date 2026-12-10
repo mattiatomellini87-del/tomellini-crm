@@ -84,18 +84,15 @@ def test_modifica_misure_anche_per_agenti(client, token_di):
     assert r.status_code == 404
 
 
-def test_costi_solo_per_amministratore_e_ufficio(client, token_di):
-    agente, ufficio = token_di(client, Ruolo.AGENTE), token_di(client, Ruolo.UFFICIO)
+def test_righe_senza_costi(client, token_di):
+    """Costi, ore e margini tolti dai preventivi (10/12/2026): non si salvano e non si mostrano."""
+    ufficio = token_di(client, Ruolo.UFFICIO)
     p = client.post("/api/preventivi", json={"soggetto_id": _cliente()}, headers=ufficio).json()
     vid = p["versione_corrente"]["id"]
     riga = {"tipo": "libera", "descrizione": "Montaggio extra", "quantita": 1, "prezzo_unitario": 200,
             "regime_iva": "ordinaria_22", "costo_materiale": 50, "ore_montaggio": 2}
-    r = client.put(f"/api/preventivi/versioni/{vid}/righe", json=[riga], headers=ufficio).json()
-    assert r["righe"][0]["conti"]["costo_totale"] == "132.00"
-    vista = client.get(f"/api/preventivi/versioni/{vid}", headers=agente).json()["righe"][0]
-    assert vista["conti"] is None and vista["costo_materiale"] is None
-    # L'agente cambia il prezzo: i costi salvati dall'ufficio restano.
-    client.put(f"/api/preventivi/versioni/{vid}/righe", json=[{**riga, "prezzo_unitario": 210, "costo_materiale": None,
-               "ore_montaggio": None}], headers=agente)
-    r = client.get(f"/api/preventivi/versioni/{vid}", headers=ufficio).json()["righe"][0]
-    assert r["costo_materiale"] == "50.00" and r["prezzo_unitario"] == "210.00"
+    r = client.put(f"/api/preventivi/versioni/{vid}/righe", json=[riga], headers=ufficio)
+    assert r.status_code == 200
+    salvata = r.json()["righe"][0]
+    assert salvata["prezzo_unitario"] == "200.00"
+    assert not {"conti", "costo_materiale", "ore_officina", "ore_montaggio", "costi_stimati"} & set(salvata)
