@@ -625,7 +625,7 @@ export function Righe({ versione, modificabile }: { versione: Versione; modifica
                       {numero(r.prezzo_listino) !== null && ` · listino ${formattaEuro(numero(r.prezzo_listino)!)}`}
                     </Text>
                     {r.configurazione_id && configurazioni[r.configurazione_id]?.esito_tecnico === "fuori_standard" && (
-                      <Badge size="xs" color="orange" title="Prima dell'invio serve la validazione dell'Ufficio">
+                      <Badge size="xs" color="orange" title="Prima dell'invio serve la validazione dell'Amministratore">
                         fuori standard
                       </Badge>
                     )}
