@@ -140,26 +140,8 @@ class DatiRiga(BaseModel):
     # Solo per "prodotto_configurato": la configurazione salvata nel Configuratore (cfg_cnf_id).
     # Codice, misure e prezzo di listino si leggono dal Configuratore; prezzo_listino qui viene ignorato.
     configurazione_id: uuid.UUID | None = None
-    # Voci separate, costi e margini (§4.2-quater). voce: "SERRAMENTO" o codice dell'opzione del Configuratore.
+    # Voci separate (§4.2-quater). voce: "SERRAMENTO" o codice dell'opzione del Configuratore.
     voce: str | None = None
-    costo_materiale: Decimal | None = Field(default=None, ge=0)  # per unità
-    ore_officina: Decimal | None = Field(default=None, ge=0)  # per unità
-    ore_montaggio: Decimal | None = Field(default=None, ge=0)  # per unità
-    costi_stimati: bool = False
-
-
-class ContiRiga(BaseModel):
-    """Conti di una riga, per unità (§4.2-quater). Solo per Amministratore e Ufficio."""
-
-    manodopera: Decimal
-    costo_diretto: Decimal
-    costi_generali: Decimal
-    costo_totale: Decimal
-    utile: Decimal
-    prezzo_calcolato: Decimal
-    margine: Decimal | None  # prezzo applicato (con lo sconto di riga) − costo totale
-    margine_percentuale: Decimal | None  # sul costo totale
-    sotto_utile: bool
 
 
 class Destinatario(BaseModel):
@@ -225,7 +207,6 @@ class RigaInfo(DatiRiga):
     descrizione_essenziale: str | None = None  # prodotti del Configuratore: solo le informazioni essenziali
     aliquota_iva: Decimal | None = None
     imponibile: Decimal | None = None  # totale della riga, senza IVA
-    conti: ContiRiga | None = None
 
 
 class InvioInfo(BaseModel):

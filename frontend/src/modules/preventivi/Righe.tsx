@@ -34,9 +34,7 @@ import {
   type NuoveMisure,
   leggiDisegno,
   puoConfigurare,
-  vedeCosti,
   vociConfigurazione,
-  type ContiRiga,
   salvaRighe,
   type Configurazione,
   type DatiRiga,
@@ -64,7 +62,7 @@ const delProdotto = (r: DatiRiga, ids: (string | null | undefined)[]) =>
   (r.tipo === "prodotto_configurato" || r.tipo === "voce_prodotto") && !!r.configurazione_id && ids.includes(r.configurazione_id);
 
 /** Inserisce o aggiorna le righe di un prodotto del Configuratore (spec 04 §4.2-quater): titolo di sezione,
- *  serramento e una voce per ogni accessorio scelto, con prezzi scorporati e stime di costo dal backend.
+ *  serramento e una voce per ogni accessorio scelto, con prezzi scorporati dal backend.
  *  Stessa configurazione o sua nuova versione: le sue righe si rifanno al nuovo listino (IVA e sconto restano). */
 async function conProdotto(righe: DatiRiga[], c: Configurazione): Promise<DatiRiga[]> {
   const nuove = await vociConfigurazione(c.id);
@@ -83,58 +81,6 @@ async function conProdotto(righe: DatiRiga[], c: Configurazione): Promise<DatiRi
   const resto = righe.filter((r) => !delProdotto(r, ids));
   const dove = righe.slice(0, i).filter((r) => !delProdotto(r, ids)).length;
   return [...resto.slice(0, dove), ...tenute, ...resto.slice(dove)];
-}
-
-/** Conti di una riga per unità, come nel backend: manodopera 35 €/h, generali 10%, utile 20%. */
-function contiDi(r: DatiRiga): ContiRiga | null {
-  const m = numero(r.costo_materiale ?? null);
-  const o = numero(r.ore_officina ?? null);
-  const a = numero(r.ore_montaggio ?? null);
-  if (m === null && o === null && a === null) return null;
-  const c2 = (x: number) => Math.round(x * 100) / 100;
-  const manodopera = c2(((o ?? 0) + (a ?? 0)) * 35);
-  const diretto = c2((m ?? 0) + manodopera);
-  const generali = c2(diretto * 0.1);
-  const totale = c2(diretto + generali);
-  const utile = c2(totale * 0.2);
-  const prezzo = numero(r.prezzo_unitario);
-  const margine = prezzo === null ? null : c2((prezzo * (100 - (numero(r.sconto_percentuale) ?? 0))) / 100 - totale);
-  const testo = (x: number) => x.toFixed(2);
-  return {
-    manodopera: testo(manodopera),
-    costo_diretto: testo(diretto),
-    costi_generali: testo(generali),
-    costo_totale: testo(totale),
-    utile: testo(utile),
-    prezzo_calcolato: testo(totale + utile),
-    margine: margine === null ? null : testo(margine),
-    margine_percentuale: margine === null || !totale ? null : testo((margine / totale) * 100),
-    sotto_utile: margine !== null && margine < c2(totale * 0.2) - 0.01,
-  };
-}
-
-/** Riepilogo dei conti di una riga (solo Amministratore e Ufficio). */
-function RigaConti({ conti, stimati }: { conti: ContiRiga; stimati?: boolean }) {
-  const e = (x: string) => formattaEuro(Number(x));
-  return (
-    <Group gap="xs" wrap="wrap">
-      {stimati && (
-        <Badge size="xs" variant="light" color="gray" title="Costo e ore sono la stima automatica: correggili con i dati veri">
-          stima
-        </Badge>
-      )}
-      <Text size="xs" c="dimmed">
-        Manodopera {e(conti.manodopera)} · Costo diretto {e(conti.costo_diretto)} · Generali 10% {e(conti.costi_generali)} · Costo
-        totale {e(conti.costo_totale)} · Utile 20% {e(conti.utile)} · Prezzo calcolato {e(conti.prezzo_calcolato)}
-      </Text>
-      {conti.margine !== null && (
-        <Badge size="sm" variant="light" color={conti.sotto_utile ? "red" : "green"}>
-          Margine {e(conti.margine)}
-          {conti.margine_percentuale !== null && ` (${Number(conti.margine_percentuale).toLocaleString("it-IT")}%)`}
-        </Badge>
-      )}
-    </Group>
-  );
 }
 
 // Il disegno arriva come testo SVG dal backend: si mostra come immagine (nessuno script viene eseguito).
@@ -353,10 +299,6 @@ const datiDi = (r: DatiRiga & { descrizione_essenziale?: string | null; configur
   valore_bene_significativo: numero(r.valore_bene_significativo),
   configurazione_id: r.configurazione_id ?? null,
   voce: r.voce ?? null,
-  costo_materiale: numero(r.costo_materiale ?? null),
-  ore_officina: numero(r.ore_officina ?? null),
-  ore_montaggio: numero(r.ore_montaggio ?? null),
-  costi_stimati: r.costi_stimati ?? false,
 });
 
 const num = (v: string | number) => (v === "" ? null : Number(v));
@@ -367,7 +309,6 @@ export function Righe({ versione, modificabile }: { versione: Versione; modifica
   const naviga = useNavigate();
   const utente = useUtente();
   const configura = puoConfigurare(utente.ruolo);
-  const costi = vedeCosti(utente.ruolo);
   const [parametri, setParametri] = useSearchParams();
   const [righe, setRighe] = useState<DatiRiga[]>(() => versione.righe.map(datiDi));
   const [modificate, setModificate] = useState(false);
@@ -543,7 +484,6 @@ export function Righe({ versione, modificabile }: { versione: Versione; modifica
                           </Text>
                         )}
                         {r.descrizione_essenziale ? <TestoEssenziale breve={r.descrizione_essenziale}>{r.descrizione}</TestoEssenziale> : r.descrizione}
-                        {costi && r.conti && <RigaConti conti={r.conti} stimati={r.costi_stimati} />}
                       </div>
                     </Group>
                   </Table.Td>
@@ -739,45 +679,6 @@ export function Righe({ versione, modificabile }: { versione: Versione; modifica
                     )}
                     {r.regime_iva === "mista_10_22" && <Checkbox label="Bene significativo" checked readOnly />}
                   </Group>
-                )}
-                {costi && (r.tipo === "libera" || r.tipo === "prodotto_configurato" || r.tipo === "voce_prodotto") && (
-                  <Stack gap={4}>
-                    <Group gap="xs" align="flex-end">
-                      <NumberInput
-                        label="Costo materiale"
-                        w={130}
-                        min={0}
-                        decimalScale={2}
-                        decimalSeparator=","
-                        thousandSeparator="."
-                        prefix="€ "
-                        value={r.costo_materiale ?? ""}
-                        onChange={(v) => cambia(i, { costo_materiale: num(v), costi_stimati: false })}
-                      />
-                      <NumberInput
-                        label="Ore officina"
-                        w={100}
-                        min={0}
-                        decimalScale={2}
-                        decimalSeparator=","
-                        value={r.ore_officina ?? ""}
-                        onChange={(v) => cambia(i, { ore_officina: num(v), costi_stimati: false })}
-                      />
-                      <NumberInput
-                        label="Ore montaggio"
-                        w={110}
-                        min={0}
-                        decimalScale={2}
-                        decimalSeparator=","
-                        value={r.ore_montaggio ?? ""}
-                        onChange={(v) => cambia(i, { ore_montaggio: num(v), costi_stimati: false })}
-                      />
-                    </Group>
-                    {(() => {
-                      const conti = contiDi(r);
-                      return conti ? <RigaConti conti={conti} stimati={r.costi_stimati} /> : null;
-                    })()}
-                  </Stack>
                 )}
               </Stack>
               <Stack gap={4} align="center">

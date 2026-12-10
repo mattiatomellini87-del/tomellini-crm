@@ -100,10 +100,10 @@ Un **preventivo** è la pratica (numero, cliente, agente). Ha una o più **versi
 | `pre_rig_valore_bene_significativo` | numerico(12,2) | valore del bene, base per la ripartizione 10/22 |
 | `pre_rig_totale` | numerico(12,2) | |
 | `pre_rig_voce` | testo | aggiunta 10/12/2026 (§4.2-quater): `SERRAMENTO` sulla riga del serramento, codice dell'opzione del Configuratore sulle voci separate (es. `TAPPARELLA`, `POSA`); vuota sulle righe di prima |
-| `pre_rig_costo_materiale` | numerico(12,2) | aggiunta 10/12/2026: costo del materiale per unità |
-| `pre_rig_ore_officina` | numerico(8,2) | aggiunta 10/12/2026: ore di officina per unità |
-| `pre_rig_ore_montaggio` | numerico(8,2) | aggiunta 10/12/2026: ore di montaggio per unità |
-| `pre_rig_costi_stimati` | booleano | aggiunta 10/12/2026: costo e ore sono la stima automatica (falso quando qualcuno li corregge) |
+| `pre_rig_costo_materiale` | numerico(12,2) | aggiunta 10/12/2026: costo del materiale per unità. **DEPRECATA (10/12/2026)**: costi e ore tolti dai preventivi su richiesta di Mattia; resta nel database e non si scrive più |
+| `pre_rig_ore_officina` | numerico(8,2) | aggiunta 10/12/2026: ore di officina per unità. **DEPRECATA (10/12/2026)**: costi e ore tolti dai preventivi su richiesta di Mattia; resta nel database e non si scrive più |
+| `pre_rig_ore_montaggio` | numerico(8,2) | aggiunta 10/12/2026: ore di montaggio per unità. **DEPRECATA (10/12/2026)**: costi e ore tolti dai preventivi su richiesta di Mattia; resta nel database e non si scrive più |
+| `pre_rig_costi_stimati` | booleano | aggiunta 10/12/2026: costo e ore sono la stima automatica (falso quando qualcuno li corregge). **DEPRECATA (10/12/2026)**: costi e ore tolti dai preventivi su richiesta di Mattia; resta nel database e non si scrive più |
 
 ### preventivi.invii — prefisso `pre_inv_`
 | Colonna | Tipo | Note |
@@ -167,13 +167,10 @@ Testi standard da scegliere quando si prepara una versione. Il testo scelto vien
 - **Margine previsto:** sulla versione in bozza c'è il riquadro "Margine previsto" con il pulsante "Controlla margine". Il gestionale chiede l'analisi all'agente IA di controllo economico (specifica 08, §4.2) tramite le API di `agenti_ia` e mostra costi stimati, utile e livello di rischio. È solo un avviso: non blocca mai l'invio. Il backend di Preventivi non importa nulla da `agenti_ia`.
 - Introduzione, condizioni e pagamento si scelgono dai testi modello (proposto quello predefinito) e si possono ritoccare nella singola versione.
 
-### 4.2-quater Voci separate, costi e margini (10/12/2026)
+### 4.2-quater Voci separate (10/12/2026)
 - **Prodotto diviso in voci.** Quando si aggiunge un prodotto del Configuratore compaiono subito, tutte modificabili: un titolo di sezione (prodotto e codice), la riga del **serramento** (`prodotto_configurato`, voce `SERRAMENTO`) e una riga `voce_prodotto` per ogni opzione scelta con un prezzo proprio: tapparella, zanzariera, scuro, maggiorazioni (apertura, finiture, accessori…) e posa. Restano nel serramento le opzioni di forma e misura (tipologia, uso, forma) e quelle con prezzo negativo. Tutte le righe del gruppo portano la stessa `pre_rig_cfg_cnf_id`.
 - **Prezzi scorporati.** Il prezzo di listino di ogni voce è quello dell'opzione nel Configuratore (`opzioni[].prezzo`); il serramento ha il resto. La somma delle voci è il prezzo di listino della configurazione. Il limite di sconto del 20% vale voce per voce. Il backend ricalcola sempre il listino di ogni voce dal Configuratore.
-- **Costi di ogni voce (per unità):** costo materiale, ore officina, ore montaggio, modificabili. Da questi: manodopera = ore × 35 €/h; costo diretto = materiale + manodopera; costi generali 10% del costo diretto; costo totale; utile 20% del costo totale; prezzo calcolato = costo totale + utile; margine = prezzo applicato (con lo sconto di riga) − costo totale, in euro e in % sul costo totale. Avviso quando il margine è sotto il 20%. Si ricalcola a ogni modifica.
-- **Stime di partenza** (segnate "stima", su richiesta di Mattia del 10/12/2026). Ore: tempi di riferimento approvati in specifica 08 (decisioni 17 e 18), copiati qui perché Preventivi non legge le tabelle di Agenti IA: officina del serramento per tipologia (fisso 2,0; 1 anta o vasistas 3,5; 2 ante 5,0; 3 ante 6,5; 4 ante 8,0) × coefficiente del materiale (PVC ×0,9, legno ×1,2, acciaio e tagliafuoco ×1,5), più portafinestra +0,5, ogni m² (o frazione) oltre 2,5 m² +0,5, anta-ribalta +0,5 per anta. Montaggio, sulla riga della posa: fisso 2,0; 1 anta 3,0; 2 ante 4,0; 3 ante 5,0; 4 ante 6,0 (tagliafuoco ×1,3), portafinestra +1,0, rimozione del vecchio serramento +1,5. Complementi, montaggio solo se c'è la posa: zanzariera 0,5, tapparella 1,0, scuro 1,5. Costo materiale stimato = prezzo di listino ÷ 1,32 − manodopera (non sotto zero): al prezzo di listino il margine stimato è il 20%. Quando arriveranno stime migliori da Agenti IA o dal Configuratore prenderanno il loro posto.
-- **Chi vede i costi:** Amministratore e Ufficio. Gli Agenti vedono solo i prezzi; se salvano le righe, costi e ore già presenti restano quelli (o la stima per le righe nuove). Nel PDF il cliente vede solo i prezzi delle voci, mai costi, ore o margini.
-- Tariffa e percentuali (35 €/h, 10%, 20%) sono quelle decise il 03/12/2026; Preventivi non può leggere le impostazioni di Commesse (dipendenza vietata), quindi qui sono fisse finché non si decide diversamente.
+- **Niente costi nei preventivi** (10/12/2026, aggiornato in giornata su richiesta di Mattia): i preventivi non hanno costo materiale, ore officina, ore montaggio, costi generali, utile né margine per riga. Nel PDF e nel gestionale si vedono solo i prezzi delle voci.
 
 ### 4.2-bis Sconti
 - Tutti i ruoli che preparano preventivi possono fare sconti fino al **20%**.
@@ -330,6 +327,7 @@ Costanti in `core.events`, pubblicati da Integrazioni per conto del Core. Preven
 - 09/12/2026 — Righe prodotto: "Modifica misure" (per tutti i ruoli dei preventivi, aggiornato in giornata) tramite le funzioni pubbliche del Configuratore: una bozza si risalva, una configurazione già in uso passa a nuova versione; prezzo riportato al nuovo listino, sconto % invariato. Pulsante rosso "Elimina" con conferma su ogni riga. Condizioni generali predefinite senza il punto 1 "Condizioni di pagamento" (migrazione 0003, 12 punti). Pagamento con menu a tendina in cima alla scheda e, nel PDF, sotto l'oggetto.
 - 09/12/2026 — Tutte le voci della riga sono modificabili: codice (anche sulle righe libere), descrizione, unità di misura, quantità, prezzo, sconto e IVA. I prodotti partono dal testo breve, modificabile; sotto resta il testo completo del Configuratore con "Usa questo testo". Fisso solo il prezzo di listino del Configuratore (serve per il limite di sconto del 20%).
 - 10/12/2026 — Prodotti divisi in voci (serramento e ogni accessorio scelto) con prezzi scorporati; per ogni voce costo materiale, ore officina e ore montaggio con stime di partenza modificabili, manodopera 35 €/h, costi generali 10%, utile 20% e margine. Costi visibili solo ad Amministratore e Ufficio (scelta di Mattia); nel PDF solo i prezzi. Vedi §4.2-quater.
+- 10/12/2026 — Su richiesta di Mattia tolti dai preventivi costo materiale, ore officina, ore montaggio, costi generali 10%, utile 20% e margine (gestionale, API e calcoli). Restano le voci separate con i prezzi scorporati. Le colonne `pre_rig_costo_materiale`, `pre_rig_ore_officina`, `pre_rig_ore_montaggio`, `pre_rig_costi_stimati` sono DEPRECATE: restano nel database e non si scrivono più.
 
 ## 9. Domande aperte
 

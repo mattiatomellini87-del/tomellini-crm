@@ -33,7 +33,7 @@ from app.modules.configuratore.schemas import (
     Scelta,
     StatoConfigurazione,
 )
-from app.modules.preventivi import calcoli, descrizioni, events, pdf, repository, stime
+from app.modules.preventivi import calcoli, descrizioni, events, pdf, repository, voci
 from app.modules.preventivi.models import Firma, Invio, Preventivo, Riga, TestoModello, Versione
 from app.modules.preventivi.schemas import (
     CanaleInvio,
@@ -221,14 +221,6 @@ def _info_riga(r: Riga) -> RigaInfo:
         aliquota_iva=r.pre_rig_aliquota_iva,
         imponibile=r.pre_rig_totale,
         voce=r.pre_rig_voce,
-        costo_materiale=r.pre_rig_costo_materiale,
-        ore_officina=r.pre_rig_ore_officina,
-        ore_montaggio=r.pre_rig_ore_montaggio,
-        costi_stimati=r.pre_rig_costi_stimati,
-        conti=stime.conti(
-            r.pre_rig_costo_materiale, r.pre_rig_ore_officina, r.pre_rig_ore_montaggio,
-            r.pre_rig_prezzo_unitario, r.pre_rig_sconto_percentuale,
-        ),
     )
 
 
@@ -750,7 +742,7 @@ def _con_configurazione(
     """Per un prodotto configurato o una sua voce: completa la riga con i dati del Configuratore.
 
     Il prezzo di listino arriva sempre dal Configuratore (per le voci separate, la parte di quella voce:
-    §4.2-quater); il prezzo applicato parte dal listino se non indicato. Costo e ore vuoti: stima di partenza.
+    §4.2-quater); il prezzo applicato parte dal listino se non indicato.
     Restituisce la riga e, per il serramento, la copia della configurazione.
     """
     if r.tipo not in (TipoRiga.PRODOTTO_CONFIGURATO, TipoRiga.VOCE_PRODOTTO):
@@ -767,8 +759,8 @@ def _con_configurazione(
         )
     if cfg.prezzo_unitario_listino is None:
         raise ErrorePreventivi(f"Riga {posizione}: la configurazione {cfg.codice} non ha un prezzo di listino")
-    voce = r.voce if r.tipo == TipoRiga.VOCE_PRODOTTO or r.voce == stime.SERRAMENTO else None
-    listino = stime.listino_voce(cfg, voce)
+    voce = r.voce if r.tipo == TipoRiga.VOCE_PRODOTTO or r.voce == voci.SERRAMENTO else None
+    listino = voci.listino_voce(cfg, voce)
     if listino is None:
         raise ErrorePreventivi(f"Riga {posizione}: la voce {r.voce} non è più nella configurazione {cfg.codice}")
     copia = cfg.model_dump(mode="json") if r.tipo == TipoRiga.PRODOTTO_CONFIGURATO else None
@@ -788,41 +780,15 @@ def _con_configurazione(
         "prezzo_listino": listino,
         "prezzo_unitario": r.prezzo_unitario if r.prezzo_unitario is not None else listino,
     }
-    if r.costo_materiale is None and r.ore_officina is None and r.ore_montaggio is None:
-        aggiorna |= stime.stima_voce(cfg, voce, listino)
     return r.model_copy(update=aggiorna), copia
 
 
 def voci_configurazione(sessione: Session, cfg_cnf_id: uuid.UUID) -> list[DatiRiga]:
-    """Righe di un prodotto da aggiungere al preventivo: serramento e voci separate, con prezzi e stime (§4.2-quater)."""
+    """Righe di un prodotto da aggiungere al preventivo: serramento e voci separate con i loro prezzi (§4.2-quater)."""
     cfg = leggi_configurazione(sessione, cfg_cnf_id)
     if cfg.prezzo_unitario_listino is None:
         raise ErrorePreventivi(f"La configurazione {cfg.codice} non ha un prezzo di listino")
-    return stime.voci_prodotto(cfg, descrizioni.essenziale(cfg.model_dump(mode="json")) or cfg.descrizione)
-
-
-def _chiave_costi(tipo, configurazione_id, voce, codice, descrizione) -> tuple:
-    if configurazione_id is not None:
-        return ("prodotto", str(configurazione_id), voce)
-    return (str(tipo), codice, descrizione)
-
-
-def _con_costi_precedenti(righe: list[DatiRiga], vecchie: list[Riga]) -> list[DatiRiga]:
-    """Per chi non vede i costi (Agenti): costo e ore restano quelli già salvati sulla stessa riga."""
-    salvati = {
-        _chiave_costi(v.pre_rig_tipo, v.pre_rig_cfg_cnf_id, v.pre_rig_voce, v.pre_rig_codice, v.pre_rig_descrizione): v
-        for v in vecchie
-    }
-    risultato = []
-    for r in righe:
-        v = salvati.get(_chiave_costi(r.tipo.value, r.configurazione_id, r.voce, r.codice, r.descrizione))
-        risultato.append(r.model_copy(update={
-            "costo_materiale": v.pre_rig_costo_materiale if v else None,
-            "ore_officina": v.pre_rig_ore_officina if v else None,
-            "ore_montaggio": v.pre_rig_ore_montaggio if v else None,
-            "costi_stimati": v.pre_rig_costi_stimati if v else False,
-        }))
-    return risultato
+    return voci.voci_prodotto(cfg, descrizioni.essenziale(cfg.model_dump(mode="json")) or cfg.descrizione)
 
 
 def imposta_righe(
@@ -831,12 +797,10 @@ def imposta_righe(
     righe: list[DatiRiga],
     utente_id: uuid.UUID | None = None,
     deroga_sconto: bool = False,
-    vede_costi: bool = True,
 ) -> VersioneInfo:
     """Sostituisce tutte le righe di una versione in bozza, nell'ordine dato, e ricalcola i totali.
 
-    Le righe precedenti restano nello storico di core.audit. Senza vede_costi (Agenti) costo e ore inviati si
-    ignorano: restano quelli già salvati, o la stima per le righe nuove (§4.2-quater).
+    Le righe precedenti restano nello storico di core.audit.
     """
     v, p = _versione_e_preventivo(sessione, versione_id)
     _controlla_modificabile(p)
@@ -847,8 +811,6 @@ def imposta_righe(
     for posizione, r in enumerate(righe, start=1):
         if r.tipo == TipoRiga.VOCE_PRODOTTO and r.configurazione_id not in serramenti:
             raise ErrorePreventivi(f"Riga {posizione}: la voce non ha più il suo prodotto nel preventivo")
-    if not vede_costi:
-        righe = _con_costi_precedenti(righe, repository.righe_di(sessione, v.pre_ver_id))
     letti: dict = {}
     complete = [_con_configurazione(sessione, posizione, r, letti) for posizione, r in enumerate(righe, start=1)]
     righe = [r for r, _ in complete]
@@ -877,10 +839,6 @@ def imposta_righe(
             pre_rig_cfg_cnf_id=r.configurazione_id,
             pre_rig_configurazione_snapshot=snapshot,
             pre_rig_voce=r.voce,
-            pre_rig_costo_materiale=r.costo_materiale,
-            pre_rig_ore_officina=r.ore_officina,
-            pre_rig_ore_montaggio=r.ore_montaggio,
-            pre_rig_costi_stimati=r.costi_stimati,
             pre_rig_creato_da=utente_id,
             pre_rig_modificato_da=utente_id,
         ))
