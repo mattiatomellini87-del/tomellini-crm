@@ -140,8 +140,12 @@ class DatiRiga(BaseModel):
     # Solo per "prodotto_configurato": la configurazione salvata nel Configuratore (cfg_cnf_id).
     # Codice, misure e prezzo di listino si leggono dal Configuratore; prezzo_listino qui viene ignorato.
     configurazione_id: uuid.UUID | None = None
-    # Voci separate (§4.2-quater). voce: "SERRAMENTO" o codice dell'opzione del Configuratore.
+    # Voci separate, costo materiale e ore (§4.2-quater). voce: "SERRAMENTO" o codice dell'opzione del Configuratore.
     voce: str | None = None
+    costo_materiale: Decimal | None = Field(default=None, ge=0)  # per unità
+    ore_officina: Decimal | None = Field(default=None, ge=0)  # per unità
+    ore_montaggio: Decimal | None = Field(default=None, ge=0)  # per unità
+    costi_stimati: bool = False
 
 
 class Destinatario(BaseModel):
