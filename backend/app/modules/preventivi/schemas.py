@@ -102,10 +102,14 @@ class NuovoPreventivo(BaseModel):
     responsabile_id: uuid.UUID | None = None
     oggetto: str | None = None
     note_interne: str | None = None
+    # Numero scritto a mano (10/12/2026); vuoto: automatico anno/progressivo.
+    numero: str | None = Field(default=None, max_length=40)
 
 
 class ModificaPreventivo(BaseModel):
     """Solo i campi presenti vengono cambiati."""
+
+    numero: str | None = Field(default=None, max_length=40)  # solo finché il preventivo è in bozza
 
     referente_id: uuid.UUID | None = None
     indirizzo_id: uuid.UUID | None = None
@@ -186,6 +190,7 @@ class ModificaTestoModello(BaseModel):
 class FiltriPreventivi(BaseModel):
     testo: str | None = None  # numero o oggetto
     stato: StatoPreventivo | None = None
+    archiviati: bool | None = False  # False: esclusi; True: solo archiviati; None: tutti
     soggetto_id: uuid.UUID | None = None
     agente_id: uuid.UUID | None = None
     dal: date | None = None
@@ -304,6 +309,7 @@ class PreventivoInfo(BaseModel):
     totale: Decimal | None  # totale della versione corrente
     note_interne: str | None
     variante_di_id: uuid.UUID | None
+    archiviato_il: datetime | None = None
     creato_il: datetime
     modificato_il: datetime
 

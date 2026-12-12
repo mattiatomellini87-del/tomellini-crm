@@ -42,7 +42,7 @@ Un **preventivo** è la pratica (numero, cliente, agente). Ha una o più **versi
 | Colonna | Tipo | Note |
 |---|---|---|
 | `pre_pre_id` | uuid | chiave primaria |
-| `pre_pre_numero` | testo | es. `2026/0001`, unico |
+| `pre_pre_numero` | testo | es. `2026/0001`, unico (anche senza distinguere maiuscole); dal 10/12/2026 si può scrivere a mano |
 | `pre_pre_anno` | intero | anno della numerazione |
 | `pre_pre_progressivo` | intero | progressivo nell'anno |
 | `pre_pre_ana_sog_id` | uuid | cliente (Anagrafiche), senza foreign key |
@@ -55,6 +55,7 @@ Un **preventivo** è la pratica (numero, cliente, agente). Ha una o più **versi
 | `pre_pre_corrente_pre_ver_id` | uuid | versione in vigore |
 | `pre_pre_note_interne` | testo | non vanno nel PDF |
 | `pre_pre_variante_di_pre_pre_id` | uuid | facoltativo: preventivo originale di cui questo è una variante in corso d'opera |
+| `pre_pre_archiviato_il` | timestamptz | aggiunta 10/12/2026: quando il preventivo è stato messo in archivio; vuota se non è in archivio |
 
 ### preventivi.versioni — prefisso `pre_ver_`
 | Colonna | Tipo | Note |
@@ -154,6 +155,8 @@ Testi standard da scegliere quando si prepara una versione. Il testo scelto vien
 ### 4.1 Creazione
 - Da elenco o dalla scheda del cliente in Anagrafiche: "Nuovo preventivo".
 - Il numero si assegna al primo salvataggio (`anno/progressivo`, riparte ogni anno).
+- **Numero manuale** (10/12/2026): alla creazione si può scrivere il numero a mano; vuoto, resta automatico. Si può cambiare dalla scheda finché il preventivo è in bozza. Deve essere unico: se è già usato da un altro preventivo il CRM lo rifiuta. Il progressivo automatico continua a contare anche quando si scrive il numero a mano.
+- **Archivio** (10/12/2026), diverso da "Elimina": "Archivia" mette da parte il preventivo, in qualsiasi stato (anche firmato), che tiene il suo stato. Esce dall'elenco e si ritrova col filtro "Archiviati"; resta nell'elenco della scheda del cliente. Mentre è in archivio non si modifica, non si invia e non partono promemoria al cliente: "Ripristina" lo rimette negli elenchi. "Elimina" resta l'eliminazione logica di prima (stato archiviato, firmati esclusi).
 - **Variante in corso d'opera:** su un preventivo firmato c'è il pulsante "Nuova variante". Crea un nuovo preventivo, con numero proprio, per lo stesso cliente e indirizzo del lavoro, con `pre_pre_variante_di_pre_pre_id` = il preventivo originale. Si prepara, invia e firma come ogni altro preventivo. La scheda dell'originale mostra l'elenco delle sue varianti; la scheda della variante mostra il collegamento all'originale.
 - L'agente si propone in automatico dall'agente del cliente (`agenti.service`), modificabile.
 
@@ -171,9 +174,9 @@ Testi standard da scegliere quando si prepara una versione. Il testo scelto vien
 - **Prodotto diviso in voci.** Quando si aggiunge un prodotto del Configuratore compaiono subito, tutte modificabili: un titolo di sezione (prodotto e codice), la riga del **serramento** (`prodotto_configurato`, voce `SERRAMENTO`) e una riga `voce_prodotto` per ogni opzione scelta con un prezzo proprio: tapparella, zanzariera, scuro, maggiorazioni (apertura, finiture, accessori…) e posa. Restano nel serramento le opzioni di forma e misura (tipologia, uso, forma) e quelle con prezzo negativo. Tutte le righe del gruppo portano la stessa `pre_rig_cfg_cnf_id`.
 - **Prezzi scorporati.** Il prezzo di listino di ogni voce è quello dell'opzione nel Configuratore (`opzioni[].prezzo`); il serramento ha il resto. La somma delle voci è il prezzo di listino della configurazione. Il limite di sconto del 20% vale voce per voce. Il backend ricalcola sempre il listino di ogni voce dal Configuratore.
 - **Costo materiale e ore di ogni voce (per unità):** costo materiale, ore officina e ore cantiere (colonna `pre_rig_ore_montaggio`), modificabili. Non si mostrano costi generali, utile né margine (Mattia, 10/12/2026).
-- **Stime di partenza** (segnate "stima"). Ore: tempi di riferimento approvati in specifica 08 (decisioni 17 e 18), copiati qui perché Preventivi non legge le tabelle di Agenti IA: officina del serramento per tipologia (fisso 2,0; 1 anta o vasistas 3,5; 2 ante 5,0; 3 ante 6,5; 4 ante 8,0) × coefficiente del materiale (PVC ×0,9, legno ×1,2, acciaio e tagliafuoco ×1,5), più portafinestra +0,5, ogni m² (o frazione) oltre 2,5 m² +0,5, anta-ribalta +0,5 per anta. Cantiere, sulla riga della posa: fisso 2,0; 1 anta 3,0; 2 ante 4,0; 3 ante 5,0; 4 ante 6,0 (tagliafuoco ×1,3), portafinestra +1,0, rimozione del vecchio serramento +1,5. Complementi, cantiere solo se c'è la posa: zanzariera 0,5, tapparella 1,0, scuro 1,5. Costo materiale stimato = prezzo di listino ÷ 1,32 − ore × 35 €/h (non sotto zero). Quando arriveranno stime migliori da Agenti IA o dal Configuratore prenderanno il loro posto.
+- **Stime di partenza** (segnate "stima"). Ore: tempi di riferimento approvati in specifica 08 (decisioni 17 e 18), copiati qui perché Preventivi non legge le tabelle di Agenti IA: officina del serramento per tipologia (fisso 2,0; 1 anta o vasistas 3,5; 2 ante 5,0; 3 ante 6,5; 4 ante 8,0) × coefficiente del materiale (PVC ×0,9, legno ×1,2, acciaio e tagliafuoco ×1,5), più portafinestra +0,5, ogni m² (o frazione) oltre 2,5 m² +0,5, anta-ribalta +0,5 per anta. Cantiere (montaggio del serramento), sulla riga del serramento dal 12/12/2026: fisso 2,0; 1 anta 3,0; 2 ante 4,0; 3 ante 5,0; 4 ante 6,0 (tagliafuoco ×1,3), portafinestra +1,0. Sulla voce Posa solo la rimozione del vecchio serramento, 1,5. Complementi: zanzariera 0,5, tapparella 1,0, scuro 1,5. Ore cantiere sempre, tranne con "solo fornitura". Costo materiale stimato = prezzo di listino ÷ 1,32 − ore × 35 €/h (non sotto zero). Quando arriveranno stime migliori da Agenti IA o dal Configuratore prenderanno il loro posto.
 - **Chi vede costo e ore:** Amministratore e Ufficio. Gli Agenti vedono solo i prezzi; se salvano le righe, costo e ore già presenti restano quelli (o la stima per le righe nuove). Nel PDF il cliente vede solo i prezzi delle voci.
-- **Righe prodotto di prima** (senza voce): il pulsante "Dividi in voci" le sostituisce con serramento e voci separate, tenendo IVA e sconto.
+- **Righe prodotto di prima** (senza voce): aprendo il preventivo in bozza si dividono da sole in serramento e voci separate, con le stime, tenendo IVA e sconto, e si salvano (12/12/2026; prima c'era il pulsante "Dividi in voci"). Nei preventivi già inviati restano come sono: si dividono creando una nuova versione.
 
 ### 4.2-bis Sconti
 - Tutti i ruoli che preparano preventivi possono fare sconti fino al **20%**.
@@ -332,6 +335,8 @@ Costanti in `core.events`, pubblicati da Integrazioni per conto del Core. Preven
 - 10/12/2026 — Prodotti divisi in voci (serramento e ogni accessorio scelto) con prezzi scorporati; per ogni voce costo materiale, ore officina e ore montaggio con stime di partenza modificabili, manodopera 35 €/h, costi generali 10%, utile 20% e margine. Costi visibili solo ad Amministratore e Ufficio (scelta di Mattia); nel PDF solo i prezzi. Vedi §4.2-quater.
 - 10/12/2026 — Su richiesta di Mattia tolti dai preventivi costo materiale, ore officina, ore montaggio, costi generali 10%, utile 20% e margine (gestionale, API e calcoli). Restano le voci separate con i prezzi scorporati. Le colonne `pre_rig_costo_materiale`, `pre_rig_ore_officina`, `pre_rig_ore_montaggio`, `pre_rig_costi_stimati` sono DEPRECATE: restano nel database e non si scrivono più.
 - 10/12/2026 — Mattia ha richiesto di nuovo, per ogni voce, costo materiale, ore officina e ore cantiere con stime di partenza (senza generali, utile e margine): le quattro colonne tornano in uso. Pulsante "Dividi in voci" per le righe prodotto salvate prima delle voci separate. Vedi §4.2-quater.
+- 10/12/2026 — Numero del preventivo scrivibile a mano (unico, cambiabile in bozza) e archivio separato da "Elimina" con "Ripristina" e filtro "Archiviati" (scelta di Mattia). Colonna `pre_pre_archiviato_il` (migrazione 0005). Vedi §4.1.
+- 12/12/2026 — Ore cantiere del montaggio sulla riga del serramento (sulla Posa solo la rimozione), stimate sempre tranne con "solo fornitura"; righe prodotto vecchie divise in voci da sole all'apertura della bozza; nel PDF tolta la colonna Codice (Mattia).
 
 ## 9. Domande aperte
 

@@ -14,6 +14,7 @@ import {
   Stack,
   Table,
   Text,
+  TextInput,
   Textarea,
   Title,
 } from "@mantine/core";
@@ -30,10 +31,13 @@ import {
   archiviaPreventivo,
   leggiPreventivo,
   leggiVersione,
+  mettiInArchivio,
+  modificaPreventivo,
   modificaVersione,
   nuovaVariante,
   nuovaVersione,
   puoLavorare,
+  ripristinaPreventivo,
   testiModello,
   type TipoTesto,
   type Versione,
@@ -345,6 +349,7 @@ export function Scheda() {
   const [invio, setInvio] = useState(false);
   const [accettazione, setAccettazione] = useState(false);
   const [confermaArchivia, setConfermaArchivia] = useState(false);
+  const [nuovoNumero, setNuovoNumero] = useState<string | null>(null);
 
   const { data: p, error } = useQuery({ queryKey: ["preventivi", "preventivo", id], queryFn: () => leggiPreventivo(id) });
   const { data: cliente } = useCliente(p?.soggetto_id);
@@ -357,8 +362,16 @@ export function Scheda() {
 
   const aggiorna = () => qc.invalidateQueries({ queryKey: ["preventivi"] });
   const azione = useMutation({
-    mutationFn: (quale: "versione" | "variante" | "archivia") =>
-      quale === "versione" ? nuovaVersione(id) : quale === "variante" ? nuovaVariante(id) : archiviaPreventivo(id),
+    mutationFn: (quale: "versione" | "variante" | "archivia" | "in_archivio" | "ripristina") =>
+      quale === "versione"
+        ? nuovaVersione(id)
+        : quale === "variante"
+          ? nuovaVariante(id)
+          : quale === "in_archivio"
+            ? mettiInArchivio(id)
+            : quale === "ripristina"
+              ? ripristinaPreventivo(id)
+              : archiviaPreventivo(id),
     onSuccess: (r, quale) => {
       setVersioneScelta(null);
       setConfermaArchivia(false);
@@ -369,7 +382,18 @@ export function Scheda() {
       } else if (quale === "archivia") {
         avvisaOk("Preventivo eliminato");
         naviga("/preventivi");
-      } else avvisaOk("Nuova versione in bozza");
+      } else if (quale === "in_archivio") avvisaOk("Preventivo messo in archivio");
+      else if (quale === "ripristina") avvisaOk("Preventivo ripristinato dall'archivio");
+      else avvisaOk("Nuova versione in bozza");
+    },
+    onError: avvisaErrore,
+  });
+  const cambiaNumero = useMutation({
+    mutationFn: (n: string) => modificaPreventivo(id, { numero: n }),
+    onSuccess: (r) => {
+      setNuovoNumero(null);
+      aggiorna();
+      avvisaOk(`Numero cambiato in ${r.numero}`);
     },
     onError: avvisaErrore,
   });
@@ -380,7 +404,9 @@ export function Scheda() {
   const v = vistaId === p.versione_corrente_id ? p.versione_corrente : altraVersione;
   const lavora = puoLavorare(utente.ruolo);
   const corrente = vistaId === p.versione_corrente_id;
-  const inBozza = corrente && v?.stato === "bozza" && p.stato !== "archiviato";
+  // Eliminato (stato archiviato) o in archivio: niente modifiche finché non si ripristina.
+  const aperto = p.stato !== "archiviato" && !p.archiviato_il;
+  const inBozza = corrente && v?.stato === "bozza" && aperto;
   const indirizzo = cliente?.indirizzi.find((i) => i.id === p.indirizzo_id);
   const referente = cliente?.referenti.find((r) => r.id === p.referente_id);
   const firmato = p.stato === "firmato";
@@ -397,6 +423,16 @@ export function Scheda() {
             <Badge variant="light" color={STATI_PREVENTIVO[p.stato].colore} size="lg">
               {STATI_PREVENTIVO[p.stato].etichetta}
             </Badge>
+            {p.archiviato_il && (
+              <Badge variant="outline" color="gray" size="lg">
+                In archivio dal {formattaData(p.archiviato_il)}
+              </Badge>
+            )}
+            {lavora && aperto && p.stato === "bozza" && (
+              <Button size="compact-xs" variant="subtle" onClick={() => setNuovoNumero(p.numero)}>
+                Cambia numero
+              </Button>
+            )}
           </Group>
           <Text mt={4}>
             {cliente ? (
@@ -443,12 +479,12 @@ export function Scheda() {
             </Button>
           )}
           {lavora && inBozza && cliente && <Button onClick={() => setInvio(true)}>Invia</Button>}
-          {lavora && corrente && v && v.stato !== "bozza" && !firmato && p.stato !== "archiviato" && (
+          {lavora && corrente && v && v.stato !== "bozza" && !firmato && aperto && (
             <Button variant="default" onClick={() => setAccettazione(true)}>
               Registra accettazione
             </Button>
           )}
-          {lavora && p.stato !== "archiviato" && (firmato || (v && v.stato !== "bozza")) && (
+          {lavora && aperto && (firmato || (v && v.stato !== "bozza")) && (
             <Menu position="bottom-end">
               <Menu.Target>
                 <Button variant="default">Altro ▾</Button>
@@ -461,7 +497,17 @@ export function Scheda() {
               </Menu.Dropdown>
             </Menu>
           )}
-          {lavora && p.stato !== "archiviato" && !firmato && (
+          {lavora && aperto && (
+            <Button variant="default" loading={azione.isPending && azione.variables === "in_archivio"} onClick={() => azione.mutate("in_archivio")}>
+              Archivia
+            </Button>
+          )}
+          {lavora && p.archiviato_il && p.stato !== "archiviato" && (
+            <Button variant="default" loading={azione.isPending && azione.variables === "ripristina"} onClick={() => azione.mutate("ripristina")}>
+              Ripristina
+            </Button>
+          )}
+          {lavora && aperto && !firmato && (
             <Button variant="light" color="red" onClick={() => setConfermaArchivia(true)}>
               Elimina
             </Button>
@@ -524,6 +570,25 @@ export function Scheda() {
 
       {v && cliente && invio && <Invio versione={v} cliente={cliente} aperto={invio} onChiudi={() => setInvio(false)} />}
       {v && accettazione && <Accettazione versione={v} soggettoId={p.soggetto_id} aperto={accettazione} onChiudi={() => setAccettazione(false)} />}
+
+      <Modal opened={nuovoNumero !== null} onClose={() => setNuovoNumero(null)} title="Cambia numero del preventivo">
+        <TextInput
+          label="Numero"
+          description="Deve essere diverso da quello degli altri preventivi"
+          maxLength={40}
+          data-autofocus
+          value={nuovoNumero ?? ""}
+          onChange={(e) => setNuovoNumero(e.currentTarget.value)}
+        />
+        <Group justify="flex-end" mt="md">
+          <Button variant="default" onClick={() => setNuovoNumero(null)}>
+            Annulla
+          </Button>
+          <Button disabled={!nuovoNumero?.trim()} loading={cambiaNumero.isPending} onClick={() => cambiaNumero.mutate(nuovoNumero!.trim())}>
+            Salva
+          </Button>
+        </Group>
+      </Modal>
 
       <Modal opened={confermaArchivia} onClose={() => setConfermaArchivia(false)} title="Eliminare il preventivo?">
         <Text size="sm" mb="md">

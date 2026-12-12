@@ -450,16 +450,23 @@ export function Righe({ versione, modificabile }: { versione: Versione; modifica
     },
     onError: avvisaErrore,
   });
-  // Righe prodotto salvate prima delle voci separate (10/12/2026): "Dividi in voci" le rifà come serramento più voci.
-  const dividi = useMutation({
-    mutationFn: async (i: number) => conProdotto(righe, await leggiConfigurazione(righe[i].configurazione_id!)),
-    onSuccess: (nuove) => {
+  // Righe prodotto salvate prima delle voci separate (10/12/2026): aprendo la bozza si dividono da sole in
+  // serramento più voci, con le stime, e si salvano (Mattia, 12/12/2026). Una volta sola per versione.
+  const divise = useRef<string | null>(null);
+  useEffect(() => {
+    if (!modificabile || divise.current === versione.id) return;
+    const vecchie = versione.righe.filter((r) => r.tipo === "prodotto_configurato" && r.configurazione_id && !r.voce);
+    divise.current = versione.id;
+    if (!vecchie.length) return;
+    (async () => {
+      let nuove = versione.righe.map(datiDi);
+      for (const r of vecchie) nuove = await conProdotto(nuove, await leggiConfigurazione(r.configurazione_id!));
       setRighe(nuove);
       setModificate(true);
       salva.mutate(nuove);
-    },
-    onError: avvisaErrore,
-  });
+    })().catch(avvisaErrore);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [versione.id, modificabile]);
   const duplica = (i: number) =>
     righe[i].tipo === "prodotto_configurato" && righe[i].configurazione_id ? duplicaProdotto.mutate(i) : inserisciDopo(i, { ...righe[i] });
   const aggiungiConfigurazione = (c: Configurazione) => {
@@ -766,17 +773,6 @@ export function Righe({ versione, modificabile }: { versione: Versione; modifica
                 {r.tipo === "prodotto_configurato" && r.configurazione_id && (
                   <Button size="compact-xs" variant="subtle" onClick={() => setMisureDi(i)}>
                     Modifica misure
-                  </Button>
-                )}
-                {r.tipo === "prodotto_configurato" && r.configurazione_id && !r.voce && (
-                  <Button
-                    size="compact-xs"
-                    variant="light"
-                    loading={dividi.isPending && dividi.variables === i}
-                    disabled={salva.isPending}
-                    onClick={() => dividi.mutate(i)}
-                  >
-                    Dividi in voci
                   </Button>
                 )}
                 <Button
