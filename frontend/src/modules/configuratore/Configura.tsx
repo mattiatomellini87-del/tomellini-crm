@@ -432,11 +432,26 @@ function Campioni({
               <Text size="xs" ta="center" lh={1.2}>
                 {v.nome}
               </Text>
+              {v.maggiorazione && (
+                <Text size="xs" c="red.7" fw={600}>
+                  {v.maggiorazione}
+                </Text>
+              )}
             </Stack>
           </UnstyledButton>
         );
       })}
     </SimpleGrid>
+  );
+}
+
+/** Maggiorazione della scelta accanto al nome, es. "+35 € a pezzo" (Mattia, 12/12/2026). */
+function Maggiorazione({ testo }: { testo: string | null }) {
+  if (!testo) return null;
+  return (
+    <Text span size="xs" c="red.7" fw={600} ml={6}>
+      {testo}
+    </Text>
   );
 }
 
@@ -493,6 +508,7 @@ function Domanda({
                 <div>
                   <Text size="sm" fw={500}>
                     {v.nome}
+                    <Maggiorazione testo={v.maggiorazione} />
                   </Text>
                   {v.descrizione && (
                     <Text size="xs" c="dimmed">
@@ -517,6 +533,7 @@ function Domanda({
                 <div>
                   <Text size="sm" fw={500}>
                     {v.nome}
+                    <Maggiorazione testo={v.maggiorazione} />
                   </Text>
                   {v.descrizione && (
                     <Text size="xs" c="dimmed">
@@ -922,12 +939,15 @@ export function Configura() {
                 .get("FINITURA")!
                 .valori.filter((v) => !monocolore(v.codice))
                 .map((v) => (
-                  <Radio key={v.id} value={v.codice} label={v.nome.replace(" monocolore", "")} disabled={disabilitato} />
+                  <Radio key={v.id} value={v.codice} label={<>{v.nome.replace(" monocolore", "")}<Maggiorazione testo={v.maggiorazione} /></>} disabled={disabilitato} />
                 ))}
             </Group>
           </Radio.Group>
         )}
-        <Switch label="Stesso colore dentro e fuori" disabled={disabilitato} checked={stessoColore} onChange={(e) => setStessoColore(e.currentTarget.checked)} />
+        <Switch label="Stesso colore dentro e fuori" description={(() => {
+          const m = opzioni.get("FINITURA")?.valori.find((v) => v.codice === `${finituraBase}${SUFFISSO_BICOLORE}`)?.maggiorazione;
+          return m ? `Colori diversi dentro e fuori: ${m}` : undefined;
+        })()} disabled={disabilitato} checked={stessoColore} onChange={(e) => setStessoColore(e.currentTarget.checked)} />
         {opzioni.get("COLORE_INTERNO") && (
           <Stack gap={6}>
             <Text fw={600} size="sm">

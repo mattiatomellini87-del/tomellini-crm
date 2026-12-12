@@ -143,3 +143,27 @@ def calcola(
         avviso=avviso,
     )
     return dettaglio, per_valore
+
+
+def testo_maggiorazione(righe: list[RigaPrezzo]) -> str | None:
+    """Maggiorazione di un valore in parole, da mostrare accanto alla scelta (es. "+35 € a pezzo")."""
+    parti = []
+    for r in righe:
+        if r.tipo == "tabella":
+            if "prezzo a tabella" not in parti:
+                parti.append("prezzo a tabella")
+            continue
+        if r.importo == 0:
+            continue
+        segno = "+" if r.importo > 0 else "−"
+        numero = _num(abs(Decimal(r.importo)))
+        unita = {
+            "mq": " €/m²",
+            "ml": " €/m",
+            "pezzo": " € a pezzo",
+            "maggiorazione_importo": " € ad anta",
+            "maggiorazione_percentuale": "%",
+        }.get(r.tipo)
+        if unita is not None:
+            parti.append(f"{segno}{numero}{unita}")
+    return " + ".join(parti) or None

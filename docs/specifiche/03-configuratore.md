@@ -346,7 +346,7 @@ Prestazioni dichiarate (scheda 2025): aria classe 4, acqua E1500, vento C5, acus
 | 8 | Finitura (`FINITURA`) | scelta singola, obbligatoria | Verniciato monocolore · Verniciato bicolore (int./est.) · Anodizzato monocolore · Anodizzato bicolore · Effetto legno (sublimazione) |
 | 9 | Colore interno (`COLORE_INT`) | testo | codice RAL o finitura (es. RAL 9010) |
 | 10 | Colore esterno (`COLORE_EST`) | testo | solo se bicolore |
-| 11 | Maniglia (`MANIGLIA`) | scelta singola | Standard · AluK NOVAE |
+| 11 | Maniglia (`MANIGLIA`) | scelta singola | Standard · AluK NOVAE (**predefinita** dal 12/12/2026, Allegato I) |
 | 12 | Sopraluce / sottoluce (`SOPRALUCE`) | scelta singola | Nessuno · Sopraluce fisso · Sopraluce a vasistas · Sottoluce fisso |
 | 13 | Accessori (`ACCESSORI`) | scelta multipla | Predisposizione avvolgibile · Zanzariera · Ferramenta antieffrazione RC2 · Kit peso aggiuntivo |
 | 14 | Posa (`POSA`) | scelta singola | Solo fornitura · Fornitura e posa |
@@ -861,3 +861,15 @@ Il disegno si allarga per farli stare; le quote restano quelle della finestra. S
 
 ### H.4 Permessi
 L'Ufficio continua a configurare, salvare, fare nuove versioni e duplicare. **Solo l'Amministratore**: pagina Catalogo e listini (con gli indirizzi `/listini` e `/materiali`) e pulsante **Valida** dei fuori standard (`/configurazioni/{id}/valida`). L'Ufficio vede l'avviso "Serve la validazione dell'Amministratore".
+
+---
+
+## Allegato I — Maniglia NOVAE predefinita e maggiorazioni visibili (Revisione 7)
+
+> Stato: **APPROVATA** (12/12/2026, Mattia: "procedi").
+
+### I.1 Maniglia predefinita del C77K
+Sulla finestra AluK C77K la maniglia proposta all'apertura del Configura è la **AluK NOVAE** (prima "Standard"). Il prezzo non cambia: resta **+35 € a maniglia** nel listino `LIS-2027-01` (scelta di Mattia del 12/12/2026). Migrazione `0010_maniglia_novae`: cambia solo il valore predefinito dell'opzione `MANIGLIA` del prodotto `ALU-C77K`. Le configurazioni già salvate restano come sono. Gli altri materiali (PVC, legno, acciaio, tagliafuoco) restano con "Standard".
+
+### I.2 Maggiorazione accanto a ogni scelta
+Nel Configura ogni scelta che costa qualcosa mostra accanto al nome la sua maggiorazione del listino in vigore oggi, per esempio "+35 € a pezzo", "+56 €/m²", "+60 € ad anta", "+8%". Le scelte senza costo aggiuntivo non mostrano nulla. Per la finitura bicolore la maggiorazione compare sotto l'interruttore "Stesso colore dentro e fuori". Il dato arriva nel nuovo campo facoltativo `maggiorazione` dei valori di `get_prodotto` (`ValoreInfo`); nessuna colonna nuova.
