@@ -34,6 +34,8 @@ export interface Valore {
   documento_id: string | null;
   colore_hex: string | null;
   descrizione: string | null;
+  /** Maggiorazione del listino in vigore, es. "+35 € a pezzo"; vuota se la scelta non costa di più. */
+  maggiorazione: string | null;
 }
 
 export interface Opzione {
