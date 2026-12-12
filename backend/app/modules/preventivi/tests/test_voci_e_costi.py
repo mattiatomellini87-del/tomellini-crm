@@ -53,13 +53,30 @@ def test_prodotto_diviso_in_voci_con_prezzi_scorporati(sessione, cfg):
 def test_stime_di_ore_e_costo(sessione, cfg):
     voci = {r.voce: r for r in service.voci_configurazione(sessione, cfg.id)}
     # 2 ante: 5,0 officina + portafinestra 0,5 + 2 m² oltre i 2,5 (3,68 m²) 1,0 + anta-ribalta 0,5.
-    assert (voci["SERRAMENTO"].ore_officina, voci["SERRAMENTO"].ore_montaggio) == (D("7.00"), D("0.00"))
-    # Montaggio sulla posa: 4,0 + portafinestra 1,0 + rimozione 1,5.
-    assert (voci["POSA"].ore_officina, voci["POSA"].ore_montaggio) == (D("0.00"), D("6.50"))
+    # Cantiere sul serramento (12/12/2026): 4,0 + portafinestra 1,0.
+    assert (voci["SERRAMENTO"].ore_officina, voci["SERRAMENTO"].ore_montaggio) == (D("7.00"), D("5.00"))
+    # Sulla posa solo la rimozione del vecchio serramento.
+    assert (voci["POSA"].ore_officina, voci["POSA"].ore_montaggio) == (D("0.00"), D("1.50"))
     assert voci["TAPPARELLA"].ore_montaggio == D("1.00") and voci["ZANZARIERA"].ore_montaggio == D("0.50")
     s = voci["SERRAMENTO"]
-    assert s.costi_stimati and s.costo_materiale == stime.euro(s.prezzo_listino / D("1.32") - 7 * 35)
-    assert voci["POSA"].costo_materiale == 0  # la manodopera supera già il listino/1,32
+    assert s.costi_stimati and s.costo_materiale == stime.euro(s.prezzo_listino / D("1.32") - 12 * 35)
+    assert voci["POSA"].costo_materiale == stime.euro(voci["POSA"].prezzo_listino / D("1.32") - D("1.5") * 35)
+
+
+def test_ore_cantiere_con_posa_e_solo_fornitura(sessione):
+    c77k = next(p.id for p in configuratore.elenca_prodotti(sessione) if p.codice == "ALU-C77K")
+
+    def voci_con(posa):
+        scelte = SCELTE | {"POSA": [posa]}
+        c = configuratore.salva_configurazione(sessione, DatiConfigurazione(
+            prodotto_id=c77k, larghezza_mm=1200, altezza_mm=1400, quantita=1,
+            scelte=[Scelta(opzione=k, valori=v) for k, v in scelte.items()],
+        ))
+        return {r.voce: r for r in service.voci_configurazione(sessione, c.id)}
+
+    assert voci_con("POSA")["SERRAMENTO"].ore_montaggio == D("5.00")  # montaggio sul serramento, anche senza voce Posa
+    fornitura = voci_con("SOLO_FORNITURA")
+    assert fornitura["SERRAMENTO"].ore_montaggio == 0 and fornitura["TAPPARELLA"].ore_montaggio == 0
 
 
 def test_righe_salvate_con_listino_della_voce(sessione, preventivo, cfg):
