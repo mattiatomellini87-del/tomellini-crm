@@ -123,16 +123,17 @@ def test_api_disegno(client, token_di, dati):
 
 def test_avvisi_dicono_il_passaggio(sessione, dati):
     # Altezza oltre il limite → misure; bicolore senza colore esterno → colori; lato mancante → apertura;
-    # peso oltre 130 kg senza kit → vetri e accessori (dove si aggiunge il kit).
+    # cerniere a scomparsa oltre 150 kg → apertura, dove si scelgono le cerniere (kit peso compreso dal 14/12/2026).
     esito = service.valida_configurazione(sessione, dati(altezza=2600))
     assert {p.passo for p in esito.problemi} == {PassoPercorso.MISURE}
     esito = service.valida_configurazione(sessione, dati(scelte={"FINITURA": ["VERNICIATO_BICOLORE"]}))
     assert any(p.passo == PassoPercorso.COLORI for p in esito.problemi)
     esito = service.valida_configurazione(sessione, dati(ante=_ante((BAT, None))))
     assert esito.problemi[0].passo == PassoPercorso.APERTURA
-    pesante = dati(larghezza=1500, altezza=2500, scelte={"VETRO": ["TRIPLO"]}, ante=_ante((BAT, SX)))
+    pesante = dati(larghezza=1500, altezza=2900, scelte={"VETRO": ["TRIPLO"], "CERNIERE": ["SCOMPARSA"]},
+                   ante=_ante((BAT, SX)))
     esito = service.valida_configurazione(sessione, pesante)
-    assert any("kit peso" in p.messaggio and p.passo == PassoPercorso.VETRI_ACCESSORI for p in esito.problemi)
+    assert any("150 kg" in p.messaggio and p.passo == PassoPercorso.APERTURA for p in esito.problemi)
 
 
 def test_punta_del_simbolo_sul_lato_maniglia():

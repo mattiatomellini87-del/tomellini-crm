@@ -327,7 +327,7 @@ Ascoltati: nessuno.
 | Unità di misura | pz (prezzo da tabella larghezza × altezza, vedi §5) |
 | Larghezza max anta | 1.500 mm |
 | Altezza max anta | 2.500 mm (confermato da Mattia il 06/12/2026) |
-| Peso max anta | 130 kg; 180 kg con il kit peso aggiuntivo (Mattia, 06/12/2026). Con cerniere a scomparsa massimo 150 kg anche con il kit (dato AluK) |
+| Peso max anta | 180 kg, kit peso compreso (Mattia, 14/12/2026; prima 130 kg, 180 con il kit). Con cerniere a scomparsa massimo 150 kg anche con il kit (dato AluK) |
 | Descrizione base per il preventivo | "Serramento in alluminio a taglio termico sistema AluK C77K, telaio 77 mm, anta 87 mm, tenuta a giunto aperto, permeabilità all'aria classe 4, tenuta all'acqua E1500, resistenza al vento C5." |
 
 Prestazioni dichiarate (scheda 2025): aria classe 4, acqua E1500, vento C5, acustica fino a 49 dB, antieffrazione fino a RC2, Uw 1,19 W/m²K con doppio vetro Ug 1,0, Uw 0,88 W/m²K con triplo vetro Ug 0,5 (pagina AluK; la scheda dice 0,81).
@@ -339,17 +339,17 @@ Prestazioni dichiarate (scheda 2025): aria classe 4, acqua E1500, vento C5, acus
 | 1 | Tipologia (`TIPOLOGIA`) | scelta singola, obbligatoria | Fisso · 1 anta · 2 ante · 3 ante · 4 ante · Vasistas |
 | 2 | Apertura (`APERTURA`) | scelta singola, obbligatoria | Battente · Anta-ribalta (sull'anta principale) · Vasistas · Nessuna (fisso) |
 | 3 | Uso (`USO`) | scelta singola | Finestra · Porta-finestra (soglia bassa) |
-| 4 | Profilo estetico (`ESTETICA`) | scelta singola | Piano · Stondato · Smussato |
+| 4 | ~~Profilo estetico (`ESTETICA`)~~ | scelta singola | **DEPRECATA 14/12/2026** (Mattia): opzione archiviata, non si chiede più |
 | 5 | Cerniere (`CERNIERE`) | scelta singola | A vista (AK PLUS) · A scomparsa (AK PLUS) |
 | 6 | Vetro (`VETRO`) | scelta singola, obbligatoria | Doppio vetro Ug 1,0 · Triplo vetro Ug 0,5 · Vetro di sicurezza stratificato · Altro su richiesta |
-| 7 | Spessore vetro mm (`SPESSORE_VETRO`) | numero | da 24 a 62 |
+| 7 | ~~Spessore vetro mm (`SPESSORE_VETRO`)~~ | numero | **DEPRECATA 14/12/2026** (Mattia): opzione archiviata, non si chiede più |
 | 8 | Finitura (`FINITURA`) | scelta singola, obbligatoria | Verniciato monocolore · Verniciato bicolore (int./est.) · Anodizzato monocolore · Anodizzato bicolore · Effetto legno (sublimazione) |
 | 9 | Colore interno (`COLORE_INT`) | testo | codice RAL o finitura (es. RAL 9010) |
 | 10 | Colore esterno (`COLORE_EST`) | testo | solo se bicolore |
 | 11 | Maniglia (`MANIGLIA`) | scelta singola | Standard · AluK NOVAE |
 | 12 | Sopraluce / sottoluce (`SOPRALUCE`) | scelta singola | Nessuno · Sopraluce fisso · Sopraluce a vasistas · Sottoluce fisso |
-| 13 | Accessori (`ACCESSORI`) | scelta multipla | Predisposizione avvolgibile · Zanzariera · Ferramenta antieffrazione RC2 · Kit peso aggiuntivo |
-| 14 | Posa (`POSA`) | scelta singola | Solo fornitura · Fornitura e posa |
+| 13 | Accessori (`ACCESSORI`) | scelta multipla | ~~Predisposizione avvolgibile~~ (archiviata 14/12/2026) · Zanzariera · Ferramenta antieffrazione RC2 · ~~Kit peso aggiuntivo~~ (archiviato 14/12/2026, compreso) |
+| 14 | Posa (`POSA`) | scelta singola | Solo fornitura · Fornitura e posa · Fornitura, posa e rimozione del vecchio serramento (**predefinita dal 14/12/2026**, Mattia) |
 
 Le misure (larghezza, altezza, quantità) sono campi fissi di ogni configurazione, non opzioni.
 
@@ -359,14 +359,14 @@ Le misure (larghezza, altezza, quantità) sono campi fissi di ogni configurazion
 |---|---|---|---|---|
 | R1 | limite_misura | larghezza anta > 1.500 mm (larghezza totale ÷ numero ante) | — | fuori_standard: "Larghezza anta oltre 1.500 mm del sistema C77K: serve la validazione dell'Ufficio" |
 | R2 | limite_misura | altezza > 2.500 mm | — | fuori_standard |
-| R3 | limite_peso | peso anta stimato > 130 kg senza kit peso aggiuntivo | — | blocca: "Peso anta oltre 130 kg: aggiungi il kit peso aggiuntivo" |
+| R3 | limite_peso | peso anta stimato > 130 kg senza kit peso aggiuntivo | — | blocca: "Peso anta oltre 130 kg: aggiungi il kit peso aggiuntivo" — **archiviata 14/12/2026** (kit compreso) |
 | R3b | limite_peso | peso anta stimato > 150 kg con cerniere a scomparsa | — | blocca: "Con cerniere a scomparsa il peso massimo è 150 kg: scegli cerniere a vista" |
 | R4 | limite_peso | peso anta stimato > 180 kg | — | fuori_standard |
-| R5 | limite_misura | spessore vetro < 24 o > 62 mm | — | blocca |
+| R5 | limite_misura | spessore vetro < 24 o > 62 mm | — | blocca — **archiviata 14/12/2026** |
 | R6 | incompatibilita | `TIPOLOGIA = Fisso` | `APERTURA` solo "Nessuna"; niente maniglia | blocca |
 | R7 | incompatibilita | `TIPOLOGIA = Vasistas` | `APERTURA` solo "Vasistas" | blocca |
 | R8 | obbligo | `FINITURA` bicolore | `COLORE_EST` obbligatorio | blocca |
-| R9 | obbligo | `VETRO = Triplo` | `SPESSORE_VETRO` ≥ 40 mm (valore indicativo, da confermare con l'ufficio tecnico) | avviso |
+| R9 | obbligo | `VETRO = Triplo` | `SPESSORE_VETRO` ≥ 40 mm (valore indicativo, da confermare con l'ufficio tecnico) | avviso — **archiviata 14/12/2026** |
 | R10 | obbligo | `USO = Porta-finestra` | soglia bassa | — (solo descrizione) |
 
 Il peso dell'anta si stima da superficie × peso del vetro scelto (kg/m² da aggiungere al valore del vetro) + profili. La tabella dei pesi è da compilare con l'ufficio tecnico.
@@ -432,11 +432,11 @@ Ricavato dai prezzari con posa (F1, F2) togliendo la posa (F3, 53,04 €/m²). I
 | Anodizzato | +5% | STIMA |
 | Effetto legno | 0 | F1: stesso prezzo del RAL |
 | Cerniere a scomparsa | +60 € per anta | STIMA |
-| Kit peso aggiuntivo | +90 € per anta | STIMA |
+| Kit peso aggiuntivo | +90 € per anta | STIMA — voce archiviata 14/12/2026 |
 | Maniglia AluK NOVAE | +35 € per maniglia | STIMA |
 | Ferramenta antieffrazione RC2 | +12% | STIMA |
 | Sopraluce o sottoluce | si prezza come un fisso o un vasistas a parte | F2 |
-| Predisposizione avvolgibile | +56 €/m² | F4 (avvolgibile in alluminio) |
+| Predisposizione avvolgibile | +56 €/m² | F4 (avvolgibile in alluminio) — voce archiviata 14/12/2026 |
 | Zanzariera | +45 €/m² | STIMA |
 
 **Posa e servizi**
@@ -822,7 +822,7 @@ Esempio: finestra 1.200 × 1.400 mm (1,68 m²) con tapparella alluminio = 65 × 
 | R24A, R24B | zanzariera verticale con larghezza oltre 1.800 mm o altezza oltre 2.500 mm | fuori standard | "Zanzariera verticale oltre 1.800 × 2.500 mm: scegli l'orizzontale o verifica con l'ufficio" |
 | R25A, R25B | zanzariera orizzontale con larghezza oltre 2.500 mm o altezza oltre 3.400 mm | fuori standard | "Zanzariera orizzontale oltre 2.500 × 3.400 mm (limite del modello)" |
 | R26 | tapparella e scuro insieme | avviso | "Tapparella e scuro insieme: controlla che servano entrambi" |
-| R27 | tapparella senza "Predisposizione avvolgibile" | avviso | "Con la tapparella di solito serve la predisposizione avvolgibile" |
+| R27 | tapparella senza "Predisposizione avvolgibile" | avviso | "Con la tapparella di solito serve la predisposizione avvolgibile" — **archiviata 14/12/2026** |
 
 R24 è una **stima** (limite tipico delle verticali a molla); R25 viene da H2. Il tagliafuoco non mostra le tre domande.
 
@@ -861,3 +861,15 @@ Il disegno si allarga per farli stare; le quote restano quelle della finestra. S
 
 ### H.4 Permessi
 L'Ufficio continua a configurare, salvare, fare nuove versioni e duplicare. **Solo l'Amministratore**: pagina Catalogo e listini (con gli indirizzi `/listini` e `/materiali`) e pulsante **Valida** dei fuori standard (`/configurazioni/{id}/valida`). L'Ufficio vede l'avviso "Serve la validazione dell'Amministratore".
+
+## Decisioni del 14/12/2026 (Mattia)
+
+- Vetri: lo spessore del vetro (`SPESSORE_VETRO`) non si chiede più. Opzione archiviata su tutti i prodotti, con le regole R5 e R9 (e le equivalenti dell'Allegato F). Le configurazioni già salvate restano come sono.
+- Accessori: la voce "Predisposizione avvolgibile" è archiviata, insieme alla regola R27.
+- Kit peso aggiuntivo: voce archiviata con la regola R3, il kit si considera compreso. Il peso massimo per anta resta 180 kg (R4, fuori standard; 150 kg con cerniere a scomparsa, R3B); da R4 si toglie "anche con il kit".
+- Posa: di base "Fornitura, posa e rimozione del vecchio serramento" (valore predefinito su tutti i prodotti); solo fornitura e fornitura e posa restano selezionabili.
+- Profilo estetico (`ESTETICA`): opzione archiviata su tutti i prodotti (non aveva prezzi né regole).
+- Configurazioni salvate prima: quando si modificano o si salvano con altre misure, le scelte di opzioni e valori archiviati si ignorano senza errore.
+- Migrazione `0010`: solo cambi di stato e di valore predefinito, nessuna colonna toccata.
+- Cassonetto (Allegato G, migrazione `0011`): con la tapparella si apre l'opzione `CASSONETTO` (Nessuno · Cassonetto in legno) e, con il cassonetto, `COLORE_CASSONETTO` (predefinito "Come il serramento", poi gli stessi colori del colore esterno, senza "Altro"). Prezzo in `LIS-2027-01`: **100 € al metro sulla larghezza** della finestra, **minimo 1 m**, nuovo tipo di riga `ml_larghezza` con la nuova colonna `cfg_prz_minimo_ml`; il colore diverso non costa di più; niente percentuali della finestra (è un complemento). Regola R28 (blocca): "Il cassonetto si sceglie solo con la tapparella". Su tutti i serramenti tranne il tagliafuoco. Nel gestionale, scegliendo una tapparella il cassonetto si imposta su "Cassonetto in legno" e "Come il serramento"; togliendola torna "Nessuno".
+- Disegno della tapparella: niente guide verticali ai lati; il cassonetto esce di 15 cm a destra e a sinistra, nel colore del cassonetto (altrimenti come l'esterno del serramento).

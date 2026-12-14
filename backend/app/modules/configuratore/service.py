@@ -237,6 +237,21 @@ def _ante_risolte(dati: DatiConfigurazione) -> tuple[list[Anta], list[regole.Pro
     return ante, problemi
 
 
+def _senza_archiviate(sessione: Session, prodotto_id: uuid.UUID, scelte: list[Scelta]) -> list[Scelta]:
+    """Toglie le scelte di opzioni e valori archiviati (es. spessore vetro, kit peso: 14/12/2026), così una
+    configurazione salvata prima si può ancora modificare o salvare con altre misure."""
+    opzioni, valori = repository.scelte_archiviate(sessione, prodotto_id)
+    if not opzioni and not valori:
+        return scelte
+    risultato = []
+    for x in scelte:
+        if x.opzione in opzioni:
+            continue
+        tenuti = [v for v in x.valori if (x.opzione, v) not in valori]
+        risultato.append(x.model_copy(update={"valori": tenuti}) if tenuti != x.valori else x)
+    return risultato
+
+
 def _scelte_dalle_ante(scelte: list[Scelta], ante: list[Anta]) -> list[Scelta]:
     """TIPOLOGIA e APERTURA si ricavano dalle ante, così regole e listino restano quelli di prima."""
     if not ante:
@@ -281,7 +296,7 @@ class _Lavoro:
         }
         self.ante, problemi_ante = _ante_risolte(dati)
         self.scelte, self.problemi_scelte = regole.leggi_scelte(
-            self.catalogo, _scelte_dalle_ante(dati.scelte, self.ante)
+            self.catalogo, _scelte_dalle_ante(_senza_archiviate(sessione, p.cfg_prd_id, dati.scelte), self.ante)
         )
         self.problemi_scelte = problemi_ante + self.problemi_scelte + self._sopraluce()
         self.valori_hex = {
@@ -326,8 +341,9 @@ class _Lavoro:
         codice = int_ if lato_vista == "interno" else est
         colore = self.valori_hex.get(("COLORE_INTERNO" if lato_vista == "interno" else "COLORE_ESTERNO", codice))
         esterno = self.valori_hex.get(("COLORE_ESTERNO", est)) or self.valori_hex.get(("COLORE_INTERNO", est))
+        cassonetto = self.valori_hex.get(("COLORE_CASSONETTO", _scelta_unica(self.scelte.get("COLORE_CASSONETTO"))))
         return _disegna(self.dati.larghezza_mm, self.dati.altezza_mm, self.ante, self.scelte, colore,
-                        self.dati.altezza_sopraluce_mm, lato_vista, esterno)
+                        self.dati.altezza_sopraluce_mm, lato_vista, esterno, cassonetto)
 
     # ---- controllo ----
 
@@ -403,7 +419,7 @@ class _Lavoro:
                 prezzi.RigaPrezzo(
                     valore_id=r.cfg_prz_cfg_val_id, tipo=r.cfg_prz_tipo, importo=r.cfg_prz_importo,
                     larghezza_fino_mm=r.cfg_prz_larghezza_fino_mm, altezza_fino_mm=r.cfg_prz_altezza_fino_mm,
-                    minimo_mq=r.cfg_prz_minimo_mq,
+                    minimo_mq=r.cfg_prz_minimo_mq, minimo_ml=r.cfg_prz_minimo_ml,
                 )
                 for r in repository.prezzi(self._sessione, self.listino.cfg_lis_id, self.prodotto.cfg_prd_id)
             ]
@@ -481,7 +497,7 @@ def anteprima(sessione: Session, dati: DatiConfigurazione) -> AnteprimaConfigura
 
 def _disegna(
     larghezza_mm, altezza_mm, ante: list[Anta], scelte: dict, colore, altezza_sopraluce_mm, lato_vista,
-    colore_esterno=None,
+    colore_esterno=None, colore_cassonetto=None,
 ):
     if ante:
         elenco = [disegno.AntaDisegno(a.larghezza_mm, a.apertura.value, a.lato.value if a.lato else None) for a in ante]
@@ -508,6 +524,7 @@ def _disegna(
         zanzariera={"NEOSCENICA_VERTICALE": "verticale", "NEOSCENICA_ORIZZONTALE": "orizzontale"}.get(
             _scelta_unica(scelte.get("ZANZARIERA")) or ""),
         scuro=_scelta_unica(scelte.get("SCURO")) not in (None, "NESSUNO"),
+        colore_cassonetto=colore_cassonetto,
     )
     return disegno.svg(larghezza_mm, altezza_mm, elenco, colore, sopraluce, altezza_luce, lato_vista,
                        float(freccia) if freccia else None, trapezio, complementi, colore_esterno)
@@ -611,7 +628,7 @@ def disegno_configurazione(sessione: Session, cfg_cnf_id: uuid.UUID, lato: str =
     colore = colori.get("COLORE_INTERNO") if lato == "interno" else esterno
     ante = [Anta(**a) for a in (c.cfg_cnf_ante or [])]
     return _disegna(c.cfg_cnf_larghezza_mm, c.cfg_cnf_altezza_mm, ante, scelte, colore,
-                    c.cfg_cnf_altezza_sopraluce_mm, lato, esterno)
+                    c.cfg_cnf_altezza_sopraluce_mm, lato, esterno, colori.get("COLORE_CASSONETTO"))
 
 
 def get_configurazione(sessione: Session, cfg_cnf_id: uuid.UUID) -> ConfigurazionePrezzata | None:
