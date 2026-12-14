@@ -237,6 +237,21 @@ def _ante_risolte(dati: DatiConfigurazione) -> tuple[list[Anta], list[regole.Pro
     return ante, problemi
 
 
+def _senza_archiviate(sessione: Session, prodotto_id: uuid.UUID, scelte: list[Scelta]) -> list[Scelta]:
+    """Toglie le scelte di opzioni e valori archiviati (es. spessore vetro, kit peso: 14/12/2026), così una
+    configurazione salvata prima si può ancora modificare o salvare con altre misure."""
+    opzioni, valori = repository.scelte_archiviate(sessione, prodotto_id)
+    if not opzioni and not valori:
+        return scelte
+    risultato = []
+    for x in scelte:
+        if x.opzione in opzioni:
+            continue
+        tenuti = [v for v in x.valori if (x.opzione, v) not in valori]
+        risultato.append(x.model_copy(update={"valori": tenuti}) if tenuti != x.valori else x)
+    return risultato
+
+
 def _scelte_dalle_ante(scelte: list[Scelta], ante: list[Anta]) -> list[Scelta]:
     """TIPOLOGIA e APERTURA si ricavano dalle ante, così regole e listino restano quelli di prima."""
     if not ante:
@@ -281,7 +296,7 @@ class _Lavoro:
         }
         self.ante, problemi_ante = _ante_risolte(dati)
         self.scelte, self.problemi_scelte = regole.leggi_scelte(
-            self.catalogo, _scelte_dalle_ante(dati.scelte, self.ante)
+            self.catalogo, _scelte_dalle_ante(_senza_archiviate(sessione, p.cfg_prd_id, dati.scelte), self.ante)
         )
         self.problemi_scelte = problemi_ante + self.problemi_scelte + self._sopraluce()
         self.valori_hex = {

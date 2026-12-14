@@ -12,6 +12,7 @@ Specifica 03 (Mattia, 14/12/2026). Solo aggiornamenti di stato e di valore prede
 - il valore "Kit peso aggiuntivo" (KIT_PESO) degli Accessori passa ad "archiviato", insieme alla regola R3 che lo
   chiedeva sopra i 130 kg: il kit si considera compreso, il limite resta 180 kg (R4, fuori standard) e 150 kg con
   cerniere a scomparsa (R3B); dal messaggio di R4 si toglie "anche con il kit";
+- l'opzione "Profilo estetico" (ESTETICA) passa ad "archiviata" su tutti i prodotti (senza prezzi né regole);
 - la posa predefinita diventa "Fornitura, posa e rimozione" (POSA_RIMOZIONE); le altre scelte restano.
 Le configurazioni già salvate restano come sono.
 """
@@ -31,7 +32,7 @@ def upgrade() -> None:
     conn = op.get_bind()
     conn.execute(sa.text(
         f"UPDATE {S}.opzioni SET cfg_opz_stato = 'archiviata', cfg_opz_modificato_il = now() "
-        f"WHERE cfg_opz_codice = 'SPESSORE_VETRO' AND cfg_opz_stato = 'attiva'"))
+        f"WHERE cfg_opz_codice IN ('SPESSORE_VETRO', 'ESTETICA') AND cfg_opz_stato = 'attiva'"))
     conn.execute(sa.text(
         f"UPDATE {S}.valori SET cfg_val_stato = 'archiviato', cfg_val_modificato_il = now() "
         f"WHERE cfg_val_codice IN ('AVVOLGIBILE', 'KIT_PESO') AND cfg_val_stato = 'attivo' AND cfg_val_cfg_opz_id IN "

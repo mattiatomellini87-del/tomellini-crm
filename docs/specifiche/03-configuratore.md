@@ -339,7 +339,7 @@ Prestazioni dichiarate (scheda 2025): aria classe 4, acqua E1500, vento C5, acus
 | 1 | Tipologia (`TIPOLOGIA`) | scelta singola, obbligatoria | Fisso · 1 anta · 2 ante · 3 ante · 4 ante · Vasistas |
 | 2 | Apertura (`APERTURA`) | scelta singola, obbligatoria | Battente · Anta-ribalta (sull'anta principale) · Vasistas · Nessuna (fisso) |
 | 3 | Uso (`USO`) | scelta singola | Finestra · Porta-finestra (soglia bassa) |
-| 4 | Profilo estetico (`ESTETICA`) | scelta singola | Piano · Stondato · Smussato |
+| 4 | ~~Profilo estetico (`ESTETICA`)~~ | scelta singola | **DEPRECATA 14/12/2026** (Mattia): opzione archiviata, non si chiede più |
 | 5 | Cerniere (`CERNIERE`) | scelta singola | A vista (AK PLUS) · A scomparsa (AK PLUS) |
 | 6 | Vetro (`VETRO`) | scelta singola, obbligatoria | Doppio vetro Ug 1,0 · Triplo vetro Ug 0,5 · Vetro di sicurezza stratificato · Altro su richiesta |
 | 7 | ~~Spessore vetro mm (`SPESSORE_VETRO`)~~ | numero | **DEPRECATA 14/12/2026** (Mattia): opzione archiviata, non si chiede più |
@@ -868,6 +868,8 @@ L'Ufficio continua a configurare, salvare, fare nuove versioni e duplicare. **So
 - Accessori: la voce "Predisposizione avvolgibile" è archiviata, insieme alla regola R27.
 - Kit peso aggiuntivo: voce archiviata con la regola R3, il kit si considera compreso. Il peso massimo per anta resta 180 kg (R4, fuori standard; 150 kg con cerniere a scomparsa, R3B); da R4 si toglie "anche con il kit".
 - Posa: di base "Fornitura, posa e rimozione del vecchio serramento" (valore predefinito su tutti i prodotti); solo fornitura e fornitura e posa restano selezionabili.
+- Profilo estetico (`ESTETICA`): opzione archiviata su tutti i prodotti (non aveva prezzi né regole).
+- Configurazioni salvate prima: quando si modificano o si salvano con altre misure, le scelte di opzioni e valori archiviati si ignorano senza errore.
 - Migrazione `0010`: solo cambi di stato e di valore predefinito, nessuna colonna toccata.
 - Cassonetto (Allegato G, migrazione `0011`): con la tapparella si apre l'opzione `CASSONETTO` (Nessuno · Cassonetto in legno) e, con il cassonetto, `COLORE_CASSONETTO` (predefinito "Come il serramento", poi gli stessi colori del colore esterno, senza "Altro"). Prezzo in `LIS-2027-01`: **100 € al metro sulla larghezza** della finestra, **minimo 1 m**, nuovo tipo di riga `ml_larghezza` con la nuova colonna `cfg_prz_minimo_ml`; il colore diverso non costa di più; niente percentuali della finestra (è un complemento). Regola R28 (blocca): "Il cassonetto si sceglie solo con la tapparella". Su tutti i serramenti tranne il tagliafuoco. Nel gestionale, scegliendo una tapparella il cassonetto si imposta su "Cassonetto in legno" e "Come il serramento"; togliendola torna "Nessuno".
 - Disegno della tapparella: niente guide verticali ai lati; il cassonetto esce di 15 cm a destra e a sinistra, nel colore del cassonetto (altrimenti come l'esterno del serramento).

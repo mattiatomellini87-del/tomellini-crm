@@ -172,6 +172,17 @@ def togli_distinta_bozza(sessione: Session, configurazione_id: uuid.UUID) -> Non
     )
 
 
+def scelte_archiviate(sessione: Session, prodotto_id: uuid.UUID) -> tuple[set[str], set[tuple[str, str]]]:
+    """Codici delle opzioni archiviate del prodotto e coppie (opzione, valore) dei valori archiviati."""
+    opzioni = list(sessione.scalars(select(Opzione).where(Opzione.cfg_opz_cfg_prd_id == prodotto_id)))
+    archiviate = {o.cfg_opz_codice for o in opzioni if o.cfg_opz_stato != "attiva"}
+    attive = {o.cfg_opz_id: o.cfg_opz_codice for o in opzioni if o.cfg_opz_stato == "attiva"}
+    valori = sessione.scalars(
+        select(Valore).where(Valore.cfg_val_cfg_opz_id.in_(list(attive)), Valore.cfg_val_stato != "attivo")
+    ) if attive else []
+    return archiviate, {(attive[v.cfg_val_cfg_opz_id], v.cfg_val_codice) for v in valori}
+
+
 def opzioni_per_id(sessione: Session, ids) -> list[Opzione]:
     """Opzioni in qualsiasi stato (anche archiviate), per leggere le configurazioni salvate."""
     ids = list(ids)

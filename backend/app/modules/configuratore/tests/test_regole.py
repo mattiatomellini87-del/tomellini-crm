@@ -109,3 +109,10 @@ def test_formule_distinta(formula, atteso):
 def test_formula_non_ammessa():
     with pytest.raises(ValueError):
         regole.valuta_formula("__import__('os')", {})
+
+
+def test_scelte_archiviate_ignorate(sessione, dati):
+    # Configurazioni salvate prima del 14/12/2026: spessore vetro, profilo estetico e kit peso si ignorano.
+    vecchia = dati(scelte={"ESTETICA": ["STONDATO"], "ACCESSORI": ["KIT_PESO", "RC2"]}, testi={"SPESSORE_VETRO": "44"})
+    esito = service.valida_configurazione(sessione, vecchia)
+    assert not esito.bloccante, _messaggi(esito)
