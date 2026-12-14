@@ -337,6 +337,7 @@ Costanti in `core.events`, pubblicati da Integrazioni per conto del Core. Preven
 - 10/12/2026 — Mattia ha richiesto di nuovo, per ogni voce, costo materiale, ore officina e ore cantiere con stime di partenza (senza generali, utile e margine): le quattro colonne tornano in uso. Pulsante "Dividi in voci" per le righe prodotto salvate prima delle voci separate. Vedi §4.2-quater.
 - 10/12/2026 — Numero del preventivo scrivibile a mano (unico, cambiabile in bozza) e archivio separato da "Elimina" con "Ripristina" e filtro "Archiviati" (scelta di Mattia). Colonna `pre_pre_archiviato_il` (migrazione 0005). Vedi §4.1.
 - 12/12/2026 — Ore cantiere del montaggio sulla riga del serramento (sulla Posa solo la rimozione), stimate sempre tranne con "solo fornitura"; righe prodotto vecchie divise in voci da sole all'apertura della bozza; nel PDF tolta la colonna Codice (Mattia).
+- 14/12/2026 — Aggiungendo o duplicando un prodotto dal Configuratore non si crea più il titolo di sezione (Mattia). Su ogni prodotto il pulsante "Modifica" (Amministratore e Ufficio, che usano il Configuratore) apre la configurazione nel Configuratore; al ritorno prodotto e voci si rifanno con i nuovi prezzi, IVA e sconto restano; sostituisce il link "apri nel Configuratore". Le stime non corrette a mano ("stima") si ricalcolano a ogni salvataggio delle righe.
 
 ## 9. Domande aperte
 

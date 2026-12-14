@@ -837,7 +837,8 @@ def _con_configurazione(
         "prezzo_listino": listino,
         "prezzo_unitario": r.prezzo_unitario if r.prezzo_unitario is not None else listino,
     }
-    if r.costo_materiale is None and r.ore_officina is None and r.ore_montaggio is None:
+    # Stima di partenza: righe senza costi, o con la stima non corretta a mano (si aggiorna alle regole attuali).
+    if r.costi_stimati or (r.costo_materiale is None and r.ore_officina is None and r.ore_montaggio is None):
         aggiorna |= stime.stima_voce(cfg, voce, listino)
     return r.model_copy(update=aggiorna), copia
 

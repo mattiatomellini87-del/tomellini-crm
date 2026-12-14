@@ -138,3 +138,10 @@ def test_riga_prodotto_di_prima_divisa_in_voci(sessione, preventivo, cfg):
     assert v.righe[0].costi_stimati  # stima sull'intero prodotto
     divisa = service.imposta_righe(sessione, preventivo.versione_corrente_id, service.voci_configurazione(sessione, cfg.id))
     assert len(divisa.righe) == 5 and divisa.totale_imponibile == v.totale_imponibile
+
+
+def test_stima_non_corretta_si_aggiorna_al_salvataggio(sessione, preventivo, cfg):
+    righe = service.voci_configurazione(sessione, cfg.id)
+    righe[0] = righe[0].model_copy(update={"ore_montaggio": D("0"), "costi_stimati": True})  # stima vecchia
+    v = service.imposta_righe(sessione, preventivo.versione_corrente_id, righe)
+    assert v.righe[0].ore_montaggio == D("5.00")
