@@ -43,3 +43,17 @@ def test_fisso_senza_cerniere_ne_maniglia(sessione, c77k):
     assert "Cerniere" not in a.descrizione and "Maniglia" not in a.descrizione
     senza = {k: v for k, v in scelte.items() if k not in ("CERNIERE", "MANIGLIA")}
     assert not service.valida_configurazione(sessione, _dati(c77k, senza, ante=fisso)).bloccante
+
+
+def test_fisso_senza_ferramenta_zanzariera_e_tapparella(sessione, c77k):
+    from app.modules.configuratore.schemas import Anta, AperturaAnta
+
+    fisso = [Anta(apertura=AperturaAnta.FISSA)]
+    base = {**BASE, "FINITURA": ["VERNICIATO"], "ACCESSORI": ["VENEZIANA_25"]}
+    scelte = {**base, "ACCESSORI": ["RC2", "VENEZIANA_25"], "ZANZARIERA": ["NEOSCENICA_VERTICALE"],
+              "TAPPARELLA": ["SERA_PVC"], "CASSONETTO": ["MONOBLOCCO"], "POSA_MONOBLOCCO": ["ALPAC"]}
+    con = service.anteprima(sessione, _dati(c77k, scelte, ante=fisso))
+    senza = service.anteprima(sessione, _dati(c77k, base, ante=fisso))
+    assert not con.validazione.bloccante
+    assert con.prezzo.prezzo_unitario == senza.prezzo.prezzo_unitario  # resta solo la veneziana
+    assert any(v.descrizione.startswith("Accessori") for v in con.prezzo.voci)
