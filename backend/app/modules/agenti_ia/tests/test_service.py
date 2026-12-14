@@ -167,12 +167,10 @@ def test_tempi_riferimento_nuovi_prodotti(sessione):
     assert rei == {"Fisso": (D("3.00"), D("2.60")), "1 anta": (D("5.25"), D("3.90")), "2 ante": (D("7.50"), D("5.20"))}
     for codice in ("PVC-VEKA76", "LEG-78", "ACC-EBE85"):
         assert len(tempi(f"Finestra {codice}")) == 5
-    assert tempi("Complementi") == {
-        "Montaggio zanzariera": (D("0.00"), D("0.50")),
-        "Montaggio tapparella": (D("0.00"), D("1.00")),
-        "Montaggio scuro": (D("0.00"), D("1.50")),
-    }
-    assert len(service.tempi_riferimento(sessione)) == 9 + 18 + 3 + 2
+    # Le 3 righe dei complementi della migrazione 0004 sono archiviate dalla 0006, non cancellate.
+    archiviate = {t.aia_tem_descrizione: t for t in repository.tempi_riferimento(sessione, "Complementi", solo_attivi=False)}
+    assert all(archiviate[d].aia_tem_stato == "archiviato" for d in ("Montaggio zanzariera", "Montaggio tapparella", "Montaggio scuro"))
+    assert len(service.tempi_riferimento(sessione)) == 9 + 18 + 2 + 14
 
 
 def test_tempi_riferimento_porta_d77(sessione):
@@ -183,3 +181,17 @@ def test_tempi_riferimento_porta_d77(sessione):
         "1 anta": (Decimal("6.00"), Decimal("5.00"), "pz"),
         "2 ante": (Decimal("9.00"), Decimal("7.00"), "pz"),
     }
+
+
+def test_tempi_riferimento_accessori(sessione):
+    from decimal import Decimal as D
+
+    tempi = {t.descrizione: (t.ore_officina, t.ore_cantiere) for t in service.tempi_riferimento(sessione, "Complementi")}
+    assert len(tempi) == 14
+    assert tempi["Zanzariera verticale"] == (D("0.50"), D("1.00"))
+    assert tempi["Tapparella Seraplastic alluminio coibentato"] == (D("1.00"), D("2.00"))
+    assert tempi["Cassonetto in legno (fatto e verniciato in officina)"] == (D("4.00"), D("1.50"))
+    assert tempi["Scuro alluminio T34, a libro 2+2"] == (D("5.50"), D("3.50"))
+    assert tempi["Veneziana"] == (D("0.30"), D("0.50"))
+    assert tempi["Cerniere a scomparsa"] == (D("0.80"), D("0.00"))
+    assert "Montaggio scuro" not in tempi
