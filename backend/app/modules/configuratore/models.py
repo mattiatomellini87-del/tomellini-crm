@@ -23,7 +23,7 @@ from sqlalchemy import (
     Uuid,
     func,
 )
-from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.db import crea_base
@@ -88,6 +88,7 @@ class Prodotto(Base):
     cfg_prd_peso_anta_max_kg: Mapped[Decimal | None] = mapped_column(Numeric(8, 2))
     cfg_prd_cor_doc_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
     cfg_prd_stato: Mapped[str] = mapped_column(Text, nullable=False)
+    cfg_prd_tipi: Mapped[list[str] | None] = mapped_column(ARRAY(Text))  # FINESTRA, PORTAFINESTRA, PORTA, FISSO
     cfg_prd_creato_il: Mapped[datetime] = _creato_il()
     cfg_prd_modificato_il: Mapped[datetime] = _modificato_il()
     cfg_prd_creato_da: Mapped[uuid.UUID | None] = _utente()

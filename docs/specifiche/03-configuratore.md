@@ -886,3 +886,38 @@ Sulla finestra AluK C77K la maniglia proposta all'apertura del Configura è la *
 
 ### I.2 Maggiorazione accanto a ogni scelta
 Nel Configura ogni scelta che costa qualcosa mostra accanto al nome la sua maggiorazione del listino in vigore oggi, per esempio "+35 € a pezzo", "+56 €/m²", "+60 € ad anta", "+8%". Le scelte senza costo aggiuntivo non mostrano nulla. Per la finitura bicolore la maggiorazione compare sotto l'interruttore "Stesso colore dentro e fuori". Il dato arriva nel nuovo campo facoltativo `maggiorazione` dei valori di `get_prodotto` (`ValoreInfo`); nessuna colonna nuova.
+
+---
+
+## Allegato J — Tipo e profilo, porta AluK D77, scuri AluK T34 (Revisione 8)
+
+> Stato: **APPROVATA** (14/12/2026, Mattia: "Ok, lamelle con 45P" e "Ok, applica"). Fonti: listini AluK di Mattia (Listino profili B e Listino accessori del 15/06/2026), manuali tecnici AluK D67-D77 e T34. Sconti di Tomellini: **38% su tutti i profili**, **20% su tutti gli accessori**. Prezzo di vendita = (materiale + officina a 35 €/h) × 1,10 × 1,20. Calcoli completi in `configuratore/proposta-porta-d77-scuri-t34.md` (cartella dei file del progetto).
+
+### J.1 Tipo e profilo
+Nel passaggio Prodotto si sceglie, in ordine: materiale → **tipo** (Finestra · Porta-finestra · Porta · Fisso) → **profilo** (i prodotti di quel materiale che fanno quel tipo). Nuova colonna `cfg_prd_tipi` (array di testo) su `configuratore.prodotti`, esposta come `tipi` in `ProdottoInfo`.
+- Alluminio: **C77K** per finestra, porta-finestra e fisso; **D77** per la porta.
+- PVC, legno, acciaio, tagliafuoco: finestra, porta-finestra e fisso.
+- Porta-finestra imposta `USO = PORTAFINESTRA`; finestra imposta `USO = FINESTRA`; fisso imposta tipologia fisso, apertura nessuna e una sola anta fissa (nel passaggio Apertura si vede solo "Fissa").
+- Il tipo non si salva a parte: nelle configurazioni salvate si ricava dal prodotto e dalle scelte.
+
+### J.2 Porta AluK D77 (prodotto `ALU-D77`)
+- Opzioni come il C77K (misure, finiture, colori, posa) senza forma speciale, cerniere, accessori e complementi.
+- Tipologia: 1 anta · 2 ante; apertura solo battente; nuova opzione **Verso di apertura** (verso l'interno · verso l'esterno, stesso prezzo).
+- Riempimento: vetro stratificato (predefinito) o pannello cieco, stesso prezzo.
+- Maniglia: standard o **maniglione esterno +180 €** (STIMA).
+- Nuova opzione **Serratura**: multipunto (compresa) o **elettrica +190 €** (scontro EFF EFF 732270).
+- Prezzo: **1 anta 650 €/m²**, **2 ante 630 €/m²**, minimo **2 m²**. Finiture e posa con le stesse maggiorazioni del C77K. Cerniere a stelo, serratura e maniglia standard sono STIME (non nel listino AluK); vetro 80 €/m² STIMA.
+- Limiti (fuori standard, da validare): altezza 2.000-2.550 mm (limiti del prodotto); larghezza anta 800-1.350 mm; peso anta fino a 150 kg (vetro stratificato 25 kg/m², pannello 15 kg/m², profilo 2,6 kg/m).
+- Tempi per l'agente IA (thread [08]), STIMA: officina 6 h (1 anta) / 9 h (2 ante); cantiere 5 h / 7 h.
+
+### J.3 Scuri in alluminio AluK T34 e lamelle 45P
+- Scuro in alluminio, antone **T34**: **253 €/m²** (prima 420 €/m², stima da internet), minimo 1,5 m².
+- Lamelle con il sistema **45P**: lamelle fisse **+11 €/m²**, lamelle orientabili **+86 €/m²** (minimo 1,5 m²); sostituiscono il +80 € a pezzo delle orientabili.
+- Ferramenta T34 (listino accessori −20%, × 1,32): **1 anta 63 €**, **2 ante 119 €**, **a libro 158 €**.
+- Scuro in legno invariato.
+
+### J.4 Listino `LIS-2027-02`
+Nuovo listino pubblicato, valido dal **14/12/2026**: copia di `LIS-2027-01` con i prezzi nuovi degli scuri (J.3) e le righe della porta D77 (J.2). `LIS-2027-01` resta com'era per le configurazioni già fatte (un prezzo passato non si sovrascrive).
+
+### J.5 Migrazione
+`0014_tipi_porta_d77_scuri_t34`: aggiunge `cfg_prd_tipi`, il prodotto `ALU-D77` con opzioni, valori e regole, il listino `LIS-2027-02` e aggiorna le descrizioni dei valori degli scuri. Solo aggiunte.

@@ -66,6 +66,7 @@ export interface Prodotto {
   altezza_max_mm: number | null;
   peso_anta_max_kg: string | null;
   documento_id: string | null;
+  tipi?: string[];
 }
 
 export interface ProdottoDettaglio extends Prodotto {

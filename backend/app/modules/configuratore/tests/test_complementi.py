@@ -131,7 +131,8 @@ def test_disegno_cassonetto_colorato_e_sporgente(sessione, c77k):
 
 
 def test_scuri_ante_tipologia_e_ferramenta(sessione, c77k):
-    # Mattia 14/12/2026: ferramenta a scuro (STIMA) 1 anta 40, 2 ante 70, a libro 150, lamelle orientabili +80.
+    # Allegato J (listini AluK, 14/12/2026): ferramenta T34 1 anta 63, 2 ante 119, a libro 158;
+    # lamelle 45P fisse +11 €/m², orientabili +86 €/m² (minimo 1,5 m²); scuro alluminio T34 253 €/m².
     for codice in ("ALU-C77K", "PVC-VEKA76", "LEG-78", "ACC-EBE85"):
         opzioni = {o.codice: o for o in service.get_prodotto(sessione, _prodotto(sessione, codice).id).opzioni}
         assert {v.codice for v in opzioni["ANTE_SCURO"].valori} == {"ANTE_1", "ANTE_2", "LIBRO"}
@@ -139,15 +140,17 @@ def test_scuri_ante_tipologia_e_ferramenta(sessione, c77k):
     base = {**BASE, "FINITURA": ["VERNICIATO"], "ESTETICA": ["PIANO"]}
     scuro = {**base, "SCURO": ["LEGNO"], "TIPO_SCURO": ["ANTONE"]}
     senza = _prezzo(sessione, c77k, {**scuro, "SCURO": ["NESSUNO"], "TIPO_SCURO": []})
-    for ante, ferramenta in (("ANTE_1", "40"), ("ANTE_2", "70"), ("LIBRO", "150")):
+    for ante, ferramenta in (("ANTE_1", "63"), ("ANTE_2", "119"), ("LIBRO", "158")):
         con = _prezzo(sessione, c77k, {**scuro, "ANTE_SCURO": [ante]})
         # scuro legno 380 × 1,68 = 638,40 + ferramenta
         assert con.prezzo_unitario - senza.prezzo_unitario == Decimal("638.40") + Decimal(ferramenta)
+    alluminio = _prezzo(sessione, c77k, {**scuro, "SCURO": ["ALLUMINIO"], "ANTE_SCURO": ["ANTE_2"]})
+    assert alluminio.prezzo_unitario - senza.prezzo_unitario == Decimal("425.04") + Decimal("119")  # 253 × 1,68
     lamelle = _prezzo(sessione, c77k, {**scuro, "ANTE_SCURO": ["ANTE_2"], "TIPO_SCURO": ["LAMELLE_ORIENTABILI"]})
     fisse = _prezzo(sessione, c77k, {**scuro, "ANTE_SCURO": ["ANTE_2"], "TIPO_SCURO": ["LAMELLE_FISSE"]})
     antone = _prezzo(sessione, c77k, {**scuro, "ANTE_SCURO": ["ANTE_2"]})
-    assert lamelle.prezzo_unitario - antone.prezzo_unitario == Decimal("80.00")
-    assert fisse.prezzo_unitario == antone.prezzo_unitario
+    assert lamelle.prezzo_unitario - antone.prezzo_unitario == Decimal("144.48")  # 86 × 1,68
+    assert fisse.prezzo_unitario - antone.prezzo_unitario == Decimal("18.48")  # 11 × 1,68
 
 
 def test_scuri_regole(sessione, c77k):
