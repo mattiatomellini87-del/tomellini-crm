@@ -342,14 +342,14 @@ Prestazioni dichiarate (scheda 2025): aria classe 4, acqua E1500, vento C5, acus
 | 4 | Profilo estetico (`ESTETICA`) | scelta singola | Piano · Stondato · Smussato |
 | 5 | Cerniere (`CERNIERE`) | scelta singola | A vista (AK PLUS) · A scomparsa (AK PLUS) |
 | 6 | Vetro (`VETRO`) | scelta singola, obbligatoria | Doppio vetro Ug 1,0 · Triplo vetro Ug 0,5 · Vetro di sicurezza stratificato · Altro su richiesta |
-| 7 | Spessore vetro mm (`SPESSORE_VETRO`) | numero | da 24 a 62 |
+| 7 | ~~Spessore vetro mm (`SPESSORE_VETRO`)~~ | numero | **DEPRECATA 14/12/2026** (Mattia): opzione archiviata, non si chiede più |
 | 8 | Finitura (`FINITURA`) | scelta singola, obbligatoria | Verniciato monocolore · Verniciato bicolore (int./est.) · Anodizzato monocolore · Anodizzato bicolore · Effetto legno (sublimazione) |
 | 9 | Colore interno (`COLORE_INT`) | testo | codice RAL o finitura (es. RAL 9010) |
 | 10 | Colore esterno (`COLORE_EST`) | testo | solo se bicolore |
 | 11 | Maniglia (`MANIGLIA`) | scelta singola | Standard · AluK NOVAE |
 | 12 | Sopraluce / sottoluce (`SOPRALUCE`) | scelta singola | Nessuno · Sopraluce fisso · Sopraluce a vasistas · Sottoluce fisso |
-| 13 | Accessori (`ACCESSORI`) | scelta multipla | Predisposizione avvolgibile · Zanzariera · Ferramenta antieffrazione RC2 · Kit peso aggiuntivo |
-| 14 | Posa (`POSA`) | scelta singola | Solo fornitura · Fornitura e posa |
+| 13 | Accessori (`ACCESSORI`) | scelta multipla | ~~Predisposizione avvolgibile~~ (archiviata 14/12/2026) · Zanzariera · Ferramenta antieffrazione RC2 · Kit peso aggiuntivo |
+| 14 | Posa (`POSA`) | scelta singola | Solo fornitura · Fornitura e posa · Fornitura, posa e rimozione del vecchio serramento (**predefinita dal 14/12/2026**, Mattia) |
 
 Le misure (larghezza, altezza, quantità) sono campi fissi di ogni configurazione, non opzioni.
 
@@ -362,11 +362,11 @@ Le misure (larghezza, altezza, quantità) sono campi fissi di ogni configurazion
 | R3 | limite_peso | peso anta stimato > 130 kg senza kit peso aggiuntivo | — | blocca: "Peso anta oltre 130 kg: aggiungi il kit peso aggiuntivo" |
 | R3b | limite_peso | peso anta stimato > 150 kg con cerniere a scomparsa | — | blocca: "Con cerniere a scomparsa il peso massimo è 150 kg: scegli cerniere a vista" |
 | R4 | limite_peso | peso anta stimato > 180 kg | — | fuori_standard |
-| R5 | limite_misura | spessore vetro < 24 o > 62 mm | — | blocca |
+| R5 | limite_misura | spessore vetro < 24 o > 62 mm | — | blocca — **archiviata 14/12/2026** |
 | R6 | incompatibilita | `TIPOLOGIA = Fisso` | `APERTURA` solo "Nessuna"; niente maniglia | blocca |
 | R7 | incompatibilita | `TIPOLOGIA = Vasistas` | `APERTURA` solo "Vasistas" | blocca |
 | R8 | obbligo | `FINITURA` bicolore | `COLORE_EST` obbligatorio | blocca |
-| R9 | obbligo | `VETRO = Triplo` | `SPESSORE_VETRO` ≥ 40 mm (valore indicativo, da confermare con l'ufficio tecnico) | avviso |
+| R9 | obbligo | `VETRO = Triplo` | `SPESSORE_VETRO` ≥ 40 mm (valore indicativo, da confermare con l'ufficio tecnico) | avviso — **archiviata 14/12/2026** |
 | R10 | obbligo | `USO = Porta-finestra` | soglia bassa | — (solo descrizione) |
 
 Il peso dell'anta si stima da superficie × peso del vetro scelto (kg/m² da aggiungere al valore del vetro) + profili. La tabella dei pesi è da compilare con l'ufficio tecnico.
@@ -436,7 +436,7 @@ Ricavato dai prezzari con posa (F1, F2) togliendo la posa (F3, 53,04 €/m²). I
 | Maniglia AluK NOVAE | +35 € per maniglia | STIMA |
 | Ferramenta antieffrazione RC2 | +12% | STIMA |
 | Sopraluce o sottoluce | si prezza come un fisso o un vasistas a parte | F2 |
-| Predisposizione avvolgibile | +56 €/m² | F4 (avvolgibile in alluminio) |
+| Predisposizione avvolgibile | +56 €/m² | F4 (avvolgibile in alluminio) — voce archiviata 14/12/2026 |
 | Zanzariera | +45 €/m² | STIMA |
 
 **Posa e servizi**
@@ -822,7 +822,7 @@ Esempio: finestra 1.200 × 1.400 mm (1,68 m²) con tapparella alluminio = 65 × 
 | R24A, R24B | zanzariera verticale con larghezza oltre 1.800 mm o altezza oltre 2.500 mm | fuori standard | "Zanzariera verticale oltre 1.800 × 2.500 mm: scegli l'orizzontale o verifica con l'ufficio" |
 | R25A, R25B | zanzariera orizzontale con larghezza oltre 2.500 mm o altezza oltre 3.400 mm | fuori standard | "Zanzariera orizzontale oltre 2.500 × 3.400 mm (limite del modello)" |
 | R26 | tapparella e scuro insieme | avviso | "Tapparella e scuro insieme: controlla che servano entrambi" |
-| R27 | tapparella senza "Predisposizione avvolgibile" | avviso | "Con la tapparella di solito serve la predisposizione avvolgibile" |
+| R27 | tapparella senza "Predisposizione avvolgibile" | avviso | "Con la tapparella di solito serve la predisposizione avvolgibile" — **archiviata 14/12/2026** |
 
 R24 è una **stima** (limite tipico delle verticali a molla); R25 viene da H2. Il tagliafuoco non mostra le tre domande.
 
@@ -861,3 +861,10 @@ Il disegno si allarga per farli stare; le quote restano quelle della finestra. S
 
 ### H.4 Permessi
 L'Ufficio continua a configurare, salvare, fare nuove versioni e duplicare. **Solo l'Amministratore**: pagina Catalogo e listini (con gli indirizzi `/listini` e `/materiali`) e pulsante **Valida** dei fuori standard (`/configurazioni/{id}/valida`). L'Ufficio vede l'avviso "Serve la validazione dell'Amministratore".
+
+## Decisioni del 14/12/2026 (Mattia)
+
+- Vetri: lo spessore del vetro (`SPESSORE_VETRO`) non si chiede più. Opzione archiviata su tutti i prodotti, con le regole R5 e R9 (e le equivalenti dell'Allegato F). Le configurazioni già salvate restano come sono.
+- Accessori: la voce "Predisposizione avvolgibile" è archiviata, insieme alla regola R27.
+- Posa: di base "Fornitura, posa e rimozione del vecchio serramento" (valore predefinito su tutti i prodotti); solo fornitura e fornitura e posa restano selezionabili.
+- Migrazione `0010`: solo cambi di stato e di valore predefinito, nessuna colonna toccata.

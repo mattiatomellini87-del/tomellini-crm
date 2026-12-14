@@ -61,16 +61,24 @@ def test_r8_bicolore_chiede_colore_esterno(sessione, dati):
     assert not ok.bloccante
 
 
-def test_r5_spessore_vetro(sessione, dati):
-    assert service.valida_configurazione(sessione, dati(testi={"SPESSORE_VETRO": "70"})).bloccante
-    assert not service.valida_configurazione(sessione, dati(testi={"SPESSORE_VETRO": "44"})).bloccante
-
-
-def test_r9_triplo_sottile_e_solo_avviso(sessione, dati):
-    esito = service.valida_configurazione(sessione, dati(scelte={"VETRO": ["TRIPLO"]}, testi={"SPESSORE_VETRO": "30"}))
+def test_spessore_vetro_archiviato(sessione, dati):
+    # Mattia 14/12/2026: lo spessore del vetro non si chiede più; le regole R5 e R9 sono archiviate.
+    for prodotto in service.elenca_prodotti(sessione):
+        opzioni = {o.codice for o in service.get_prodotto(sessione, prodotto.id).opzioni}
+        assert "SPESSORE_VETRO" not in opzioni
+    esito = service.valida_configurazione(sessione, dati(scelte={"VETRO": ["TRIPLO"]}))
     assert not esito.bloccante
-    assert _messaggi(esito, Gravita.AVVISO)
-    assert esito.esito == EsitoTecnico.DA_CONTROLLARE
+    assert not any("spessore" in m.lower() for m in _messaggi(esito, Gravita.AVVISO))
+
+
+def test_posa_predefinita_con_rimozione(sessione):
+    # Mattia 14/12/2026: di base fornitura, posa e rimozione; le altre scelte restano.
+    for prodotto in service.elenca_prodotti(sessione):
+        opzioni = {o.codice: o for o in service.get_prodotto(sessione, prodotto.id).opzioni}
+        posa = opzioni["POSA"]
+        predefinito = next(v for v in posa.valori if v.id == posa.predefinito_id)
+        assert predefinito.codice == "POSA_RIMOZIONE"
+        assert {"SOLO_FORNITURA", "POSA"} <= {v.codice for v in posa.valori}
 
 
 def test_scelte_mancanti_o_sconosciute(sessione, c77k):

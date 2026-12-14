@@ -56,11 +56,10 @@ def test_regole(sessione, c77k):
     assert messaggi[
         "Scuro su finestra ad arco o a trapezio: misura da verificare con l'ufficio tecnico"] == Gravita.FUORI_STANDARD
     assert messaggi["Tapparella e scuro insieme: controlla che servano entrambi"] == Gravita.AVVISO
-    assert messaggi["Con la tapparella di solito serve la predisposizione avvolgibile"] == Gravita.AVVISO
-
-    con_predisposizione = {**scelte, "TAPPARELLA": ["SERA_PVC"], "ACCESSORI": ["AVVOLGIBILE"]}
-    assert "Con la tapparella di solito serve la predisposizione avvolgibile" not in _problemi(
-        sessione, c77k, con_predisposizione)
+    # R27 archiviata con la predisposizione avvolgibile (Mattia, 14/12/2026).
+    assert "Con la tapparella di solito serve la predisposizione avvolgibile" not in messaggi
+    accessori = {o.codice: o for o in service.get_prodotto(sessione, c77k).opzioni}["ACCESSORI"]
+    assert "AVVOLGIBILE" not in {v.codice for v in accessori.valori}
 
     larga = {**scelte, "ZANZARIERA": ["NEOSCENICA_VERTICALE"], "TIPOLOGIA": ["ANTE_2"]}
     messaggi = _problemi(sessione, c77k, larga, larghezza=2000)
