@@ -300,11 +300,8 @@ def _complementi(
         x0 = -sinistra - sporgenza
         x1 = larghezza + destra + sporgenza
         colore_cas = INTONACO if c.monoblocco else c.colore_cassonetto or colore
-        linea_cas = "#E8E8E8" if _scuro(colore_cas) else "#2B2B2B"
+        # Cassonetto pieno, senza righe orizzontali (Mattia, 14/12/2026).
         rett(x0, -sopra, x1 - x0, CASSONETTO_TAPPARELLA_MM, colore_cas)
-        for i in range(1, 5):
-            y = -sopra + CASSONETTO_TAPPARELLA_MM * i / 5
-            riga(x0 + GUIDA_MM, y, x1 - GUIDA_MM, y, linea_cas)
         sporge_sx = sinistra + sporgenza
         sporge_dx = destra + sporgenza
     # Scuro: ante aperte ai lati. 1 anta dal lato delle cerniere, 2 ante una per lato, a libro due ante per lato

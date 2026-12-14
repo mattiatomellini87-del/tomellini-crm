@@ -174,7 +174,7 @@ def test_descrizione_essenziale_nella_riga_e_nel_pdf(sessione, preventivo, confi
     breve = v.righe[0].descrizione_essenziale
     assert breve == (
         "Finestra alluminio AluK C77K\n"
-        "L 1.200 × H 1.400 mm · 2 ante battente · Cerniere: A vista (AK PLUS) · Vetro: Doppio vetro Ug 1,0"
+        "L 1.200 × H 1.400 mm · 2 ante battente · Cerniere: A vista (AK PLUS) · Vetro: Doppio stratificato 3+3 / argon / 3+3 basso emissivo"
     )
     assert v.righe[0].descrizione == breve  # dal 09/12/2026 la riga parte dal testo breve, modificabile
 

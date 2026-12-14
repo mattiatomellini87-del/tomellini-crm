@@ -990,3 +990,23 @@ Officina 0 h, perché arriva assemblato. Cantiere 1,5 h con Montaggio Tomellini,
 - **Tutti gli altri importi in euro** (prezzari regionali e stime da internet: serramenti, finiture, vetri, maniglia, cerniere, zanzariere, scuro in legno, cassonetto in legno): × 1,20, arrotondati al centesimo.
 - **Restano uguali**: le maggiorazioni in percentuale e la **posa** (opzione `POSA`), perché è lavoro nostro e non un prezzo di fornitore. I minimi fatturati non cambiano.
 - Migrazione `0017_ricarico_20`: solo dati.
+
+---
+
+## Allegato N — Vetri Leali Vetri, cassonetto pieno, fisso senza cerniere (Revisione 12)
+
+> Stato: **APPROVATA** (14/12/2026, Mattia: "metti come vetro base il 33 camera 33", "Sì, +57 €/m²", "vedo ancora le righe orizzontali sul cassonetto, toglile", "nel fisso non ci sono cerniere"). Fonti: fatture FATT-01073, 01481, 01675 e offerte OF-00924, OF-01046 e ordine TPL-03575 di Leali Vetri (luglio-dicembre 2026). Calcoli in `configuratore/proposta-vetri-leali.md` (cartella dei file del progetto).
+
+### N.1 Vetri (C77K, PVC, legno, acciaio)
+- Vetro **base compreso**: doppio stratificato 3+3 / argon / 3+3 basso emissivo (65,70 €/m²). Il valore `DOPPIO` cambia solo nome; `STRATIFICATO` si archivia.
+- Maggiorazioni = (costo − 65,70) × 1,584: doppio acustico Silence 3+3 / 3+3 **+18 €/m²** (`ACUSTICO`); doppio di sicurezza 5+5 / 6+4 **+49 €/m²** (`SICUREZZA`); triplo 3+3 / 4 / 3+3 **+42 €/m²** (`TRIPLO`, nome nuovo); triplo con satinato Sandwhite **+58 €/m²** (`TRIPLO_SATINATO`); triplo acustico Silence 4+4 / 4 / 6+6 **+102 €/m²** (`TRIPLO_ACUSTICO`). "Altro su richiesta" invariato.
+- Il vetro base costa circa 35,70 €/m² più del precedente: **+57 €/m²** su tutte le tipologie di C77K, PVC, legno e acciaio.
+- Pesi del vetro per il controllo del peso delle ante: doppio e acustico 30 kg/m², triplo e satinato 40, sicurezza 50, triplo acustico 60.
+- Porta D77 e tagliafuoco invariati.
+- Nuovo listino **`LIS-2027-06`**, in vigore dal 14/12/2026: copia di `LIS-2027-05` con questi prezzi. Migrazione `0018_vetri_leali`.
+
+### N.2 Disegno
+Il cassonetto della tapparella è pieno, senza righe orizzontali né verticali.
+
+### N.3 Fisso
+Quando tutte le ante sono fisse (o la tipologia è Fisso), **cerniere e maniglia** non si chiedono, non sono obbligatorie e non si pagano: le scelte inviate si ignorano.

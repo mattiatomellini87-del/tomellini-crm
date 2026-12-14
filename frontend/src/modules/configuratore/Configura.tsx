@@ -816,9 +816,12 @@ export function Configura() {
     }
     setScelte(nuove);
   };
+  const tuttoFisso = ante.length > 0 && ante.every((a) => a.apertura === "fissa");
   const domande = (p: string, solo?: (codice: string) => boolean) =>
     (prodotto?.opzioni ?? [])
       .filter((o) => o.passo === p && o.visibile && !SPECIALI.has(o.codice))
+      // Un fisso non ha cerniere né maniglia (14/12/2026).
+      .filter((o) => !(tuttoFisso && ["CERNIERE", "MANIGLIA"].includes(o.codice)))
       .filter((o) => !solo || solo(o.codice))
       // La freccia si chiede solo per l'arco ribassato (Allegato D).
       .filter((o) => o.codice !== "FRECCIA_ARCO" || scelte.FORMA?.[0] === "ARCO_RIBASSATO")

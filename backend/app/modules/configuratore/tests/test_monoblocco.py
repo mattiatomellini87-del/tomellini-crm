@@ -28,7 +28,7 @@ def test_opzioni(sessione):
 def test_prezzo_senza_tapparella_e_senza_percentuali(sessione, c77k):
     senza = _prezzo(sessione, c77k, SCELTE)
     con = _prezzo(sessione, c77k, {**SCELTE, "CASSONETTO": ["MONOBLOCCO"], "POSA_MONOBLOCCO": ["NOSTRA"]})
-    assert con.listino_codice == "LIS-2027-05"
+    assert con.listino_codice == "LIS-2027-06"
     # 402 € + 156 €/m × 1,2 m = 589,20 € (Allegato M); la tapparella resta nella sua voce
     assert con.prezzo_unitario - senza.prezzo_unitario == Decimal("589.20")
     alpac = _prezzo(sessione, c77k, {**SCELTE, "CASSONETTO": ["MONOBLOCCO"], "POSA_MONOBLOCCO": ["ALPAC"]})

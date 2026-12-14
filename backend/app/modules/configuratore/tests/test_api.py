@@ -21,7 +21,7 @@ def test_flusso_ufficio(client, token_di, dati):
     assert any(o["codice"] == "TIPOLOGIA" for o in dettaglio["opzioni"])
 
     a = client.post("/api/configuratore/anteprima", json=_corpo(dati), headers=h)
-    assert a.status_code == 200 and a.json()["prezzo"]["prezzo_unitario"] == "1048.32"
+    assert a.status_code == 200 and a.json()["prezzo"]["prezzo_unitario"] == "1144.08"
 
     r = client.post("/api/configuratore/configurazioni", json=_corpo(dati), headers=h)
     assert r.status_code == 201, r.text

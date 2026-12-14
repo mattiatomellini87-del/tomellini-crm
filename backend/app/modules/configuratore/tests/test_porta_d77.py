@@ -31,7 +31,7 @@ def test_prezzo_porta_d77(sessione):
     d77 = _prodotto(sessione, "ALU-D77").id
     una = service.calcola_prezzo(sessione, _dati(d77, SCELTE_PORTA, ante=[Anta(apertura=BAT, lato=SX)],
                                                  larghezza=1000, altezza=2200))
-    assert una.listino_codice == "LIS-2027-05"
+    assert una.listino_codice == "LIS-2027-06"
     assert una.prezzo_unitario == Decimal("1650.00")  # 750 × 2,2 m²
     piccola = service.calcola_prezzo(sessione, _dati(d77, SCELTE_PORTA, ante=[Anta(apertura=BAT, lato=SX)],
                                                      larghezza=850, altezza=2100))
