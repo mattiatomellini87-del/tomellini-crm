@@ -233,7 +233,8 @@ def test_modifica_misure_oltre_i_limiti(sessione, configurazione):
     from app.modules.preventivi.schemas import NuoveMisure
 
     cfg = configurazione()
-    with pytest.raises(service.ErrorePreventivi):
-        service.modifica_misure(sessione, cfg.id, NuoveMisure(larghezza_mm=1200, altezza_mm=9000))
+    # Dal 14/12/2026 il kit peso è compreso (Configuratore): misure fuori limite non bloccano, vanno validate.
+    nuova = service.modifica_misure(sessione, cfg.id, NuoveMisure(larghezza_mm=1200, altezza_mm=9000))
+    assert nuova.esito_tecnico.value == "fuori_standard"
     with pytest.raises(service.NonTrovato):
         service.modifica_misure(sessione, uuid.uuid4(), NuoveMisure(larghezza_mm=1200, altezza_mm=1400))
