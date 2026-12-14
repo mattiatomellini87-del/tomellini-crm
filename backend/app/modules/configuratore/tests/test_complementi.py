@@ -4,7 +4,8 @@ from decimal import Decimal
 
 from app.modules.configuratore import service
 from app.modules.configuratore.schemas import Gravita
-from app.modules.configuratore.tests.test_materiali import BASE, _dati, _prodotto
+from app.modules.configuratore.schemas import Anta
+from app.modules.configuratore.tests.test_materiali import BAT, BASE, SX, _dati, _prodotto
 
 
 def _prezzo(sessione, prodotto_id, scelte, **misure):
@@ -87,3 +88,43 @@ def test_disegno_complementi(sessione, c77k):
     # il disegno si allarga per far stare gli scuri aperti ai lati
     vista = lambda s: float(s.split('viewBox="')[1].split()[2])  # noqa: E731
     assert vista(con.disegno_interno) > vista(semplice) + 1200
+
+
+def test_cassonetto_in_legno_con_la_tapparella(sessione, c77k):
+    # Mattia 14/12/2026: cassonetto in legno 100 €/m sulla larghezza, minimo 1 m, colore come il serramento.
+    for codice in ("ALU-C77K", "PVC-VEKA76", "LEG-78", "ACC-EBE85"):
+        opzioni = {o.codice: o for o in service.get_prodotto(sessione, _prodotto(sessione, codice).id).opzioni}
+        assert {v.codice for v in opzioni["CASSONETTO"].valori} == {"NESSUNO", "LEGNO"}
+        colori = opzioni["COLORE_CASSONETTO"]
+        assert next(v for v in colori.valori if v.id == colori.predefinito_id).codice == "COME_SERRAMENTO"
+        assert "RAL_7016" in {v.codice for v in colori.valori}
+    rei = {o.codice for o in service.get_prodotto(sessione, _prodotto(sessione, "REI-ACC").id).opzioni}
+    assert "CASSONETTO" not in rei
+
+    scelte = {**BASE, "FINITURA": ["VERNICIATO"], "ESTETICA": ["PIANO"], "TAPPARELLA": ["SERA_PVC"]}
+    senza = _prezzo(sessione, c77k, scelte)
+    con = _prezzo(sessione, c77k, {**scelte, "CASSONETTO": ["LEGNO"], "COLORE_CASSONETTO": ["COME_SERRAMENTO"]})
+    assert con.prezzo_unitario - senza.prezzo_unitario == Decimal("120.00")  # 100 × 1,2 m
+    stretta = {**scelte, "TIPOLOGIA": ["ANTE_1"], "CASSONETTO": ["LEGNO"]}
+    piccola = _prezzo(sessione, c77k, stretta, ante=[Anta(apertura=BAT, lato=SX)], larghezza=800)
+    voce = next(v for v in piccola.voci if v.descrizione.startswith("Cassonetto"))
+    assert voce.importo == Decimal("100.00")  # minimo 1 m
+    # il colore diverso non costa di più
+    antracite = _prezzo(sessione, c77k, {**scelte, "CASSONETTO": ["LEGNO"], "COLORE_CASSONETTO": ["RAL_7016"]})
+    assert antracite.prezzo_unitario == con.prezzo_unitario
+
+
+def test_cassonetto_senza_tapparella_blocca(sessione, c77k):
+    scelte = {**BASE, "FINITURA": ["VERNICIATO"], "ESTETICA": ["PIANO"], "CASSONETTO": ["LEGNO"]}
+    messaggio = "Il cassonetto si sceglie solo con la tapparella"
+    assert _problemi(sessione, c77k, scelte)[messaggio] == Gravita.BLOCCA
+    assert _problemi(sessione, c77k, {**scelte, "TAPPARELLA": ["NESSUNA"]})[messaggio] == Gravita.BLOCCA
+    assert messaggio not in _problemi(sessione, c77k, {**scelte, "TAPPARELLA": ["SERA_PVC"]})
+
+
+def test_disegno_cassonetto_colorato_e_sporgente(sessione, c77k):
+    scelte = {**BASE, "FINITURA": ["VERNICIATO"], "ESTETICA": ["PIANO"], "TAPPARELLA": ["SERA_PVC"],
+              "CASSONETTO": ["LEGNO"], "COLORE_CASSONETTO": ["RAL_7016"]}
+    esterno = service.anteprima(sessione, _dati(c77k, scelte)).disegno_esterno
+    assert 'fill="#383E42"' in esterno  # antracite RAL 7016
+    assert 'width="1500.0" height="250.0"' in esterno  # 1.200 + 15 cm per lato

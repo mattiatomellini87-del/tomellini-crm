@@ -326,8 +326,9 @@ class _Lavoro:
         codice = int_ if lato_vista == "interno" else est
         colore = self.valori_hex.get(("COLORE_INTERNO" if lato_vista == "interno" else "COLORE_ESTERNO", codice))
         esterno = self.valori_hex.get(("COLORE_ESTERNO", est)) or self.valori_hex.get(("COLORE_INTERNO", est))
+        cassonetto = self.valori_hex.get(("COLORE_CASSONETTO", _scelta_unica(self.scelte.get("COLORE_CASSONETTO"))))
         return _disegna(self.dati.larghezza_mm, self.dati.altezza_mm, self.ante, self.scelte, colore,
-                        self.dati.altezza_sopraluce_mm, lato_vista, esterno)
+                        self.dati.altezza_sopraluce_mm, lato_vista, esterno, cassonetto)
 
     # ---- controllo ----
 
@@ -403,7 +404,7 @@ class _Lavoro:
                 prezzi.RigaPrezzo(
                     valore_id=r.cfg_prz_cfg_val_id, tipo=r.cfg_prz_tipo, importo=r.cfg_prz_importo,
                     larghezza_fino_mm=r.cfg_prz_larghezza_fino_mm, altezza_fino_mm=r.cfg_prz_altezza_fino_mm,
-                    minimo_mq=r.cfg_prz_minimo_mq,
+                    minimo_mq=r.cfg_prz_minimo_mq, minimo_ml=r.cfg_prz_minimo_ml,
                 )
                 for r in repository.prezzi(self._sessione, self.listino.cfg_lis_id, self.prodotto.cfg_prd_id)
             ]
@@ -481,7 +482,7 @@ def anteprima(sessione: Session, dati: DatiConfigurazione) -> AnteprimaConfigura
 
 def _disegna(
     larghezza_mm, altezza_mm, ante: list[Anta], scelte: dict, colore, altezza_sopraluce_mm, lato_vista,
-    colore_esterno=None,
+    colore_esterno=None, colore_cassonetto=None,
 ):
     if ante:
         elenco = [disegno.AntaDisegno(a.larghezza_mm, a.apertura.value, a.lato.value if a.lato else None) for a in ante]
@@ -508,6 +509,7 @@ def _disegna(
         zanzariera={"NEOSCENICA_VERTICALE": "verticale", "NEOSCENICA_ORIZZONTALE": "orizzontale"}.get(
             _scelta_unica(scelte.get("ZANZARIERA")) or ""),
         scuro=_scelta_unica(scelte.get("SCURO")) not in (None, "NESSUNO"),
+        colore_cassonetto=colore_cassonetto,
     )
     return disegno.svg(larghezza_mm, altezza_mm, elenco, colore, sopraluce, altezza_luce, lato_vista,
                        float(freccia) if freccia else None, trapezio, complementi, colore_esterno)
@@ -611,7 +613,7 @@ def disegno_configurazione(sessione: Session, cfg_cnf_id: uuid.UUID, lato: str =
     colore = colori.get("COLORE_INTERNO") if lato == "interno" else esterno
     ante = [Anta(**a) for a in (c.cfg_cnf_ante or [])]
     return _disegna(c.cfg_cnf_larghezza_mm, c.cfg_cnf_altezza_mm, ante, scelte, colore,
-                    c.cfg_cnf_altezza_sopraluce_mm, lato, esterno)
+                    c.cfg_cnf_altezza_sopraluce_mm, lato, esterno, colori.get("COLORE_CASSONETTO"))
 
 
 def get_configurazione(sessione: Session, cfg_cnf_id: uuid.UUID) -> ConfigurazionePrezzata | None:

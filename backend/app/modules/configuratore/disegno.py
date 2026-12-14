@@ -19,6 +19,7 @@ ANTA_MM = 55
 GRIGIO = "#9AA1A6"
 NERO = "#1A1A1A"
 CASSONETTO_TAPPARELLA_MM = 250
+SPORGENZA_CASSONETTO_MM = 150  # il cassonetto esce di 15 cm a destra e a sinistra (Mattia, 14/12/2026)
 GUIDA_MM = 35
 CASSONETTO_ZANZARIERA_MM = 70
 DISTACCO_MM = 30
@@ -29,6 +30,7 @@ class Complementi:
     tapparella: bool = False
     zanzariera: str | None = None  # "verticale" / "orizzontale"
     scuro: bool = False
+    colore_cassonetto: str | None = None  # None = come il serramento (esterno)
 
 
 @dataclass
@@ -274,17 +276,21 @@ def _complementi(
         else:
             sopra += CASSONETTO_ZANZARIERA_MM
             rett(0, -sopra, larghezza, CASSONETTO_ZANZARIERA_MM, colore)
-    # Tapparella: guide ai lati e cassonetto sopra, con le stecche.
+    # Tapparella: cassonetto sopra, con le stecche, che esce di 15 cm per lato; niente guide verticali
+    # (Mattia, 14/12/2026). Colore del cassonetto scelto, altrimenti come il serramento.
+    sporge_sx = sporge_dx = 0.0
     if c.tapparella:
-        rett(-sinistra - GUIDA_MM, 0, GUIDA_MM, altezza, colore)
-        rett(larghezza + destra, 0, GUIDA_MM, altezza, colore)
-        sinistra += GUIDA_MM
-        destra += GUIDA_MM
         sopra += CASSONETTO_TAPPARELLA_MM
-        rett(-sinistra, -sopra, larghezza + sinistra + destra, CASSONETTO_TAPPARELLA_MM, colore)
+        x0 = -sinistra - SPORGENZA_CASSONETTO_MM
+        x1 = larghezza + destra + SPORGENZA_CASSONETTO_MM
+        colore_cas = c.colore_cassonetto or colore
+        linea_cas = "#E8E8E8" if _scuro(colore_cas) else "#2B2B2B"
+        rett(x0, -sopra, x1 - x0, CASSONETTO_TAPPARELLA_MM, colore_cas)
         for i in range(1, 5):
             y = -sopra + CASSONETTO_TAPPARELLA_MM * i / 5
-            riga(-sinistra + GUIDA_MM, y, larghezza + destra - GUIDA_MM, y)
+            riga(x0 + GUIDA_MM, y, x1 - GUIDA_MM, y, linea_cas)
+        sporge_sx = sinistra + SPORGENZA_CASSONETTO_MM
+        sporge_dx = destra + SPORGENZA_CASSONETTO_MM
     # Scuro: ante aperte ai lati (una sola, dal lato delle cerniere, se la finestra ha un'anta).
     if c.scuro:
         lati = ["sinistra", "destra"]
@@ -308,4 +314,4 @@ def _complementi(
             sinistra += DISTACCO_MM + larghezza_anta
         if "destra" in lati:
             destra += DISTACCO_MM + larghezza_anta
-    return sinistra, destra, sopra
+    return max(sinistra, sporge_sx), max(destra, sporge_dx), sopra
