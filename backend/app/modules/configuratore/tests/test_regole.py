@@ -33,16 +33,15 @@ def test_r2_altezza_oltre_2500(sessione, dati):
     assert esito.esito == EsitoTecnico.FUORI_STANDARD
 
 
-def test_r3_peso_oltre_130_senza_kit_blocca(sessione, dati):
+def test_kit_peso_compreso_fino_a_180_kg(sessione, dati, c77k):
+    # Mattia 14/12/2026: kit peso aggiuntivo archiviato e compreso; R3 archiviata, il limite resta 180 kg.
+    accessori = {o.codice: o for o in service.get_prodotto(sessione, c77k).opzioni}["ACCESSORI"]
+    assert "KIT_PESO" not in {v.codice for v in accessori.valori}
     # 1 anta 1.500 × 2.500 con triplo vetro: circa 132 kg stimati.
     pesante = dict(larghezza=1500, altezza=2500, scelte={"TIPOLOGIA": ["ANTE_1"], "VETRO": ["TRIPLO"]})
     esito = service.valida_configurazione(sessione, dati(**pesante))
-    assert esito.bloccante
-    assert any("kit peso" in m for m in _messaggi(esito, Gravita.BLOCCA))
-
-    con_kit = dict(pesante)
-    con_kit["scelte"] = {**pesante["scelte"], "ACCESSORI": ["KIT_PESO"]}
-    assert not service.valida_configurazione(sessione, dati(**con_kit)).bloccante
+    assert not esito.bloccante
+    assert not any("kit" in m for m in _messaggi(esito))
 
 
 def test_r6_fisso_solo_senza_apertura(sessione, dati):

@@ -327,7 +327,7 @@ Ascoltati: nessuno.
 | Unità di misura | pz (prezzo da tabella larghezza × altezza, vedi §5) |
 | Larghezza max anta | 1.500 mm |
 | Altezza max anta | 2.500 mm (confermato da Mattia il 06/12/2026) |
-| Peso max anta | 130 kg; 180 kg con il kit peso aggiuntivo (Mattia, 06/12/2026). Con cerniere a scomparsa massimo 150 kg anche con il kit (dato AluK) |
+| Peso max anta | 180 kg, kit peso compreso (Mattia, 14/12/2026; prima 130 kg, 180 con il kit). Con cerniere a scomparsa massimo 150 kg anche con il kit (dato AluK) |
 | Descrizione base per il preventivo | "Serramento in alluminio a taglio termico sistema AluK C77K, telaio 77 mm, anta 87 mm, tenuta a giunto aperto, permeabilità all'aria classe 4, tenuta all'acqua E1500, resistenza al vento C5." |
 
 Prestazioni dichiarate (scheda 2025): aria classe 4, acqua E1500, vento C5, acustica fino a 49 dB, antieffrazione fino a RC2, Uw 1,19 W/m²K con doppio vetro Ug 1,0, Uw 0,88 W/m²K con triplo vetro Ug 0,5 (pagina AluK; la scheda dice 0,81).
@@ -348,7 +348,7 @@ Prestazioni dichiarate (scheda 2025): aria classe 4, acqua E1500, vento C5, acus
 | 10 | Colore esterno (`COLORE_EST`) | testo | solo se bicolore |
 | 11 | Maniglia (`MANIGLIA`) | scelta singola | Standard · AluK NOVAE |
 | 12 | Sopraluce / sottoluce (`SOPRALUCE`) | scelta singola | Nessuno · Sopraluce fisso · Sopraluce a vasistas · Sottoluce fisso |
-| 13 | Accessori (`ACCESSORI`) | scelta multipla | ~~Predisposizione avvolgibile~~ (archiviata 14/12/2026) · Zanzariera · Ferramenta antieffrazione RC2 · Kit peso aggiuntivo |
+| 13 | Accessori (`ACCESSORI`) | scelta multipla | ~~Predisposizione avvolgibile~~ (archiviata 14/12/2026) · Zanzariera · Ferramenta antieffrazione RC2 · ~~Kit peso aggiuntivo~~ (archiviato 14/12/2026, compreso) |
 | 14 | Posa (`POSA`) | scelta singola | Solo fornitura · Fornitura e posa · Fornitura, posa e rimozione del vecchio serramento (**predefinita dal 14/12/2026**, Mattia) |
 
 Le misure (larghezza, altezza, quantità) sono campi fissi di ogni configurazione, non opzioni.
@@ -359,7 +359,7 @@ Le misure (larghezza, altezza, quantità) sono campi fissi di ogni configurazion
 |---|---|---|---|---|
 | R1 | limite_misura | larghezza anta > 1.500 mm (larghezza totale ÷ numero ante) | — | fuori_standard: "Larghezza anta oltre 1.500 mm del sistema C77K: serve la validazione dell'Ufficio" |
 | R2 | limite_misura | altezza > 2.500 mm | — | fuori_standard |
-| R3 | limite_peso | peso anta stimato > 130 kg senza kit peso aggiuntivo | — | blocca: "Peso anta oltre 130 kg: aggiungi il kit peso aggiuntivo" |
+| R3 | limite_peso | peso anta stimato > 130 kg senza kit peso aggiuntivo | — | blocca: "Peso anta oltre 130 kg: aggiungi il kit peso aggiuntivo" — **archiviata 14/12/2026** (kit compreso) |
 | R3b | limite_peso | peso anta stimato > 150 kg con cerniere a scomparsa | — | blocca: "Con cerniere a scomparsa il peso massimo è 150 kg: scegli cerniere a vista" |
 | R4 | limite_peso | peso anta stimato > 180 kg | — | fuori_standard |
 | R5 | limite_misura | spessore vetro < 24 o > 62 mm | — | blocca — **archiviata 14/12/2026** |
@@ -432,7 +432,7 @@ Ricavato dai prezzari con posa (F1, F2) togliendo la posa (F3, 53,04 €/m²). I
 | Anodizzato | +5% | STIMA |
 | Effetto legno | 0 | F1: stesso prezzo del RAL |
 | Cerniere a scomparsa | +60 € per anta | STIMA |
-| Kit peso aggiuntivo | +90 € per anta | STIMA |
+| Kit peso aggiuntivo | +90 € per anta | STIMA — voce archiviata 14/12/2026 |
 | Maniglia AluK NOVAE | +35 € per maniglia | STIMA |
 | Ferramenta antieffrazione RC2 | +12% | STIMA |
 | Sopraluce o sottoluce | si prezza come un fisso o un vasistas a parte | F2 |
@@ -866,5 +866,6 @@ L'Ufficio continua a configurare, salvare, fare nuove versioni e duplicare. **So
 
 - Vetri: lo spessore del vetro (`SPESSORE_VETRO`) non si chiede più. Opzione archiviata su tutti i prodotti, con le regole R5 e R9 (e le equivalenti dell'Allegato F). Le configurazioni già salvate restano come sono.
 - Accessori: la voce "Predisposizione avvolgibile" è archiviata, insieme alla regola R27.
+- Kit peso aggiuntivo: voce archiviata con la regola R3, il kit si considera compreso. Il peso massimo per anta resta 180 kg (R4, fuori standard; 150 kg con cerniere a scomparsa, R3B); da R4 si toglie "anche con il kit".
 - Posa: di base "Fornitura, posa e rimozione del vecchio serramento" (valore predefinito su tutti i prodotti); solo fornitura e fornitura e posa restano selezionabili.
 - Migrazione `0010`: solo cambi di stato e di valore predefinito, nessuna colonna toccata.
