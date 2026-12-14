@@ -295,6 +295,7 @@ def _info_versione(sessione: Session, v: Versione, completa: bool = True) -> Ver
         documento_id=v.pre_ver_cor_doc_id,
         bloccata_il=v.pre_ver_bloccata_il,
         promemoria_inviato_il=v.pre_ver_promemoria_inviato_il,
+        mostra_iva=v.pre_ver_mostra_iva,
         righe=[_info_riga(r) for r in repository.righe_di(sessione, v.pre_ver_id)] if completa else [],
         invii=[_info_invio(i) for i in repository.invii_di(sessione, v.pre_ver_id)] if completa else [],
         firme=[_info_firma(f) for f in repository.firme_di(sessione, v.pre_ver_id)] if completa else [],
@@ -622,6 +623,7 @@ def nuova_versione(sessione: Session, preventivo_id: uuid.UUID, utente_id: uuid.
     nuova.pre_ver_condizioni = vecchia.pre_ver_condizioni
     nuova.pre_ver_pagamento = vecchia.pre_ver_pagamento
     nuova.pre_ver_sconto_percentuale = vecchia.pre_ver_sconto_percentuale
+    nuova.pre_ver_mostra_iva = vecchia.pre_ver_mostra_iva
     for r in repository.righe_di(sessione, vecchia.pre_ver_id):
         copia = Riga(**{k: v for k, v in _colonne(r).items() if not k.endswith(("_creato_il", "_modificato_il"))})
         copia.pre_rig_id = uuid.uuid4()
@@ -848,7 +850,9 @@ def voci_configurazione(sessione: Session, cfg_cnf_id: uuid.UUID) -> list[DatiRi
     cfg = leggi_configurazione(sessione, cfg_cnf_id)
     if cfg.prezzo_unitario_listino is None:
         raise ErrorePreventivi(f"La configurazione {cfg.codice} non ha un prezzo di listino")
-    return stime.voci_prodotto(cfg, descrizioni.essenziale(cfg.model_dump(mode="json")) or cfg.descrizione)
+    prodotto = configuratore.get_prodotto(sessione, cfg.prodotto_id)
+    ordine = [o.codice for o in prodotto.opzioni] if prodotto else None
+    return stime.voci_prodotto(cfg, descrizioni.essenziale(cfg.model_dump(mode="json")) or cfg.descrizione, ordine)
 
 
 def _chiave_costi(tipo, configurazione_id, voce, codice, descrizione) -> tuple:
@@ -953,6 +957,8 @@ def modifica_versione(
     _controlla_modificabile(p)
     _controlla_bozza(v)
     cambi = dati.model_dump(exclude_unset=True)
+    if cambi.get("mostra_iva", False) is None:
+        del cambi["mostra_iva"]
     if "sconto_percentuale" in cambi:
         _controlla_sconti(
             sessione, v, repository.righe_di(sessione, v.pre_ver_id), cambi["sconto_percentuale"],
@@ -967,6 +973,7 @@ def modifica_versione(
         "pagamento": "pre_ver_pagamento",
         "sconto_percentuale": "pre_ver_sconto_percentuale",
         "valida_fino": "pre_ver_valida_fino",
+        "mostra_iva": "pre_ver_mostra_iva",
     }
     for campo, valore in cambi.items():
         setattr(v, colonne[campo], valore)
@@ -991,6 +998,23 @@ def _snapshot_cliente(sessione: Session, p: Preventivo) -> dict:
     if indirizzo:
         parti = [indirizzo.via, " ".join(x for x in (indirizzo.cap, indirizzo.comune) if x), indirizzo.provincia]
         luogo = ", ".join(x for x in parti if x)
+    # Indirizzo del cliente per lo "Spett." del PDF (14/12/2026): sede o residenza, altrimenti il primo.
+    preferiti = ("sede legale", "residenza", "sede operativa")
+    sede = next((i for t in preferiti for i in s.indirizzi if i.tipo == t), None) or next(iter(s.indirizzi), None)
+    indirizzo_cliente = None
+    if sede:
+        citta = " ".join(x for x in (sede.cap, sede.comune) if x) + (f" ({sede.provincia})" if sede.provincia else "")
+        indirizzo_cliente = "\n".join(x for x in (sede.via, citta.strip()) if x) or None
+
+    def recapito(*tipi: str) -> str | None:
+        adatti = [x for x in s.recapiti if x.tipo in tipi]
+        scelto = (
+            next((x for x in adatti if referente and x.referente_id == referente.id), None)
+            or next((x for x in adatti if x.principale), None)
+            or next(iter(adatti), None)
+        )
+        return scelto.valore if scelto else None
+
     return {
         "soggetto_id": str(s.id),
         "denominazione": s.denominazione,
@@ -998,6 +1022,9 @@ def _snapshot_cliente(sessione: Session, p: Preventivo) -> dict:
         "codice_fiscale": s.codice_fiscale,
         "referente": " ".join(x for x in (referente.nome, referente.cognome) if x) if referente else None,
         "indirizzo_lavoro": luogo,
+        "indirizzo": indirizzo_cliente,
+        "telefono": recapito("cellulare", "telefono"),
+        "email": recapito("email"),
     }
 
 
@@ -1038,6 +1065,7 @@ def _genera_pdf(sessione: Session, p: Preventivo, v: Versione, snapshot: dict) -
                 totale=r.pre_rig_totale,
                 iva=_etichetta_iva(r),
                 disegno_svg=_disegno_per_pdf(sessione, r),
+                configurazione_id=str(r.pre_rig_cfg_cnf_id) if r.pre_rig_cfg_cnf_id else None,
             )
             for r in righe
         ],
@@ -1046,6 +1074,7 @@ def _genera_pdf(sessione: Session, p: Preventivo, v: Versione, snapshot: dict) -
         totale_imponibile=v.pre_ver_totale_imponibile or ZERO,
         totale_iva=v.pre_ver_totale_iva or ZERO,
         totale=v.pre_ver_totale or ZERO,
+        mostra_iva=v.pre_ver_mostra_iva,
     )
     return pdf.genera(dati)
 

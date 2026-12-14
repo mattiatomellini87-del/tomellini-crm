@@ -127,6 +127,7 @@ class ModificaVersione(BaseModel):
     pagamento: str | None = None
     sconto_percentuale: Decimal | None = Field(default=None, ge=0, le=100)
     valida_fino: date | None = None
+    mostra_iva: bool | None = None  # IVA e totale nel PDF (14/12/2026)
 
 
 class DatiRiga(BaseModel):
@@ -268,6 +269,7 @@ class VersioneInfo(BaseModel):
     documento_id: uuid.UUID | None  # PDF della versione
     bloccata_il: datetime | None
     promemoria_inviato_il: datetime | None
+    mostra_iva: bool = False
     righe: list[RigaInfo] = []
     invii: list[InvioInfo] = []
     firme: list[FirmaInfo] = []

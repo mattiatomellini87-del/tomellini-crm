@@ -100,6 +100,7 @@ export interface Versione {
   condizioni: string | null;
   pagamento: string | null;
   sconto_percentuale: string | null;
+  mostra_iva: boolean;
   totale_imponibile: string;
   totale_iva: string;
   riepilogo_iva: { aliquota: string; imponibile: string; imposta: string }[];
@@ -193,7 +194,7 @@ export const nuovaVariante = (id: string) => chiamaApi<PreventivoDettaglio>(`${B
 export const leggiVersione = (id: string) => chiamaApi<Versione>(`${B}/versioni/${id}`);
 export const modificaVersione = (
   id: string,
-  d: { testo_introduttivo?: string | null; condizioni?: string | null; pagamento?: string | null; sconto_percentuale?: Importo | null; valida_fino?: string | null },
+  d: { testo_introduttivo?: string | null; condizioni?: string | null; pagamento?: string | null; sconto_percentuale?: Importo | null; valida_fino?: string | null; mostra_iva?: boolean },
 ) => chiamaApi<Versione>(`${B}/versioni/${id}`, { metodo: "PATCH", corpo: d });
 export const salvaRighe = (id: string, righe: DatiRiga[]) => chiamaApi<Versione>(`${B}/versioni/${id}/righe`, { metodo: "PUT", corpo: righe });
 export const anteprimaPdf = (id: string) => `${B}/versioni/${id}/anteprima-pdf`;

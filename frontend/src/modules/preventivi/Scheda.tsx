@@ -4,6 +4,7 @@ import {
   Anchor,
   Badge,
   Button,
+  Checkbox,
   Grid,
   Group,
   Menu,
@@ -143,6 +144,12 @@ function Condizioni({ versione, modificabile }: { versione: Versione; modificabi
     onError: avvisaErrore,
   });
 
+  const mostraIva = useMutation({
+    mutationFn: (mostra_iva: boolean) => modificaVersione(versione.id, { mostra_iva }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["preventivi"] }),
+    onError: avvisaErrore,
+  });
+
   const campoTesto = (chiave: "testo_introduttivo" | "condizioni", tipo: TipoTesto, etichetta: string) => {
     const modelli = testi.filter((t) => t.tipo === tipo && t.stato !== "archiviato");
     if (!modificabile)
@@ -223,6 +230,13 @@ function Condizioni({ versione, modificabile }: { versione: Versione; modificabi
             />
           </Group>
         )}
+        <Checkbox
+          label="Mostra IVA e totale IVA compresa nel PDF"
+          description="Senza spunta il PDF mostra l'imponibile con la nota «IVA esclusa»."
+          checked={versione.mostra_iva}
+          disabled={!modificabile || mostraIva.isPending}
+          onChange={(e) => mostraIva.mutate(e.currentTarget.checked)}
+        />
         {campoTesto("testo_introduttivo", "introduzione", "Introduzione")}
         {campoTesto("condizioni", "condizioni", "Condizioni")}
         {modificabile && (
