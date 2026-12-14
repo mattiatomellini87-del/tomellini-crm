@@ -279,6 +279,7 @@ def _senza_archiviate(sessione: Session, prodotto_id: uuid.UUID, scelte: list[Sc
 # Un fisso non ha cerniere, maniglia, ferramenta, zanzariera né tapparella (Mattia, 14/12/2026).
 OPZIONI_SOLO_APRIBILI = frozenset({
     "CERNIERE", "MANIGLIA", "ZANZARIERA", "TAPPARELLA", "CASSONETTO", "COLORE_CASSONETTO", "POSA_MONOBLOCCO",
+    "SCURO", "ANTE_SCURO", "TIPO_SCURO",  # niente scuro: sul fisso resta solo la veneziana interna
 })
 VALORI_SOLO_APRIBILI = {"ACCESSORI": frozenset({"RC2"})}  # ferramenta antieffrazione
 
