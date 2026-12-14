@@ -213,8 +213,9 @@ const monocolore = (codice: string) => (codice.endsWith(SUFFISSO_BICOLORE) ? cod
 // Opzioni che il percorso mostra con controlli propri.
 const SPECIALI = new Set(["TIPOLOGIA", "APERTURA", "FINITURA", "COLORE_INTERNO", "COLORE_ESTERNO", "COLORE_ALTRO"]);
 // Complementi della finestra (Allegato G), mostrati in un riquadro a parte nel passaggio 5.
-const COMPLEMENTI = new Set(["ZANZARIERA", "TAPPARELLA", "CASSONETTO", "COLORE_CASSONETTO", "SCURO"]);
+const COMPLEMENTI = new Set(["ZANZARIERA", "TAPPARELLA", "CASSONETTO", "COLORE_CASSONETTO", "SCURO", "ANTE_SCURO", "TIPO_SCURO"]);
 const conTapparella = (s: Scelte) => !!s.TAPPARELLA?.[0] && s.TAPPARELLA[0] !== "NESSUNA";
+const conScuro = (s: Scelte) => !!s.SCURO?.[0] && s.SCURO[0] !== "NESSUNO";
 
 function sceltePredefinite(p: ProdottoDettaglio): Scelte {
   const scelte: Scelte = {};
@@ -707,9 +708,18 @@ export function Configura() {
   const passoCorrente = PASSI[passo].passo;
   // Con la tapparella si apre il cassonetto in legno, verniciato come il serramento; senza, si toglie (14/12/2026).
   const haCassonetto = (prodotto?.opzioni ?? []).some((o) => o.codice === "CASSONETTO");
+  const haAnteScuro = (prodotto?.opzioni ?? []).some((o) => o.codice === "ANTE_SCURO");
   const impostaScelte = (nuove: Scelte) => {
     if (haCassonetto && conTapparella(nuove) !== conTapparella(scelte))
       nuove = { ...nuove, CASSONETTO: [conTapparella(nuove) ? "LEGNO" : "NESSUNO"], COLORE_CASSONETTO: ["COME_SERRAMENTO"] };
+    // Con lo scuro si aprono ante (2 ante) e tipologia (antone); senza, si tolgono (14/12/2026).
+    if (haAnteScuro && conScuro(nuove) !== conScuro(scelte)) {
+      if (conScuro(nuove)) nuove = { ...nuove, ANTE_SCURO: ["ANTE_2"], TIPO_SCURO: ["ANTONE"] };
+      else {
+        const { ANTE_SCURO: _a, TIPO_SCURO: _t, ...resto } = nuove;
+        nuove = resto;
+      }
+    }
     setScelte(nuove);
   };
   const domande = (p: string, solo?: (codice: string) => boolean) =>
@@ -722,6 +732,7 @@ export function Configura() {
       .filter((o) => !["LATO_ALTO", "ALTEZZA_MINORE"].includes(o.codice) || scelte.FORMA?.[0] === "TRAPEZIO")
       // Cassonetto solo con la tapparella, il suo colore solo con il cassonetto.
       .filter((o) => o.codice !== "CASSONETTO" || conTapparella(scelte))
+      .filter((o) => !["ANTE_SCURO", "TIPO_SCURO"].includes(o.codice) || conScuro(scelte))
       .filter((o) => o.codice !== "COLORE_CASSONETTO" || (conTapparella(scelte) && scelte.CASSONETTO?.[0] === "LEGNO"))
       .map((o) => <Domanda key={o.id} opzione={o} scelte={scelte} testi={testi} setScelte={impostaScelte} setTesti={setTesti} disabilitato={disabilitato} />);
 
