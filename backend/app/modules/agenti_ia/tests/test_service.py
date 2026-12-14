@@ -170,7 +170,7 @@ def test_tempi_riferimento_nuovi_prodotti(sessione):
     # Le 3 righe dei complementi della migrazione 0004 sono archiviate dalla 0006, non cancellate.
     archiviate = {t.aia_tem_descrizione: t for t in repository.tempi_riferimento(sessione, "Complementi", solo_attivi=False)}
     assert all(archiviate[d].aia_tem_stato == "archiviato" for d in ("Montaggio zanzariera", "Montaggio tapparella", "Montaggio scuro"))
-    assert len(service.tempi_riferimento(sessione)) == 9 + 18 + 2 + 14
+    assert len(service.tempi_riferimento(sessione)) == 9 + 18 + 2 + 14 + 2
 
 
 def test_tempi_riferimento_porta_d77(sessione):
@@ -187,7 +187,7 @@ def test_tempi_riferimento_accessori(sessione):
     from decimal import Decimal as D
 
     tempi = {t.descrizione: (t.ore_officina, t.ore_cantiere) for t in service.tempi_riferimento(sessione, "Complementi")}
-    assert len(tempi) == 14
+    assert len(tempi) == 14 + 2
     assert tempi["Zanzariera verticale"] == (D("0.50"), D("1.00"))
     assert tempi["Tapparella Seraplastic alluminio coibentato"] == (D("1.00"), D("2.00"))
     assert tempi["Cassonetto in legno (fatto e verniciato in officina)"] == (D("4.00"), D("1.50"))
@@ -196,3 +196,13 @@ def test_tempi_riferimento_accessori(sessione):
     assert tempi["Veneziana"] == (D("0.30"), D("0.50"))
     assert tempi["Cerniere a scomparsa"] == (D("0.80"), D("0.00"))
     assert "Montaggio scuro" not in tempi
+
+
+def test_tempi_riferimento_monoblocco(sessione):
+    from decimal import Decimal as D
+
+    tempi = {t.descrizione: t for t in service.tempi_riferimento(sessione, "Complementi")}
+    nostro = tempi["Monoblocco Alpac, montaggio Tomellini"]
+    alpac = tempi["Monoblocco Alpac, posa Alpac (nostra assistenza)"]
+    assert (nostro.ore_officina, nostro.ore_cantiere, nostro.unita) == (D("0.00"), D("1.50"), "pezzo")
+    assert (alpac.ore_officina, alpac.ore_cantiere, alpac.unita) == (D("0.00"), D("0.50"), "pezzo")
