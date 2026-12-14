@@ -346,7 +346,7 @@ Prestazioni dichiarate (scheda 2025): aria classe 4, acqua E1500, vento C5, acus
 | 8 | Finitura (`FINITURA`) | scelta singola, obbligatoria | Verniciato monocolore · Verniciato bicolore (int./est.) · Anodizzato monocolore · Anodizzato bicolore · Effetto legno (sublimazione) |
 | 9 | Colore interno (`COLORE_INT`) | testo | codice RAL o finitura (es. RAL 9010) |
 | 10 | Colore esterno (`COLORE_EST`) | testo | solo se bicolore |
-| 11 | Maniglia (`MANIGLIA`) | scelta singola | Standard · AluK NOVAE |
+| 11 | Maniglia (`MANIGLIA`) | scelta singola | Standard · AluK NOVAE (**predefinita** dal 12/12/2026, Allegato I) |
 | 12 | Sopraluce / sottoluce (`SOPRALUCE`) | scelta singola | Nessuno · Sopraluce fisso · Sopraluce a vasistas · Sottoluce fisso |
 | 13 | Accessori (`ACCESSORI`) | scelta multipla | ~~Predisposizione avvolgibile~~ (archiviata 14/12/2026) · Zanzariera · Ferramenta antieffrazione RC2 · ~~Kit peso aggiuntivo~~ (archiviato 14/12/2026, compreso) |
 | 14 | Posa (`POSA`) | scelta singola | Solo fornitura · Fornitura e posa · Fornitura, posa e rimozione del vecchio serramento (**predefinita dal 14/12/2026**, Mattia) |
@@ -873,3 +873,15 @@ L'Ufficio continua a configurare, salvare, fare nuove versioni e duplicare. **So
 - Migrazione `0010`: solo cambi di stato e di valore predefinito, nessuna colonna toccata.
 - Cassonetto (Allegato G, migrazione `0011`): con la tapparella si apre l'opzione `CASSONETTO` (Nessuno · Cassonetto in legno) e, con il cassonetto, `COLORE_CASSONETTO` (predefinito "Come il serramento", poi gli stessi colori del colore esterno, senza "Altro"). Prezzo in `LIS-2027-01`: **100 € al metro sulla larghezza** della finestra, **minimo 1 m**, nuovo tipo di riga `ml_larghezza` con la nuova colonna `cfg_prz_minimo_ml`; il colore diverso non costa di più; niente percentuali della finestra (è un complemento). Regola R28 (blocca): "Il cassonetto si sceglie solo con la tapparella". Su tutti i serramenti tranne il tagliafuoco. Nel gestionale, scegliendo una tapparella il cassonetto si imposta su "Cassonetto in legno" e "Come il serramento"; togliendola torna "Nessuno".
 - Disegno della tapparella: niente guide verticali ai lati; il cassonetto esce di 15 cm a destra e a sinistra, nel colore del cassonetto (altrimenti come l'esterno del serramento).
+
+---
+
+## Allegato I — Maniglia NOVAE predefinita e maggiorazioni visibili (Revisione 7)
+
+> Stato: **APPROVATA** (12/12/2026, Mattia: "procedi").
+
+### I.1 Maniglia predefinita del C77K
+Sulla finestra AluK C77K la maniglia proposta all'apertura del Configura è la **AluK NOVAE** (prima "Standard"). Il prezzo non cambia: resta **+35 € a maniglia** nel listino `LIS-2027-01` (scelta di Mattia del 12/12/2026). Migrazione `0012_maniglia_novae`: cambia solo il valore predefinito dell'opzione `MANIGLIA` del prodotto `ALU-C77K`. Le configurazioni già salvate restano come sono. Gli altri materiali (PVC, legno, acciaio, tagliafuoco) restano con "Standard".
+
+### I.2 Maggiorazione accanto a ogni scelta
+Nel Configura ogni scelta che costa qualcosa mostra accanto al nome la sua maggiorazione del listino in vigore oggi, per esempio "+35 € a pezzo", "+56 €/m²", "+60 € ad anta", "+8%". Le scelte senza costo aggiuntivo non mostrano nulla. Per la finitura bicolore la maggiorazione compare sotto l'interruttore "Stesso colore dentro e fuori". Il dato arriva nel nuovo campo facoltativo `maggiorazione` dei valori di `get_prodotto` (`ValoreInfo`); nessuna colonna nuova.

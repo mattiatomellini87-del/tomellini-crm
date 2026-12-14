@@ -129,12 +129,28 @@ def elenca_prodotti(sessione: Session, cfg_cat_id: uuid.UUID | None = None) -> l
     return [_info_prodotto(p) for p in repository.prodotti(sessione, cfg_cat_id)]
 
 
+def _maggiorazioni(sessione: Session, cfg_prd_id: uuid.UUID) -> dict[uuid.UUID, str]:
+    """Maggiorazione in parole di ogni valore che ha un prezzo nel listino in vigore oggi."""
+    listino = repository.listino_in_vigore(sessione, cfg_prd_id, _oggi())
+    if listino is None:
+        return {}
+    per_valore: dict[uuid.UUID, list[prezzi.RigaPrezzo]] = {}
+    for r in repository.prezzi(sessione, listino.cfg_lis_id, cfg_prd_id):
+        if r.cfg_prz_cfg_val_id is not None:
+            per_valore.setdefault(r.cfg_prz_cfg_val_id, []).append(
+                prezzi.RigaPrezzo(valore_id=r.cfg_prz_cfg_val_id, tipo=r.cfg_prz_tipo, importo=r.cfg_prz_importo)
+            )
+    testi = {v: prezzi.testo_maggiorazione(righe) for v, righe in per_valore.items()}
+    return {v: t for v, t in testi.items() if t}
+
+
 def get_prodotto(sessione: Session, cfg_prd_id: uuid.UUID) -> ProdottoDettaglio | None:
     p = repository.prodotto(sessione, cfg_prd_id)
     if p is None:
         return None
     opzioni = repository.opzioni_attive(sessione, p.cfg_prd_id)
     valori = repository.valori_attivi(sessione, [o.cfg_opz_id for o in opzioni])
+    maggiorazioni = _maggiorazioni(sessione, p.cfg_prd_id)
     return ProdottoDettaglio(
         **_info_prodotto(p).model_dump(),
         opzioni=[
@@ -150,7 +166,8 @@ def get_prodotto(sessione: Session, cfg_prd_id: uuid.UUID) -> ProdottoDettaglio 
                 visibile=o.cfg_opz_visibile,
                 valori=[
                     ValoreInfo(id=v.cfg_val_id, codice=v.cfg_val_codice, nome=v.cfg_val_nome, documento_id=v.cfg_val_cor_doc_id,
-                               colore_hex=v.cfg_val_colore_hex, descrizione=v.cfg_val_descrizione)
+                               colore_hex=v.cfg_val_colore_hex, descrizione=v.cfg_val_descrizione,
+                               maggiorazione=maggiorazioni.get(v.cfg_val_id))
                     for v in valori
                     if v.cfg_val_cfg_opz_id == o.cfg_opz_id
                 ],

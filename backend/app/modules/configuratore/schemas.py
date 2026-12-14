@@ -87,6 +87,8 @@ class ValoreInfo(BaseModel):
     documento_id: uuid.UUID | None = None
     colore_hex: str | None = None
     descrizione: str | None = None
+    # Maggiorazione del listino in vigore in parole, es. "+35 € a pezzo" (Mattia, 12/12/2026). Vuota se non costa.
+    maggiorazione: str | None = None
 
 
 class OpzioneInfo(BaseModel):
