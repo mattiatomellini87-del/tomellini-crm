@@ -104,6 +104,14 @@ class Versione(Base):
     pre_ver_cor_doc_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
     pre_ver_bloccata_il: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     pre_ver_promemoria_inviato_il: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Casella "Mostra IVA nel PDF" (14/12/2026): no = solo imponibile con la nota "IVA esclusa".
+    pre_ver_mostra_iva: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
+    pre_ver_schema_iva_agevolata: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default="false"
+    )
+    pre_ver_quota_manodopera: Mapped[Decimal] = mapped_column(
+        Numeric(5, 2), nullable=False, default=Decimal("20"), server_default="20"
+    )
     pre_ver_creato_il: Mapped[datetime] = _creato_il()
     pre_ver_modificato_il: Mapped[datetime] = _modificato_il()
     pre_ver_creato_da: Mapped[uuid.UUID | None] = _utente()

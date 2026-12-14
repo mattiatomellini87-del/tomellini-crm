@@ -7,6 +7,10 @@ IVA mista 10/22 (beni significativi negli interventi sulle abitazioni, es. serra
 - T = totale dell'intervento al 10% (righe al 10% più righe miste), V = valore dei beni significativi;
 - il 10% si applica al valore dei beni fino a T − V; la parte di V che supera va al 22%;
 - tutto il resto dell'intervento resta al 10%.
+
+Schema IVA agevolata con quota di manodopera (decisione di Mattia del 14/12/2026): tutto l'imponibile del
+preventivo è l'intervento; manodopera = imponibile × quota; il bene significativo (il resto) va al 10% fino al
+valore della manodopera e al 22% per la parte che supera. Le aliquote delle singole righe non contano.
 """
 
 from dataclasses import dataclass, field
@@ -69,7 +73,30 @@ def _netto_riga(r: RigaDaCalcolare) -> Decimal:
     return tondo(_quantita(r) * prezzo * (CENTO - sconto) / CENTO)
 
 
-def calcola(righe: list[RigaDaCalcolare], sconto_versione: Decimal | None = None) -> Risultato:
+@dataclass
+class SchemaIvaAgevolata:
+    manodopera: Decimal
+    bene_10: Decimal
+    bene_22: Decimal
+
+    @property
+    def base_10(self) -> Decimal:
+        return self.manodopera + self.bene_10
+
+
+def schema_iva_agevolata(imponibile: Decimal, quota_manodopera: Decimal) -> SchemaIvaAgevolata:
+    manodopera = tondo(imponibile * quota_manodopera / CENTO)
+    bene = imponibile - manodopera
+    bene_10 = max(ZERO, min(bene, manodopera))
+    return SchemaIvaAgevolata(manodopera=manodopera, bene_10=bene_10, bene_22=bene - bene_10)
+
+
+def calcola(
+    righe: list[RigaDaCalcolare],
+    sconto_versione: Decimal | None = None,
+    quota_manodopera: Decimal | None = None,
+) -> Risultato:
+    """Con quota_manodopera (schema IVA agevolata attivo) l'IVA segue lo schema sul totale."""
     fattore = (CENTO - (sconto_versione or ZERO)) / CENTO
     risultati: list[RisultatoRiga] = []
     basi = {RegimeIva.ORDINARIA_22: ZERO, RegimeIva.RIDOTTA_10: ZERO, RegimeIva.MISTA_10_22: ZERO}
@@ -95,6 +122,9 @@ def calcola(righe: list[RigaDaCalcolare], sconto_versione: Decimal | None = None
     eccedenza = max(ZERO, beni - (intervento - beni))
     base_10 = tondo(intervento - eccedenza)
     base_22 = tondo(basi[RegimeIva.ORDINARIA_22] * fattore + eccedenza)
+    if quota_manodopera is not None:
+        schema = schema_iva_agevolata(base_10 + base_22, quota_manodopera)
+        base_10, base_22 = schema.base_10, schema.bene_22
 
     riepilogo = []
     for aliquota, base in ((Decimal("22"), base_22), (Decimal("10"), base_10)):

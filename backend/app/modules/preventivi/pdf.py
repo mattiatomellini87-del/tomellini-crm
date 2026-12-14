@@ -1,6 +1,9 @@
-"""PDF del preventivo con impaginazione semplice e PROVVISORIA (specifica 04, §4.4).
+"""PDF del preventivo nel layout aziendale Tomellini (specifica 04, §4.4; modello di Mattia del 14/12/2026).
 
-Quando arriva il modello grafico aziendale si cambia solo questo file.
+Intestazione con logo e dati aziendali, cliente ("Spett."), riferimenti, numero, cantiere e oggetto; una tabella
+per posizione (prodotto con le sue voci, o riga libera) con "Totale posizione"; sconto e imponibile con la nota
+"IVA esclusa", oppure anche IVA e totale se la versione ha "Mostra IVA nel PDF"; note finali; condizioni generali
+di vendita in allegato con la firma del cliente; "Pagina x / y" in fondo a ogni pagina.
 Il PDF di una versione bloccata non si rigenera: si genera una volta, al primo invio.
 """
 
@@ -9,18 +12,54 @@ from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
 from io import BytesIO
+from pathlib import Path
 from xml.sax.saxutils import escape
 
 from reportlab.lib import colors
+from reportlab.lib.enums import TA_RIGHT
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import mm
-from reportlab.platypus import PageBreak, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+from reportlab.pdfgen import canvas as canvas_pdf
+from reportlab.platypus import (
+    Image,
+    KeepTogether,
+    PageBreak,
+    Paragraph,
+    SimpleDocTemplate,
+    Spacer,
+    Table,
+    TableStyle,
+)
 from svglib.svglib import svg2rlg
+
+from app.modules.preventivi import calcoli
 
 log = logging.getLogger("crm.preventivi")
 
-INTESTAZIONE = "Tomellini Corp"  # provvisoria: logo e dati aziendali arrivano con il modello grafico
+RISORSE = Path(__file__).parent / "risorse"
+LOGO = RISORSE / "logo-tomellini.png"
+LOGO_SOA = RISORSE / "logo-soa.png"  # facoltativo: finché manca si mostra solo la scritta
+
+AZIENDA = "Tomellini Corporation Srl"
+DATI_AZIENDA = [
+    'Mail: <font color="#1a5fb4">commerciale@tomellini.com</font>',
+    "",
+    "Sede: Via dei Castagni 23 - 37141 - Verona",
+    "P.IVA / C.F. : 04906740230",
+    "REA: VR-455129",
+    "SDI: USAL8PV",
+    "PEC: tomellinicorporation@legalmail.it",
+]
+SOA = "Azienda certificata SOA n. 9673/57/01"
+INTRODUZIONE = "RingraziandoLa per la Sua gentile richiesta, Le sottoponiamo la nostra migliore offerta."
+FIRMA_AZIENDA = "Tomellini Corporation srl"
+MESI = (
+    "gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno",
+    "luglio", "agosto", "settembre", "ottobre", "novembre", "dicembre",
+)
+GRIGIO_SCURO = colors.HexColor("#6b6b6b")
+UNITA_A_PEZZI = {"pz", "nr", "n", "n.", "pezzi"}
 
 
 @dataclass
@@ -35,6 +74,7 @@ class RigaPdf:
     totale: Decimal | None
     iva: str
     disegno_svg: str | None = None  # finestra del Configuratore (vista interna), solo per i prodotti
+    configurazione_id: str | None = None  # serramento e sue voci: stessa posizione
 
 
 @dataclass
@@ -54,14 +94,20 @@ class DatiPdf:
     totale_imponibile: Decimal
     totale_iva: Decimal
     totale: Decimal
+    mostra_iva: bool = False
+    schema_iva_agevolata: bool = False
+    quota_manodopera: Decimal = Decimal("20")
 
 
-DISEGNO_LARGHEZZA = 26 * mm
-DISEGNO_ALTEZZA = 30 * mm
+DISEGNO_LARGHEZZA = 24 * mm
+DISEGNO_ALTEZZA = 28 * mm
+# Pos., disegno, Descrizione, Pz, Qtà, U.m., Prezzo, Totale: 174 mm (A4 meno margini e bordi del riquadro).
+LARGHEZZE = [12 * mm, 27 * mm, 58 * mm, 10 * mm, 12 * mm, 11 * mm, 22 * mm, 22 * mm]
+INTESTAZIONE_TABELLA = ["Pos.", "", "Descrizione", "Pz", "Qtà", "U.m.", "Prezzo", "Totale"]
 
 
 def _disegno(svg: str | None):
-    """SVG del Configuratore → disegno reportlab, in proporzione dentro 26 × 30 mm. None se non si riesce."""
+    """SVG del Configuratore → disegno reportlab, in proporzione dentro 24 × 28 mm. None se non si riesce."""
     if not svg:
         return None
     try:
@@ -77,11 +123,25 @@ def _disegno(svg: str | None):
     return disegno
 
 
+def _immagine(percorso: Path, larghezza: float):
+    """Immagine in proporzione alla larghezza data; None se il file manca o non si legge."""
+    if not percorso.is_file():
+        return None
+    try:
+        immagine = Image(str(percorso))
+    except Exception:  # noqa: BLE001
+        log.warning("Immagine %s non leggibile", percorso.name)
+        return None
+    scala = larghezza / immagine.imageWidth
+    immagine.drawWidth, immagine.drawHeight = larghezza, immagine.imageHeight * scala
+    return immagine
+
+
 def _euro(valore: Decimal | None) -> str:
     if valore is None:
         return ""
     testo = f"{valore:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
-    return f"€ {testo}"
+    return f"{testo} €"
 
 
 def _numero(valore: Decimal | None) -> str:
@@ -94,121 +154,295 @@ def _data(valore: date | None) -> str:
     return valore.strftime("%d/%m/%Y") if valore else ""
 
 
+def _data_estesa(valore: date | None) -> str:
+    return f"{valore.day} {MESI[valore.month - 1]} {valore.year}" if valore else ""
+
+
 def _testo(valore: str | None) -> str:
     return escape(valore or "").replace("\n", "<br/>")
 
 
 def _blocco_condizioni(blocco: str) -> str:
-    """Un punto delle condizioni: la prima riga (il titolo, es. "1. CONDIZIONI DI PAGAMENTO") in grassetto."""
+    """Un punto delle condizioni: la prima riga (il titolo, es. "1. TEMPI DI CONSEGNA") in grassetto."""
     titolo, _, resto = blocco.strip().partition("\n")
     return f"<b>{escape(titolo)}</b>" + (f"<br/>{_testo(resto)}" if resto else "")
 
 
+class _CanvasNumerato(canvas_pdf.Canvas):
+    """Scrive "Pagina x / y" in fondo a destra: le pagine si contano a documento finito."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._pagine = []
+
+    def showPage(self):  # noqa: N802 - nome di reportlab
+        self._pagine.append(dict(self.__dict__))
+        self._startPage()
+
+    def save(self):
+        totale = len(self._pagine)
+        for stato in self._pagine:
+            self.__dict__.update(stato)
+            self.setFont("Helvetica", 8)
+            self.drawRightString(A4[0] - 15 * mm, 9 * mm, f"Pagina {self._pageNumber} / {totale}")
+            super().showPage()
+        super().save()
+
+
+def _posizioni(righe: list[RigaPdf]) -> list[tuple[str, list[RigaPdf]]]:
+    """Raggruppa le righe: un prodotto con le sue voci è una posizione; ogni altra riga con importo, la sua.
+
+    Titoli e testi restano fuori dalle posizioni: ("sezione", [riga]) e ("testo", [riga]).
+    """
+    gruppi: list[tuple[str, list[RigaPdf]]] = []
+    for r in righe:
+        if r.tipo in ("sezione", "testo"):
+            gruppi.append((r.tipo, [r]))
+        elif (
+            r.tipo == "voce_prodotto" and gruppi and gruppi[-1][0] == "posizione"
+            and gruppi[-1][1][0].configurazione_id == r.configurazione_id
+        ):
+            gruppi[-1][1].append(r)
+        else:
+            gruppi.append(("posizione", [r]))
+    return gruppi
+
+
+def _tabella_posizione(numero: int, righe: list[RigaPdf], stili: dict) -> Table:
+    descrizione, cella, intestazione = stili["descrizione"], stili["cella"], stili["intestazione"]
+    dati = [[Paragraph(t, intestazione) for t in INTESTAZIONE_TABELLA]]
+    for i, r in enumerate(righe):
+        disegno = _disegno(r.disegno_svg) if i == 0 else None
+        a_pezzi = (r.unita_misura or "").strip().lower() in UNITA_A_PEZZI
+        prezzo = _euro(r.prezzo_unitario)
+        if r.sconto_percentuale:
+            prezzo += f"<br/><font size=6>sconto {_numero(r.sconto_percentuale)}%</font>"
+        dati.append([
+            Paragraph(f"<b>{numero}</b>", cella) if i == 0 else "",
+            disegno or "",
+            Paragraph(_testo(r.descrizione), descrizione),
+            Paragraph(_numero(r.quantita) if a_pezzi else "", cella),
+            Paragraph(_numero(r.quantita), cella),
+            Paragraph(escape(r.unita_misura or ""), cella),
+            Paragraph(prezzo, stili["importo"]),
+            Paragraph(_euro(r.totale), stili["importo"]),
+        ])
+    totale = sum((r.totale for r in righe if r.totale is not None), Decimal("0"))
+    dati.append(["", "", "", "", Paragraph("<b>Totale posizione</b>", cella), "", "",
+                 Paragraph(f"<b>{_euro(totale)}</b>", stili["importo"])])
+    ultima = len(dati) - 1
+    stile = [
+        ("BACKGROUND", (0, 0), (-1, 0), GRIGIO_SCURO),
+        ("BOX", (0, 0), (-1, -1), 0.6, colors.black),
+        ("LINEBELOW", (0, 0), (-1, 0), 0.6, colors.black),
+        ("INNERGRID", (2, 1), (-1, ultima - 1), 0.25, colors.grey),
+        ("LINEAFTER", (0, 1), (0, ultima - 1), 0.25, colors.grey),
+        ("LINEABOVE", (0, ultima), (-1, ultima), 0.6, colors.black),
+        ("VALIGN", (0, 0), (-1, -1), "TOP"),
+        ("VALIGN", (0, 1), (0, ultima - 1), "MIDDLE"),
+        ("ALIGN", (0, 1), (0, ultima - 1), "CENTER"),
+        ("SPAN", (0, 1), (0, ultima - 1)),
+        ("SPAN", (1, 1), (1, ultima - 1)),
+        ("SPAN", (4, ultima), (6, ultima)),
+        ("LINEBEFORE", (4, ultima), (4, ultima), 0.25, colors.grey),
+        ("LINEBEFORE", (7, ultima), (7, ultima), 0.25, colors.grey),
+        ("TOPPADDING", (0, 0), (-1, -1), 2),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 2),
+    ]
+    tabella = Table(dati, colWidths=LARGHEZZE, repeatRows=1)
+    tabella.setStyle(TableStyle(stile))
+    return tabella
+
+
+def _intestazione(dati: DatiPdf, stili: dict) -> list:
+    normale, piccolo = stili["normale"], stili["piccolo"]
+    cliente = dati.cliente or {}
+    logo = _immagine(LOGO, 62 * mm) or Paragraph("<b>TOMELLINI</b>", stili["titolo"])
+    azienda = Paragraph(f"{escape(AZIENDA)}<br/><br/>" + "<br/>".join(DATI_AZIENDA), piccolo)
+
+    soa = [Paragraph(escape(SOA), piccolo)]
+    logo_soa = _immagine(LOGO_SOA, 45 * mm)
+    if logo_soa is not None:
+        soa += [Spacer(1, 2 * mm), logo_soa]
+
+    spett = ["Spett.", escape(cliente.get("denominazione") or "")]
+    if cliente.get("indirizzo"):
+        spett += [escape(x) for x in cliente["indirizzo"].split("\n") if x]
+    riferimento = [f"Rif. {escape(cliente.get('referente') or cliente.get('denominazione') or '')}"]
+    riferimento += [escape(cliente[k]) for k in ("telefono", "email") if cliente.get(k)]
+
+    testata = Table(
+        [
+            [logo, azienda],
+            [soa, Paragraph("<br/>".join(spett), normale)],
+            [Paragraph(f"Data: {_data_estesa(dati.data_emissione)}", normale),
+             Paragraph("<br/>".join(riferimento), normale)],
+        ],
+        colWidths=[92 * mm, 82 * mm],
+    )
+    testata.setStyle(TableStyle([
+        ("VALIGN", (0, 0), (-1, -1), "TOP"),
+        ("LEFTPADDING", (0, 0), (-1, -1), 0),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 6 * mm),
+    ]))
+    parti = [testata]
+    dettagli = [f"<b>Preventivo N.</b>&nbsp; {escape(dati.numero)}"
+                + (f" &nbsp;rev. {dati.revisione}" if dati.revisione > 1 else "")]
+    if cliente.get("indirizzo_lavoro"):
+        dettagli.append(f"<b>Cantiere:</b> {escape(cliente['indirizzo_lavoro'])}")
+    if dati.oggetto:
+        dettagli.append(f"<b>Oggetto:</b> {escape(dati.oggetto)}")
+    if dati.pagamento:  # in alto, sotto l'oggetto (decisione 09/12/2026)
+        dettagli.append(f"<b>Pagamento:</b> {_testo(dati.pagamento)}")
+    parti += [Paragraph("<br/>".join(dettagli), normale), Spacer(1, 5 * mm)]
+    parti += [Paragraph(_testo(dati.testo_introduttivo) or INTRODUZIONE, normale), Spacer(1, 5 * mm)]
+    return parti
+
+
+def _totali(dati: DatiPdf, stili: dict) -> list:
+    righe = []
+    lordo = sum((r.totale for r in dati.righe if r.totale is not None), Decimal("0"))
+    if dati.sconto_percentuale:
+        righe.append([f"Sconto {_numero(dati.sconto_percentuale)}%", _euro(lordo - dati.totale_imponibile)])
+    righe.append(["Imponibile", _euro(dati.totale_imponibile)])
+    if dati.mostra_iva and not dati.schema_iva_agevolata:  # con lo schema IVA e totale stanno nello schema
+        for voce in dati.riepilogo_iva:
+            righe.append([f"IVA {_numero(voce['aliquota'])}%", _euro(voce["imposta"])])
+        righe.append(["Totale", _euro(dati.totale)])
+    riquadro = Table(
+        [[Paragraph(f"<b>{a}</b>", stili["normale"]), Paragraph(f"<b>{b}</b>", stili["importo_grande"])]
+         for a, b in righe],
+        colWidths=[35 * mm, 35 * mm], hAlign="RIGHT",
+    )
+    riquadro.setStyle(TableStyle([
+        ("LINEBELOW", (1, 0), (1, -1), 0.6, colors.black),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 2),
+    ]))
+    parti = [riquadro, Spacer(1, 6 * mm)]
+    if dati.schema_iva_agevolata:
+        parti += _schema_iva(dati, stili)
+    return parti + [Spacer(1, 4 * mm)]
+
+
+def _schema_iva(dati: DatiPdf, stili: dict) -> list:
+    """Schema dell'IVA agevolata con i beni significativi (decisione di Mattia del 14/12/2026)."""
+    s = calcoli.schema_iva_agevolata(dati.totale_imponibile, dati.quota_manodopera)
+    dieci, ventidue = Decimal("10"), Decimal("22")
+    voci = [
+        (f"Manodopera e posa ({_numero(dati.quota_manodopera)}% del totale)", s.manodopera, dieci),
+        ("Beni significativi, quota al 10%", s.bene_10, dieci),
+        ("Beni significativi, quota al 22%", s.bene_22, ventidue),
+    ]
+    c, n, imp = stili["cella"], stili["descrizione"], stili["importo"]
+    righe = [[Paragraph(f"<b>{t}</b>", stili["intestazione"]) for t in
+              ("Schema IVA agevolata", "Imponibile", "IVA %", "IVA", "Totale")]]
+    # IVA al 10% arrotondata una volta sola sul totale (come nel riepilogo), così le righe tornano col totale.
+    iva_manodopera = calcoli.tondo(s.manodopera * dieci / 100)
+    imposte = [iva_manodopera, calcoli.tondo(s.base_10 * dieci / 100) - iva_manodopera,
+               calcoli.tondo(s.bene_22 * ventidue / 100)]
+    for (etichetta, base, aliquota), iva in zip(voci, imposte, strict=True):
+        righe.append([Paragraph(etichetta, n), Paragraph(_euro(base), imp), Paragraph(f"{aliquota:.0f}%", c),
+                      Paragraph(_euro(iva), imp), Paragraph(_euro(base + iva), imp)])
+    righe.append([Paragraph("<b>Totale IVA compresa</b>", n), Paragraph(f"<b>{_euro(dati.totale_imponibile)}</b>", imp),
+                  "", Paragraph(f"<b>{_euro(dati.totale_iva)}</b>", imp),
+                  Paragraph(f"<b>{_euro(dati.totale)}</b>", imp)])
+    tabella = Table(righe, colWidths=[70 * mm, 27 * mm, 16 * mm, 27 * mm, 30 * mm], hAlign="RIGHT")
+    tabella.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, 0), GRIGIO_SCURO),
+        ("GRID", (0, 0), (-1, -1), 0.4, colors.HexColor("#9a9a9a")),
+        ("BACKGROUND", (0, -1), (-1, -1), colors.HexColor("#eeeeee")),
+        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+    ]))
+    nota = Paragraph(
+        "Beni significativi (es. serramenti) negli interventi sulle abitazioni: l'IVA al 10% si applica al valore "
+        "del bene fino all'importo della manodopera; la parte che supera va al 22%.",
+        stili["piccolo"],
+    )
+    return [KeepTogether([tabella, Spacer(1, 2 * mm), nota])]
+
+
+def _note(dati: DatiPdf, stili: dict) -> list:
+    normale = stili["normale"]
+    note = []
+    if not dati.mostra_iva and not dati.schema_iva_agevolata:
+        note.append("<b>NB. Tutti gli importi sono da considerarsi IVA esclusa</b>")
+    note += [
+        "Contestualmente alla conferma d'ordine dovranno essere forniti i dati anagrafici per intestazione documenti "
+        "fiscali, nonché eventuale documentazione attestante il diritto all'applicazione aliquota IVA agevolata.",
+        "Le immagini hanno solo scopo illustrativo.",
+        f"Il preventivo è valido fino al {_data(dati.valida_fino)}." if dati.valida_fino
+        else "Il preventivo ha durata 30 giorni lavorativi dalla data di intestazione.",
+        "Ci riserviamo la facoltà di eventuale modifica al preventivo dopo sopralluogo.",
+        "In attesa di vostro cortese riscontro, inviamo distinti saluti.",
+    ]
+    parti = []
+    for testo in note:
+        parti += [Paragraph(testo, normale), Spacer(1, 3 * mm)]
+    parti.append(Paragraph(escape(FIRMA_AZIENDA), ParagraphStyle("firma", parent=normale, alignment=TA_RIGHT)))
+    return [KeepTogether(parti)]
+
+
+def _condizioni(dati: DatiPdf, stili: dict) -> list:
+    normale, piccolo = stili["normale"], stili["piccolo"]
+    firma = Paragraph(
+        "Il sottoscritto: _________________________ &nbsp;&nbsp; Timbro, data e firma: _________________________",
+        normale,
+    )
+    if not dati.condizioni:
+        return [Spacer(1, 12 * mm), firma]
+    # Allegato: condizioni generali di vendita su pagina a parte, con la firma del cliente (decisione 07/12/2026).
+    condizioni = ParagraphStyle("condizioni", parent=normale, fontSize=8, leading=10, spaceAfter=4)
+    return [
+        PageBreak(),
+        Paragraph(f"Allegato al preventivo N. {escape(dati.numero)} — rev. {dati.revisione}", piccolo),
+        Paragraph("CONDIZIONI GENERALI DI VENDITA", stili["sottotitolo"]),
+        *[Paragraph(_blocco_condizioni(b), condizioni) for b in dati.condizioni.split("\n\n") if b.strip()],
+        Spacer(1, 12 * mm),
+        firma,
+    ]
+
+
+def _stili() -> dict:
+    base = getSampleStyleSheet()
+    normale = ParagraphStyle("normale", parent=base["Normal"], fontSize=9, leading=12)
+    return {
+        "normale": normale,
+        "piccolo": ParagraphStyle("piccolo", parent=normale, fontSize=8, leading=10),
+        "titolo": base["Title"],
+        "sottotitolo": base["Heading3"],
+        "sezione": ParagraphStyle("sezione", parent=normale, fontName="Helvetica-Bold", fontSize=10, spaceBefore=4),
+        "descrizione": ParagraphStyle("descrizione", parent=normale, fontSize=8, leading=10),
+        "cella": ParagraphStyle("cella", parent=normale, fontSize=8, leading=10, alignment=1),
+        "intestazione": ParagraphStyle(
+            "intestazione", parent=normale, fontSize=8, leading=10, alignment=1,
+            textColor=colors.white, fontName="Helvetica-Bold",
+        ),
+        "importo": ParagraphStyle("importo", parent=normale, fontSize=8, leading=10, alignment=TA_RIGHT),
+        "importo_grande": ParagraphStyle("importo_grande", parent=normale, alignment=TA_RIGHT),
+    }
+
+
 def genera(dati: DatiPdf) -> bytes:
-    stili = getSampleStyleSheet()
-    normale, titolo, piccolo = stili["Normal"], stili["Title"], stili["BodyText"]
+    stili = _stili()
     buffer = BytesIO()
     documento = SimpleDocTemplate(
-        buffer, pagesize=A4, leftMargin=15 * mm, rightMargin=15 * mm, topMargin=15 * mm, bottomMargin=15 * mm,
+        buffer, pagesize=A4, leftMargin=15 * mm, rightMargin=15 * mm, topMargin=12 * mm, bottomMargin=16 * mm,
         title=f"Preventivo {dati.numero} rev. {dati.revisione}",
     )
-    parti = [
-        Paragraph(escape(INTESTAZIONE), stili["Heading2"]),
-        Paragraph(f"Preventivo n. {escape(dati.numero)} — rev. {dati.revisione}", titolo),
-        Paragraph(
-            f"Data: {_data(dati.data_emissione)} &nbsp;&nbsp; Valido fino al: {_data(dati.valida_fino)}", normale
-        ),
-        Spacer(1, 4 * mm),
-    ]
-    cliente = dati.cliente or {}
-    righe_cliente = [f"<b>Cliente:</b> {escape(cliente.get('denominazione') or '')}"]
-    for etichetta, chiave in (("P. IVA", "partita_iva"), ("C.F.", "codice_fiscale")):
-        if cliente.get(chiave):
-            righe_cliente.append(f"{etichetta}: {escape(cliente[chiave])}")
-    if cliente.get("referente"):
-        righe_cliente.append(f"Alla c.a. di: {escape(cliente['referente'])}")
-    if cliente.get("indirizzo_lavoro"):
-        righe_cliente.append(f"Luogo dei lavori: {escape(cliente['indirizzo_lavoro'])}")
-    parti.append(Paragraph("<br/>".join(righe_cliente), normale))
-    if dati.oggetto:
-        parti += [Spacer(1, 3 * mm), Paragraph(f"<b>Oggetto:</b> {escape(dati.oggetto)}", normale)]
-    if dati.pagamento:  # in alto, sotto l'oggetto (decisione 09/12/2026)
-        parti += [Spacer(1, 2 * mm), Paragraph(f"<b>Pagamento:</b> {_testo(dati.pagamento)}", normale)]
-    if dati.testo_introduttivo:
-        parti += [Spacer(1, 3 * mm), Paragraph(_testo(dati.testo_introduttivo), normale)]
-    parti.append(Spacer(1, 5 * mm))
-
-    # Senza colonna Codice (Mattia, 12/12/2026).
-    tabella = [["Descrizione", "U.M.", "Q.tà", "Prezzo", "Sc. %", "Importo", "IVA"]]
-    stile = [
-        ("GRID", (0, 0), (-1, -1), 0.25, colors.grey),
-        ("BACKGROUND", (0, 0), (-1, 0), colors.lightgrey),
-        ("VALIGN", (0, 0), (-1, -1), "TOP"),
-        ("ALIGN", (2, 1), (5, -1), "RIGHT"),
-        ("FONTSIZE", (0, 0), (-1, -1), 8),
-    ]
-    for r in dati.righe:
-        descrizione = Paragraph(_testo(r.descrizione), piccolo)
-        if r.tipo in ("sezione", "testo"):
-            indice = len(tabella)
-            tabella.append([descrizione, "", "", "", "", "", ""])
-            stile.append(("SPAN", (0, indice), (-1, indice)))
-            continue
-        disegno = _disegno(r.disegno_svg)
-        if disegno is not None:
-            accanto = Table([[disegno, descrizione]], colWidths=[DISEGNO_LARGHEZZA + 2 * mm, None])
-            accanto.setStyle(TableStyle([
-                ("VALIGN", (0, 0), (-1, -1), "TOP"),
-                ("LEFTPADDING", (0, 0), (-1, -1), 0),
-                ("RIGHTPADDING", (0, 0), (0, 0), 2 * mm),
-            ]))
-            descrizione = accanto
-        tabella.append([
-            descrizione, r.unita_misura or "", _numero(r.quantita),
-            _euro(r.prezzo_unitario), _numero(r.sconto_percentuale), _euro(r.totale), r.iva,
-        ])
-    larghezze = [94 * mm, 10 * mm, 12 * mm, 22 * mm, 12 * mm, 24 * mm, 10 * mm]
-    griglia = Table(tabella, colWidths=larghezze, repeatRows=1)
-    griglia.setStyle(TableStyle(stile))
-    parti += [griglia, Spacer(1, 5 * mm)]
-
-    totali = []
-    if dati.sconto_percentuale:
-        totali.append(["Sconto sul totale", f"{_numero(dati.sconto_percentuale)} %"])
-    for voce in dati.riepilogo_iva:
-        totali.append([f"Imponibile IVA {_numero(voce['aliquota'])}%", _euro(voce["imponibile"])])
-        totali.append([f"IVA {_numero(voce['aliquota'])}%", _euro(voce["imposta"])])
-    totali += [
-        ["Totale imponibile", _euro(dati.totale_imponibile)],
-        ["Totale IVA", _euro(dati.totale_iva)],
-        ["TOTALE", _euro(dati.totale)],
-    ]
-    riquadro = Table(totali, colWidths=[50 * mm, 35 * mm], hAlign="RIGHT")
-    riquadro.setStyle(TableStyle([
-        ("ALIGN", (1, 0), (1, -1), "RIGHT"),
-        ("FONTNAME", (0, -1), (-1, -1), "Helvetica-Bold"),
-        ("LINEABOVE", (0, -1), (-1, -1), 0.5, colors.black),
-    ]))
-    parti += [riquadro, Spacer(1, 5 * mm)]
-
-    if not dati.condizioni:
-        parti += [
-            Spacer(1, 12 * mm),
-            Paragraph("Per accettazione: ____________________________ &nbsp;&nbsp; Data: ______________", normale),
-        ]
-    else:
-        # Allegato: condizioni generali di vendita su pagina a parte, con la firma del cliente (decisione 07/12/2026).
-        condizioni = ParagraphStyle("condizioni", parent=normale, fontSize=8, leading=10, spaceAfter=4)
-        parti += [
-            PageBreak(),
-            Paragraph(f"Allegato al preventivo n. {escape(dati.numero)} — rev. {dati.revisione}", piccolo),
-            Paragraph("CONDIZIONI GENERALI DI VENDITA", stili["Heading2"]),
-            *[Paragraph(_blocco_condizioni(b), condizioni) for b in dati.condizioni.split("\n\n") if b.strip()],
-            Spacer(1, 12 * mm),
-            Paragraph(
-                "Il sottoscritto: _________________________ &nbsp;&nbsp; Timbro, data e firma: _________________________",
-                normale,
-            ),
-        ]
-    documento.build(parti)
+    parti = _intestazione(dati, stili)
+    numero = 0
+    for tipo, righe in _posizioni(dati.righe):
+        if tipo == "sezione":
+            parti.append(Paragraph(_testo(righe[0].descrizione), stili["sezione"]))
+        elif tipo == "testo":
+            parti.append(Paragraph(_testo(righe[0].descrizione), stili["normale"]))
+        else:
+            numero += 1
+            parti.append(_tabella_posizione(numero, righe, stili))
+        parti.append(Spacer(1, 2 * mm))
+    parti.append(Spacer(1, 4 * mm))
+    parti += _totali(dati, stili)
+    parti += _note(dati, stili)
+    parti += _condizioni(dati, stili)
+    documento.build(parti, canvasmaker=_CanvasNumerato)
     return buffer.getvalue()

@@ -140,12 +140,17 @@ def stima_voce(cfg: ConfigurazionePrezzata, voce: str | None, listino: Decimal) 
     return stima(listino, *_ore_voce(cfg, voce))
 
 
-def voci_prodotto(cfg: ConfigurazionePrezzata, descrizione_serramento: str | None) -> list[DatiRiga]:
+def voci_prodotto(
+    cfg: ConfigurazionePrezzata, descrizione_serramento: str | None, ordine: list[str] | None = None
+) -> list[DatiRiga]:
     """Righe di un prodotto appena aggiunto: serramento più una voce per ogni opzione con prezzo proprio.
 
     Prezzi scorporati dal listino del Configuratore e stime di costo e ore. IVA di partenza 22%.
     """
     base, opzioni = ripartisci(cfg)
+    if ordine:  # come nel Configuratore: ordine delle opzioni nel catalogo del prodotto (14/12/2026)
+        posizione = {codice: i for i, codice in enumerate(ordine)}
+        opzioni = sorted(opzioni, key=lambda o: posizione.get(o.opzione_codice, len(posizione)))
     comuni = {
         "configurazione_id": cfg.id,
         "unita_misura": cfg.unita_misura,

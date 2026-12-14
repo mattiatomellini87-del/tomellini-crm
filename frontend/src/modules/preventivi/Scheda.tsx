@@ -4,6 +4,7 @@ import {
   Anchor,
   Badge,
   Button,
+  Checkbox,
   Grid,
   Group,
   Menu,
@@ -143,6 +144,13 @@ function Condizioni({ versione, modificabile }: { versione: Versione; modificabi
     onError: avvisaErrore,
   });
 
+  const mostraIva = useMutation({
+    mutationFn: (d: { mostra_iva?: boolean; schema_iva_agevolata?: boolean; quota_manodopera?: number }) =>
+      modificaVersione(versione.id, d),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["preventivi"] }),
+    onError: avvisaErrore,
+  });
+
   const campoTesto = (chiave: "testo_introduttivo" | "condizioni", tipo: TipoTesto, etichetta: string) => {
     const modelli = testi.filter((t) => t.tipo === tipo && t.stato !== "archiviato");
     if (!modificabile)
@@ -223,6 +231,39 @@ function Condizioni({ versione, modificabile }: { versione: Versione; modificabi
             />
           </Group>
         )}
+        <Checkbox
+          label="Mostra IVA e totale IVA compresa nel PDF"
+          description="Senza spunta il PDF mostra l'imponibile con la nota «IVA esclusa»."
+          checked={versione.mostra_iva}
+          disabled={!modificabile || mostraIva.isPending}
+          onChange={(e) => mostraIva.mutate({ mostra_iva: e.currentTarget.checked })}
+        />
+        <Group align="flex-end">
+          <Checkbox
+            label="Schema IVA agevolata (beni significativi)"
+            description="IVA calcolata sul totale: manodopera e parte del bene al 10%, il resto del bene al 22%."
+            checked={versione.schema_iva_agevolata}
+            disabled={!modificabile || mostraIva.isPending}
+            onChange={(e) => mostraIva.mutate({ schema_iva_agevolata: e.currentTarget.checked })}
+          />
+          {versione.schema_iva_agevolata && (
+            <NumberInput
+              key={versione.quota_manodopera}
+              label="Quota manodopera %"
+              w={160}
+              min={0}
+              max={100}
+              decimalSeparator=","
+              disabled={!modificabile}
+              defaultValue={numero(versione.quota_manodopera) ?? 20}
+              onBlur={(e) => {
+                const v = Number(e.currentTarget.value.replace(",", "."));
+                if (!Number.isNaN(v) && v !== numero(versione.quota_manodopera))
+                  mostraIva.mutate({ quota_manodopera: v });
+              }}
+            />
+          )}
+        </Group>
         {campoTesto("testo_introduttivo", "introduzione", "Introduzione")}
         {campoTesto("condizioni", "condizioni", "Condizioni")}
         {modificabile && (

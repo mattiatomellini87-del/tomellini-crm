@@ -127,6 +127,9 @@ class ModificaVersione(BaseModel):
     pagamento: str | None = None
     sconto_percentuale: Decimal | None = Field(default=None, ge=0, le=100)
     valida_fino: date | None = None
+    mostra_iva: bool | None = None  # IVA e totale nel PDF (14/12/2026)
+    schema_iva_agevolata: bool | None = None  # schema IVA agevolata nel PDF e nei calcoli (14/12/2026)
+    quota_manodopera: Decimal | None = Field(default=None, ge=0, le=100)
 
 
 class DatiRiga(BaseModel):
@@ -268,6 +271,9 @@ class VersioneInfo(BaseModel):
     documento_id: uuid.UUID | None  # PDF della versione
     bloccata_il: datetime | None
     promemoria_inviato_il: datetime | None
+    mostra_iva: bool = False
+    schema_iva_agevolata: bool = False
+    quota_manodopera: Decimal = Decimal("20")
     righe: list[RigaInfo] = []
     invii: list[InvioInfo] = []
     firme: list[FirmaInfo] = []
