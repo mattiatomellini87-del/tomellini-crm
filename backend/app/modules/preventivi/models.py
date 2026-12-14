@@ -72,6 +72,8 @@ class Preventivo(Base):
     pre_pre_variante_di_pre_pre_id: Mapped[uuid.UUID | None] = mapped_column(
         Uuid, ForeignKey("preventivi.preventivi.pre_pre_id"), index=True
     )
+    # Archivio (10/12/2026): diverso da "Elimina" (stato archiviato); il preventivo tiene il suo stato e si ripristina.
+    pre_pre_archiviato_il: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     pre_pre_creato_il: Mapped[datetime] = _creato_il()
     pre_pre_modificato_il: Mapped[datetime] = _modificato_il()
     pre_pre_creato_da: Mapped[uuid.UUID | None] = _utente()

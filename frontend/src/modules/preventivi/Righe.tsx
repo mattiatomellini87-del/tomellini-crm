@@ -20,7 +20,7 @@ import {
   Title,
 } from "@mantine/core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { useUtente } from "../../core/autenticazione";
 import { formattaEuro } from "../../core/formati";
 import { avvisaErrore, avvisaOk } from "../../core/notifiche";
@@ -62,17 +62,14 @@ const nuovaRiga = (tipo: DatiRiga["tipo"]): DatiRiga => ({
 const delProdotto = (r: DatiRiga, ids: (string | null | undefined)[]) =>
   (r.tipo === "prodotto_configurato" || r.tipo === "voce_prodotto") && !!r.configurazione_id && ids.includes(r.configurazione_id);
 
-/** Inserisce o aggiorna le righe di un prodotto del Configuratore (spec 04 §4.2-quater): titolo di sezione,
- *  serramento e una voce per ogni accessorio scelto, con prezzi scorporati e stime di costo dal backend.
+/** Inserisce o aggiorna le righe di un prodotto del Configuratore (spec 04 §4.2-quater), senza titolo di
+ *  sezione (Mattia, 14/12/2026): serramento e una voce per ogni accessorio scelto, con prezzi scorporati e stime di costo dal backend.
  *  Stessa configurazione o sua nuova versione: le sue righe si rifanno al nuovo listino (IVA e sconto restano). */
 async function conProdotto(righe: DatiRiga[], c: Configurazione): Promise<DatiRiga[]> {
   const nuove = await vociConfigurazione(c.id);
   const ids = [c.id, c.precedente_id];
   const i = righe.findIndex((r) => delProdotto(r, ids));
-  if (i < 0) {
-    const titolo: DatiRiga = { ...nuovaRiga("sezione"), descrizione: `${c.prodotto_nome} · ${c.codice}` };
-    return [...righe, titolo, ...nuove];
-  }
+  if (i < 0) return [...righe, ...nuove];
   const prima = righe[i];
   const tenute = nuove.map((n) => ({
     ...n,
@@ -442,24 +439,37 @@ export function Righe({ versione, modificabile }: { versione: Versione; modifica
       const ids = [righe[i].configurazione_id];
       let fine = i;
       while (fine + 1 < righe.length && delProdotto(righe[fine + 1], ids)) fine += 1;
-      const titolo: DatiRiga = { ...nuovaRiga("sezione"), descrizione: `${c.prodotto_nome} · ${c.codice}` };
       const copie = voci.map((v) => ({ ...v, regime_iva: righe[i].regime_iva ?? v.regime_iva }));
-      setRighe((attuali) => [...attuali.slice(0, fine + 1), titolo, ...copie, ...attuali.slice(fine + 1)]);
+      setRighe((attuali) => [...attuali.slice(0, fine + 1), ...copie, ...attuali.slice(fine + 1)]);
       setModificate(true);
       avvisaOk(`Prodotto duplicato come ${c.codice}: salva le righe`);
     },
     onError: avvisaErrore,
   });
-  // Righe prodotto salvate prima delle voci separate (10/12/2026): "Dividi in voci" le rifà come serramento più voci.
-  const dividi = useMutation({
-    mutationFn: async (i: number) => conProdotto(righe, await leggiConfigurazione(righe[i].configurazione_id!)),
-    onSuccess: (nuove) => {
+  // Righe prodotto salvate prima delle voci separate (10/12/2026): aprendo la bozza si dividono da sole in
+  // serramento più voci, con le stime, e si salvano (Mattia, 12/12/2026). Una volta sola per versione.
+  const divise = useRef<string | null>(null);
+  useEffect(() => {
+    if (!modificabile || divise.current === versione.id) return;
+    const vecchie = versione.righe.filter((r) => r.tipo === "prodotto_configurato" && r.configurazione_id && !r.voce);
+    divise.current = versione.id;
+    if (!vecchie.length) return;
+    (async () => {
+      let nuove = versione.righe.map(datiDi);
+      for (const r of vecchie) nuove = await conProdotto(nuove, await leggiConfigurazione(r.configurazione_id!));
       setRighe(nuove);
       setModificate(true);
       salva.mutate(nuove);
-    },
-    onError: avvisaErrore,
-  });
+    })().catch(avvisaErrore);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [versione.id, modificabile]);
+  // "Modifica" (14/12/2026): apre la configurazione nel Configuratore; al ritorno prodotto e voci si rifanno
+  // con i nuovi prezzi (IVA e sconto restano). Le modifiche non salvate si salvano prima di uscire.
+  const modificaProdotto = (cfgId: string) => {
+    const vai = () => naviga(apriNelConfiguratore(cfgId, versione.preventivo_id, versione.id));
+    if (modificate) salva.mutateAsync(righe).then(vai, () => undefined);
+    else vai();
+  };
   const duplica = (i: number) =>
     righe[i].tipo === "prodotto_configurato" && righe[i].configurazione_id ? duplicaProdotto.mutate(i) : inserisciDopo(i, { ...righe[i] });
   const aggiungiConfigurazione = (c: Configurazione) => {
@@ -606,11 +616,6 @@ export function Righe({ versione, modificabile }: { versione: Versione; modifica
                       <Badge size="xs" color="orange" title="Prima dell'invio serve la validazione dell'Amministratore">
                         fuori standard
                       </Badge>
-                    )}
-                    {configura && r.configurazione_id && !modificate && (
-                      <Anchor size="xs" component={Link} to={apriNelConfiguratore(r.configurazione_id, versione.preventivo_id, versione.id)}>
-                        apri nel Configuratore
-                      </Anchor>
                     )}
                   </Group>
                 ) : r.tipo === "voce_prodotto" ? (
@@ -763,20 +768,14 @@ export function Righe({ versione, modificabile }: { versione: Versione; modifica
                 <Button size="compact-xs" variant="light" color="red" disabled={salva.isPending} onClick={() => setDaEliminare(i)}>
                   Elimina
                 </Button>
+                {configura && r.tipo === "prodotto_configurato" && r.configurazione_id && (
+                  <Button size="compact-xs" variant="light" loading={salva.isPending} onClick={() => modificaProdotto(r.configurazione_id!)}>
+                    Modifica
+                  </Button>
+                )}
                 {r.tipo === "prodotto_configurato" && r.configurazione_id && (
                   <Button size="compact-xs" variant="subtle" onClick={() => setMisureDi(i)}>
                     Modifica misure
-                  </Button>
-                )}
-                {r.tipo === "prodotto_configurato" && r.configurazione_id && !r.voce && (
-                  <Button
-                    size="compact-xs"
-                    variant="light"
-                    loading={dividi.isPending && dividi.variables === i}
-                    disabled={salva.isPending}
-                    onClick={() => dividi.mutate(i)}
-                  >
-                    Dividi in voci
                   </Button>
                 )}
                 <Button

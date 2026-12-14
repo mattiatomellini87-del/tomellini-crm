@@ -62,8 +62,11 @@ def ripartisci(cfg: ConfigurazionePrezzata) -> tuple[Decimal, list]:
 
 
 def ha_posa(cfg: ConfigurazionePrezzata) -> bool:
-    valore = _scelta(cfg, POSA)
-    return valore is not None and valore not in SENZA_POSA
+    """Montaggio in cantiere: sempre, tranne quando è scelto "solo fornitura" (Mattia, 12/12/2026)."""
+    return _scelta(cfg, POSA) not in SENZA_POSA
+
+
+RIMOZIONE = Decimal("1.5")  # ore cantiere per togliere il vecchio serramento, sulla voce Posa
 
 
 def _tipologia(cfg: ConfigurazionePrezzata) -> str | int:
@@ -80,7 +83,8 @@ def _tipologia(cfg: ConfigurazionePrezzata) -> str | int:
 
 
 def ore_serramento(cfg: ConfigurazionePrezzata) -> tuple[Decimal, Decimal]:
-    """Ore di officina e di montaggio per pezzo, con coefficienti e correzioni (specifica 08, decisioni 17-18)."""
+    """Ore di officina e di cantiere (montaggio del serramento) per pezzo, con coefficienti e correzioni
+    (specifica 08, decisioni 17-18). La rimozione del vecchio serramento è a parte, sulla voce Posa."""
     officina, montaggio = ORE_TIPOLOGIA[_tipologia(cfg)]
     c_off, c_mon = COEFFICIENTI.get(cfg.prodotto_codice, (Decimal("1"), Decimal("1")))
     officina, montaggio = officina * c_off, montaggio * c_mon
@@ -95,17 +99,15 @@ def ore_serramento(cfg: ConfigurazionePrezzata) -> tuple[Decimal, Decimal]:
         officina += Decimal("0.5") * sum(1 for a in cfg.ante if a.apertura.value == "anta_ribalta")
     elif _scelta(cfg, "APERTURA") == "ANTA_RIBALTA":
         officina += Decimal("0.5")
-    if _scelta(cfg, POSA) == "POSA_RIMOZIONE":
-        montaggio += Decimal("1.5")
     return officina, montaggio
 
 
 def _ore_voce(cfg: ConfigurazionePrezzata, voce: str) -> tuple[Decimal, Decimal]:
     officina, montaggio = ore_serramento(cfg)
-    if voce == SERRAMENTO:
-        return officina, Decimal("0")
+    if voce == SERRAMENTO:  # assemblaggio in officina e montaggio in cantiere (12/12/2026)
+        return officina, montaggio if ha_posa(cfg) else Decimal("0")
     if voce == POSA:
-        return Decimal("0"), montaggio
+        return Decimal("0"), RIMOZIONE if _scelta(cfg, POSA) == "POSA_RIMOZIONE" else Decimal("0")
     if voce in MONTAGGIO_COMPLEMENTI and ha_posa(cfg):
         return Decimal("0"), MONTAGGIO_COMPLEMENTI[voce]
     return Decimal("0"), Decimal("0")
@@ -132,7 +134,8 @@ def stima_voce(cfg: ConfigurazionePrezzata, voce: str | None, listino: Decimal) 
              if o.opzione_codice in MONTAGGIO_COMPLEMENTI and o.prezzo != 0),
             Decimal("0"),
         )
-        montaggio = montaggio + complementi if ha_posa(cfg) else Decimal("0")
+        rimozione = RIMOZIONE if _scelta(cfg, POSA) == "POSA_RIMOZIONE" else Decimal("0")
+        montaggio = montaggio + complementi + rimozione if ha_posa(cfg) else Decimal("0")
         return stima(listino, officina, montaggio)
     return stima(listino, *_ore_voce(cfg, voce))
 
