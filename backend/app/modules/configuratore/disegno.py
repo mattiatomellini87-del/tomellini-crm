@@ -33,6 +33,7 @@ class Complementi:
     colore_cassonetto: str | None = None  # None = come il serramento (esterno)
     scuro_ante: str | None = None  # "ANTE_1", "ANTE_2", "LIBRO"; None = come la finestra (configurazioni di prima)
     scuro_tipo: str | None = None  # "ANTONE", "LAMELLE_FISSE", "LAMELLE_ORIENTABILI"; None = antone
+    veneziana: bool = False  # tenda alla veneziana interna (Allegato K): lamelle sul vetro, solo vista interna
 
 
 @dataclass
@@ -184,6 +185,16 @@ def svg(
         rett(x, y_in, w, h_in, colore)
         vx, vy, vw, vh = x + bordo, y_in + bordo, w - 2 * bordo, h_in - 2 * bordo
         rett(vx, vy, vw, vh, vetro)
+        if complementi and complementi.veneziana and lato_vista == "interno":
+            # Veneziana interna (Allegato K): lamelle orizzontali sottili sul vetro.
+            passo = 50
+            ly = vy + passo
+            while ly < vy + vh - passo / 2:
+                parti.append(
+                    f'<line x1="{vx:.1f}" y1="{ly:.1f}" x2="{vx + vw:.1f}" y2="{ly:.1f}" '
+                    f'stroke="{GRIGIO}" stroke-width="3" stroke-opacity="0.6"/>'
+                )
+                ly += passo
         tratteggio = lato_vista == "esterno"
         if anta.apertura in ("battente", "anta_ribalta") and anta.lato in ("sinistra", "destra"):
             cerniera_x = vx if anta.lato == "sinistra" else vx + vw

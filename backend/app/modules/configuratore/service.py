@@ -139,7 +139,8 @@ def _maggiorazioni(sessione: Session, cfg_prd_id: uuid.UUID) -> dict[uuid.UUID, 
     for r in repository.prezzi(sessione, listino.cfg_lis_id, cfg_prd_id):
         if r.cfg_prz_cfg_val_id is not None:
             per_valore.setdefault(r.cfg_prz_cfg_val_id, []).append(
-                prezzi.RigaPrezzo(valore_id=r.cfg_prz_cfg_val_id, tipo=r.cfg_prz_tipo, importo=r.cfg_prz_importo)
+                prezzi.RigaPrezzo(valore_id=r.cfg_prz_cfg_val_id, tipo=r.cfg_prz_tipo, importo=r.cfg_prz_importo,
+                                  larghezza_da_mm=r.cfg_prz_larghezza_da_mm)
             )
     testi = {v: prezzi.testo_maggiorazione(righe) for v, righe in per_valore.items()}
     return {v: t for v, t in testi.items() if t}
@@ -426,7 +427,8 @@ class _Lavoro:
             for cod_val in (scelta if isinstance(scelta, set) else {scelta}):
                 if cod_val in opzione.valori:
                     scelti[opzione.valori[cod_val]] = prezzi.ValoreScelto(
-                        opzione_codice=codice, opzione_nome=opzione.nome, valore_nome=opzione.nomi_valori[cod_val]
+                        opzione_codice=codice, opzione_nome=opzione.nome, valore_nome=opzione.nomi_valori[cod_val],
+                        valore_codice=cod_val,
                     )
         return scelti
 
@@ -438,6 +440,7 @@ class _Lavoro:
                     valore_id=r.cfg_prz_cfg_val_id, tipo=r.cfg_prz_tipo, importo=r.cfg_prz_importo,
                     larghezza_fino_mm=r.cfg_prz_larghezza_fino_mm, altezza_fino_mm=r.cfg_prz_altezza_fino_mm,
                     minimo_mq=r.cfg_prz_minimo_mq, minimo_ml=r.cfg_prz_minimo_ml,
+                    larghezza_da_mm=r.cfg_prz_larghezza_da_mm,
                 )
                 for r in repository.prezzi(self._sessione, self.listino.cfg_lis_id, self.prodotto.cfg_prd_id)
             ]
@@ -545,9 +548,18 @@ def _disegna(
         colore_cassonetto=colore_cassonetto,
         scuro_ante=_scelta_unica(scelte.get("ANTE_SCURO")),
         scuro_tipo=_scelta_unica(scelte.get("TIPO_SCURO")),
+        veneziana="VENEZIANA_25" in _scelte_multiple(scelte.get("ACCESSORI")),
     )
     return disegno.svg(larghezza_mm, altezza_mm, elenco, colore, sopraluce, altezza_luce, lato_vista,
                        float(freccia) if freccia else None, trapezio, complementi, colore_esterno)
+
+
+def _scelte_multiple(valore) -> set[str]:
+    if valore is None:
+        return set()
+    if isinstance(valore, str):
+        return {valore}
+    return {str(v) for v in valore}
 
 
 def _scelta_unica(valore):

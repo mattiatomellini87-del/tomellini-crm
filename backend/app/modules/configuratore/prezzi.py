@@ -13,6 +13,9 @@ Le percentuali si applicano alla fornitura, cioè a tutte le voci tranne quelle 
 (posa e rimozione non hanno maggiorazioni per finitura o ferramenta).
 Complementi (Allegato G: zanzariera, tapparella, cassonetto, scuro): ogni riga usa il proprio minimo fatturato, non quello
 della finestra, e non riceve le percentuali della finestra; nel calcolo si scrive "stima da internet".
+La veneziana interna (valore VENEZIANA_25 degli accessori, Allegato K) si calcola come un complemento.
+Tapparelle e veneziana hanno prezzi da fattura (Allegato K): niente nota "stima da internet".
+Una riga con larghezza_da_mm vale solo se la finestra è più larga (rinforzo della tapparella in PVC, Allegato K).
 """
 
 from dataclasses import dataclass
@@ -24,6 +27,8 @@ from app.modules.configuratore.schemas import DettaglioPrezzo, VocePrezzo
 CENTESIMO = Decimal("0.01")
 OPZIONE_SERVIZI = "POSA"
 OPZIONI_COMPLEMENTI = frozenset({"ZANZARIERA", "TAPPARELLA", "CASSONETTO", "SCURO", "ANTE_SCURO", "TIPO_SCURO"})
+VALORI_COMPLEMENTI = frozenset({("ACCESSORI", "VENEZIANA_25")})
+SENZA_NOTA = frozenset({"TAPPARELLA", "ACCESSORI"})
 NOTA_COMPLEMENTI = "stima da internet"
 
 
@@ -45,6 +50,7 @@ class RigaPrezzo:
     altezza_fino_mm: int | None = None
     minimo_mq: Decimal | None = None
     minimo_ml: Decimal | None = None
+    larghezza_da_mm: int | None = None
 
 
 @dataclass
@@ -52,6 +58,7 @@ class ValoreScelto:
     opzione_codice: str
     opzione_nome: str
     valore_nome: str
+    valore_codice: str | None = None
 
 
 def calcola(
@@ -67,10 +74,17 @@ def calcola(
     """Restituisce il dettaglio del prezzo e la maggiorazione di ogni valore scelto."""
     superficie = (Decimal(larghezza_mm) * altezza_mm / Decimal(1_000_000)).quantize(Decimal("0.001"))
     perimetro = (Decimal(2) * (larghezza_mm + altezza_mm) / 1000).quantize(Decimal("0.001"))
-    applicabili = [r for r in righe if r.valore_id is None or r.valore_id in scelti]
+    applicabili = [
+        r for r in righe
+        if (r.valore_id is None or r.valore_id in scelti)
+        and (r.larghezza_da_mm is None or larghezza_mm > r.larghezza_da_mm)
+    ]
 
     def complemento(r: RigaPrezzo) -> bool:
-        return r.valore_id is not None and scelti[r.valore_id].opzione_codice in OPZIONI_COMPLEMENTI
+        if r.valore_id is None:
+            return False
+        s = scelti[r.valore_id]
+        return s.opzione_codice in OPZIONI_COMPLEMENTI or (s.opzione_codice, s.valore_codice) in VALORI_COMPLEMENTI
 
     if listino_id is None:
         vuoto = DettaglioPrezzo(
@@ -106,7 +120,13 @@ def calcola(
     for r in applicabili:
         if r.tipo == "mq" and complemento(r):
             mq = max(superficie, r.minimo_mq or Decimal(0))
-            aggiungi(r, f"{_num(r.importo)} €/m² × {_num(mq)} m² ({NOTA_COMPLEMENTI})", r.importo * mq)
+            note = []
+            if r.larghezza_da_mm is not None:
+                note.append(f"rinforzo oltre {r.larghezza_da_mm:,} mm".replace(",", "."))
+            if scelti[r.valore_id].opzione_codice not in SENZA_NOTA:
+                note.append(NOTA_COMPLEMENTI)
+            nota = f" ({', '.join(note)})" if note else ""
+            aggiungi(r, f"{_num(r.importo)} €/m² × {_num(mq)} m²{nota}", r.importo * mq)
         elif r.tipo == "mq":
             aggiungi(r, f"{_num(r.importo)} €/m² × {_num(fatturata)} m²", r.importo * fatturata)
         elif r.tipo == "ml":
@@ -171,5 +191,6 @@ def testo_maggiorazione(righe: list[RigaPrezzo]) -> str | None:
             "maggiorazione_percentuale": "%",
         }.get(r.tipo)
         if unita is not None:
-            parti.append(f"{segno}{numero}{unita}")
+            oltre = f" oltre {r.larghezza_da_mm:,} mm di larghezza".replace(",", ".") if r.larghezza_da_mm else ""
+            parti.append(f"{segno}{numero}{unita}{oltre}")
     return " + ".join(parti) or None
