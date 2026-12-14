@@ -22,6 +22,7 @@ import {
   SegmentedControl,
   Select,
   SimpleGrid,
+  Paper,
   Stack,
   Stepper,
   Switch,
@@ -216,6 +217,11 @@ const SPECIALI = new Set(["TIPOLOGIA", "APERTURA", "FINITURA", "COLORE_INTERNO",
 const COMPLEMENTI = new Set(["ZANZARIERA", "TAPPARELLA", "CASSONETTO", "COLORE_CASSONETTO", "SCURO", "ANTE_SCURO", "TIPO_SCURO"]);
 const conTapparella = (s: Scelte) => !!s.TAPPARELLA?.[0] && s.TAPPARELLA[0] !== "NESSUNA";
 const conScuro = (s: Scelte) => !!s.SCURO?.[0] && s.SCURO[0] !== "NESSUNO";
+// Domande che compaiono in un riquadro rientrato sotto la loro domanda principale.
+const SOTTO_DOMANDE: Record<string, string[]> = {
+  TAPPARELLA: ["CASSONETTO", "COLORE_CASSONETTO"],
+  SCURO: ["ANTE_SCURO", "TIPO_SCURO"],
+};
 
 function sceltePredefinite(p: ProdottoDettaglio): Scelte {
   const scelte: Scelte = {};
@@ -734,7 +740,20 @@ export function Configura() {
       .filter((o) => o.codice !== "CASSONETTO" || conTapparella(scelte))
       .filter((o) => !["ANTE_SCURO", "TIPO_SCURO"].includes(o.codice) || conScuro(scelte))
       .filter((o) => o.codice !== "COLORE_CASSONETTO" || (conTapparella(scelte) && scelte.CASSONETTO?.[0] === "LEGNO"))
-      .map((o) => <Domanda key={o.id} opzione={o} scelte={scelte} testi={testi} setScelte={impostaScelte} setTesti={setTesti} disabilitato={disabilitato} />);
+      .reduce<React.ReactNode[]>((elenco, o, _i, visibili) => {
+        // Le domande che dipendono da tapparella e scuro stanno in un riquadro rientrato sotto di loro (14/12/2026).
+        if (Object.values(SOTTO_DOMANDE).some((figli) => figli.includes(o.codice))) return elenco;
+        const domanda = (x: Opzione) => <Domanda key={x.id} opzione={x} scelte={scelte} testi={testi} setScelte={impostaScelte} setTesti={setTesti} disabilitato={disabilitato} />;
+        elenco.push(domanda(o));
+        const figli = visibili.filter((x) => (SOTTO_DOMANDE[o.codice] ?? []).includes(x.codice));
+        if (figli.length)
+          elenco.push(
+            <Paper key={`${o.id}-sotto`} withBorder radius="md" p="md" ml="xl" bg="gray.0" style={{ borderLeft: "3px solid var(--mantine-color-red-7)" }}>
+              <Stack>{figli.map(domanda)}</Stack>
+            </Paper>,
+          );
+        return elenco;
+      }, []);
 
   const sommaAnte = ante.reduce((s, a) => s + (a.larghezza_mm ?? 0), 0);
   const aggiornaAnta = (i: number, modifica: Partial<Anta>) => setAnte(ante.map((a, j) => (j === i ? { ...a, ...modifica } : a)));
