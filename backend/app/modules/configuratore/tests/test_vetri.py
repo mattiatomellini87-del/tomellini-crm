@@ -51,7 +51,8 @@ def test_fisso_senza_ferramenta_zanzariera_e_tapparella(sessione, c77k):
     fisso = [Anta(apertura=AperturaAnta.FISSA)]
     base = {**BASE, "FINITURA": ["VERNICIATO"], "ACCESSORI": ["VENEZIANA_25"]}
     scelte = {**base, "ACCESSORI": ["RC2", "VENEZIANA_25"], "ZANZARIERA": ["NEOSCENICA_VERTICALE"],
-              "TAPPARELLA": ["SERA_PVC"], "CASSONETTO": ["MONOBLOCCO"], "POSA_MONOBLOCCO": ["ALPAC"]}
+              "TAPPARELLA": ["SERA_PVC"], "CASSONETTO": ["MONOBLOCCO"], "POSA_MONOBLOCCO": ["ALPAC"],
+              "SCURO": ["ALLUMINIO"], "ANTE_SCURO": ["ANTE_2"], "TIPO_SCURO": ["ANTONE"]}
     con = service.anteprima(sessione, _dati(c77k, scelte, ante=fisso))
     senza = service.anteprima(sessione, _dati(c77k, base, ante=fisso))
     assert not con.validazione.bloccante

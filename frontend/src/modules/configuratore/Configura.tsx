@@ -817,7 +817,7 @@ export function Configura() {
     setScelte(nuove);
   };
   // Un fisso non ha cerniere, maniglia, ferramenta, zanzariera né tapparella (14/12/2026).
-  const SOLO_APRIBILI = ["CERNIERE", "MANIGLIA", "ZANZARIERA", "TAPPARELLA", "CASSONETTO", "COLORE_CASSONETTO", "POSA_MONOBLOCCO"];
+  const SOLO_APRIBILI = ["CERNIERE", "MANIGLIA", "ZANZARIERA", "TAPPARELLA", "CASSONETTO", "COLORE_CASSONETTO", "POSA_MONOBLOCCO", "SCURO", "ANTE_SCURO", "TIPO_SCURO"];
   const tuttoFisso = ante.length > 0 && ante.every((a) => a.apertura === "fissa");
   const domande = (p: string, solo?: (codice: string) => boolean) =>
     (prodotto?.opzioni ?? [])
@@ -1126,7 +1126,7 @@ export function Configura() {
       <Stack>
         {domande("vetri_accessori", (c) => !COMPLEMENTI.has(c))}
         {/* Zanzariera, tapparella con cassonetto e scuro (Allegato G): riquadro a parte. */}
-        {(prodotto?.opzioni ?? []).some((o) => COMPLEMENTI.has(o.codice)) && (
+        {!tuttoFisso && (prodotto?.opzioni ?? []).some((o) => COMPLEMENTI.has(o.codice)) && (
           <>
             <Divider label="Complementi" labelPosition="left" />
             {domande("vetri_accessori", (c) => COMPLEMENTI.has(c))}
