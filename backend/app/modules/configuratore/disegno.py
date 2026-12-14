@@ -17,6 +17,7 @@ from xml.sax.saxutils import escape
 TELAIO_MM = 70
 ANTA_MM = 55
 GRIGIO = "#9AA1A6"
+INTONACO = "#D9D6CF"  # monoblocco da intonacare (Allegato L)
 NERO = "#1A1A1A"
 CASSONETTO_TAPPARELLA_MM = 250
 SPORGENZA_CASSONETTO_MM = 150  # il cassonetto esce di 15 cm a destra e a sinistra (Mattia, 14/12/2026)
@@ -33,6 +34,7 @@ class Complementi:
     colore_cassonetto: str | None = None  # None = come il serramento (esterno)
     scuro_ante: str | None = None  # "ANTE_1", "ANTE_2", "LIBRO"; None = come la finestra (configurazioni di prima)
     scuro_tipo: str | None = None  # "ANTONE", "LAMELLE_FISSE", "LAMELLE_ORIENTABILI"; None = antone
+    monoblocco: bool = False  # cassonetto del monoblocco Alpac (Allegato L): grigio intonaco, non sporge
     veneziana: bool = False  # tenda alla veneziana interna (Allegato K): lamelle sul vetro, solo vista interna
 
 
@@ -294,16 +296,17 @@ def _complementi(
     sporge_sx = sporge_dx = 0.0
     if c.tapparella:
         sopra += CASSONETTO_TAPPARELLA_MM
-        x0 = -sinistra - SPORGENZA_CASSONETTO_MM
-        x1 = larghezza + destra + SPORGENZA_CASSONETTO_MM
-        colore_cas = c.colore_cassonetto or colore
+        sporgenza = 0 if c.monoblocco else SPORGENZA_CASSONETTO_MM
+        x0 = -sinistra - sporgenza
+        x1 = larghezza + destra + sporgenza
+        colore_cas = INTONACO if c.monoblocco else c.colore_cassonetto or colore
         linea_cas = "#E8E8E8" if _scuro(colore_cas) else "#2B2B2B"
         rett(x0, -sopra, x1 - x0, CASSONETTO_TAPPARELLA_MM, colore_cas)
         for i in range(1, 5):
             y = -sopra + CASSONETTO_TAPPARELLA_MM * i / 5
             riga(x0 + GUIDA_MM, y, x1 - GUIDA_MM, y, linea_cas)
-        sporge_sx = sinistra + SPORGENZA_CASSONETTO_MM
-        sporge_dx = destra + SPORGENZA_CASSONETTO_MM
+        sporge_sx = sinistra + sporgenza
+        sporge_dx = destra + sporgenza
     # Scuro: ante aperte ai lati. 1 anta dal lato delle cerniere, 2 ante una per lato, a libro due ante per lato
     # piegate una accanto all'altra. Antone a doghe verticali, lamelle a righe orizzontali (14/12/2026).
     if c.scuro:

@@ -10,7 +10,7 @@ def test_esempio_allegato_b(sessione, dati):
     prezzo = service.calcola_prezzo(
         sessione, dati(scelte={"APERTURA": ["ANTA_RIBALTA"], "POSA": ["POSA_RIMOZIONE"]})
     )
-    assert prezzo.listino_codice == "LIS-2027-03"  # dal 14/12/2026, stessi prezzi del C77K
+    assert prezzo.listino_codice == "LIS-2027-04"  # dal 14/12/2026, stessi prezzi del C77K
     assert prezzo.superficie_fatturata_mq == Decimal("1.680")
     assert prezzo.prezzo_unitario == Decimal("1041.00")
     assert prezzo.prezzo_totale == Decimal("1041.00")

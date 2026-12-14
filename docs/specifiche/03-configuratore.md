@@ -947,3 +947,34 @@ Nuovo listino pubblicato, valido dal **14/12/2026**: copia di `LIS-2027-02` con 
 
 ### K.4 Migrazione
 `0015_veneziane_tapparelle_fattura`: colonna `cfg_prz_larghezza_da_mm`, valore `VENEZIANA_25`, regola R31, listino `LIS-2027-03`, testi delle tapparelle. Solo aggiunte.
+
+---
+
+## Allegato L — Monoblocco con cassonetto Alpac (Revisione 10)
+
+> Stato: **APPROVATA** (14/12/2026, Mattia: "Ok, posa Alpac a scelta"). Fonte: fattura Alpac 901/1 del 28/02/2026 (41 monoblocchi "Serie Fix New SPCT I guida isolata", alti 1.500 mm). Prezzo di vendita = costo × 1,10 × 1,20. La tapparella, il motore e l'inserimento della tapparella **non** sono compresi: restano nella voce tapparella (Mattia). Calcoli in `configuratore/proposta-monoblocco-alpac.md` (cartella dei file del progetto).
+
+### L.1 Scelta
+- Nell'opzione **Cassonetto** (con la tapparella) si aggiunge **Monoblocco con cassonetto Alpac** (`MONOBLOCCO`), alternativo al cassonetto in legno. Su C77K, PVC, legno e acciaio. Il tagliafuoco e la porta D77 non hanno la tapparella.
+- Il monoblocco va sotto intonaco: niente colore del cassonetto.
+- Con il monoblocco si apre l'opzione **Posa del monoblocco** (`POSA_MONOBLOCCO`): Montaggio Tomellini (predefinito) · Posa Alpac.
+
+### L.2 Prezzi (listino `LIS-2027-04`)
+- Monoblocco: costo 253,51 € a pezzo (monoblocco, corsoi, rifilatura, copri balza, tasselli, assemblaggio, trasporto) più 98,84 €/m di larghezza (monoblocco, sottobancale, celino) → **335 € a pezzo + 130 € al metro di larghezza**, minimo 1 m.
+- Posa Alpac: posa pack 4 e materiali di posa, 171,09 € → **+226 € a pezzo**.
+- Sono complementi: niente percentuali della finestra.
+- `LIS-2027-04` è in vigore dal 14/12/2026 ed è una copia di `LIS-2027-03` con queste righe in più. `LIS-2027-03` resta com'era.
+
+### L.3 Regole
+- R32 (blocca): "Il monoblocco con cassonetto si sceglie solo con la tapparella".
+- R33 (blocca): "La posa Alpac si sceglie solo con il monoblocco".
+- R34 (avviso): "Monoblocco oltre 1.600 mm di altezza: prezzo da verificare con Alpac", perché la fattura ha solo monoblocchi alti 1.500 mm.
+
+### L.4 Disegno
+Il cassonetto del monoblocco si disegna sopra la finestra in grigio intonaco e non sporge di lato.
+
+### L.5 Tempi per l'agente IA (thread [08]), STIMA
+Officina 0 h, perché arriva assemblato. Cantiere 1,5 h con Montaggio Tomellini, 0,5 h di assistenza con Posa Alpac.
+
+### L.6 Migrazione
+`0016_monoblocco_alpac`: valore `MONOBLOCCO`, opzione `POSA_MONOBLOCCO`, regole R32-R34, listino `LIS-2027-04`. Solo aggiunte.

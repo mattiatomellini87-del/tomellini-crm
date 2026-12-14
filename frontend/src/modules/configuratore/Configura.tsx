@@ -215,12 +215,12 @@ const monocolore = (codice: string) => (codice.endsWith(SUFFISSO_BICOLORE) ? cod
 // Opzioni che il percorso mostra con controlli propri.
 const SPECIALI = new Set(["TIPOLOGIA", "APERTURA", "FINITURA", "COLORE_INTERNO", "COLORE_ESTERNO", "COLORE_ALTRO"]);
 // Complementi della finestra (Allegato G), mostrati in un riquadro a parte nel passaggio 5.
-const COMPLEMENTI = new Set(["ZANZARIERA", "TAPPARELLA", "CASSONETTO", "COLORE_CASSONETTO", "SCURO", "ANTE_SCURO", "TIPO_SCURO"]);
+const COMPLEMENTI = new Set(["ZANZARIERA", "TAPPARELLA", "CASSONETTO", "COLORE_CASSONETTO", "POSA_MONOBLOCCO", "SCURO", "ANTE_SCURO", "TIPO_SCURO"]);
 const conTapparella = (s: Scelte) => !!s.TAPPARELLA?.[0] && s.TAPPARELLA[0] !== "NESSUNA";
 const conScuro = (s: Scelte) => !!s.SCURO?.[0] && s.SCURO[0] !== "NESSUNO";
 // Domande che compaiono in un riquadro rientrato sotto la loro domanda principale.
 const SOTTO_DOMANDE: Record<string, string[]> = {
-  TAPPARELLA: ["CASSONETTO", "COLORE_CASSONETTO"],
+  TAPPARELLA: ["CASSONETTO", "COLORE_CASSONETTO", "POSA_MONOBLOCCO"],
   SCURO: ["ANTE_SCURO", "TIPO_SCURO"],
 };
 
@@ -799,6 +799,13 @@ export function Configura() {
   const impostaScelte = (nuove: Scelte) => {
     if (haCassonetto && conTapparella(nuove) !== conTapparella(scelte))
       nuove = { ...nuove, CASSONETTO: [conTapparella(nuove) ? "LEGNO" : "NESSUNO"], COLORE_CASSONETTO: ["COME_SERRAMENTO"] };
+    // Monoblocco Alpac (Allegato L): con il monoblocco si chiede chi lo posa (di base noi); senza, si toglie.
+    const monoblocco = (x: Scelte) => x.CASSONETTO?.[0] === "MONOBLOCCO";
+    if (monoblocco(nuove) && !nuove.POSA_MONOBLOCCO?.length) nuove = { ...nuove, POSA_MONOBLOCCO: ["NOSTRA"] };
+    if (!monoblocco(nuove) && nuove.POSA_MONOBLOCCO) {
+      const { POSA_MONOBLOCCO: _p, ...resto } = nuove;
+      nuove = resto;
+    }
     // Con lo scuro si aprono ante (2 ante) e tipologia (antone); senza, si tolgono (14/12/2026).
     if (haAnteScuro && conScuro(nuove) !== conScuro(scelte)) {
       if (conScuro(nuove)) nuove = { ...nuove, ANTE_SCURO: ["ANTE_2"], TIPO_SCURO: ["ANTONE"] };
@@ -821,6 +828,7 @@ export function Configura() {
       .filter((o) => o.codice !== "CASSONETTO" || conTapparella(scelte))
       .filter((o) => !["ANTE_SCURO", "TIPO_SCURO"].includes(o.codice) || conScuro(scelte))
       .filter((o) => o.codice !== "COLORE_CASSONETTO" || (conTapparella(scelte) && scelte.CASSONETTO?.[0] === "LEGNO"))
+      .filter((o) => o.codice !== "POSA_MONOBLOCCO" || (conTapparella(scelte) && scelte.CASSONETTO?.[0] === "MONOBLOCCO"))
       .reduce<React.ReactNode[]>((elenco, o, _i, visibili) => {
         // Le domande che dipendono da tapparella e scuro stanno in un riquadro rientrato sotto di loro (14/12/2026).
         if (Object.values(SOTTO_DOMANDE).some((figli) => figli.includes(o.codice))) return elenco;

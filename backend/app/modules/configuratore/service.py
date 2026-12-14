@@ -549,6 +549,7 @@ def _disegna(
         scuro_ante=_scelta_unica(scelte.get("ANTE_SCURO")),
         scuro_tipo=_scelta_unica(scelte.get("TIPO_SCURO")),
         veneziana="VENEZIANA_25" in _scelte_multiple(scelte.get("ACCESSORI")),
+        monoblocco=_scelta_unica(scelte.get("CASSONETTO")) == "MONOBLOCCO",
     )
     return disegno.svg(larghezza_mm, altezza_mm, elenco, colore, sopraluce, altezza_luce, lato_vista,
                        float(freccia) if freccia else None, trapezio, complementi, colore_esterno)
@@ -652,7 +653,11 @@ def disegno_configurazione(sessione: Session, cfg_cnf_id: uuid.UUID, lato: str =
     for r in righe:
         o, v = opzioni.get(r.cfg_cri_cfg_opz_id), valori.get(r.cfg_cri_cfg_val_id)
         if o and v:
-            scelte[o.cfg_opz_codice] = v.cfg_val_codice
+            gia = scelte.get(o.cfg_opz_codice)
+            if gia is None:
+                scelte[o.cfg_opz_codice] = v.cfg_val_codice
+            else:  # scelta multipla (es. accessori): si tengono tutti i valori
+                scelte[o.cfg_opz_codice] = _scelte_multiple(gia) | {v.cfg_val_codice}
             colori[o.cfg_opz_codice] = v.cfg_val_colore_hex
         elif o and r.cfg_cri_valore_libero:
             scelte[o.cfg_opz_codice] = r.cfg_cri_valore_libero

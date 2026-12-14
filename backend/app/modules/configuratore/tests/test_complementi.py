@@ -94,7 +94,7 @@ def test_cassonetto_in_legno_con_la_tapparella(sessione, c77k):
     # Mattia 14/12/2026: cassonetto in legno 100 €/m sulla larghezza, minimo 1 m, colore come il serramento.
     for codice in ("ALU-C77K", "PVC-VEKA76", "LEG-78", "ACC-EBE85"):
         opzioni = {o.codice: o for o in service.get_prodotto(sessione, _prodotto(sessione, codice).id).opzioni}
-        assert {v.codice for v in opzioni["CASSONETTO"].valori} == {"NESSUNO", "LEGNO"}
+        assert {v.codice for v in opzioni["CASSONETTO"].valori} == {"NESSUNO", "LEGNO", "MONOBLOCCO"}
         colori = opzioni["COLORE_CASSONETTO"]
         assert next(v for v in colori.valori if v.id == colori.predefinito_id).codice == "COME_SERRAMENTO"
         assert "RAL_7016" in {v.codice for v in colori.valori}

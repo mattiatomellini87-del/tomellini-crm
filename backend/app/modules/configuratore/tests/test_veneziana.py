@@ -25,7 +25,7 @@ def test_veneziana_negli_accessori(sessione):
 def test_prezzo_veneziana_come_complemento(sessione, c77k):
     senza = _prezzo(sessione, c77k, SCELTE)
     con = _prezzo(sessione, c77k, {**SCELTE, "ACCESSORI": ["VENEZIANA_25"]})
-    assert con.listino_codice == "LIS-2027-03"
+    assert con.listino_codice == "LIS-2027-04"
     # 37 €/m² × 1,68 m², senza le percentuali della finestra (verniciato)
     assert con.prezzo_unitario - senza.prezzo_unitario == Decimal("62.16")
     piccola_senza = _prezzo(sessione, c77k, SCELTE, larghezza=600, altezza=800)
