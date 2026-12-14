@@ -19,34 +19,34 @@ def test_veneziana_negli_accessori(sessione):
         accessori = {o.codice: o for o in prodotto.opzioni}["ACCESSORI"]
         veneziana = next(v for v in accessori.valori if v.codice == "VENEZIANA_25")
         assert veneziana.nome == "Tenda alla veneziana interna 25 mm"
-        assert veneziana.maggiorazione == "+37 €/m²"
+        assert veneziana.maggiorazione == "+45 €/m²"
 
 
 def test_prezzo_veneziana_come_complemento(sessione, c77k):
     senza = _prezzo(sessione, c77k, SCELTE)
     con = _prezzo(sessione, c77k, {**SCELTE, "ACCESSORI": ["VENEZIANA_25"]})
-    assert con.listino_codice == "LIS-2027-04"
-    # 37 €/m² × 1,68 m², senza le percentuali della finestra (verniciato)
-    assert con.prezzo_unitario - senza.prezzo_unitario == Decimal("62.16")
+    assert con.listino_codice == "LIS-2027-05"
+    # 45 €/m² × 1,68 m², senza le percentuali della finestra (verniciato)
+    assert con.prezzo_unitario - senza.prezzo_unitario == Decimal("75.60")
     piccola_senza = _prezzo(sessione, c77k, SCELTE, larghezza=600, altezza=800)
     piccola = _prezzo(sessione, c77k, {**SCELTE, "ACCESSORI": ["VENEZIANA_25"]}, larghezza=600, altezza=800)
-    assert piccola.prezzo_unitario - piccola_senza.prezzo_unitario == Decimal("37.00")  # minimo 1 m²
+    assert piccola.prezzo_unitario - piccola_senza.prezzo_unitario == Decimal("45.00")  # minimo 1 m²
 
 
 def test_rinforzo_pvc_oltre_1500(sessione, c77k):
     stretta = {**SCELTE}
     senza = _prezzo(sessione, c77k, stretta, larghezza=1500)
     con = _prezzo(sessione, c77k, {**stretta, "TAPPARELLA": ["SERA_PVC"]}, larghezza=1500)
-    assert con.prezzo_unitario - senza.prezzo_unitario == Decimal("77.70")  # 37 × 2,1 m², niente rinforzo
+    assert con.prezzo_unitario - senza.prezzo_unitario == Decimal("92.40")  # 44 × 2,1 m², niente rinforzo
     senza = _prezzo(sessione, c77k, stretta, larghezza=1600)
     con = _prezzo(sessione, c77k, {**stretta, "TAPPARELLA": ["SERA_PVC"]}, larghezza=1600)
-    assert con.prezzo_unitario - senza.prezzo_unitario == Decimal("94.08")  # (37 + 5) × 2,24 m²
+    assert con.prezzo_unitario - senza.prezzo_unitario == Decimal("112.00")  # (44 + 6) × 2,24 m²
     assert any("rinforzo oltre 1.500 mm" in v.calcolo for v in con.voci)
     alluminio = _prezzo(sessione, c77k, {**stretta, "TAPPARELLA": ["SERA_ALLUMINIO"]}, larghezza=1600)
-    assert alluminio.prezzo_unitario - senza.prezzo_unitario == Decimal("98.56")  # 44 × 2,24 m²
+    assert alluminio.prezzo_unitario - senza.prezzo_unitario == Decimal("118.72")  # 53 × 2,24 m²
     tapparella = {o.codice: o for o in service.get_prodotto(sessione, c77k).opzioni}["TAPPARELLA"]
     pvc = next(v for v in tapparella.valori if v.codice == "SERA_PVC")
-    assert pvc.maggiorazione == "+37 €/m² + +5 €/m² oltre 1.500 mm di larghezza"
+    assert pvc.maggiorazione == "+44 €/m² + +6 €/m² oltre 1.500 mm di larghezza"
 
 
 def test_veneziana_solo_rettangolare(sessione, c77k):

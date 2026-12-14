@@ -39,9 +39,9 @@ def test_un_materiale_per_sottocategoria(sessione):
 
 @pytest.mark.parametrize("codice, scelte, atteso", [
     # Esempio dell'Allegato F.5: 2 ante anta-ribalta 1.200 × 1.400 (1,68 m²), solo fornitura.
-    ("PVC-VEKA76", {"FINITURA": ["BIANCO_MASSA"]}, "688.80"),
-    ("LEG-78", {"FINITURA": ["IMPREGNATO"], "ESSENZA": ["ABETE"]}, "890.40"),
-    ("ACC-EBE85", {"FINITURA": ["VERNICIATO"]}, "1663.20"),
+    ("PVC-VEKA76", {"FINITURA": ["BIANCO_MASSA"]}, "826.56"),
+    ("LEG-78", {"FINITURA": ["IMPREGNATO"], "ESSENZA": ["ABETE"]}, "1068.48"),
+    ("ACC-EBE85", {"FINITURA": ["VERNICIATO"]}, "1995.84"),
 ])
 def test_prezzi_esempio(sessione, codice, scelte, atteso):
     p = _prodotto(sessione, codice)
@@ -51,7 +51,7 @@ def test_prezzi_esempio(sessione, codice, scelte, atteso):
 
 def test_c77k_uguale(sessione, c77k):
     scelte = {**BASE, "FINITURA": ["VERNICIATO"], "ESTETICA": ["PIANO"], "POSA": ["POSA_RIMOZIONE"]}
-    assert service.calcola_prezzo(sessione, _dati(c77k, scelte)).prezzo_unitario == Decimal("1041.00")
+    assert service.calcola_prezzo(sessione, _dati(c77k, scelte)).prezzo_unitario == Decimal("1225.80")
 
 
 def test_legno_hemlock_e_acciaio_inox(sessione):
@@ -84,8 +84,8 @@ def test_tagliafuoco(sessione):
     assert any(p.gravita == Gravita.FUORI_STANDARD and "certificato" in p.messaggio for p in esito.problemi)
     ei30 = service.calcola_prezzo(sessione, _dati(rei.id, scelte, ante=battenti))
     ei60 = service.calcola_prezzo(sessione, _dati(rei.id, {**scelte, "CLASSE_FUOCO": ["EI60"]}, ante=battenti))
-    assert ei30.prezzo_unitario == Decimal("2436.00")  # 1,68 × 1.450
-    assert ei60.prezzo_unitario == Decimal("3045.00")  # +25%
+    assert ei30.prezzo_unitario == Decimal("2923.20")  # 1,68 × 1.740
+    assert ei60.prezzo_unitario == Decimal("3654.00")  # +25%
 
 
 def test_limiti_per_prodotto(sessione):

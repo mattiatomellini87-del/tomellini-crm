@@ -45,7 +45,8 @@ def test_prodotto_diviso_in_voci_con_prezzi_scorporati(sessione, cfg):
     assert all(r.tipo == TipoRiga.VOCE_PRODOTTO and r.configurazione_id == cfg.id for r in voci.values())
     assert voci["TAPPARELLA"].descrizione == "Tapparella: Seraplastic PVC"
     # Tipologia e porta-finestra (prezzo negativo) restano nel serramento; la somma è il listino.
-    assert righe[0].prezzo_listino == D("1913.60") - D("110.40")
+    # Listino LIS-2027-05 del Configuratore: +20% sui prezzi (spec 03, Allegato M, 14/12/2026).
+    assert righe[0].prezzo_listino == (D("1913.60") - D("110.40")) * D("1.2")
     assert sum(r.prezzo_listino for r in righe) == cfg.prezzo_unitario_listino
     assert all(r.quantita == 2 for r in righe)
 

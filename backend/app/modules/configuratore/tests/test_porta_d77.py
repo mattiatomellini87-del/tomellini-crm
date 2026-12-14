@@ -31,18 +31,18 @@ def test_prezzo_porta_d77(sessione):
     d77 = _prodotto(sessione, "ALU-D77").id
     una = service.calcola_prezzo(sessione, _dati(d77, SCELTE_PORTA, ante=[Anta(apertura=BAT, lato=SX)],
                                                  larghezza=1000, altezza=2200))
-    assert una.listino_codice == "LIS-2027-04"
-    assert una.prezzo_unitario == Decimal("1430.00")  # 650 × 2,2 m²
+    assert una.listino_codice == "LIS-2027-05"
+    assert una.prezzo_unitario == Decimal("1650.00")  # 750 × 2,2 m²
     piccola = service.calcola_prezzo(sessione, _dati(d77, SCELTE_PORTA, ante=[Anta(apertura=BAT, lato=SX)],
                                                      larghezza=850, altezza=2100))
-    assert piccola.prezzo_unitario == Decimal("1300.00")  # minimo 2 m²
+    assert piccola.prezzo_unitario == Decimal("1500.00")  # minimo 2 m²
     extra = {**SCELTE_PORTA, "SERRATURA": ["ELETTRICA"], "MANIGLIA": ["MANIGLIONE"], "VETRO": ["PANNELLO"]}
     con = service.calcola_prezzo(sessione, _dati(d77, extra, ante=[Anta(apertura=BAT, lato=SX)],
                                                  larghezza=1000, altezza=2200))
-    assert con.prezzo_unitario == Decimal("1800.00")  # + 190 + 180, pannello come il vetro
+    assert con.prezzo_unitario == Decimal("2096.00")  # + 230 + 216, pannello come il vetro
     due = service.calcola_prezzo(sessione, _dati(d77, SCELTE_PORTA, larghezza=1600, altezza=2200,
                                                  ante=[Anta(apertura=BAT, lato=SX), Anta(apertura=BAT, lato=DX)]))
-    assert due.prezzo_unitario == Decimal("2217.60")  # 630 × 3,52 m²
+    assert due.prezzo_unitario == Decimal("2569.60")  # 730 × 3,52 m²
 
 
 def test_limiti_porta_d77(sessione):

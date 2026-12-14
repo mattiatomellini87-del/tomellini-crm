@@ -142,7 +142,11 @@ def _maggiorazioni(sessione: Session, cfg_prd_id: uuid.UUID) -> dict[uuid.UUID, 
                 prezzi.RigaPrezzo(valore_id=r.cfg_prz_cfg_val_id, tipo=r.cfg_prz_tipo, importo=r.cfg_prz_importo,
                                   larghezza_da_mm=r.cfg_prz_larghezza_da_mm)
             )
-    testi = {v: prezzi.testo_maggiorazione(righe) for v, righe in per_valore.items()}
+    # Le righe che valgono solo oltre una larghezza (rinforzo) vanno in fondo al testo.
+    testi = {
+        v: prezzi.testo_maggiorazione(sorted(righe, key=lambda r: r.larghezza_da_mm is not None))
+        for v, righe in per_valore.items()
+    }
     return {v: t for v, t in testi.items() if t}
 
 

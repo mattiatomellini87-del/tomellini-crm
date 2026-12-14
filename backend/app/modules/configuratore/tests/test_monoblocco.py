@@ -28,14 +28,14 @@ def test_opzioni(sessione):
 def test_prezzo_senza_tapparella_e_senza_percentuali(sessione, c77k):
     senza = _prezzo(sessione, c77k, SCELTE)
     con = _prezzo(sessione, c77k, {**SCELTE, "CASSONETTO": ["MONOBLOCCO"], "POSA_MONOBLOCCO": ["NOSTRA"]})
-    assert con.listino_codice == "LIS-2027-04"
-    # 335 € + 130 €/m × 1,2 m = 491 €; la tapparella resta nella sua voce
-    assert con.prezzo_unitario - senza.prezzo_unitario == Decimal("491.00")
+    assert con.listino_codice == "LIS-2027-05"
+    # 402 € + 156 €/m × 1,2 m = 589,20 € (Allegato M); la tapparella resta nella sua voce
+    assert con.prezzo_unitario - senza.prezzo_unitario == Decimal("589.20")
     alpac = _prezzo(sessione, c77k, {**SCELTE, "CASSONETTO": ["MONOBLOCCO"], "POSA_MONOBLOCCO": ["ALPAC"]})
-    assert alpac.prezzo_unitario - con.prezzo_unitario == Decimal("226.00")
+    assert alpac.prezzo_unitario - con.prezzo_unitario == Decimal("271.00")
     stretto = _prezzo(sessione, c77k, {**SCELTE, "CASSONETTO": ["MONOBLOCCO"]}, larghezza=600, altezza=800)
     stretto_senza = _prezzo(sessione, c77k, SCELTE, larghezza=600, altezza=800)
-    assert stretto.prezzo_unitario - stretto_senza.prezzo_unitario == Decimal("465.00")  # minimo 1 m
+    assert stretto.prezzo_unitario - stretto_senza.prezzo_unitario == Decimal("558.00")  # minimo 1 m
 
 
 def test_regole(sessione, c77k):

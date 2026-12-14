@@ -978,3 +978,15 @@ Officina 0 h, perché arriva assemblato. Cantiere 1,5 h con Montaggio Tomellini,
 
 ### L.6 Migrazione
 `0016_monoblocco_alpac`: valore `MONOBLOCCO`, opzione `POSA_MONOBLOCCO`, regole R32-R34, listino `LIS-2027-04`. Solo aggiunte.
+
+---
+
+## Allegato M — Ricarico del 20% sui prezzi (Revisione 11)
+
+> Stato: **APPROVATA** (14/12/2026, Mattia: "di tutti i prezzi dei fornitori, fai 20% in più", poi scelta "Anche prezzari e stime"). Tabella in `configuratore/proposta-ricarico-fornitori-20.md` (cartella dei file del progetto).
+
+- Nuovo listino **`LIS-2027-05`**, in vigore dal 14/12/2026: copia di `LIS-2027-04`. `LIS-2027-04` resta com'era.
+- **Prezzi dai fornitori** (listini AluK, fatture di tapparelle e veneziane, fattura Alpac): il costo del materiale aumenta del 20% prima delle spese generali e dell'utile (costo × 1,20 × 1,10 × 1,20); le ore di officina a 35 €/h non aumentano. Porta D77 750 / 730 €/m², serratura elettrica +230 €, maniglione +216 €; scuro alluminio T34 293 €/m², lamelle fisse +13 €/m², orientabili +103 €/m², ferramenta 76 / 143 / 190 €; tapparella alluminio 53 €/m², PVC 44 €/m², rinforzo +6 €/m²; veneziana 45 €/m²; monoblocco 402 € + 156 €/m; posa Alpac +271 €.
+- **Tutti gli altri importi in euro** (prezzari regionali e stime da internet: serramenti, finiture, vetri, maniglia, cerniere, zanzariere, scuro in legno, cassonetto in legno): × 1,20, arrotondati al centesimo.
+- **Restano uguali**: le maggiorazioni in percentuale e la **posa** (opzione `POSA`), perché è lavoro nostro e non un prezzo di fornitore. I minimi fatturati non cambiano.
+- Migrazione `0017_ricarico_20`: solo dati.
