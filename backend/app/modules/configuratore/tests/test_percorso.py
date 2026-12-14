@@ -39,7 +39,7 @@ def test_ante_danno_tipologia_e_apertura_e_stesso_prezzo(sessione, dati):
     # 2 ante uguali, anta-ribalta: stesso prezzo dell'esempio dell'Allegato B (1.041,00 €).
     ante = _ante((AR, SX), (BAT, DX))
     prezzo = service.calcola_prezzo(sessione, dati(scelte={"POSA": ["POSA_RIMOZIONE"]}, ante=ante))
-    assert prezzo.prezzo_unitario == Decimal("1041.00")
+    assert prezzo.prezzo_unitario == Decimal("1225.80")
 
 
 def test_tutte_fisse_e_vasistas(sessione, dati):

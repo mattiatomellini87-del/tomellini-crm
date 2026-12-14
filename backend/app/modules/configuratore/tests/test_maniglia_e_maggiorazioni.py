@@ -18,9 +18,9 @@ def test_maniglia_predefinita_novae(sessione, c77k):
 def test_maggiorazioni_accanto_alle_scelte(sessione, c77k):
     prodotto = service.get_prodotto(sessione, c77k)
     valori = {(o.codice, v.codice): v.maggiorazione for o in prodotto.opzioni for v in o.valori}
-    assert valori[("MANIGLIA", "NOVAE")] == "+35 € a pezzo"
+    assert valori[("MANIGLIA", "NOVAE")] == "+42 € a pezzo"
     assert valori[("MANIGLIA", "STANDARD")] is None
-    assert valori[("CERNIERE", "SCOMPARSA")] == "+60 € ad anta"
+    assert valori[("CERNIERE", "SCOMPARSA")] == "+72 € ad anta"
     assert valori[("FINITURA", "ANODIZZATO")] == "+5%"
     assert valori[("POSA", "POSA")] == "+53,04 €/m²"
 

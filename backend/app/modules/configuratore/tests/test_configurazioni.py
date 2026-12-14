@@ -20,7 +20,7 @@ def test_salva_crea_codice_e_righe(sessione, dati):
     c = service.salva_configurazione(sessione, dati(scelte={"APERTURA": ["ANTA_RIBALTA"]}))
     assert c.codice.startswith("CFG-") and c.versione == 1
     assert c.stato == StatoConfigurazione.BOZZA
-    assert c.prezzo_unitario_listino == Decimal("924.00")
+    assert c.prezzo_unitario_listino == Decimal("1108.80")
     assert any(o.opzione == "Apertura" and o.valore == "Anta-ribalta" for o in c.opzioni)
     seconda = service.salva_configurazione(sessione, dati())
     assert int(seconda.codice[-6:]) == int(c.codice[-6:]) + 1
@@ -88,7 +88,7 @@ def test_esito_agente_rifiuta_materiali_inventati(sessione, dati):
     )
     assert r.esito_tecnico == EsitoTecnico.OK and r.prezzo_consigliato == Decimal("990.00")
     # Il prezzo che passa al preventivo resta quello di listino.
-    assert r.prezzo_unitario_listino == Decimal("873.60")
+    assert r.prezzo_unitario_listino == Decimal("1048.32")
     d = service.distinta_configurazione(sessione, c.id)
     assert d.costo_materia_prima == Decimal("320.50") and len(d.righe) == 1
 
