@@ -172,4 +172,14 @@ def test_tempi_riferimento_nuovi_prodotti(sessione):
         "Montaggio tapparella": (D("0.00"), D("1.00")),
         "Montaggio scuro": (D("0.00"), D("1.50")),
     }
-    assert len(service.tempi_riferimento(sessione)) == 9 + 18 + 3
+    assert len(service.tempi_riferimento(sessione)) == 9 + 18 + 3 + 2
+
+
+def test_tempi_riferimento_porta_d77(sessione):
+    from decimal import Decimal
+
+    tempi = {t.descrizione: (t.ore_officina, t.ore_cantiere, t.unita) for t in service.tempi_riferimento(sessione, "Porta AluK D77")}
+    assert tempi == {
+        "1 anta": (Decimal("6.00"), Decimal("5.00"), "pz"),
+        "2 ante": (Decimal("9.00"), Decimal("7.00"), "pz"),
+    }
