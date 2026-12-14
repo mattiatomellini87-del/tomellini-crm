@@ -542,6 +542,8 @@ def _disegna(
             _scelta_unica(scelte.get("ZANZARIERA")) or ""),
         scuro=_scelta_unica(scelte.get("SCURO")) not in (None, "NESSUNO"),
         colore_cassonetto=colore_cassonetto,
+        scuro_ante=_scelta_unica(scelte.get("ANTE_SCURO")),
+        scuro_tipo=_scelta_unica(scelte.get("TIPO_SCURO")),
     )
     return disegno.svg(larghezza_mm, altezza_mm, elenco, colore, sopraluce, altezza_luce, lato_vista,
                        float(freccia) if freccia else None, trapezio, complementi, colore_esterno)

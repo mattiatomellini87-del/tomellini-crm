@@ -23,7 +23,7 @@ from app.modules.configuratore.schemas import DettaglioPrezzo, VocePrezzo
 
 CENTESIMO = Decimal("0.01")
 OPZIONE_SERVIZI = "POSA"
-OPZIONI_COMPLEMENTI = frozenset({"ZANZARIERA", "TAPPARELLA", "CASSONETTO", "SCURO"})
+OPZIONI_COMPLEMENTI = frozenset({"ZANZARIERA", "TAPPARELLA", "CASSONETTO", "SCURO", "ANTE_SCURO", "TIPO_SCURO"})
 NOTA_COMPLEMENTI = "stima da internet"
 
 

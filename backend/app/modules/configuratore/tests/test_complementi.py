@@ -128,3 +128,44 @@ def test_disegno_cassonetto_colorato_e_sporgente(sessione, c77k):
     esterno = service.anteprima(sessione, _dati(c77k, scelte)).disegno_esterno
     assert 'fill="#383E42"' in esterno  # antracite RAL 7016
     assert 'width="1500.0" height="250.0"' in esterno  # 1.200 + 15 cm per lato
+
+
+def test_scuri_ante_tipologia_e_ferramenta(sessione, c77k):
+    # Mattia 14/12/2026: ferramenta a scuro (STIMA) 1 anta 40, 2 ante 70, a libro 150, lamelle orientabili +80.
+    for codice in ("ALU-C77K", "PVC-VEKA76", "LEG-78", "ACC-EBE85"):
+        opzioni = {o.codice: o for o in service.get_prodotto(sessione, _prodotto(sessione, codice).id).opzioni}
+        assert {v.codice for v in opzioni["ANTE_SCURO"].valori} == {"ANTE_1", "ANTE_2", "LIBRO"}
+        assert {v.codice for v in opzioni["TIPO_SCURO"].valori} == {"ANTONE", "LAMELLE_FISSE", "LAMELLE_ORIENTABILI"}
+    base = {**BASE, "FINITURA": ["VERNICIATO"], "ESTETICA": ["PIANO"]}
+    scuro = {**base, "SCURO": ["LEGNO"], "TIPO_SCURO": ["ANTONE"]}
+    senza = _prezzo(sessione, c77k, {**scuro, "SCURO": ["NESSUNO"], "TIPO_SCURO": []})
+    for ante, ferramenta in (("ANTE_1", "40"), ("ANTE_2", "70"), ("LIBRO", "150")):
+        con = _prezzo(sessione, c77k, {**scuro, "ANTE_SCURO": [ante]})
+        # scuro legno 380 × 1,68 = 638,40 + ferramenta
+        assert con.prezzo_unitario - senza.prezzo_unitario == Decimal("638.40") + Decimal(ferramenta)
+    lamelle = _prezzo(sessione, c77k, {**scuro, "ANTE_SCURO": ["ANTE_2"], "TIPO_SCURO": ["LAMELLE_ORIENTABILI"]})
+    fisse = _prezzo(sessione, c77k, {**scuro, "ANTE_SCURO": ["ANTE_2"], "TIPO_SCURO": ["LAMELLE_FISSE"]})
+    antone = _prezzo(sessione, c77k, {**scuro, "ANTE_SCURO": ["ANTE_2"]})
+    assert lamelle.prezzo_unitario - antone.prezzo_unitario == Decimal("80.00")
+    assert fisse.prezzo_unitario == antone.prezzo_unitario
+
+
+def test_scuri_regole(sessione, c77k):
+    base = {**BASE, "FINITURA": ["VERNICIATO"], "ESTETICA": ["PIANO"]}
+    assert _problemi(sessione, c77k, {**base, "ANTE_SCURO": ["ANTE_2"]})[
+        "Ante e tipologia dello scuro solo con lo scuro"] == Gravita.BLOCCA
+    problemi = _problemi(sessione, c77k, {**base, "SCURO": ["ALLUMINIO"]})
+    assert problemi["Scuro: indica le ante (1, 2 o a libro)"] == Gravita.BLOCCA
+    assert problemi["Scuro: indica la tipologia (antone o lamelle)"] == Gravita.BLOCCA
+    ok = _problemi(sessione, c77k, {**base, "SCURO": ["ALLUMINIO"], "ANTE_SCURO": ["LIBRO"], "TIPO_SCURO": ["ANTONE"]})
+    assert not any("curo" in m and g == Gravita.BLOCCA for m, g in ok.items())
+
+
+def test_disegno_scuro_a_libro_con_lamelle(sessione, c77k):
+    base = {**BASE, "FINITURA": ["VERNICIATO"], "ESTETICA": ["PIANO"], "SCURO": ["LEGNO"]}
+    libro = service.anteprima(sessione, _dati(c77k, {**base, "ANTE_SCURO": ["LIBRO"],
+                                                     "TIPO_SCURO": ["LAMELLE_FISSE"]})).disegno_esterno
+    due = service.anteprima(sessione, _dati(c77k, {**base, "ANTE_SCURO": ["ANTE_2"],
+                                                   "TIPO_SCURO": ["ANTONE"]})).disegno_esterno
+    assert libro.count('width="300.0" height="1400.0"') == 4  # 2 + 2 pannelli da 300 mm
+    assert due.count('width="600.0" height="1400.0"') >= 2

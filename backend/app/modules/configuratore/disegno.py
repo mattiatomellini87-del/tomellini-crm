@@ -31,6 +31,8 @@ class Complementi:
     zanzariera: str | None = None  # "verticale" / "orizzontale"
     scuro: bool = False
     colore_cassonetto: str | None = None  # None = come il serramento (esterno)
+    scuro_ante: str | None = None  # "ANTE_1", "ANTE_2", "LIBRO"; None = come la finestra (configurazioni di prima)
+    scuro_tipo: str | None = None  # "ANTONE", "LAMELLE_FISSE", "LAMELLE_ORIENTABILI"; None = antone
 
 
 @dataclass
@@ -291,27 +293,47 @@ def _complementi(
             riga(x0 + GUIDA_MM, y, x1 - GUIDA_MM, y, linea_cas)
         sporge_sx = sinistra + SPORGENZA_CASSONETTO_MM
         sporge_dx = destra + SPORGENZA_CASSONETTO_MM
-    # Scuro: ante aperte ai lati (una sola, dal lato delle cerniere, se la finestra ha un'anta).
+    # Scuro: ante aperte ai lati. 1 anta dal lato delle cerniere, 2 ante una per lato, a libro due ante per lato
+    # piegate una accanto all'altra. Antone a doghe verticali, lamelle a righe orizzontali (14/12/2026).
     if c.scuro:
-        lati = ["sinistra", "destra"]
-        if len(ante) == 1:
-            lati = [ante[0].lato or "sinistra"]
-        larghezza_anta = larghezza / len(lati)
+        if c.scuro_ante == "ANTE_1" or (c.scuro_ante is None and len(ante) == 1):
+            lati = [(ante[0].lato if len(ante) == 1 else None) or "sinistra"]
+        else:
+            lati = ["sinistra", "destra"]
+        pannelli = 2 if c.scuro_ante == "LIBRO" else 1
+        larghezza_lato = larghezza / len(lati)
+        larghezza_pannello = larghezza_lato / pannelli
         for lato in lati:
-            if lato == "sinistra":
-                x = -sinistra - DISTACCO_MM - larghezza_anta
-            else:
-                x = larghezza + destra + DISTACCO_MM
-            rett(x, 0, larghezza_anta, altezza, colore)
-            doghe = max(2, round(larghezza_anta / 120))
-            for i in range(1, doghe):
-                xi = x + larghezza_anta * i / doghe
-                riga(xi, 0, xi, altezza)
-            # Traversi in alto e in basso.
-            for y in (altezza * 0.15, altezza * 0.85):
-                riga(x, y, x + larghezza_anta, y, fine=0.8)
+            for k in range(pannelli):
+                if lato == "sinistra":
+                    x = -sinistra - DISTACCO_MM - larghezza_pannello * (k + 1)
+                else:
+                    x = larghezza + destra + DISTACCO_MM + larghezza_pannello * k
+                _anta_scuro(rett, riga, x, larghezza_pannello, altezza, colore, c.scuro_tipo)
         if "sinistra" in lati:
-            sinistra += DISTACCO_MM + larghezza_anta
+            sinistra += DISTACCO_MM + larghezza_lato
         if "destra" in lati:
-            destra += DISTACCO_MM + larghezza_anta
+            destra += DISTACCO_MM + larghezza_lato
     return max(sinistra, sporge_sx), max(destra, sporge_dx), sopra
+
+
+def _anta_scuro(rett, riga, x: float, larghezza: float, altezza: float, colore: str, tipo: str | None) -> None:
+    """Un'anta dello scuro: antone a doghe con traversi, oppure persiana a lamelle (con asta se orientabili)."""
+    rett(x, 0, larghezza, altezza, colore)
+    if tipo in ("LAMELLE_FISSE", "LAMELLE_ORIENTABILI"):
+        bordo = min(60.0, larghezza * 0.12)
+        lamelle = max(6, round(altezza / 60))
+        for i in range(1, lamelle):
+            y = altezza * i / lamelle
+            riga(x + bordo, y, x + larghezza - bordo, y)
+        riga(x + bordo, 0, x + bordo, altezza, fine=0.8)
+        riga(x + larghezza - bordo, 0, x + larghezza - bordo, altezza, fine=0.8)
+        if tipo == "LAMELLE_ORIENTABILI":
+            riga(x + larghezza / 2, altezza * 0.05, x + larghezza / 2, altezza * 0.95, fine=1.2)
+        return
+    doghe = max(2, round(larghezza / 120))
+    for i in range(1, doghe):
+        xi = x + larghezza * i / doghe
+        riga(xi, 0, xi, altezza)
+    for y in (altezza * 0.15, altezza * 0.85):
+        riga(x, y, x + larghezza, y, fine=0.8)
