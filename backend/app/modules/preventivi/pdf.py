@@ -33,6 +33,8 @@ from reportlab.platypus import (
 )
 from svglib.svglib import svg2rlg
 
+from app.modules.preventivi import calcoli
+
 log = logging.getLogger("crm.preventivi")
 
 RISORSE = Path(__file__).parent / "risorse"
@@ -93,6 +95,8 @@ class DatiPdf:
     totale_iva: Decimal
     totale: Decimal
     mostra_iva: bool = False
+    schema_iva_agevolata: bool = False
+    quota_manodopera: Decimal = Decimal("20")
 
 
 DISEGNO_LARGHEZZA = 24 * mm
@@ -301,7 +305,7 @@ def _totali(dati: DatiPdf, stili: dict) -> list:
     if dati.sconto_percentuale:
         righe.append([f"Sconto {_numero(dati.sconto_percentuale)}%", _euro(lordo - dati.totale_imponibile)])
     righe.append(["Imponibile", _euro(dati.totale_imponibile)])
-    if dati.mostra_iva:
+    if dati.mostra_iva and not dati.schema_iva_agevolata:  # con lo schema IVA e totale stanno nello schema
         for voce in dati.riepilogo_iva:
             righe.append([f"IVA {_numero(voce['aliquota'])}%", _euro(voce["imposta"])])
         righe.append(["Totale", _euro(dati.totale)])
@@ -314,13 +318,53 @@ def _totali(dati: DatiPdf, stili: dict) -> list:
         ("LINEBELOW", (1, 0), (1, -1), 0.6, colors.black),
         ("BOTTOMPADDING", (0, 0), (-1, -1), 2),
     ]))
-    return [riquadro, Spacer(1, 8 * mm)]
+    parti = [riquadro, Spacer(1, 6 * mm)]
+    if dati.schema_iva_agevolata:
+        parti += _schema_iva(dati, stili)
+    return parti + [Spacer(1, 4 * mm)]
+
+
+def _schema_iva(dati: DatiPdf, stili: dict) -> list:
+    """Schema dell'IVA agevolata con i beni significativi (decisione di Mattia del 14/12/2026)."""
+    s = calcoli.schema_iva_agevolata(dati.totale_imponibile, dati.quota_manodopera)
+    dieci, ventidue = Decimal("10"), Decimal("22")
+    voci = [
+        (f"Manodopera e posa ({_numero(dati.quota_manodopera)}% del totale)", s.manodopera, dieci),
+        ("Beni significativi, quota al 10%", s.bene_10, dieci),
+        ("Beni significativi, quota al 22%", s.bene_22, ventidue),
+    ]
+    c, n, imp = stili["cella"], stili["descrizione"], stili["importo"]
+    righe = [[Paragraph(f"<b>{t}</b>", stili["intestazione"]) for t in
+              ("Schema IVA agevolata", "Imponibile", "IVA %", "IVA", "Totale")]]
+    # IVA al 10% arrotondata una volta sola sul totale (come nel riepilogo), così le righe tornano col totale.
+    iva_manodopera = calcoli.tondo(s.manodopera * dieci / 100)
+    imposte = [iva_manodopera, calcoli.tondo(s.base_10 * dieci / 100) - iva_manodopera,
+               calcoli.tondo(s.bene_22 * ventidue / 100)]
+    for (etichetta, base, aliquota), iva in zip(voci, imposte, strict=True):
+        righe.append([Paragraph(etichetta, n), Paragraph(_euro(base), imp), Paragraph(f"{aliquota:.0f}%", c),
+                      Paragraph(_euro(iva), imp), Paragraph(_euro(base + iva), imp)])
+    righe.append([Paragraph("<b>Totale IVA compresa</b>", n), Paragraph(f"<b>{_euro(dati.totale_imponibile)}</b>", imp),
+                  "", Paragraph(f"<b>{_euro(dati.totale_iva)}</b>", imp),
+                  Paragraph(f"<b>{_euro(dati.totale)}</b>", imp)])
+    tabella = Table(righe, colWidths=[70 * mm, 27 * mm, 16 * mm, 27 * mm, 30 * mm], hAlign="RIGHT")
+    tabella.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, 0), GRIGIO_SCURO),
+        ("GRID", (0, 0), (-1, -1), 0.4, colors.HexColor("#9a9a9a")),
+        ("BACKGROUND", (0, -1), (-1, -1), colors.HexColor("#eeeeee")),
+        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+    ]))
+    nota = Paragraph(
+        "Beni significativi (es. serramenti) negli interventi sulle abitazioni: l'IVA al 10% si applica al valore "
+        "del bene fino all'importo della manodopera; la parte che supera va al 22%.",
+        stili["piccolo"],
+    )
+    return [KeepTogether([tabella, Spacer(1, 2 * mm), nota])]
 
 
 def _note(dati: DatiPdf, stili: dict) -> list:
     normale = stili["normale"]
     note = []
-    if not dati.mostra_iva:
+    if not dati.mostra_iva and not dati.schema_iva_agevolata:
         note.append("<b>NB. Tutti gli importi sono da considerarsi IVA esclusa</b>")
     note += [
         "Contestualmente alla conferma d'ordine dovranno essere forniti i dati anagrafici per intestazione documenti "

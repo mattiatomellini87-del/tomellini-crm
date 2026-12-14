@@ -72,6 +72,8 @@ Un **preventivo** è la pratica (numero, cliente, agente). Ha una o più **versi
 | `pre_ver_pagamento` | testo | condizioni di pagamento (es. acconto alla firma) |
 | `pre_ver_sconto_percentuale` | numerico | sconto sul totale, facoltativo |
 | `pre_ver_mostra_iva` | booleano | nel PDF anche IVA e totale IVA compresa; senza, solo imponibile con la nota "IVA esclusa" (14/12/2026) |
+| `pre_ver_schema_iva_agevolata` | booleano | IVA calcolata con lo schema dei beni significativi sul totale e schema nel PDF (14/12/2026) |
+| `pre_ver_quota_manodopera` | numerico(5,2) | quota di manodopera dello schema, % dell'imponibile, di partenza 20 (14/12/2026) |
 | `pre_ver_totale_imponibile` | numerico(12,2) | |
 | `pre_ver_totale_iva` | numerico(12,2) | |
 | `pre_ver_riepilogo_iva` | jsonb | imponibile e imposta per aliquota (22%, 10%), compresa la ripartizione dei beni significativi |
@@ -187,6 +189,7 @@ Testi standard da scegliere quando si prepara una versione. Il testo scelto vien
 
 ### 4.2-ter IVA
 - Aliquote usate: **22%**, **10%** e **mista 10/22** per i beni significativi negli interventi sulle abitazioni (es. serramenti). Il 4% non si usa.
+- Schema IVA agevolata (decisione di Mattia del 14/12/2026): con la casella sulla versione tutto l'imponibile è l'intervento, la manodopera è imponibile × `pre_ver_quota_manodopera` (di partenza 20%) ed è al 10%; il bene significativo (il resto) va al 10% fino al valore della manodopera e al 22% per la parte che supera. Le aliquote delle singole righe non contano. Il PDF mostra la tabella (manodopera, bene al 10%, bene al 22%: imponibile, IVA %, IVA, totale) e il "Totale IVA compresa". Esempio: 4.150 € → 830 + 830 al 10%, 2.490 al 22%, totale 4.863,80 €.
 - Per la mista la riga si segna come bene significativo indicando il valore del bene. Il sistema applica il 10% al valore del bene fino alla differenza tra il totale dell'intervento al 10% e il valore del bene stesso; la parte che supera va al 22%.
 - Il PDF mostra il riepilogo per aliquota (`pre_ver_riepilogo_iva`).
 
@@ -338,7 +341,7 @@ Costanti in `core.events`, pubblicati da Integrazioni per conto del Core. Preven
 - 10/12/2026 — Numero del preventivo scrivibile a mano (unico, cambiabile in bozza) e archivio separato da "Elimina" con "Ripristina" e filtro "Archiviati" (scelta di Mattia). Colonna `pre_pre_archiviato_il` (migrazione 0005). Vedi §4.1.
 - 12/12/2026 — Ore cantiere del montaggio sulla riga del serramento (sulla Posa solo la rimozione), stimate sempre tranne con "solo fornitura"; righe prodotto vecchie divise in voci da sole all'apertura della bozza; nel PDF tolta la colonna Codice (Mattia).
 - 14/12/2026 — Aggiungendo o duplicando un prodotto dal Configuratore non si crea più il titolo di sezione (Mattia). Su ogni prodotto il pulsante "Modifica" (Amministratore e Ufficio, che usano il Configuratore) apre la configurazione nel Configuratore; al ritorno prodotto e voci si rifanno con i nuovi prezzi, IVA e sconto restano; sostituisce il link "apri nel Configuratore". Le stime non corrette a mano ("stima") si ricalcolano a ogni salvataggio delle righe.
-- 14/12/2026 — PDF nel layout aziendale di Mattia (§4.4), non più provvisorio; voci dei prodotti nell'ordine delle opzioni del Configuratore (`get_prodotto`); nel cliente del PDF anche indirizzo, telefono ed email. Casella "Mostra IVA" per versione: colonna `pre_ver_mostra_iva` (migrazione 0006), di partenza no ("IVA esclusa"), copiata nelle nuove versioni.
+- 14/12/2026 — PDF nel layout aziendale di Mattia (§4.4), non più provvisorio; voci dei prodotti nell'ordine delle opzioni del Configuratore (`get_prodotto`); nel cliente del PDF anche indirizzo, telefono ed email. Casella "Mostra IVA" per versione: colonna `pre_ver_mostra_iva` (migrazione 0006), di partenza no ("IVA esclusa"), copiata nelle nuove versioni. Casella "Schema IVA agevolata" con quota di manodopera per preventivo (20% di partenza): colonne `pre_ver_schema_iva_agevolata` e `pre_ver_quota_manodopera` (migrazione 0006), vedi §4.2-ter.
 
 ## 9. Domande aperte
 

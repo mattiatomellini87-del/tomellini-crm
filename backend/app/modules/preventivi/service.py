@@ -296,6 +296,8 @@ def _info_versione(sessione: Session, v: Versione, completa: bool = True) -> Ver
         bloccata_il=v.pre_ver_bloccata_il,
         promemoria_inviato_il=v.pre_ver_promemoria_inviato_il,
         mostra_iva=v.pre_ver_mostra_iva,
+        schema_iva_agevolata=v.pre_ver_schema_iva_agevolata,
+        quota_manodopera=v.pre_ver_quota_manodopera,
         righe=[_info_riga(r) for r in repository.righe_di(sessione, v.pre_ver_id)] if completa else [],
         invii=[_info_invio(i) for i in repository.invii_di(sessione, v.pre_ver_id)] if completa else [],
         firme=[_info_firma(f) for f in repository.firme_di(sessione, v.pre_ver_id)] if completa else [],
@@ -624,6 +626,8 @@ def nuova_versione(sessione: Session, preventivo_id: uuid.UUID, utente_id: uuid.
     nuova.pre_ver_pagamento = vecchia.pre_ver_pagamento
     nuova.pre_ver_sconto_percentuale = vecchia.pre_ver_sconto_percentuale
     nuova.pre_ver_mostra_iva = vecchia.pre_ver_mostra_iva
+    nuova.pre_ver_schema_iva_agevolata = vecchia.pre_ver_schema_iva_agevolata
+    nuova.pre_ver_quota_manodopera = vecchia.pre_ver_quota_manodopera
     for r in repository.righe_di(sessione, vecchia.pre_ver_id):
         copia = Riga(**{k: v for k, v in _colonne(r).items() if not k.endswith(("_creato_il", "_modificato_il"))})
         copia.pre_rig_id = uuid.uuid4()
@@ -761,7 +765,11 @@ def _controlla_sconti(
 def _ricalcola(sessione: Session, versione: Versione) -> None:
     righe = repository.righe_di(sessione, versione.pre_ver_id)
     try:
-        risultato = calcoli.calcola(_da_calcolare(righe), versione.pre_ver_sconto_percentuale)
+        risultato = calcoli.calcola(
+            _da_calcolare(righe),
+            versione.pre_ver_sconto_percentuale,
+            versione.pre_ver_quota_manodopera if versione.pre_ver_schema_iva_agevolata else None,
+        )
     except calcoli.ErroreCalcolo as e:
         raise ErrorePreventivi(str(e)) from e
     for r, calcolata in zip(righe, risultato.righe, strict=True):
@@ -957,8 +965,9 @@ def modifica_versione(
     _controlla_modificabile(p)
     _controlla_bozza(v)
     cambi = dati.model_dump(exclude_unset=True)
-    if cambi.get("mostra_iva", False) is None:
-        del cambi["mostra_iva"]
+    for campo in ("mostra_iva", "schema_iva_agevolata", "quota_manodopera"):
+        if campo in cambi and cambi[campo] is None:
+            del cambi[campo]
     if "sconto_percentuale" in cambi:
         _controlla_sconti(
             sessione, v, repository.righe_di(sessione, v.pre_ver_id), cambi["sconto_percentuale"],
@@ -974,6 +983,8 @@ def modifica_versione(
         "sconto_percentuale": "pre_ver_sconto_percentuale",
         "valida_fino": "pre_ver_valida_fino",
         "mostra_iva": "pre_ver_mostra_iva",
+        "schema_iva_agevolata": "pre_ver_schema_iva_agevolata",
+        "quota_manodopera": "pre_ver_quota_manodopera",
     }
     for campo, valore in cambi.items():
         setattr(v, colonne[campo], valore)
@@ -1075,6 +1086,8 @@ def _genera_pdf(sessione: Session, p: Preventivo, v: Versione, snapshot: dict) -
         totale_iva=v.pre_ver_totale_iva or ZERO,
         totale=v.pre_ver_totale or ZERO,
         mostra_iva=v.pre_ver_mostra_iva,
+        schema_iva_agevolata=v.pre_ver_schema_iva_agevolata,
+        quota_manodopera=v.pre_ver_quota_manodopera,
     )
     return pdf.genera(dati)
 

@@ -49,3 +49,46 @@ def test_pdf_con_e_senza_iva(sessione, preventivo, monkeypatch):
     assert service.anteprima_pdf(sessione, v_id).startswith(b"%PDF")
     con = _testi(pdf._totali(dati[1], stili) + pdf._note(dati[1], stili))
     assert "IVA 22" in con and "Totale" in con and "IVA esclusa" not in con
+
+
+def test_schema_iva_agevolata_esempio_di_mattia():
+    from decimal import Decimal as D
+
+    from app.modules.preventivi import calcoli
+    from app.modules.preventivi.schemas import RegimeIva, TipoRiga
+
+    s = calcoli.schema_iva_agevolata(D("4150.00"), D("20"))
+    assert (s.manodopera, s.bene_10, s.bene_22) == (D("830.00"), D("830.00"), D("2490.00"))
+    riga = calcoli.RigaDaCalcolare(
+        tipo=TipoRiga.LIBERA, quantita=D("1"), prezzo_unitario=D("4150"), regime_iva=RegimeIva.ORDINARIA_22
+    )
+    r = calcoli.calcola([riga], None, D("20"))  # le aliquote delle righe non contano
+    assert (r.totale_imponibile, r.totale_iva, r.totale) == (D("4150.00"), D("713.80"), D("4863.80"))
+    assert calcoli.calcola([riga]).totale_iva == D("913.00")  # senza schema: 22% sulla riga
+    # Manodopera oltre il 50%: tutto il bene resta al 10%.
+    assert calcoli.schema_iva_agevolata(D("1000"), D("60")).bene_22 == D("0")
+
+
+def test_schema_iva_nella_versione_e_nel_pdf(sessione, preventivo, senza_servizi, monkeypatch):
+    from decimal import Decimal as D
+
+    v_id = preventivo.versione_corrente_id
+    v = service.modifica_versione(
+        sessione, v_id, ModificaVersione(schema_iva_agevolata=True, quota_manodopera=D("30"))
+    )
+    assert v.schema_iva_agevolata and v.quota_manodopera == D("30")
+    # Imponibile 1000: manodopera 300 + bene 300 al 10%, bene 400 al 22% → IVA 60 + 88.
+    assert (v.totale_iva, v.totale) == (D("148.00"), D("1148.00"))
+
+    dati = []
+    vero = pdf.genera
+    monkeypatch.setattr(pdf, "genera", lambda d: dati.append(d) or vero(d))
+    assert service.anteprima_pdf(sessione, v_id).startswith(b"%PDF")
+    stili = pdf._stili()
+    testo = _testi(pdf._totali(dati[0], stili) + pdf._note(dati[0], stili))
+    assert "Schema IVA agevolata" in testo and "Totale IVA compresa" in testo and "IVA esclusa" not in testo
+    assert "1.148,00 €" in testo
+
+    service.invia(sessione, v_id, RichiestaInvio(destinatari=[Destinatario(canale=CanaleInvio.A_MANO)]))
+    nuova = service.nuova_versione(sessione, preventivo.id).versione_corrente
+    assert nuova.schema_iva_agevolata and nuova.quota_manodopera == D("30")
