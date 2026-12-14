@@ -921,3 +921,29 @@ Nuovo listino pubblicato, valido dal **14/12/2026**: copia di `LIS-2027-01` con 
 
 ### J.5 Migrazione
 `0014_tipi_porta_d77_scuri_t34`: aggiunge `cfg_prd_tipi`, il prodotto `ALU-D77` con opzioni, valori e regole, il listino `LIS-2027-02` e aggiorna le descrizioni dei valori degli scuri. Solo aggiunte.
+
+---
+
+## Allegato K — Veneziana interna e tapparelle da fattura (Revisione 9)
+
+> Stato: **APPROVATA** (14/12/2026, Mattia: "Ok, rinforzo automatico" e "ok procedi"). Fonti: fatture del fornitore V04847 del 30/10/2026 e V05398 del 30/11/2026. Prezzo di vendita = costo netto × 1,10 × 1,20 (× 1,32), sola fornitura: il montaggio si conta a parte (posa e ore cantiere). Calcoli in `configuratore/proposta-veneziane-tapparelle.md` (cartella dei file del progetto).
+
+### K.1 Veneziana interna 25 mm
+- Nuovo valore `VENEZIANA_25` "Tenda alla veneziana interna 25 mm" nell'opzione **Accessori** di C77K, PVC, legno e acciaio (il tagliafuoco e la porta D77 non hanno accessori).
+- Costo VE003A 56,70 €/m² −50% = 28,35 €/m² → **37 €/m²**, minimo **1 m²** (STIMA). Colore standard.
+- Si calcola come un complemento: minimo proprio, niente percentuali della finestra.
+- Regola **R31** (blocca): "La tenda alla veneziana si monta solo sulle finestre rettangolari".
+- Disegno: lamelle orizzontali sottili sul vetro, solo nella vista interna.
+- Tempo per l'agente IA (thread [08]): **0,3 h di cantiere a pezzo**, nessuna ora di officina (STIMA, ok di Mattia 14/12/2026).
+
+### K.2 Tapparelle Seraplastic
+- Alluminio coibentato: costo TA040A 80 €/m² −58% = 33,60 → **44 €/m²** (prima 65, stima da internet), minimo 1,7 m².
+- PVC: costo TA005A 55,70 €/m² −50% = 27,85 → **37 €/m²** (prima 45), minimo 1,7 m².
+- Rinforzo 30% del PVC (TA011A 7,15 €/m² −50% = 3,58 → **+5 €/m²**): si aggiunge **da solo** quando la finestra è più larga di **1.500 mm**. Nuova colonna `cfg_prz_larghezza_da_mm` su `configuratore.prezzi`: la riga vale solo oltre quella larghezza.
+- Guide e rullo si considerano compresi nel prezzo. Nel calcolo delle tapparelle e della veneziana non si scrive più "stima da internet".
+
+### K.3 Listino `LIS-2027-03`
+Nuovo listino pubblicato, valido dal **14/12/2026**: copia di `LIS-2027-02` con i prezzi di K.1 e K.2. `LIS-2027-02` resta com'era. A parità di data vale il listino con il codice più alto.
+
+### K.4 Migrazione
+`0015_veneziane_tapparelle_fattura`: colonna `cfg_prz_larghezza_da_mm`, valore `VENEZIANA_25`, regola R31, listino `LIS-2027-03`, testi delle tapparelle. Solo aggiunte.

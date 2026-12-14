@@ -34,10 +34,10 @@ def test_prezzo_tapparella_con_minimo_proprio(sessione, c77k):
     scelte = {**BASE, "FINITURA": ["VERNICIATO"], "ESTETICA": ["PIANO"]}
     senza = _prezzo(sessione, c77k, scelte)
     con = _prezzo(sessione, c77k, {**scelte, "TAPPARELLA": ["SERA_ALLUMINIO"]})
-    # Esempio G.3: 1.200 × 1.400 = 1,68 m², minimo 1,7 m² → 65 × 1,7 = 110,50 €
-    assert con.prezzo_unitario - senza.prezzo_unitario == Decimal("110.50")
+    # 1.200 × 1.400 = 1,68 m², minimo 1,7 m² → 44 × 1,7 = 74,80 € (prezzo da fattura, Allegato K)
+    assert con.prezzo_unitario - senza.prezzo_unitario == Decimal("74.80")
     voce = next(v for v in con.voci if v.descrizione.startswith("Tapparella"))
-    assert "stima da internet" in voce.calcolo
+    assert "stima da internet" not in voce.calcolo
 
 
 def test_percentuali_della_finestra_non_toccano_i_complementi(sessione):

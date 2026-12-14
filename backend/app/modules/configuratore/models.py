@@ -228,6 +228,7 @@ class Prezzo(Base):
     cfg_prz_altezza_fino_mm: Mapped[int | None] = mapped_column(Integer)
     cfg_prz_minimo_mq: Mapped[Decimal | None] = mapped_column(Numeric(8, 3))
     cfg_prz_minimo_ml: Mapped[Decimal | None] = mapped_column(Numeric(10, 3))
+    cfg_prz_larghezza_da_mm: Mapped[int | None] = mapped_column(Integer)
     cfg_prz_creato_il: Mapped[datetime] = _creato_il()
     cfg_prz_modificato_il: Mapped[datetime] = _modificato_il()
     cfg_prz_creato_da: Mapped[uuid.UUID | None] = _utente()

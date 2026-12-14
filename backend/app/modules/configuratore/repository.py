@@ -75,7 +75,7 @@ def listino_in_vigore(sessione: Session, prodotto_id: uuid.UUID, giorno: date) -
             or_(Listino.cfg_lis_valido_al.is_(None), Listino.cfg_lis_valido_al >= giorno),
             Listino.cfg_lis_id.in_(con_prezzi),
         )
-        .order_by(Listino.cfg_lis_valido_dal.desc())
+        .order_by(Listino.cfg_lis_valido_dal.desc(), Listino.cfg_lis_codice.desc())
     )
     return sessione.scalars(q).first()
 
