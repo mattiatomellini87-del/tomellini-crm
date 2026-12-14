@@ -138,21 +138,21 @@ def genera(dati: DatiPdf) -> bytes:
         parti += [Spacer(1, 3 * mm), Paragraph(_testo(dati.testo_introduttivo), normale)]
     parti.append(Spacer(1, 5 * mm))
 
-    tabella = [["Codice", "Descrizione", "U.M.", "Q.tà", "Prezzo", "Sc. %", "Importo", "IVA"]]
+    # Senza colonna Codice (Mattia, 12/12/2026).
+    tabella = [["Descrizione", "U.M.", "Q.tà", "Prezzo", "Sc. %", "Importo", "IVA"]]
     stile = [
         ("GRID", (0, 0), (-1, -1), 0.25, colors.grey),
         ("BACKGROUND", (0, 0), (-1, 0), colors.lightgrey),
         ("VALIGN", (0, 0), (-1, -1), "TOP"),
-        ("ALIGN", (3, 1), (6, -1), "RIGHT"),
+        ("ALIGN", (2, 1), (5, -1), "RIGHT"),
         ("FONTSIZE", (0, 0), (-1, -1), 8),
-        ("FONTSIZE", (0, 1), (0, -1), 7),  # codici lunghi dei prodotti (CFG-2026-000001)
     ]
     for r in dati.righe:
         descrizione = Paragraph(_testo(r.descrizione), piccolo)
         if r.tipo in ("sezione", "testo"):
             indice = len(tabella)
-            tabella.append(["", descrizione, "", "", "", "", "", ""])
-            stile.append(("SPAN", (1, indice), (-1, indice)))
+            tabella.append([descrizione, "", "", "", "", "", ""])
+            stile.append(("SPAN", (0, indice), (-1, indice)))
             continue
         disegno = _disegno(r.disegno_svg)
         if disegno is not None:
@@ -164,10 +164,10 @@ def genera(dati: DatiPdf) -> bytes:
             ]))
             descrizione = accanto
         tabella.append([
-            r.codice or "", descrizione, r.unita_misura or "", _numero(r.quantita),
+            descrizione, r.unita_misura or "", _numero(r.quantita),
             _euro(r.prezzo_unitario), _numero(r.sconto_percentuale), _euro(r.totale), r.iva,
         ])
-    larghezze = [26 * mm, 68 * mm, 10 * mm, 12 * mm, 22 * mm, 12 * mm, 24 * mm, 10 * mm]
+    larghezze = [94 * mm, 10 * mm, 12 * mm, 22 * mm, 12 * mm, 24 * mm, 10 * mm]
     griglia = Table(tabella, colWidths=larghezze, repeatRows=1)
     griglia.setStyle(TableStyle(stile))
     parti += [griglia, Spacer(1, 5 * mm)]

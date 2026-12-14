@@ -100,3 +100,15 @@ def test_costi_solo_per_amministratore_e_ufficio(client, token_di):
                "ore_montaggio": None}], headers=agente)
     r = client.get(f"/api/preventivi/versioni/{vid}", headers=ufficio).json()["righe"][0]
     assert r["costo_materiale"] == "50.00" and r["prezzo_unitario"] == "210.00"
+
+
+def test_numero_manuale_e_archivio(client, token_di):
+    ufficio = token_di(client, Ruolo.UFFICIO)
+    p = client.post("/api/preventivi", json={"soggetto_id": _cliente(), "numero": "M-42"}, headers=ufficio).json()
+    assert p["numero"] == "M-42"
+    assert client.patch(f"/api/preventivi/{p['id']}", json={"numero": "M-43"}, headers=ufficio).json()["numero"] == "M-43"
+    r = client.post(f"/api/preventivi/{p['id']}/metti-in-archivio", headers=ufficio).json()
+    assert r["archiviato_il"] is not None
+    assert client.get("/api/preventivi", headers=ufficio).json() == []
+    assert [x["id"] for x in client.get("/api/preventivi?archiviati=true", headers=ufficio).json()] == [p["id"]]
+    assert client.post(f"/api/preventivi/{p['id']}/ripristina", headers=ufficio).json()["archiviato_il"] is None

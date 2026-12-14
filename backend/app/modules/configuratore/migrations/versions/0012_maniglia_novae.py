@@ -1,8 +1,8 @@
 """maniglia predefinita del C77K: AluK NOVAE
 
-Revision ID: 0010
-Revises: 0009
-Create Date: 2026-12-12
+Revision ID: 0012
+Revises: 0011
+Create Date: 2026-12-14
 
 Decisione di Mattia del 12/12/2026 (specifica 03, Allegato A §2): sulla finestra AluK C77K la maniglia
 proposta all'apertura è la AluK NOVAE. Il prezzo non cambia (+35 € a pezzo nel listino).
@@ -13,8 +13,8 @@ Le configurazioni già salvate restano come sono.
 import sqlalchemy as sa
 from alembic import op
 
-revision = '0010'
-down_revision = '0009'
+revision = '0012'
+down_revision = '0011'
 branch_labels = None
 depends_on = None
 

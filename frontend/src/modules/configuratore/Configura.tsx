@@ -213,7 +213,8 @@ const monocolore = (codice: string) => (codice.endsWith(SUFFISSO_BICOLORE) ? cod
 // Opzioni che il percorso mostra con controlli propri.
 const SPECIALI = new Set(["TIPOLOGIA", "APERTURA", "FINITURA", "COLORE_INTERNO", "COLORE_ESTERNO", "COLORE_ALTRO"]);
 // Complementi della finestra (Allegato G), mostrati in un riquadro a parte nel passaggio 5.
-const COMPLEMENTI = new Set(["ZANZARIERA", "TAPPARELLA", "SCURO"]);
+const COMPLEMENTI = new Set(["ZANZARIERA", "TAPPARELLA", "CASSONETTO", "COLORE_CASSONETTO", "SCURO"]);
+const conTapparella = (s: Scelte) => !!s.TAPPARELLA?.[0] && s.TAPPARELLA[0] !== "NESSUNA";
 
 function sceltePredefinite(p: ProdottoDettaglio): Scelte {
   const scelte: Scelte = {};
@@ -427,7 +428,7 @@ function Campioni({
           >
             <Stack gap={4} align="center">
               <ColorSwatch color={v.colore_hex ?? "#ffffff"} size={36} radius="sm" withShadow>
-                {!v.colore_hex && <Text size="lg">?</Text>}
+                {!v.colore_hex && <Text size="lg">{v.codice === "COME_SERRAMENTO" ? "=" : "?"}</Text>}
               </ColorSwatch>
               <Text size="xs" ta="center" lh={1.2}>
                 {v.nome}
@@ -704,6 +705,13 @@ export function Configura() {
   const prezzo = calcolo?.prezzo;
   const disabilitato = !modificabile;
   const passoCorrente = PASSI[passo].passo;
+  // Con la tapparella si apre il cassonetto in legno, verniciato come il serramento; senza, si toglie (14/12/2026).
+  const haCassonetto = (prodotto?.opzioni ?? []).some((o) => o.codice === "CASSONETTO");
+  const impostaScelte = (nuove: Scelte) => {
+    if (haCassonetto && conTapparella(nuove) !== conTapparella(scelte))
+      nuove = { ...nuove, CASSONETTO: [conTapparella(nuove) ? "LEGNO" : "NESSUNO"], COLORE_CASSONETTO: ["COME_SERRAMENTO"] };
+    setScelte(nuove);
+  };
   const domande = (p: string, solo?: (codice: string) => boolean) =>
     (prodotto?.opzioni ?? [])
       .filter((o) => o.passo === p && o.visibile && !SPECIALI.has(o.codice))
@@ -712,7 +720,10 @@ export function Configura() {
       .filter((o) => o.codice !== "FRECCIA_ARCO" || scelte.FORMA?.[0] === "ARCO_RIBASSATO")
       // Lato più alto e altezza minore solo per il trapezio (Allegato E).
       .filter((o) => !["LATO_ALTO", "ALTEZZA_MINORE"].includes(o.codice) || scelte.FORMA?.[0] === "TRAPEZIO")
-      .map((o) => <Domanda key={o.id} opzione={o} scelte={scelte} testi={testi} setScelte={setScelte} setTesti={setTesti} disabilitato={disabilitato} />);
+      // Cassonetto solo con la tapparella, il suo colore solo con il cassonetto.
+      .filter((o) => o.codice !== "CASSONETTO" || conTapparella(scelte))
+      .filter((o) => o.codice !== "COLORE_CASSONETTO" || (conTapparella(scelte) && scelte.CASSONETTO?.[0] === "LEGNO"))
+      .map((o) => <Domanda key={o.id} opzione={o} scelte={scelte} testi={testi} setScelte={impostaScelte} setTesti={setTesti} disabilitato={disabilitato} />);
 
   const sommaAnte = ante.reduce((s, a) => s + (a.larghezza_mm ?? 0), 0);
   const aggiornaAnta = (i: number, modifica: Partial<Anta>) => setAnte(ante.map((a, j) => (j === i ? { ...a, ...modifica } : a)));
@@ -973,7 +984,7 @@ export function Configura() {
     vetri_accessori: (
       <Stack>
         {domande("vetri_accessori", (c) => !COMPLEMENTI.has(c))}
-        {/* Zanzariera, tapparella e scuro (Allegato G): riquadro a parte. */}
+        {/* Zanzariera, tapparella con cassonetto e scuro (Allegato G): riquadro a parte. */}
         {(prodotto?.opzioni ?? []).some((o) => COMPLEMENTI.has(o.codice)) && (
           <>
             <Divider label="Complementi" labelPosition="left" />

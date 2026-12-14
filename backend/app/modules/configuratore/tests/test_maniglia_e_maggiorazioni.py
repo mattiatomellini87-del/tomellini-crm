@@ -32,3 +32,8 @@ def test_testo_maggiorazione():
     assert prezzi.testo_maggiorazione([riga("mq", "-30")]) == "−30 €/m²"
     assert prezzi.testo_maggiorazione([riga("pezzo", "0")]) is None
     assert prezzi.testo_maggiorazione([riga("tabella", "100"), riga("tabella", "120")]) == "prezzo a tabella"
+
+
+def test_maggiorazione_cassonetto():
+    riga = prezzi.RigaPrezzo(valore_id=None, tipo="ml_larghezza", importo=Decimal("100"))
+    assert prezzi.testo_maggiorazione([riga]) == "+100 € al metro di larghezza"

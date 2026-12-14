@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Badge, Button, Group, Modal, Select, Stack, Table, Text, TextInput, Textarea, Title } from "@mantine/core";
+import { Badge, Button, Checkbox, Group, Modal, Select, Stack, Table, Text, TextInput, Textarea, Title } from "@mantine/core";
 import { useDebouncedValue } from "@mantine/hooks";
 import { keepPreviousData, useMutation, useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "react-router-dom";
@@ -18,13 +18,14 @@ function NuovoPreventivo({ onChiudi }: { onChiudi: () => void }) {
   const [clienteId, setClienteId] = useState<string | null>(null);
   const [indirizzoId, setIndirizzoId] = useState<string | null>(null);
   const [referenteId, setReferenteId] = useState<string | null>(null);
+  const [numeroManuale, setNumeroManuale] = useState("");
   const [oggetto, setOggetto] = useState("");
   const [note, setNote] = useState("");
   const { data: cliente } = useCliente(clienteId);
 
   const crea = useMutation({
     mutationFn: () =>
-      creaPreventivo({ soggetto_id: clienteId!, indirizzo_id: indirizzoId, referente_id: referenteId, oggetto: vuotoANull(oggetto), note_interne: vuotoANull(note) }),
+      creaPreventivo({ numero: vuotoANull(numeroManuale), soggetto_id: clienteId!, indirizzo_id: indirizzoId, referente_id: referenteId, oggetto: vuotoANull(oggetto), note_interne: vuotoANull(note) }),
     onSuccess: (p) => {
       avvisaOk(`Preventivo ${p.numero} creato`);
       naviga(`/preventivi/${p.id}`);
@@ -70,6 +71,14 @@ function NuovoPreventivo({ onChiudi }: { onChiudi: () => void }) {
           onChange={setReferenteId}
         />
       )}
+      <TextInput
+        label="Numero"
+        description="Facoltativo: lascia vuoto per il numero automatico (anno/progressivo)"
+        placeholder="Automatico"
+        maxLength={40}
+        value={numeroManuale}
+        onChange={(e) => setNumeroManuale(e.currentTarget.value)}
+      />
       <TextInput label="Oggetto" placeholder="es. Sostituzione finestre piano terra" value={oggetto} onChange={(e) => setOggetto(e.currentTarget.value)} />
       <Textarea label="Note interne" autosize minRows={2} value={note} onChange={(e) => setNote(e.currentTarget.value)} />
       <Group justify="flex-end">
@@ -91,10 +100,11 @@ export function Elenco() {
   const [testo, setTesto] = useState("");
   const [cerca] = useDebouncedValue(testo, 300);
   const [stato, setStato] = useState<string | null>(null);
+  const [archiviati, setArchiviati] = useState(false);
   const [pagina, setPagina] = useState(0);
   const [nuovo, setNuovo] = useState(false);
 
-  const filtri = { testo: cerca.trim() || undefined, stato: stato as StatoPreventivo | null, limite: PER_PAGINA, salta: pagina * PER_PAGINA };
+  const filtri = { testo: cerca.trim() || undefined, stato: stato as StatoPreventivo | null, archiviati: archiviati || undefined, limite: PER_PAGINA, salta: pagina * PER_PAGINA };
   const { data: preventivi = [], isFetching } = useQuery({
     queryKey: ["preventivi", "elenco", filtri],
     queryFn: () => elencoPreventivi(filtri),
@@ -139,6 +149,15 @@ export function Elenco() {
             setPagina(0);
           }}
         />
+        <Checkbox
+          label="Archiviati"
+          mb={8}
+          checked={archiviati}
+          onChange={(e) => {
+            setArchiviati(e.currentTarget.checked);
+            setPagina(0);
+          }}
+        />
       </Group>
 
       <Table striped highlightOnHover>
@@ -168,6 +187,11 @@ export function Elenco() {
                 {p.variante_di_id && (
                   <Badge variant="outline" ml={4}>
                     variante
+                  </Badge>
+                )}
+                {p.archiviato_il && (
+                  <Badge variant="outline" color="gray" ml={4}>
+                    in archivio
                   </Badge>
                 )}
               </Table.Td>

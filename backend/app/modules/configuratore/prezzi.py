@@ -3,6 +3,7 @@
 Specifica 03, §4.2 e Allegato B. Tipi di riga del listino (configuratore.prezzi):
 - "mq": importo × superficie fatturata (larghezza × altezza, almeno la superficie minima della riga base);
 - "ml": importo × perimetro in metri;
+- "ml_larghezza": importo × larghezza in metri, almeno il minimo in metri della riga (cassonetto, 14/12/2026);
 - "pezzo": importo per pezzo;
 - "tabella": prezzo per pezzo dalla tabella larghezza × altezza (la prima riga che contiene le misure);
 - "maggiorazione_importo": importo per ogni anta;
@@ -10,7 +11,7 @@ Specifica 03, §4.2 e Allegato B. Tipi di riga del listino (configuratore.prezzi
 Una riga senza valore è il prezzo base del prodotto; con un valore vale solo se quel valore è scelto.
 Le percentuali si applicano alla fornitura, cioè a tutte le voci tranne quelle dell'opzione POSA
 (posa e rimozione non hanno maggiorazioni per finitura o ferramenta).
-Complementi (Allegato G: zanzariera, tapparella, scuro): ogni riga usa il proprio minimo fatturato, non quello
+Complementi (Allegato G: zanzariera, tapparella, cassonetto, scuro): ogni riga usa il proprio minimo fatturato, non quello
 della finestra, e non riceve le percentuali della finestra; nel calcolo si scrive "stima da internet".
 """
 
@@ -22,7 +23,7 @@ from app.modules.configuratore.schemas import DettaglioPrezzo, VocePrezzo
 
 CENTESIMO = Decimal("0.01")
 OPZIONE_SERVIZI = "POSA"
-OPZIONI_COMPLEMENTI = frozenset({"ZANZARIERA", "TAPPARELLA", "SCURO"})
+OPZIONI_COMPLEMENTI = frozenset({"ZANZARIERA", "TAPPARELLA", "CASSONETTO", "SCURO"})
 NOTA_COMPLEMENTI = "stima da internet"
 
 
@@ -43,6 +44,7 @@ class RigaPrezzo:
     larghezza_fino_mm: int | None = None
     altezza_fino_mm: int | None = None
     minimo_mq: Decimal | None = None
+    minimo_ml: Decimal | None = None
 
 
 @dataclass
@@ -109,6 +111,9 @@ def calcola(
             aggiungi(r, f"{_num(r.importo)} €/m² × {_num(fatturata)} m²", r.importo * fatturata)
         elif r.tipo == "ml":
             aggiungi(r, f"{_num(r.importo)} €/m × {_num(perimetro)} m", r.importo * perimetro)
+        elif r.tipo == "ml_larghezza":
+            metri = max((Decimal(larghezza_mm) / 1000).quantize(Decimal("0.001")), r.minimo_ml or Decimal(0))
+            aggiungi(r, f"{_num(r.importo)} €/m × {_num(metri)} m", r.importo * metri)
         elif r.tipo == "pezzo":
             aggiungi(r, f"{_num(r.importo)} € a pezzo", r.importo)
         elif r.tipo == "maggiorazione_importo":
@@ -160,6 +165,7 @@ def testo_maggiorazione(righe: list[RigaPrezzo]) -> str | None:
         unita = {
             "mq": " €/m²",
             "ml": " €/m",
+            "ml_larghezza": " € al metro di larghezza",
             "pezzo": " € a pezzo",
             "maggiorazione_importo": " € ad anta",
             "maggiorazione_percentuale": "%",

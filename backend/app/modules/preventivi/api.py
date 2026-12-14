@@ -198,6 +198,16 @@ def archivia(preventivo_id: uuid.UUID, sessione: Sessione, utente: Operatore):
     return _senza_costi(_esegui(service.archivia_preventivo, sessione, preventivo_id, utente.id), utente)
 
 
+@router.post("/{preventivo_id}/metti-in-archivio", response_model=PreventivoDettaglio)
+def metti_in_archivio(preventivo_id: uuid.UUID, sessione: Sessione, utente: Operatore):
+    return _senza_costi(_esegui(service.metti_in_archivio, sessione, preventivo_id, utente.id), utente)
+
+
+@router.post("/{preventivo_id}/ripristina", response_model=PreventivoDettaglio)
+def ripristina(preventivo_id: uuid.UUID, sessione: Sessione, utente: Operatore):
+    return _senza_costi(_esegui(service.ripristina_da_archivio, sessione, preventivo_id, utente.id), utente)
+
+
 @router.post("/{preventivo_id}/nuova-versione", response_model=PreventivoDettaglio)
 def nuova_versione(preventivo_id: uuid.UUID, sessione: Sessione, utente: Operatore):
     return _senza_costi(_esegui(service.nuova_versione, sessione, preventivo_id, utente.id), utente)
