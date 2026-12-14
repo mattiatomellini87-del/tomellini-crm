@@ -1009,4 +1009,4 @@ Officina 0 h, perché arriva assemblato. Cantiere 1,5 h con Montaggio Tomellini,
 Il cassonetto della tapparella è pieno, senza righe orizzontali né verticali.
 
 ### N.3 Fisso
-Quando tutte le ante sono fisse (o la tipologia è Fisso), **cerniere e maniglia** non si chiedono, non sono obbligatorie e non si pagano: le scelte inviate si ignorano.
+Quando tutte le ante sono fisse (o la tipologia è Fisso), non si chiedono e non si pagano: **cerniere, maniglia, ferramenta antieffrazione RC2, zanzariera, tapparella** con cassonetto, colore del cassonetto, monoblocco e posa del monoblocco (Mattia, 14/12/2026). Le scelte inviate si ignorano. Restano lo scuro e la veneziana interna.

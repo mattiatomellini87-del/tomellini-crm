@@ -276,7 +276,11 @@ def _senza_archiviate(sessione: Session, prodotto_id: uuid.UUID, scelte: list[Sc
     return risultato
 
 
-OPZIONI_SOLO_APRIBILI = frozenset({"CERNIERE", "MANIGLIA"})
+# Un fisso non ha cerniere, maniglia, ferramenta, zanzariera né tapparella (Mattia, 14/12/2026).
+OPZIONI_SOLO_APRIBILI = frozenset({
+    "CERNIERE", "MANIGLIA", "ZANZARIERA", "TAPPARELLA", "CASSONETTO", "COLORE_CASSONETTO", "POSA_MONOBLOCCO",
+})
+VALORI_SOLO_APRIBILI = {"ACCESSORI": frozenset({"RC2"})}  # ferramenta antieffrazione
 
 
 def _tutto_fisso(ante: list[Anta], scelte: list[Scelta]) -> bool:
@@ -332,8 +336,12 @@ class _Lavoro:
         self.ante, problemi_ante = _ante_risolte(dati)
         scelte = _scelte_dalle_ante(_senza_archiviate(sessione, p.cfg_prd_id, dati.scelte), self.ante)
         if _tutto_fisso(self.ante, scelte):
-            # Un fisso non ha cerniere né maniglia (Mattia, 14/12/2026): non si chiedono e non si pagano.
-            scelte = [s for s in scelte if s.opzione not in OPZIONI_SOLO_APRIBILI]
+            # Un fisso non ha parti apribili né complementi (Mattia, 14/12/2026): non si chiedono e non si pagano.
+            scelte = [
+                s.model_copy(update={"valori": [v for v in s.valori if v not in VALORI_SOLO_APRIBILI[s.opzione]]})
+                if s.opzione in VALORI_SOLO_APRIBILI else s
+                for s in scelte if s.opzione not in OPZIONI_SOLO_APRIBILI
+            ]
             self.catalogo = {
                 c: dataclasses.replace(o, obbligatoria=False) if c in OPZIONI_SOLO_APRIBILI else o
                 for c, o in self.catalogo.items()
