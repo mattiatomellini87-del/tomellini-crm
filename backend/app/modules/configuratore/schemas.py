@@ -120,6 +120,7 @@ class ProdottoInfo(BaseModel):
     altezza_max_mm: int | None
     peso_anta_max_kg: Decimal | None
     documento_id: uuid.UUID | None
+    tipi: list[str] = []  # tipi di serramento: FINESTRA, PORTAFINESTRA, PORTA, FISSO (Allegato J)
 
 
 class ProdottoDettaglio(ProdottoInfo):

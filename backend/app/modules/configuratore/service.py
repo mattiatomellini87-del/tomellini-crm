@@ -112,6 +112,7 @@ def _info_prodotto(p: Prodotto) -> ProdottoInfo:
         larghezza_max_mm=p.cfg_prd_larghezza_max_mm,
         altezza_min_mm=p.cfg_prd_altezza_min_mm,
         altezza_max_mm=p.cfg_prd_altezza_max_mm,
+        tipi=list(p.cfg_prd_tipi or []),
         peso_anta_max_kg=p.cfg_prd_peso_anta_max_kg,
         documento_id=p.cfg_prd_cor_doc_id,
     )

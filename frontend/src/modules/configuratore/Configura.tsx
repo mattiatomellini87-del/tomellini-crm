@@ -64,6 +64,7 @@ import {
   type Lato,
   type Opzione,
   type Problema,
+  type Prodotto,
   type ProdottoDettaglio,
   type StatoConfigurazione,
 } from "./api";
@@ -222,6 +223,48 @@ const SOTTO_DOMANDE: Record<string, string[]> = {
   TAPPARELLA: ["CASSONETTO", "COLORE_CASSONETTO"],
   SCURO: ["ANTE_SCURO", "TIPO_SCURO"],
 };
+
+// Tipi di serramento (Allegato J): si sceglie il tipo, poi il profilo che lo fa.
+const TIPI = [
+  { value: "FINESTRA", label: "Finestra" },
+  { value: "PORTAFINESTRA", label: "Porta-finestra" },
+  { value: "PORTA", label: "Porta" },
+  { value: "FISSO", label: "Fisso" },
+];
+const TIPI_BASE = ["FINESTRA", "PORTAFINESTRA", "FISSO"];
+const tipiDi = (p: Prodotto) => (p.tipi?.length ? p.tipi : TIPI_BASE);
+
+/** Tipo di una configurazione già salvata, dalle sue scelte. */
+function tipoDa(p: Prodotto, s: Scelte): string {
+  const tipi = tipiDi(p);
+  if (tipi.length === 1) return tipi[0];
+  if (s.TIPOLOGIA?.[0] === "FISSO") return "FISSO";
+  if (s.USO?.[0] === "PORTAFINESTRA") return "PORTAFINESTRA";
+  return "FINESTRA";
+}
+
+/** Le risposte che il tipo decide: uso, oppure fisso senza apertura. */
+function conTipo(tipo: string | null, scelte: Scelte, ante: Anta[], p: ProdottoDettaglio): { scelte: Scelte; ante: Anta[] } {
+  const ha = (codice: string) => p.opzioni.some((o) => o.codice === codice);
+  const fisso = ante.length === 1 && ante[0].apertura === "fissa";
+  if (tipo === "FISSO") {
+    const nuove: Scelte = { ...scelte };
+    if (ha("TIPOLOGIA")) nuove.TIPOLOGIA = ["FISSO"];
+    if (ha("APERTURA")) nuove.APERTURA = ["NESSUNA"];
+    return { scelte: nuove, ante: [{ larghezza_mm: null, apertura: "fissa", lato: null }] };
+  }
+  if (tipo === "FINESTRA" || tipo === "PORTAFINESTRA") {
+    const nuove: Scelte = { ...scelte };
+    if (ha("USO")) nuove.USO = [tipo];
+    if (fisso) {
+      nuove.TIPOLOGIA = ["ANTE_1"];
+      nuove.APERTURA = ["BATTENTE"];
+      return { scelte: nuove, ante: anteDaTipologia("ANTE_1", "BATTENTE") };
+    }
+    return { scelte: nuove, ante };
+  }
+  return { scelte, ante };
+}
 
 function sceltePredefinite(p: ProdottoDettaglio): Scelte {
   const scelte: Scelte = {};
@@ -596,6 +639,7 @@ export function Configura() {
   const { data: categorie = [] } = useQuery({ queryKey: ["configuratore", "categorie"], queryFn: elencoCategorie });
 
   const [prodottoId, setProdottoId] = useState<string | null>(null);
+  const [tipo, setTipo] = useState<string | null>(null);
   const [materiale, setMateriale] = useState<string | null>(null);
   const [quantita, setQuantita] = useState<number | string>(1);
   const [larghezza, setLarghezza] = useState<number | string>(1200);
@@ -632,16 +676,25 @@ export function Configura() {
       setAnte(salvata.ante.length ? salvata.ante : anteDaTipologia(s.scelte.TIPOLOGIA?.[0], s.scelte.APERTURA?.[0]));
       setDivisione(salvata.ante.length > 0 && new Set(salvata.ante.map((a) => a.larghezza_mm)).size > 1);
       if (salvata.altezza_sopraluce_mm) setSopraluceMm(salvata.altezza_sopraluce_mm);
+      setTipo(tipoDa(prodotto, s.scelte));
       const est = s.scelte.COLORE_ESTERNO?.[0];
       setStessoColore(!est || est === s.scelte.COLORE_INTERNO?.[0]);
       if (salvata.stato !== "bozza") setPasso(PASSI.length - 1);
     } else {
       const s = sceltePredefinite(prodotto);
-      setScelte(s);
+      const t = conTipo(tipo, s, anteDaTipologia(s.TIPOLOGIA?.[0], s.APERTURA?.[0]), prodotto);
+      setScelte(t.scelte);
       setTesti({});
-      setAnte(anteDaTipologia(s.TIPOLOGIA?.[0], s.APERTURA?.[0]));
+      setAnte(t.ante);
+      // Una porta parte da misure da porta (Allegato J).
+      if (prodotto.tipi?.length === 1 && prodotto.tipi[0] === "PORTA") {
+        setLarghezza(1000);
+        setAltezza(2200);
+      }
     }
     setPronto(true);
+    // Il tipo si applica quando arriva il prodotto; se cambia dopo, lo applica sceltaTipo.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [prodotto, salvata]);
 
   const opzioni = useMemo(() => new Map((prodotto?.opzioni ?? []).map((o) => [o.codice, o])), [prodotto]);
@@ -708,6 +761,34 @@ export function Configura() {
 
   const materiali = categorie.filter((c) => prodotti.some((p) => p.categoria_id === c.id));
   const materialeScelto = materiale ?? prodotti.find((p) => p.id === idProdotto)?.categoria_id ?? null;
+  const prodottiDelMateriale = prodotti.filter((p) => p.categoria_id === materialeScelto);
+  // Numero di ante e aperture che il prodotto ammette (es. porta D77: 1 o 2 ante, solo battente).
+  const valoriDi = (codice: string) => opzioni.get(codice)?.valori.map((v) => v.codice);
+  const numeriAnte = (() => {
+    const n = (valoriDi("TIPOLOGIA") ?? []).map((c) => /^ANTE_(\d)$/.exec(c)?.[1]).filter((x): x is string => !!x);
+    return n.length ? n : ["1", "2", "3", "4"];
+  })();
+  const DA_APERTURA: Record<string, AperturaAnta> = { BATTENTE: "battente", ANTA_RIBALTA: "anta_ribalta", VASISTAS: "ribalta", NESSUNA: "fissa" };
+  const prodottoScelto = prodotti.find((p) => p.id === idProdotto);
+  const tipoScelto = tipo ?? (prodottoScelto && tipiDi(prodottoScelto).length === 1 ? tipiDi(prodottoScelto)[0] : null);
+  // Un fisso ha solo ante fisse.
+  const apertureAmmesse: AperturaAnta[] =
+    tipoScelto === "FISSO"
+      ? ["fissa"]
+      : valoriDi("APERTURA")?.map((c) => DA_APERTURA[c]).filter(Boolean) ?? APERTURE.map((x) => x.value);
+  // Scelta del tipo: se il profilo attuale lo fa si applica subito, altrimenti si propone il profilo giusto.
+  const sceltaTipo = (t: string) => {
+    setTipo(t);
+    if (prodotto && prodottoScelto && tipiDi(prodottoScelto).includes(t) && prodottoScelto.categoria_id === materialeScelto) {
+      const nuovo = conTipo(t, scelte, ante, prodotto);
+      setScelte(nuovo.scelte);
+      setAnte(nuovo.ante);
+      return;
+    }
+    const adatti = prodottiDelMateriale.filter((p) => tipiDi(p).includes(t));
+    setPronto(false);
+    setProdottoId(adatti.length === 1 ? adatti[0].id : null);
+  };
   const bloccante = calcolo?.validazione.bloccante ?? false;
   const prezzo = calcolo?.prezzo;
   const disabilitato = !modificabile;
@@ -763,7 +844,7 @@ export function Configura() {
     prodotto: (
       <Stack>
         {/* Prima il materiale (sottocategoria), poi il prodotto di quel materiale (Allegato F.1). */}
-        <Radio.Group label={<Text fw={600} size="sm">Materiale</Text>} value={materialeScelto} onChange={(v) => { setMateriale(v); setProdottoId(null); setPronto(false); }}>
+        <Radio.Group label={<Text fw={600} size="sm">Materiale</Text>} value={materialeScelto} onChange={(v) => { setMateriale(v); setTipo(null); setProdottoId(null); setPronto(false); }}>
           <SimpleGrid cols={{ base: 2, sm: 3 }} spacing="xs" mt="xs">
             {materiali.map((c) => (
               <Radio.Card key={c.id} value={c.id} p="sm" radius="md" disabled={!!salvata}>
@@ -778,8 +859,24 @@ export function Configura() {
           </SimpleGrid>
         </Radio.Group>
         {materialeScelto && (
+          <Radio.Group label={<Text fw={600} size="sm">Tipo</Text>} value={tipoScelto} onChange={sceltaTipo}>
+            <SimpleGrid cols={{ base: 2, sm: 4 }} spacing="xs" mt="xs">
+              {TIPI.filter((t) => prodottiDelMateriale.some((p) => tipiDi(p).includes(t.value))).map((t) => (
+                <Radio.Card key={t.value} value={t.value} p="sm" radius="md" disabled={!!salvata}>
+                  <Group wrap="nowrap">
+                    <Radio.Indicator />
+                    <Text size="sm" fw={500}>
+                      {t.label}
+                    </Text>
+                  </Group>
+                </Radio.Card>
+              ))}
+            </SimpleGrid>
+          </Radio.Group>
+        )}
+        {materialeScelto && tipoScelto && (
           <Radio.Group
-            label={<Text fw={600} size="sm">Prodotto</Text>}
+            label={<Text fw={600} size="sm">Profilo</Text>}
             value={idProdotto}
             onChange={(v) => {
               setPronto(false);
@@ -787,8 +884,8 @@ export function Configura() {
             }}
           >
             <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="xs" mt="xs">
-              {prodotti
-                .filter((p) => p.categoria_id === materialeScelto)
+              {prodottiDelMateriale
+                .filter((p) => tipiDi(p).includes(tipoScelto))
                 .map((p) => (
                   <Radio.Card key={p.id} value={p.id} p="sm" radius="md" disabled={!!salvata}>
                     <Group wrap="nowrap" align="flex-start">
@@ -835,7 +932,7 @@ export function Configura() {
             disabled={disabilitato}
             value={String(ante.length)}
             onChange={(v) => setAnte(cambiaNumeroAnte(ante, Number(v)))}
-            data={["1", "2", "3", "4"].map((n) => ({ value: n, label: n === "1" ? "1 anta" : `${n} ante` }))}
+            data={numeriAnte.map((n) => ({ value: n, label: n === "1" ? "1 anta" : `${n} ante` }))}
           />
           <Text size="xs" c="dimmed" mt={4}>
             Per un fisso scegli 1 anta e, al passaggio Apertura, "Fissa".
@@ -943,7 +1040,7 @@ export function Configura() {
                 }
               >
                 <Group gap="xs">
-                  {APERTURE.map((x) => (
+                  {APERTURE.filter((x) => apertureAmmesse.includes(x.value)).map((x) => (
                     <Chip key={x.value} value={x.value} disabled={disabilitato} color="red" variant="outline">
                       {x.label}
                     </Chip>
