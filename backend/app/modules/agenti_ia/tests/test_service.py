@@ -191,7 +191,8 @@ def test_tempi_riferimento_accessori(sessione):
     assert tempi["Zanzariera verticale"] == (D("0.50"), D("1.00"))
     assert tempi["Tapparella Seraplastic alluminio coibentato"] == (D("1.00"), D("2.00"))
     assert tempi["Cassonetto in legno (fatto e verniciato in officina)"] == (D("4.00"), D("1.50"))
-    assert tempi["Scuro alluminio T34, a libro 2+2"] == (D("5.50"), D("3.50"))
+    assert tempi["Scuro alluminio T34, a libro 2+2"] == (D("8.00"), D("3.50"))
+    assert tempi["Scuro in legno, 2 ante (fatto in officina)"] == (D("10.00"), D("2.50"))
     assert tempi["Veneziana"] == (D("0.30"), D("0.50"))
     assert tempi["Cerniere a scomparsa"] == (D("0.80"), D("0.00"))
     assert "Montaggio scuro" not in tempi
