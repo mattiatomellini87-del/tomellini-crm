@@ -12,6 +12,7 @@ il prezzo consigliato dall'agente tecnico è solo un suggerimento.
 Specifica: docs/specifiche/03-configuratore.md, sezioni 4 e 6.
 """
 
+import dataclasses
 import uuid
 from datetime import UTC, date, datetime
 from decimal import Decimal
@@ -275,6 +276,17 @@ def _senza_archiviate(sessione: Session, prodotto_id: uuid.UUID, scelte: list[Sc
     return risultato
 
 
+OPZIONI_SOLO_APRIBILI = frozenset({"CERNIERE", "MANIGLIA"})
+
+
+def _tutto_fisso(ante: list[Anta], scelte: list[Scelta]) -> bool:
+    """Vero se la finestra non ha ante apribili (tutte fisse o tipologia FISSO)."""
+    if ante:
+        return all(a.apertura.value == "fissa" for a in ante)
+    tipologia = next((s.valori for s in scelte if s.opzione == "TIPOLOGIA"), [])
+    return list(tipologia) == ["FISSO"]
+
+
 def _scelte_dalle_ante(scelte: list[Scelta], ante: list[Anta]) -> list[Scelta]:
     """TIPOLOGIA e APERTURA si ricavano dalle ante, così regole e listino restano quelli di prima."""
     if not ante:
@@ -318,9 +330,15 @@ class _Lavoro:
             for o in opzioni
         }
         self.ante, problemi_ante = _ante_risolte(dati)
-        self.scelte, self.problemi_scelte = regole.leggi_scelte(
-            self.catalogo, _scelte_dalle_ante(_senza_archiviate(sessione, p.cfg_prd_id, dati.scelte), self.ante)
-        )
+        scelte = _scelte_dalle_ante(_senza_archiviate(sessione, p.cfg_prd_id, dati.scelte), self.ante)
+        if _tutto_fisso(self.ante, scelte):
+            # Un fisso non ha cerniere né maniglia (Mattia, 14/12/2026): non si chiedono e non si pagano.
+            scelte = [s for s in scelte if s.opzione not in OPZIONI_SOLO_APRIBILI]
+            self.catalogo = {
+                c: dataclasses.replace(o, obbligatoria=False) if c in OPZIONI_SOLO_APRIBILI else o
+                for c, o in self.catalogo.items()
+            }
+        self.scelte, self.problemi_scelte = regole.leggi_scelte(self.catalogo, scelte)
         self.problemi_scelte = problemi_ante + self.problemi_scelte + self._sopraluce()
         self.valori_hex = {
             (o.cfg_opz_codice, v.cfg_val_codice): v.cfg_val_colore_hex

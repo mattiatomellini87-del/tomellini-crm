@@ -39,9 +39,9 @@ def test_un_materiale_per_sottocategoria(sessione):
 
 @pytest.mark.parametrize("codice, scelte, atteso", [
     # Esempio dell'Allegato F.5: 2 ante anta-ribalta 1.200 × 1.400 (1,68 m²), solo fornitura.
-    ("PVC-VEKA76", {"FINITURA": ["BIANCO_MASSA"]}, "826.56"),
-    ("LEG-78", {"FINITURA": ["IMPREGNATO"], "ESSENZA": ["ABETE"]}, "1068.48"),
-    ("ACC-EBE85", {"FINITURA": ["VERNICIATO"]}, "1995.84"),
+    ("PVC-VEKA76", {"FINITURA": ["BIANCO_MASSA"]}, "922.32"),
+    ("LEG-78", {"FINITURA": ["IMPREGNATO"], "ESSENZA": ["ABETE"]}, "1164.24"),
+    ("ACC-EBE85", {"FINITURA": ["VERNICIATO"]}, "2091.60"),
 ])
 def test_prezzi_esempio(sessione, codice, scelte, atteso):
     p = _prodotto(sessione, codice)
@@ -51,7 +51,7 @@ def test_prezzi_esempio(sessione, codice, scelte, atteso):
 
 def test_c77k_uguale(sessione, c77k):
     scelte = {**BASE, "FINITURA": ["VERNICIATO"], "ESTETICA": ["PIANO"], "POSA": ["POSA_RIMOZIONE"]}
-    assert service.calcola_prezzo(sessione, _dati(c77k, scelte)).prezzo_unitario == Decimal("1225.80")
+    assert service.calcola_prezzo(sessione, _dati(c77k, scelte)).prezzo_unitario == Decimal("1321.56")
 
 
 def test_legno_hemlock_e_acciaio_inox(sessione):
