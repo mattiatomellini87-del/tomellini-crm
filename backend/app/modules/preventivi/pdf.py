@@ -20,6 +20,8 @@ from reportlab.lib.enums import TA_RIGHT
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import mm
+from reportlab.pdfbase import pdfmetrics
+from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.pdfgen import canvas as canvas_pdf
 from reportlab.platypus import (
     Image,
@@ -40,6 +42,9 @@ log = logging.getLogger("crm.preventivi")
 RISORSE = Path(__file__).parent / "risorse"
 LOGO = RISORSE / "logo-tomellini.png"
 LOGO_SOA = RISORSE / "logo-soa.png"  # facoltativo: finché manca si mostra solo la scritta
+FONT = RISORSE / "font"  # Montserrat (SIL OFL, vedi OFL.txt), tutti i testi a 9 (Mattia, 15/12/2026)
+CARATTERE, CARATTERE_GRASSETTO, DIMENSIONE, INTERLINEA = "Montserrat", "Montserrat-Bold", 9, 11
+LOGO_ISO = RISORSE / "logo-iso9001.png"  # ISO 9001 TÜV, facoltativo: accanto al SOA dopo una barra
 
 AZIENDA = "Tomellini Corporation Srl"
 DATI_AZIENDA = [
@@ -75,6 +80,7 @@ class RigaPdf:
     iva: str
     disegno_svg: str | None = None  # finestra del Configuratore (vista interna), solo per i prodotti
     configurazione_id: str | None = None  # serramento e sue voci: stessa posizione
+    voce: str | None = None  # SERRAMENTO, POSA, ... (opzione del Configuratore)
 
 
 @dataclass
@@ -123,8 +129,8 @@ def _disegno(svg: str | None):
     return disegno
 
 
-def _immagine(percorso: Path, larghezza: float):
-    """Immagine in proporzione alla larghezza data; None se il file manca o non si legge."""
+def _immagine(percorso: Path, larghezza: float, altezza_max: float | None = None):
+    """Immagine in proporzione alla larghezza data (e non più alta di altezza_max); None se manca."""
     if not percorso.is_file():
         return None
     try:
@@ -133,7 +139,9 @@ def _immagine(percorso: Path, larghezza: float):
         log.warning("Immagine %s non leggibile", percorso.name)
         return None
     scala = larghezza / immagine.imageWidth
-    immagine.drawWidth, immagine.drawHeight = larghezza, immagine.imageHeight * scala
+    if altezza_max and immagine.imageHeight * scala > altezza_max:
+        scala = altezza_max / immagine.imageHeight
+    immagine.drawWidth, immagine.drawHeight = immagine.imageWidth * scala, immagine.imageHeight * scala
     return immagine
 
 
@@ -183,7 +191,7 @@ class _CanvasNumerato(canvas_pdf.Canvas):
         totale = len(self._pagine)
         for stato in self._pagine:
             self.__dict__.update(stato)
-            self.setFont("Helvetica", 8)
+            self.setFont(CARATTERE, DIMENSIONE)
             self.drawRightString(A4[0] - 15 * mm, 9 * mm, f"Pagina {self._pageNumber} / {totale}")
             super().showPage()
         super().save()
@@ -205,7 +213,9 @@ def _posizioni(righe: list[RigaPdf]) -> list[tuple[str, list[RigaPdf]]]:
             gruppi[-1][1].append(r)
         else:
             gruppi.append(("posizione", [r]))
-    return gruppi
+    # La Posa sempre in fondo alla posizione (Mattia, 15/12/2026); le altre voci restano nel loro ordine.
+    return [(t, [g[0]] + sorted(g[1:], key=lambda r: r.voce == "POSA")) if t == "posizione" else (t, g)
+            for t, g in gruppi]
 
 
 def _tabella_posizione(numero: int, righe: list[RigaPdf], stili: dict) -> Table:
@@ -216,7 +226,7 @@ def _tabella_posizione(numero: int, righe: list[RigaPdf], stili: dict) -> Table:
         a_pezzi = (r.unita_misura or "").strip().lower() in UNITA_A_PEZZI
         prezzo = _euro(r.prezzo_unitario)
         if r.sconto_percentuale:
-            prezzo += f"<br/><font size=6>sconto {_numero(r.sconto_percentuale)}%</font>"
+            prezzo += f"<br/>sconto {_numero(r.sconto_percentuale)}%"
         dati.append([
             Paragraph(f"<b>{numero}</b>", cella) if i == 0 else "",
             disegno or "",
@@ -248,6 +258,8 @@ def _tabella_posizione(numero: int, righe: list[RigaPdf], stili: dict) -> Table:
         ("LINEBEFORE", (7, ultima), (7, ultima), 0.25, colors.grey),
         ("TOPPADDING", (0, 0), (-1, -1), 2),
         ("BOTTOMPADDING", (0, 0), (-1, -1), 2),
+        ("LEFTPADDING", (0, 0), (-1, -1), 3),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 3),
     ]
     tabella = Table(dati, colWidths=LARGHEZZE, repeatRows=1)
     tabella.setStyle(TableStyle(stile))
@@ -261,9 +273,15 @@ def _intestazione(dati: DatiPdf, stili: dict) -> list:
     azienda = Paragraph(f"{escape(AZIENDA)}<br/><br/>" + "<br/>".join(DATI_AZIENDA), piccolo)
 
     soa = [Paragraph(escape(SOA), piccolo)]
-    logo_soa = _immagine(LOGO_SOA, 45 * mm)
-    if logo_soa is not None:
-        soa += [Spacer(1, 2 * mm), logo_soa]
+    loghi = [x for x in (_immagine(LOGO_SOA, 30 * mm), _immagine(LOGO_ISO, 30 * mm, altezza_max=10 * mm)) if x]
+    if loghi:
+        riga = Table([loghi], hAlign="LEFT")
+        stile = [("VALIGN", (0, 0), (-1, -1), "MIDDLE"), ("LEFTPADDING", (0, 0), (0, 0), 0),
+                 ("LEFTPADDING", (1, 0), (-1, 0), 3 * mm), ("RIGHTPADDING", (0, 0), (-1, -1), 3 * mm)]
+        if len(loghi) == 2:  # barra verticale tra i due loghi (15/12/2026)
+            stile.append(("LINEBEFORE", (1, 0), (1, 0), 0.8, colors.HexColor("#9a9a9a")))
+        riga.setStyle(TableStyle(stile))
+        soa += [Spacer(1, 2 * mm), riga]
 
     spett = ["Spett.", escape(cliente.get("denominazione") or "")]
     if cliente.get("indirizzo"):
@@ -309,13 +327,14 @@ def _totali(dati: DatiPdf, stili: dict) -> list:
         for voce in dati.riepilogo_iva:
             righe.append([f"IVA {_numero(voce['aliquota'])}%", _euro(voce["imposta"])])
         righe.append(["Totale", _euro(dati.totale)])
+    # Larga quanto le posizioni, così gli importi finiscono sotto la colonna Totale.
     riquadro = Table(
-        [[Paragraph(f"<b>{a}</b>", stili["normale"]), Paragraph(f"<b>{b}</b>", stili["importo_grande"])]
+        [["", Paragraph(f"<b>{a}</b>", stili["normale"]), Paragraph(f"<b>{b}</b>", stili["importo_grande"])]
          for a, b in righe],
-        colWidths=[35 * mm, 35 * mm], hAlign="RIGHT",
+        colWidths=[sum(LARGHEZZE) - 70 * mm, 35 * mm, 35 * mm],
     )
     riquadro.setStyle(TableStyle([
-        ("LINEBELOW", (1, 0), (1, -1), 0.6, colors.black),
+        ("LINEBELOW", (2, 0), (2, -1), 0.6, colors.black),
         ("BOTTOMPADDING", (0, 0), (-1, -1), 2),
     ]))
     parti = [riquadro, Spacer(1, 6 * mm)]
@@ -335,7 +354,7 @@ def _schema_iva(dati: DatiPdf, stili: dict) -> list:
     ]
     c, n, imp = stili["cella"], stili["descrizione"], stili["importo"]
     righe = [[Paragraph(f"<b>{t}</b>", stili["intestazione"]) for t in
-              ("Schema IVA agevolata", "Imponibile", "IVA %", "IVA", "Totale")]]
+              ("Schema IVA agevolata", "Imponibile", "Aliq.", "IVA", "Totale")]]
     # IVA al 10% arrotondata una volta sola sul totale (come nel riepilogo), così le righe tornano col totale.
     iva_manodopera = calcoli.tondo(s.manodopera * dieci / 100)
     imposte = [iva_manodopera, calcoli.tondo(s.base_10 * dieci / 100) - iva_manodopera,
@@ -346,12 +365,20 @@ def _schema_iva(dati: DatiPdf, stili: dict) -> list:
     righe.append([Paragraph("<b>Totale IVA compresa</b>", n), Paragraph(f"<b>{_euro(dati.totale_imponibile)}</b>", imp),
                   "", Paragraph(f"<b>{_euro(dati.totale_iva)}</b>", imp),
                   Paragraph(f"<b>{_euro(dati.totale)}</b>", imp)])
-    tabella = Table(righe, colWidths=[70 * mm, 27 * mm, 16 * mm, 27 * mm, 30 * mm], hAlign="RIGHT")
+    # Stessa larghezza e bordi della tabella delle posizioni; colonne sui bordi di Prezzo e Totale (15/12/2026).
+    l = LARGHEZZE
+    tabella = Table(righe, colWidths=[sum(l[:3]), l[3] + l[4], l[5], l[6], l[7]])
     tabella.setStyle(TableStyle([
         ("BACKGROUND", (0, 0), (-1, 0), GRIGIO_SCURO),
-        ("GRID", (0, 0), (-1, -1), 0.4, colors.HexColor("#9a9a9a")),
-        ("BACKGROUND", (0, -1), (-1, -1), colors.HexColor("#eeeeee")),
+        ("BOX", (0, 0), (-1, -1), 0.6, colors.black),
+        ("LINEBELOW", (0, 0), (-1, 0), 0.6, colors.black),
+        ("INNERGRID", (0, 1), (-1, -1), 0.25, colors.grey),
+        ("LINEABOVE", (0, -1), (-1, -1), 0.6, colors.black),
         ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+        ("TOPPADDING", (0, 0), (-1, -1), 2),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 2),
+        ("LEFTPADDING", (0, 0), (-1, -1), 3),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 3),
     ]))
     nota = Paragraph(
         "Beni significativi (es. serramenti) negli interventi sulle abitazioni: l'IVA al 10% si applica al valore "
@@ -391,7 +418,7 @@ def _condizioni(dati: DatiPdf, stili: dict) -> list:
     if not dati.condizioni:
         return [Spacer(1, 12 * mm), firma]
     # Allegato: condizioni generali di vendita su pagina a parte, con la firma del cliente (decisione 07/12/2026).
-    condizioni = ParagraphStyle("condizioni", parent=normale, fontSize=8, leading=10, spaceAfter=4)
+    condizioni = ParagraphStyle("condizioni", parent=normale, spaceAfter=4)
     return [
         PageBreak(),
         Paragraph(f"Allegato al preventivo N. {escape(dati.numero)} — rev. {dati.revisione}", piccolo),
@@ -402,22 +429,34 @@ def _condizioni(dati: DatiPdf, stili: dict) -> list:
     ]
 
 
+def _registra_caratteri() -> None:
+    if CARATTERE in pdfmetrics.getRegisteredFontNames():
+        return
+    pdfmetrics.registerFont(TTFont(CARATTERE, str(FONT / "Montserrat-Regular.ttf")))
+    pdfmetrics.registerFont(TTFont(CARATTERE_GRASSETTO, str(FONT / "Montserrat-Bold.ttf")))
+    pdfmetrics.registerFontFamily(
+        CARATTERE, normal=CARATTERE, bold=CARATTERE_GRASSETTO, italic=CARATTERE, boldItalic=CARATTERE_GRASSETTO
+    )
+
+
 def _stili() -> dict:
+    """Tutti i testi in Montserrat a dimensione 9 (decisione di Mattia del 15/12/2026)."""
+    _registra_caratteri()
     base = getSampleStyleSheet()
-    normale = ParagraphStyle("normale", parent=base["Normal"], fontSize=9, leading=12)
+    normale = ParagraphStyle(
+        "normale", parent=base["Normal"], fontName=CARATTERE, fontSize=DIMENSIONE, leading=INTERLINEA
+    )
+    grassetto = ParagraphStyle("grassetto", parent=normale, fontName=CARATTERE_GRASSETTO)
     return {
         "normale": normale,
-        "piccolo": ParagraphStyle("piccolo", parent=normale, fontSize=8, leading=10),
-        "titolo": base["Title"],
-        "sottotitolo": base["Heading3"],
-        "sezione": ParagraphStyle("sezione", parent=normale, fontName="Helvetica-Bold", fontSize=10, spaceBefore=4),
-        "descrizione": ParagraphStyle("descrizione", parent=normale, fontSize=8, leading=10),
-        "cella": ParagraphStyle("cella", parent=normale, fontSize=8, leading=10, alignment=1),
-        "intestazione": ParagraphStyle(
-            "intestazione", parent=normale, fontSize=8, leading=10, alignment=1,
-            textColor=colors.white, fontName="Helvetica-Bold",
-        ),
-        "importo": ParagraphStyle("importo", parent=normale, fontSize=8, leading=10, alignment=TA_RIGHT),
+        "piccolo": normale,
+        "titolo": grassetto,
+        "sottotitolo": ParagraphStyle("sottotitolo", parent=grassetto, spaceBefore=6, spaceAfter=6),
+        "sezione": ParagraphStyle("sezione", parent=grassetto, spaceBefore=4),
+        "descrizione": normale,
+        "cella": ParagraphStyle("cella", parent=normale, alignment=1),
+        "intestazione": ParagraphStyle("intestazione", parent=grassetto, alignment=1, textColor=colors.white),
+        "importo": ParagraphStyle("importo", parent=normale, alignment=TA_RIGHT),
         "importo_grande": ParagraphStyle("importo_grande", parent=normale, alignment=TA_RIGHT),
     }
 

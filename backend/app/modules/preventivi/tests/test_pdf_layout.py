@@ -92,3 +92,12 @@ def test_schema_iva_nella_versione_e_nel_pdf(sessione, preventivo, senza_servizi
     service.invia(sessione, v_id, RichiestaInvio(destinatari=[Destinatario(canale=CanaleInvio.A_MANO)]))
     nuova = service.nuova_versione(sessione, preventivo.id).versione_corrente
     assert nuova.schema_iva_agevolata and nuova.quota_manodopera == D("30")
+
+
+def test_posa_in_fondo_alla_posizione(sessione, preventivo, cfg, monkeypatch):  # noqa: F811
+    service.imposta_righe(sessione, preventivo.versione_corrente_id, service.voci_configurazione(sessione, cfg.id))
+    dati = []
+    monkeypatch.setattr(pdf, "genera", lambda d: dati.append(d) or b"%PDF")
+    service.anteprima_pdf(sessione, preventivo.versione_corrente_id)
+    [(tipo, righe)] = pdf._posizioni(dati[0].righe)
+    assert [r.voce for r in righe] == ["SERRAMENTO", "APERTURA", "ZANZARIERA", "TAPPARELLA", "POSA"]
