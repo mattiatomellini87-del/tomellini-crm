@@ -1077,6 +1077,7 @@ def _genera_pdf(sessione: Session, p: Preventivo, v: Versione, snapshot: dict) -
                 iva=_etichetta_iva(r),
                 disegno_svg=_disegno_per_pdf(sessione, r),
                 configurazione_id=str(r.pre_rig_cfg_cnf_id) if r.pre_rig_cfg_cnf_id else None,
+                voce=r.pre_rig_voce,
             )
             for r in righe
         ],
