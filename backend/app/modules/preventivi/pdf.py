@@ -20,6 +20,8 @@ from reportlab.lib.enums import TA_RIGHT
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import mm
+from reportlab.pdfbase import pdfmetrics
+from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.pdfgen import canvas as canvas_pdf
 from reportlab.platypus import (
     Image,
@@ -40,6 +42,8 @@ log = logging.getLogger("crm.preventivi")
 RISORSE = Path(__file__).parent / "risorse"
 LOGO = RISORSE / "logo-tomellini.png"
 LOGO_SOA = RISORSE / "logo-soa.png"  # facoltativo: finché manca si mostra solo la scritta
+FONT = RISORSE / "font"  # Montserrat (SIL OFL, vedi OFL.txt), tutti i testi a 9 (Mattia, 15/12/2026)
+CARATTERE, CARATTERE_GRASSETTO, DIMENSIONE, INTERLINEA = "Montserrat", "Montserrat-Bold", 9, 11
 LOGO_ISO = RISORSE / "logo-iso9001.png"  # ISO 9001 TÜV, facoltativo: accanto al SOA dopo una barra
 
 AZIENDA = "Tomellini Corporation Srl"
@@ -187,7 +191,7 @@ class _CanvasNumerato(canvas_pdf.Canvas):
         totale = len(self._pagine)
         for stato in self._pagine:
             self.__dict__.update(stato)
-            self.setFont("Helvetica", 8)
+            self.setFont(CARATTERE, DIMENSIONE)
             self.drawRightString(A4[0] - 15 * mm, 9 * mm, f"Pagina {self._pageNumber} / {totale}")
             super().showPage()
         super().save()
@@ -222,7 +226,7 @@ def _tabella_posizione(numero: int, righe: list[RigaPdf], stili: dict) -> Table:
         a_pezzi = (r.unita_misura or "").strip().lower() in UNITA_A_PEZZI
         prezzo = _euro(r.prezzo_unitario)
         if r.sconto_percentuale:
-            prezzo += f"<br/><font size=6>sconto {_numero(r.sconto_percentuale)}%</font>"
+            prezzo += f"<br/>sconto {_numero(r.sconto_percentuale)}%"
         dati.append([
             Paragraph(f"<b>{numero}</b>", cella) if i == 0 else "",
             disegno or "",
@@ -254,6 +258,8 @@ def _tabella_posizione(numero: int, righe: list[RigaPdf], stili: dict) -> Table:
         ("LINEBEFORE", (7, ultima), (7, ultima), 0.25, colors.grey),
         ("TOPPADDING", (0, 0), (-1, -1), 2),
         ("BOTTOMPADDING", (0, 0), (-1, -1), 2),
+        ("LEFTPADDING", (0, 0), (-1, -1), 3),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 3),
     ]
     tabella = Table(dati, colWidths=LARGHEZZE, repeatRows=1)
     tabella.setStyle(TableStyle(stile))
@@ -371,6 +377,8 @@ def _schema_iva(dati: DatiPdf, stili: dict) -> list:
         ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
         ("TOPPADDING", (0, 0), (-1, -1), 2),
         ("BOTTOMPADDING", (0, 0), (-1, -1), 2),
+        ("LEFTPADDING", (0, 0), (-1, -1), 3),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 3),
     ]))
     nota = Paragraph(
         "Beni significativi (es. serramenti) negli interventi sulle abitazioni: l'IVA al 10% si applica al valore "
@@ -410,7 +418,7 @@ def _condizioni(dati: DatiPdf, stili: dict) -> list:
     if not dati.condizioni:
         return [Spacer(1, 12 * mm), firma]
     # Allegato: condizioni generali di vendita su pagina a parte, con la firma del cliente (decisione 07/12/2026).
-    condizioni = ParagraphStyle("condizioni", parent=normale, fontSize=8, leading=10, spaceAfter=4)
+    condizioni = ParagraphStyle("condizioni", parent=normale, spaceAfter=4)
     return [
         PageBreak(),
         Paragraph(f"Allegato al preventivo N. {escape(dati.numero)} — rev. {dati.revisione}", piccolo),
@@ -421,22 +429,34 @@ def _condizioni(dati: DatiPdf, stili: dict) -> list:
     ]
 
 
+def _registra_caratteri() -> None:
+    if CARATTERE in pdfmetrics.getRegisteredFontNames():
+        return
+    pdfmetrics.registerFont(TTFont(CARATTERE, str(FONT / "Montserrat-Regular.ttf")))
+    pdfmetrics.registerFont(TTFont(CARATTERE_GRASSETTO, str(FONT / "Montserrat-Bold.ttf")))
+    pdfmetrics.registerFontFamily(
+        CARATTERE, normal=CARATTERE, bold=CARATTERE_GRASSETTO, italic=CARATTERE, boldItalic=CARATTERE_GRASSETTO
+    )
+
+
 def _stili() -> dict:
+    """Tutti i testi in Montserrat a dimensione 9 (decisione di Mattia del 15/12/2026)."""
+    _registra_caratteri()
     base = getSampleStyleSheet()
-    normale = ParagraphStyle("normale", parent=base["Normal"], fontSize=9, leading=12)
+    normale = ParagraphStyle(
+        "normale", parent=base["Normal"], fontName=CARATTERE, fontSize=DIMENSIONE, leading=INTERLINEA
+    )
+    grassetto = ParagraphStyle("grassetto", parent=normale, fontName=CARATTERE_GRASSETTO)
     return {
         "normale": normale,
-        "piccolo": ParagraphStyle("piccolo", parent=normale, fontSize=8, leading=10),
-        "titolo": base["Title"],
-        "sottotitolo": base["Heading3"],
-        "sezione": ParagraphStyle("sezione", parent=normale, fontName="Helvetica-Bold", fontSize=10, spaceBefore=4),
-        "descrizione": ParagraphStyle("descrizione", parent=normale, fontSize=8, leading=10),
-        "cella": ParagraphStyle("cella", parent=normale, fontSize=8, leading=10, alignment=1),
-        "intestazione": ParagraphStyle(
-            "intestazione", parent=normale, fontSize=8, leading=10, alignment=1,
-            textColor=colors.white, fontName="Helvetica-Bold",
-        ),
-        "importo": ParagraphStyle("importo", parent=normale, fontSize=8, leading=10, alignment=TA_RIGHT),
+        "piccolo": normale,
+        "titolo": grassetto,
+        "sottotitolo": ParagraphStyle("sottotitolo", parent=grassetto, spaceBefore=6, spaceAfter=6),
+        "sezione": ParagraphStyle("sezione", parent=grassetto, spaceBefore=4),
+        "descrizione": normale,
+        "cella": ParagraphStyle("cella", parent=normale, alignment=1),
+        "intestazione": ParagraphStyle("intestazione", parent=grassetto, alignment=1, textColor=colors.white),
+        "importo": ParagraphStyle("importo", parent=normale, alignment=TA_RIGHT),
         "importo_grande": ParagraphStyle("importo_grande", parent=normale, alignment=TA_RIGHT),
     }
 
