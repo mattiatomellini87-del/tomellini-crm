@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ActionIcon, Badge, Button, Checkbox, Group, Modal, Paper, Select, SimpleGrid, Stack, Table, Text, TextInput, Title } from "@mantine/core";
+import { ActionIcon, Badge, Button, Checkbox, Group, Modal, Paper, SegmentedControl, Select, SimpleGrid, Stack, Table, Text, TextInput, Title } from "@mantine/core";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { formattaTelefono } from "../../core/formati";
 import { avvisaErrore, avvisaOk } from "../../core/notifiche";
@@ -20,6 +20,18 @@ import {
 import { TIPI_INDIRIZZO, TIPI_RECAPITO, opzioni, vuotoANull } from "./etichette";
 
 type Modifica<T> = { id: string | null; dati: T } | null;
+
+/** Finestra "Nuovo recapito": email e telefono insieme, se ne può compilare uno solo. */
+interface NuoviRecapiti {
+  email: string;
+  telefono: string;
+  tipoTelefono: "cellulare" | "telefono";
+  whatsapp: boolean;
+  referente_id: string | null;
+  principale: boolean;
+}
+
+const NUOVI_VUOTI: NuoviRecapiti = { email: "", telefono: "", tipoTelefono: "cellulare", whatsapp: false, referente_id: null, principale: false };
 
 /** Una sezione della scheda: titolo, pulsante "Aggiungi" e contenuto. */
 function Sezione(props: { titolo: string; onAggiungi?: () => void; children: React.ReactNode }) {
@@ -65,10 +77,26 @@ export function Recapiti({ s, modificabile }: { s: SoggettoDettaglio; modificabi
   const [ref, setRef] = useState<Modifica<DatiReferente>>(null);
   const [ind, setInd] = useState<Modifica<DatiIndirizzo>>(null);
   const [rec, setRec] = useState<Modifica<DatiRecapito>>(null);
+  const [nuovi, setNuovi] = useState<NuoviRecapiti | null>(null);
 
   const salvaRef = useSalva<DatiReferente>((id, d) => (id ? modificaReferente(id, d) : creaReferente(s.id, d)), () => setRef(null));
   const salvaInd = useSalva<DatiIndirizzo>((id, d) => (id ? modificaIndirizzo(id, d) : creaIndirizzo(s.id, d)), () => setInd(null));
   const salvaRec = useSalva<DatiRecapito>((id, d) => (id ? modificaRecapito(id, d) : creaRecapito(s.id, d)), () => setRec(null));
+  const qc = useQueryClient();
+  const salvaNuovi = useMutation({
+    mutationFn: async (n: NuoviRecapiti) => {
+      const comuni = { referente_id: n.referente_id, principale: n.principale };
+      if (n.email.trim()) await creaRecapito(s.id, { ...comuni, tipo: "email", valore: n.email.trim(), whatsapp: false });
+      if (n.telefono.trim()) await creaRecapito(s.id, { ...comuni, tipo: n.tipoTelefono, valore: n.telefono.trim(), whatsapp: n.whatsapp });
+    },
+    onSuccess: () => {
+      avvisaOk("Salvato");
+      setNuovi(null);
+    },
+    onError: avvisaErrore,
+    // Anche se il secondo recapito non si salva, il primo è già nella scheda: si aggiorna comunque.
+    onSettled: () => qc.invalidateQueries({ queryKey: ["anagrafiche"] }),
+  });
 
   const nomeReferente = (id: string | null) => {
     const r = s.referenti.find((x) => x.id === id);
@@ -80,11 +108,7 @@ export function Recapiti({ s, modificabile }: { s: SoggettoDettaglio; modificabi
     <Stack>
       <Sezione
         titolo="Recapiti"
-        onAggiungi={
-          modificabile
-            ? () => setRec({ id: null, dati: { tipo: "cellulare", valore: "", referente_id: null, whatsapp: false, principale: false } })
-            : undefined
-        }
+        onAggiungi={modificabile ? () => setNuovi({ ...NUOVI_VUOTI }) : undefined}
       >
         {!s.recapiti.length && <Text c="dimmed" size="sm">Nessun recapito.</Text>}
         <Table>
@@ -165,7 +189,77 @@ export function Recapiti({ s, modificabile }: { s: SoggettoDettaglio; modificabi
         </Sezione>
       )}
 
-      <Modal opened={rec !== null} onClose={() => setRec(null)} title={rec?.id ? "Modifica recapito" : "Nuovo recapito"}>
+      <Modal opened={nuovi !== null} onClose={() => setNuovi(null)} title="Nuovo recapito">
+        {nuovi && (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!nuovi.email.trim() && !nuovi.telefono.trim()) {
+                avvisaErrore(new Error("Inserisci almeno l'email o il telefono"));
+                return;
+              }
+              salvaNuovi.mutate(nuovi);
+            }}
+          >
+            <Stack>
+              <TextInput
+                label="Email"
+                type="email"
+                placeholder="nome@esempio.it"
+                value={nuovi.email}
+                onChange={(e) => setNuovi({ ...nuovi, email: e.currentTarget.value })}
+              />
+              <TextInput
+                label="Telefono"
+                description="Si salva in formato internazionale, es. +393331234567"
+                value={nuovi.telefono}
+                onChange={(e) => setNuovi({ ...nuovi, telefono: e.currentTarget.value })}
+              />
+              <Group>
+                <SegmentedControl
+                  size="xs"
+                  data={[
+                    { value: "cellulare", label: "Cellulare" },
+                    { value: "telefono", label: "Fisso" },
+                  ]}
+                  value={nuovi.tipoTelefono}
+                  onChange={(v) => setNuovi({ ...nuovi, tipoTelefono: v as NuoviRecapiti["tipoTelefono"] })}
+                />
+                <Checkbox
+                  label="Usa WhatsApp"
+                  checked={nuovi.whatsapp}
+                  onChange={(e) => setNuovi({ ...nuovi, whatsapp: e.currentTarget.checked })}
+                />
+              </Group>
+              {opzioniReferenti.length > 0 && (
+                <Select
+                  label="Referente"
+                  clearable
+                  placeholder="Del soggetto"
+                  data={opzioniReferenti}
+                  value={nuovi.referente_id}
+                  onChange={(v) => setNuovi({ ...nuovi, referente_id: v })}
+                />
+              )}
+              <Checkbox
+                label="Principale"
+                checked={nuovi.principale}
+                onChange={(e) => setNuovi({ ...nuovi, principale: e.currentTarget.checked })}
+              />
+              <Text size="xs" c="dimmed">
+                Basta compilare uno dei due campi.
+              </Text>
+              <Group justify="flex-end">
+                <Button type="submit" loading={salvaNuovi.isPending}>
+                  Salva
+                </Button>
+              </Group>
+            </Stack>
+          </form>
+        )}
+      </Modal>
+
+      <Modal opened={rec !== null} onClose={() => setRec(null)} title="Modifica recapito">
         {rec && (
           <form
             onSubmit={(e) => {
