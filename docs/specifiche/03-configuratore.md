@@ -1,6 +1,6 @@
 # Modulo Configuratore — Specifica
 
-> Stato: APPROVATA (06/12/2026) · Revisione 1 (percorso guidato, Allegato C): APPROVATA il 07/12/2026 · Revisioni 2-5 (Allegati D-G): APPROVATE il 07/12/2026 · Revisione 6 (Allegato H): APPROVATA il 09/12/2026 · Revisione 13 (Allegato O, schermata Dettaglio): APPROVATA il 16/12/2026 · Revisione 14 (Allegato P, listino Tomellini): APPROVATA il 16/12/2026
+> Stato: APPROVATA (06/12/2026) · Revisione 1 (percorso guidato, Allegato C): APPROVATA il 07/12/2026 · Revisioni 2-5 (Allegati D-G): APPROVATE il 07/12/2026 · Revisione 6 (Allegato H): APPROVATA il 09/12/2026 · Revisione 13 (Allegato O, schermata Dettaglio): APPROVATA il 16/12/2026 · Revisione 14 (Allegato P, listino Tomellini): APPROVATA il 16/12/2026, P.6 varianti dai gruppi APPROVATO il 16/12/2026
 > Codice modulo: `cfg` · Schema Postgres: `configuratore`
 > Regole del modulo: `backend/app/modules/configuratore/CLAUDE.md`
 > Dipende da: `core`, `anagrafiche`
@@ -1073,6 +1073,13 @@ Nuovo listino **`LIS-TOM-2026`** in vigore dal 16/12/2026, con i prezzi del file
 - Il configuratore mostra **solo gli articoli del listino Tomellini**. I prodotti creati prima (C77K, D77, PVC, legno, acciaio e tagliafuoco) restano nel database e le configurazioni già salvate si aprono e si ricalcolano come prima. Così non si archivia nulla e Preventivi e gli Agenti IA continuano a funzionare.
 - A sinistra: **Gruppo** e **Voce** come nel programma, poi ante, misure e disegno. Il numero di ante iniziale si ricava dal nome della voce ("2 ante", "fissa").
 - La descrizione è fatta come nel programma: il testo della voce, le misure e poi il testo completo di ogni variante scelta, una per riga.
+
+### P.6 Varianti aggiunte dai gruppi (16/12/2026, scelta di Mattia)
+- Nella tabella delle varianti di un articolo del listino Tomellini si vedono solo i **gruppi obbligatori** (già compilati con la scelta predefinita) e i gruppi in cui c'è già una scelta. I gruppi facoltativi vuoti non si elencano.
+- In fondo alla tabella una riga **"Selezionare..."** elenca i gruppi non ancora usati: scelto il gruppo, compare la sua riga e si sceglie l'articolo.
+- Con la **×** si toglie la riga di un gruppo facoltativo e la sua scelta. I gruppi obbligatori restano sempre.
+- I gruppi sono in **ordine alfabetico**: nel menu "Gruppo" a sinistra, nell'elenco "Selezionare..." e nelle righe della tabella.
+- Cambia solo la schermata: backend, prezzi e regole restano come in P.1-P.4.
 
 ### P.5 Come si ricarica un listino nuovo
 `python tools/importa_listino_lst.py <file .LST>` riscrive `migrations/dati/listino_tomellini_2026.json`. Per un listino nuovo si aggiunge una migrazione con un nuovo codice di listino e una nuova data; i prezzi passati non si sovrascrivono.
