@@ -67,6 +67,8 @@ export interface Prodotto {
   peso_anta_max_kg: string | null;
   documento_id: string | null;
   tipi?: string[];
+  /** Codice dell'articolo nel listino Tomellini (Allegato P); vuoto per i prodotti creati nel CRM. */
+  codice_esterno?: string | null;
 }
 
 export interface ProdottoDettaglio extends Prodotto {
@@ -118,10 +120,13 @@ export interface DettaglioPrezzo {
   listino_codice: string | null;
   superficie_mq: string;
   superficie_fatturata_mq: string;
-  voci: { descrizione: string; calcolo: string; importo: string }[];
+  /** importo_consigliato: stesso calcolo con il prezzo consigliato (Allegato P); stima: la riga ha una stima sua. */
+  voci: { descrizione: string; calcolo: string; importo: string; importo_consigliato?: string | null; stima?: boolean }[];
   prezzo_unitario: string | null;
   prezzo_totale: string | null;
   avviso: string | null;
+  prezzo_unitario_consigliato?: string | null;
+  prezzo_totale_consigliato?: string | null;
 }
 
 export interface Anteprima {

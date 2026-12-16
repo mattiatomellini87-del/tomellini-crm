@@ -7,7 +7,11 @@ Specifica 03, §4.2 e Allegato B. Tipi di riga del listino (configuratore.prezzi
 - "pezzo": importo per pezzo;
 - "tabella": prezzo per pezzo dalla tabella larghezza × altezza (la prima riga che contiene le misure);
 - "maggiorazione_importo": importo per ogni anta;
-- "maggiorazione_percentuale": percentuale sul prezzo della fornitura.
+- "maggiorazione_percentuale": percentuale sul prezzo della fornitura;
+- "formula": importo × quantità calcolata dalla formula della riga su L e H in mm (es. "(L + 300) / 1000"),
+  almeno il minimo della riga (listino Tomellini, Allegato P).
+Ogni riga può avere anche un prezzo consigliato (stima, Allegato P): si calcola allo stesso modo e dà il
+totale consigliato, che è solo un confronto. Dove manca la stima si usa il prezzo di listino.
 Una riga senza valore è il prezzo base del prodotto; con un valore vale solo se quel valore è scelto.
 Le percentuali si applicano alla fornitura, cioè a tutte le voci tranne quelle dell'opzione POSA
 (posa e rimozione non hanno maggiorazioni per finitura o ferramenta).
@@ -18,6 +22,8 @@ Tapparelle e veneziana hanno prezzi da fattura (Allegato K): niente nota "stima 
 Una riga con larghezza_da_mm vale solo se la finestra è più larga (rinforzo della tapparella in PVC, Allegato K).
 """
 
+import ast
+import operator
 from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
@@ -51,6 +57,30 @@ class RigaPrezzo:
     minimo_mq: Decimal | None = None
     minimo_ml: Decimal | None = None
     larghezza_da_mm: int | None = None
+    importo_consigliato: Decimal | None = None
+    formula_quantita: str | None = None
+    minimo_quantita: Decimal | None = None
+
+
+_OPERAZIONI = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul, ast.Div: operator.truediv}
+
+
+def quantita_da_formula(formula: str, larghezza_mm: int, altezza_mm: int) -> Decimal:
+    """Valuta una formula con solo numeri, L, H, + − × ÷ e parentesi (niente eval)."""
+    def valuta(nodo):
+        if isinstance(nodo, ast.Expression):
+            return valuta(nodo.body)
+        if isinstance(nodo, ast.BinOp) and type(nodo.op) in _OPERAZIONI:
+            return _OPERAZIONI[type(nodo.op)](valuta(nodo.left), valuta(nodo.right))
+        if isinstance(nodo, ast.UnaryOp) and isinstance(nodo.op, ast.USub):
+            return -valuta(nodo.operand)
+        if isinstance(nodo, ast.Constant) and isinstance(nodo.value, (int, float)):
+            return Decimal(str(nodo.value))
+        if isinstance(nodo, ast.Name) and nodo.id in ("L", "H"):
+            return Decimal(larghezza_mm if nodo.id == "L" else altezza_mm)
+        raise ValueError(f"Formula non ammessa: {formula}")
+
+    return valuta(ast.parse(formula, mode="eval")).quantize(Decimal("0.001"))
 
 
 @dataclass
@@ -98,6 +128,8 @@ def calcola(
     voci: list[VocePrezzo] = []
     per_valore: dict[Any, Decimal] = {}
     fornitura = Decimal(0)
+    fornitura_consigliata = Decimal(0)
+    con_stime = any(r.importo_consigliato is not None for r in applicabili)
     avviso = None
 
     def nome(r: RigaPrezzo) -> str:
@@ -106,15 +138,23 @@ def calcola(
         s = scelti[r.valore_id]
         return f"{s.opzione_nome}: {s.valore_nome}"
 
-    def aggiungi(r: RigaPrezzo, calcolo: str, importo: Decimal):
-        nonlocal fornitura
-        importo = euro(importo)
-        voci.append(VocePrezzo(descrizione=nome(r), calcolo=calcolo, importo=importo))
+    def aggiungi(r: RigaPrezzo, calcolo: str, quantita_riga: Decimal, base_consigliata: Decimal | None = None):
+        """quantita_riga moltiplica l'importo della riga (per le percentuali: la base in euro / 100)."""
+        nonlocal fornitura, fornitura_consigliata
+        importo = euro(r.importo * quantita_riga)
+        unitario_cons = r.importo if r.importo_consigliato is None else r.importo_consigliato
+        consigliato = euro(unitario_cons * (quantita_riga if base_consigliata is None else base_consigliata))
+        voci.append(VocePrezzo(
+            descrizione=nome(r), calcolo=calcolo, importo=importo,
+            importo_consigliato=consigliato if con_stime else None,
+            stima=r.importo_consigliato is not None,
+        ))
         if r.valore_id is not None:
             per_valore[r.valore_id] = per_valore.get(r.valore_id, Decimal(0)) + importo
         servizio = r.valore_id is not None and scelti[r.valore_id].opzione_codice == OPZIONE_SERVIZI
         if not servizio and not complemento(r):
             fornitura += importo
+            fornitura_consigliata += consigliato
 
     tabelle: dict[Any, list[RigaPrezzo]] = {}
     for r in applicabili:
@@ -126,18 +166,21 @@ def calcola(
             if scelti[r.valore_id].opzione_codice not in SENZA_NOTA:
                 note.append(NOTA_COMPLEMENTI)
             nota = f" ({', '.join(note)})" if note else ""
-            aggiungi(r, f"{_num(r.importo)} €/m² × {_num(mq)} m²{nota}", r.importo * mq)
+            aggiungi(r, f"{_num(r.importo)} €/m² × {_num(mq)} m²{nota}", mq)
         elif r.tipo == "mq":
-            aggiungi(r, f"{_num(r.importo)} €/m² × {_num(fatturata)} m²", r.importo * fatturata)
+            aggiungi(r, f"{_num(r.importo)} €/m² × {_num(fatturata)} m²", fatturata)
         elif r.tipo == "ml":
-            aggiungi(r, f"{_num(r.importo)} €/m × {_num(perimetro)} m", r.importo * perimetro)
+            aggiungi(r, f"{_num(r.importo)} €/m × {_num(perimetro)} m", perimetro)
         elif r.tipo == "ml_larghezza":
             metri = max((Decimal(larghezza_mm) / 1000).quantize(Decimal("0.001")), r.minimo_ml or Decimal(0))
-            aggiungi(r, f"{_num(r.importo)} €/m × {_num(metri)} m", r.importo * metri)
+            aggiungi(r, f"{_num(r.importo)} €/m × {_num(metri)} m", metri)
         elif r.tipo == "pezzo":
-            aggiungi(r, f"{_num(r.importo)} € a pezzo", r.importo)
+            aggiungi(r, f"{_num(r.importo)} € a pezzo", Decimal(1))
         elif r.tipo == "maggiorazione_importo":
-            aggiungi(r, f"{_num(r.importo)} € × {numero_ante} ante", r.importo * numero_ante)
+            aggiungi(r, f"{_num(r.importo)} € × {numero_ante} ante", Decimal(numero_ante))
+        elif r.tipo == "formula" and r.formula_quantita:
+            q = max(quantita_da_formula(r.formula_quantita, larghezza_mm, altezza_mm), r.minimo_quantita or Decimal(0))
+            aggiungi(r, f"{_num(r.importo)} € × {_num(q)} ({r.formula_quantita}, L e H in mm)", q)
         elif r.tipo == "tabella":
             tabelle.setdefault(r.valore_id, []).append(r)
     for righe_tabella in tabelle.values():
@@ -149,14 +192,16 @@ def calcola(
             avviso = "Misure oltre la tabella prezzi del listino: prezzo da definire con l'ufficio"
             continue
         r = min(adatte, key=lambda x: (x.larghezza_fino_mm, x.altezza_fino_mm))
-        aggiungi(r, f"tabella fino a {r.larghezza_fino_mm} × {r.altezza_fino_mm} mm", r.importo)
+        aggiungi(r, f"tabella fino a {r.larghezza_fino_mm} × {r.altezza_fino_mm} mm", Decimal(1))
 
-    base_percentuali = fornitura
+    base_percentuali, base_consigliata = fornitura, fornitura_consigliata
     for r in applicabili:
         if r.tipo == "maggiorazione_percentuale":
-            aggiungi(r, f"{_num(r.importo)}% di {_num(euro(base_percentuali))} €", base_percentuali * r.importo / 100)
+            aggiungi(r, f"{_num(r.importo)}% di {_num(euro(base_percentuali))} €", base_percentuali / 100,
+                     base_consigliata / 100)
 
     unitario = euro(sum((v.importo for v in voci), Decimal(0)))
+    unitario_consigliato = euro(sum((v.importo_consigliato for v in voci), Decimal(0))) if con_stime else None
     dettaglio = DettaglioPrezzo(
         listino_id=listino_id,
         listino_codice=listino_codice,
@@ -166,6 +211,8 @@ def calcola(
         prezzo_unitario=unitario,
         prezzo_totale=euro(unitario * quantita),
         avviso=avviso,
+        prezzo_unitario_consigliato=unitario_consigliato,
+        prezzo_totale_consigliato=euro(unitario_consigliato * quantita) if unitario_consigliato is not None else None,
     )
     return dettaglio, per_valore
 
@@ -189,6 +236,7 @@ def testo_maggiorazione(righe: list[RigaPrezzo]) -> str | None:
             "pezzo": " € a pezzo",
             "maggiorazione_importo": " € ad anta",
             "maggiorazione_percentuale": "%",
+            "formula": " € a unità (quantità dalle misure)",
         }.get(r.tipo)
         if unita is not None:
             oltre = f" oltre {r.larghezza_da_mm:,} mm di larghezza".replace(",", ".") if r.larghezza_da_mm else ""

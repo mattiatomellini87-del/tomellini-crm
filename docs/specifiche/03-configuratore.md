@@ -1,6 +1,6 @@
 # Modulo Configuratore — Specifica
 
-> Stato: APPROVATA (06/12/2026) · Revisione 1 (percorso guidato, Allegato C): APPROVATA il 07/12/2026 · Revisioni 2-5 (Allegati D-G): APPROVATE il 07/12/2026 · Revisione 6 (Allegato H): APPROVATA il 09/12/2026 · Revisione 13 (Allegato O, schermata Dettaglio): APPROVATA il 16/12/2026
+> Stato: APPROVATA (06/12/2026) · Revisione 1 (percorso guidato, Allegato C): APPROVATA il 07/12/2026 · Revisioni 2-5 (Allegati D-G): APPROVATE il 07/12/2026 · Revisione 6 (Allegato H): APPROVATA il 09/12/2026 · Revisione 13 (Allegato O, schermata Dettaglio): APPROVATA il 16/12/2026 · Revisione 14 (Allegato P, listino Tomellini): APPROVATA il 16/12/2026
 > Codice modulo: `cfg` · Schema Postgres: `configuratore`
 > Regole del modulo: `backend/app/modules/configuratore/CLAUDE.md`
 > Dipende da: `core`, `anagrafiche`
@@ -1037,3 +1037,42 @@ Il configuratore diventa il **calcolo del prezzo di un articolo**: la schermata 
 - Indirizzi, elenco delle configurazioni, Catalogo, aggancio con Preventivi (`?ritorno=` e `configurazione=`), versioni, sola lettura delle configurazioni in uso con "Nuova versione", validazione dei fuori standard solo Amministratore.
 - Quantità e sconto della riga restano nel preventivo.
 - Il **Riepilogo** delle posizioni (elenco degli articoli con disegno, descrizione e totali) appartiene al modulo Preventivi ed è lavoro della chat Preventivi.
+
+## Allegato P — Listino Tomellini dal programma preventivi (Revisione 14)
+
+> Stato: **APPROVATA** (16/12/2026). Mattia ha scritto: "carica gruppi e articoli, ma tieni due prezzi, uno consigliato da te da vari prezzari regionali e ricerche sul web e uno il nostro". Poi ha risposto alle domande: "1 si confermo 2 carica anche quelli 3 carica solo i prezzi del listino e fai una tua stima", e infine "ok procedi".
+> Fonte: il file `listino tom.LST`, cioè l'esportazione del listino "TOMELLINI NEW" dal programma preventivi in uso oggi. È un archivio ZIP con dentro file XML; una copia sta nella cartella configuratore dei file del progetto. Il file originale non si modifica.
+> Si aggiungono soltanto colonne e dati. Nessuna tabella nuova: il registro non cambia.
+
+### P.1 Cosa si carica
+- **Gruppi → categorie.** I 29 gruppi che contengono articoli vendibili da soli diventano categorie con codice `TOM_…`. Nello schermo compaiono come "Gruppo".
+- **Articoli → prodotti.** Sono 350 prodotti con codice `TOM-…`, tutti quelli che nel programma si possono usare come voce. Restano fuori profili e finiture, che sono solo varianti. Il codice originale va in `cfg_prd_codice_esterno`, la descrizione completa in `cfg_prd_descrizione`, l'unità di misura (m², pz, m) e i limiti di misura dove il file li dà.
+- **Gruppi di varianti → opzioni.** Ogni prodotto riceve un'opzione per ogni gruppo collegato nel programma (`LnkListiniGruppi`, solo listino Tomellini). Gli articoli del gruppo diventano i valori, con il loro codice in `cfg_val_codice_esterno` e la descrizione completa. Un gruppo segnato obbligatorio nel programma è obbligatorio anche qui, e i gruppi a scelta multipla restano a scelta multipla.
+- **Variante proposta all'apertura** (solo nei gruppi obbligatori): l'articolo standard del programma, cioè profilo C77K, Veka SoftLine 76, legno lamellare abete, Secco EBE 85, AluK T34, vetro 3+3/3+3 BE e RAL 9010. Se il prodotto non lo ammette si usa il primo articolo ammesso.
+- **Incompatibilità.** Le 239 coppie del programma diventano regole che **bloccano** il salvataggio: tra il prodotto e una variante, oppure tra due varianti scelte insieme.
+- **Si caricano anche gli articoli con "TEST" nel codice** (scelta di Mattia).
+- **Non si caricano per ora**: 42 prezzi legati a una "specifica" (per esempio il tessuto di una tenda; per questi articoli vale il prezzo base), gli schemi di apertura, la distinta base e le immagini.
+
+### P.2 Prezzo Tomellini
+Nuovo listino **`LIS-TOM-2026`** in vigore dal 16/12/2026, con i prezzi del file:
+- prezzo €/m² con il minimo fatturato dell'articolo. Una variante con "minimo dall'articolo" usa il minimo della voce: per esempio una finestra 1 anta ha 1,5 m² minimi e il profilo C77K costa 550 €/m² × 1,5 m², come nel programma;
+- prezzo a pezzo;
+- **quantità da formula**: per formule diverse da L × H il prezzo si moltiplica per la quantità calcolata come nel programma. Esempi: tapparella L × (H + 150) / 1.000.000 m², cassonetto (L + 300) / 1.000 m, bancale L / 1.000 m. Nuovo tipo di riga `formula`, con le colonne `cfg_prz_formula_quantita` (L e H in mm) e `cfg_prz_minimo_quantita`. La formula si calcola in modo sicuro: sono ammessi solo numeri, L, H, + − × ÷ e parentesi;
+- **tabelle larghezza × altezza** (monoblocchi, portoni, tende e inglesine) con le colonne `cfg_prz_larghezza_fino_mm` e `cfg_prz_altezza_fino_mm`, che esistono già;
+- un articolo senza prezzo nel file vale 0, cioè è compreso.
+
+**Al preventivo passa sempre il prezzo Tomellini** (Mattia, 16/12/2026).
+
+### P.3 Prezzo consigliato
+- Colonne `cfg_prz_importo_consigliato` e `cfg_prz_fonte_consigliato`: la stima e da dove viene (prezzario regionale, fattura, sito, data).
+- Il calcolo usa le stesse quantità del prezzo Tomellini. Se una riga non ha stima, nel totale consigliato entra il prezzo Tomellini. Nella schermata ogni riga è segnata come "stima" oppure "= listino".
+- La schermata mostra il prezzo Tomellini e il prezzo consigliato uno accanto all'altro, con la differenza in percentuale. Il consigliato serve **solo come confronto**.
+- **Prima tornata**: 24 articoli principali (profili C77K, D77, Veka 76, legno, Secco EBE 85, T34 e Okumè; i vetri Leali; tapparelle Seraplastic; zanzariere Neoscenica; cassonetto in legno; maniglia NOVAE; bicolore e anodizzato). Le stime vengono dai prezzi già nel CRM, cioè prezzari regionali 2026, fatture e listini AluK (listino `LIS-2027-06`), togliendo il vetro base dove il CRM lo comprendeva. Gli altri articoli si stimano in tornate successive per gruppi, e ogni tornata è un aggiornamento del file `migrations/dati/stime_consigliate.csv`.
+
+### P.4 Cosa vede l'utente
+- Il configuratore mostra **solo gli articoli del listino Tomellini**. I prodotti creati prima (C77K, D77, PVC, legno, acciaio e tagliafuoco) restano nel database e le configurazioni già salvate si aprono e si ricalcolano come prima. Così non si archivia nulla e Preventivi e gli Agenti IA continuano a funzionare.
+- A sinistra: **Gruppo** e **Voce** come nel programma, poi ante, misure e disegno. Il numero di ante iniziale si ricava dal nome della voce ("2 ante", "fissa").
+- La descrizione è fatta come nel programma: il testo della voce, le misure e poi il testo completo di ogni variante scelta, una per riga.
+
+### P.5 Come si ricarica un listino nuovo
+`python tools/importa_listino_lst.py <file .LST>` riscrive `migrations/dati/listino_tomellini_2026.json`. Per un listino nuovo si aggiunge una migrazione con un nuovo codice di listino e una nuova data; i prezzi passati non si sovrascrivono.
