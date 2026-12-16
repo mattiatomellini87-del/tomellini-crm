@@ -60,9 +60,14 @@ def test_r8_bicolore_chiede_colore_esterno(sessione, dati):
     assert not ok.bloccante
 
 
+def _catalogo_crm(sessione):
+    """Prodotti del catalogo del CRM; quelli del listino Tomellini (Allegato P) hanno le loro varianti."""
+    return [p for p in service.elenca_prodotti(sessione) if not p.codice_esterno]
+
+
 def test_spessore_vetro_archiviato(sessione, dati):
     # Mattia 14/12/2026: lo spessore del vetro non si chiede più; le regole R5 e R9 sono archiviate.
-    for prodotto in service.elenca_prodotti(sessione):
+    for prodotto in _catalogo_crm(sessione):
         opzioni = {o.codice for o in service.get_prodotto(sessione, prodotto.id).opzioni}
         assert "SPESSORE_VETRO" not in opzioni
     esito = service.valida_configurazione(sessione, dati(scelte={"VETRO": ["TRIPLO"]}))
@@ -72,7 +77,7 @@ def test_spessore_vetro_archiviato(sessione, dati):
 
 def test_posa_predefinita_con_rimozione(sessione):
     # Mattia 14/12/2026: di base fornitura, posa e rimozione; le altre scelte restano.
-    for prodotto in service.elenca_prodotti(sessione):
+    for prodotto in _catalogo_crm(sessione):
         opzioni = {o.codice: o for o in service.get_prodotto(sessione, prodotto.id).opzioni}
         posa = opzioni["POSA"]
         predefinito = next(v for v in posa.valori if v.id == posa.predefinito_id)

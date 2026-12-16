@@ -114,6 +114,7 @@ def _info_prodotto(p: Prodotto) -> ProdottoInfo:
         altezza_min_mm=p.cfg_prd_altezza_min_mm,
         altezza_max_mm=p.cfg_prd_altezza_max_mm,
         tipi=list(p.cfg_prd_tipi or []),
+        codice_esterno=p.cfg_prd_codice_esterno,
         peso_anta_max_kg=p.cfg_prd_peso_anta_max_kg,
         documento_id=p.cfg_prd_cor_doc_id,
     )
@@ -141,7 +142,7 @@ def _maggiorazioni(sessione: Session, cfg_prd_id: uuid.UUID) -> dict[uuid.UUID, 
         if r.cfg_prz_cfg_val_id is not None:
             per_valore.setdefault(r.cfg_prz_cfg_val_id, []).append(
                 prezzi.RigaPrezzo(valore_id=r.cfg_prz_cfg_val_id, tipo=r.cfg_prz_tipo, importo=r.cfg_prz_importo,
-                                  larghezza_da_mm=r.cfg_prz_larghezza_da_mm)
+                                  larghezza_da_mm=r.cfg_prz_larghezza_da_mm, formula_quantita=r.cfg_prz_formula_quantita)
             )
     # Le righe che valgono solo oltre una larghezza (rinforzo) vanno in fondo al testo.
     testi = {
@@ -334,8 +335,15 @@ class _Lavoro:
             )
             for o in opzioni
         }
+        # Testo completo di ogni variante, per la descrizione degli articoli del listino Tomellini (Allegato P).
+        codici_opzione = {o.cfg_opz_id: o.cfg_opz_codice for o in opzioni}
+        self.testi_valori = {
+            (codici_opzione[v.cfg_val_cfg_opz_id], v.cfg_val_codice): v.cfg_val_descrizione or v.cfg_val_nome for v in valori
+        }
         self.ante, problemi_ante = _ante_risolte(dati)
         scelte = _scelte_dalle_ante(_senza_archiviate(sessione, p.cfg_prd_id, dati.scelte), self.ante)
+        # Gli articoli del listino Tomellini (Allegato P) non hanno TIPOLOGIA e APERTURA: le ante bastano.
+        scelte = [x for x in scelte if x.opzione in self.catalogo or x.opzione not in ("TIPOLOGIA", "APERTURA")]
         if _tutto_fisso(self.ante, scelte):
             # Un fisso non ha parti apribili né complementi (Mattia, 14/12/2026): non si chiedono e non si pagano.
             scelte = [
@@ -472,6 +480,8 @@ class _Lavoro:
                     larghezza_fino_mm=r.cfg_prz_larghezza_fino_mm, altezza_fino_mm=r.cfg_prz_altezza_fino_mm,
                     minimo_mq=r.cfg_prz_minimo_mq, minimo_ml=r.cfg_prz_minimo_ml,
                     larghezza_da_mm=r.cfg_prz_larghezza_da_mm,
+                    importo_consigliato=r.cfg_prz_importo_consigliato,
+                    formula_quantita=r.cfg_prz_formula_quantita, minimo_quantita=r.cfg_prz_minimo_quantita,
                 )
                 for r in repository.prezzi(self._sessione, self.listino.cfg_lis_id, self.prodotto.cfg_prd_id)
             ]
@@ -508,6 +518,13 @@ class _Lavoro:
 
     def descrizione(self) -> str:
         p, d = self.prodotto, self.dati
+        if p.cfg_prd_codice_esterno:
+            # Articolo del listino Tomellini: come nel programma preventivi, il testo dell'articolo e poi
+            # il testo completo di ogni variante scelta, una per riga (Allegato P).
+            righe = [p.cfg_prd_descrizione or p.cfg_prd_nome, f"Misure mm {d.larghezza_mm} x {d.altezza_mm}"]
+            for opzione, cod, testo in self.righe_scelte():
+                righe.append(self.testi_valori.get((opzione.codice, cod), testo) if cod else f"{opzione.nome}: {testo}")
+            return "\n".join(r for r in righe if r)
         parti: dict[str, list[str]] = {}
         for opzione, cod, testo in self.righe_scelte():
             if opzione.codice in prezzi.OPZIONI_COMPLEMENTI and cod in ("NESSUNA", "NESSUNO"):

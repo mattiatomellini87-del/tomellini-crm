@@ -121,6 +121,7 @@ class ProdottoInfo(BaseModel):
     peso_anta_max_kg: Decimal | None
     documento_id: uuid.UUID | None
     tipi: list[str] = []  # tipi di serramento: FINESTRA, PORTAFINESTRA, PORTA, FISSO (Allegato J)
+    codice_esterno: str | None = None  # codice nel programma preventivi Tomellini (Allegato P)
 
 
 class ProdottoDettaglio(ProdottoInfo):
@@ -200,6 +201,9 @@ class VocePrezzo(BaseModel):
     descrizione: str
     calcolo: str
     importo: Decimal
+    # Allegato P: stesso calcolo con il prezzo consigliato (dove manca la stima, il prezzo di listino).
+    importo_consigliato: Decimal | None = None
+    stima: bool = False  # vero se la riga ha un prezzo consigliato suo
 
 
 class DettaglioPrezzo(BaseModel):
@@ -211,6 +215,9 @@ class DettaglioPrezzo(BaseModel):
     prezzo_unitario: Decimal | None
     prezzo_totale: Decimal | None
     avviso: str | None = None
+    # Allegato P: totale con i prezzi consigliati, solo confronto (al preventivo passa il prezzo di listino).
+    prezzo_unitario_consigliato: Decimal | None = None
+    prezzo_totale_consigliato: Decimal | None = None
 
 
 class AnteprimaConfigurazione(BaseModel):

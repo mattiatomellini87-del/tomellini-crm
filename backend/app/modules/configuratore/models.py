@@ -89,6 +89,8 @@ class Prodotto(Base):
     cfg_prd_cor_doc_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
     cfg_prd_stato: Mapped[str] = mapped_column(Text, nullable=False)
     cfg_prd_tipi: Mapped[list[str] | None] = mapped_column(ARRAY(Text))  # FINESTRA, PORTAFINESTRA, PORTA, FISSO
+    # Codice dell'articolo nel programma preventivi di Tomellini (Allegato P), per ricaricare il listino.
+    cfg_prd_codice_esterno: Mapped[str | None] = mapped_column(Text)
     cfg_prd_creato_il: Mapped[datetime] = _creato_il()
     cfg_prd_modificato_il: Mapped[datetime] = _modificato_il()
     cfg_prd_creato_da: Mapped[uuid.UUID | None] = _utente()
@@ -132,6 +134,7 @@ class Valore(Base):
     cfg_val_stato: Mapped[str] = mapped_column(Text, nullable=False)
     cfg_val_colore_hex: Mapped[str | None] = mapped_column(Text)
     cfg_val_descrizione: Mapped[str | None] = mapped_column(Text)
+    cfg_val_codice_esterno: Mapped[str | None] = mapped_column(Text)  # Allegato P
     cfg_val_creato_il: Mapped[datetime] = _creato_il()
     cfg_val_modificato_il: Mapped[datetime] = _modificato_il()
     cfg_val_creato_da: Mapped[uuid.UUID | None] = _utente()
@@ -229,6 +232,11 @@ class Prezzo(Base):
     cfg_prz_minimo_mq: Mapped[Decimal | None] = mapped_column(Numeric(8, 3))
     cfg_prz_minimo_ml: Mapped[Decimal | None] = mapped_column(Numeric(10, 3))
     cfg_prz_larghezza_da_mm: Mapped[int | None] = mapped_column(Integer)
+    # Allegato P: prezzo consigliato (stima da prezzari e web) con la fonte; quantità da formula (L, H in mm).
+    cfg_prz_importo_consigliato: Mapped[Decimal | None] = mapped_column(IMPORTO)
+    cfg_prz_fonte_consigliato: Mapped[str | None] = mapped_column(Text)
+    cfg_prz_formula_quantita: Mapped[str | None] = mapped_column(Text)
+    cfg_prz_minimo_quantita: Mapped[Decimal | None] = mapped_column(QUANTITA)
     cfg_prz_creato_il: Mapped[datetime] = _creato_il()
     cfg_prz_modificato_il: Mapped[datetime] = _modificato_il()
     cfg_prz_creato_da: Mapped[uuid.UUID | None] = _utente()

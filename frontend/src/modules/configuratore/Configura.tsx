@@ -226,7 +226,15 @@ const TIPI = [
   { value: "FISSO", label: "Fisso" },
 ];
 const TIPI_BASE = ["FINESTRA", "PORTAFINESTRA", "FISSO"];
-const tipiDi = (p: Prodotto) => (p.tipi?.length ? p.tipi : TIPI_BASE);
+// Gli articoli del listino Tomellini (Allegato P) non hanno tipi: si sceglie direttamente la voce.
+const tipiDi = (p: Prodotto) => (p.tipi?.length ? p.tipi : p.codice_esterno ? [] : TIPI_BASE);
+
+/** Ante di un articolo del listino Tomellini dal suo nome: "2 ante" → 2, "fissa" → fissa. */
+function anteDaNome(nome: string): Anta[] {
+  const n = Number(/(\d)\s*ant[ae]\b/i.exec(nome)?.[1] ?? 0);
+  if (!n && /\bfiss[oa]\b/i.test(nome)) return anteDaTipologia("FISSO", undefined);
+  return anteDaTipologia(`ANTE_${n || 1}`, "BATTENTE");
+}
 
 /** Tipo di una configurazione già salvata, dalle sue scelte. */
 function tipoDa(p: Prodotto, s: Scelte): string {
@@ -557,7 +565,7 @@ function RigaVariante({
 }) {
   return (
     <Table.Tr>
-      <Table.Td pl={rientrata ? "xl" : undefined} style={{ whiteSpace: "nowrap", verticalAlign: "middle" }}>
+      <Table.Td pl={rientrata ? "xl" : undefined} style={{ verticalAlign: "middle" }}>
         <Text size="sm" fw={rientrata ? 400 : 500} title={aiuto ?? undefined}>
           {rientrata && "↳ "}
           {nome}
@@ -569,8 +577,8 @@ function RigaVariante({
           )}
         </Text>
       </Table.Td>
-      <Table.Td miw={220}>{children}</Table.Td>
-      <Table.Td ta="right" style={{ whiteSpace: "nowrap" }}>
+      <Table.Td>{children}</Table.Td>
+      <Table.Td ta="right">
         <Maggiorazione testo={maggiorazione} />
       </Table.Td>
     </Table.Tr>
@@ -602,7 +610,11 @@ export function Configura() {
     queryFn: () => leggiConfigurazione(id!),
     enabled: !!id,
   });
-  const { data: prodotti = [] } = useQuery({ queryKey: ["configuratore", "prodotti"], queryFn: elencoProdotti });
+  const { data: tuttiProdotti = [] } = useQuery({ queryKey: ["configuratore", "prodotti"], queryFn: elencoProdotti });
+  // Con il listino Tomellini caricato si vedono solo i suoi articoli (Allegato P); una configurazione salvata
+  // con un prodotto di prima si apre lo stesso.
+  const listinoTomellini = tuttiProdotti.some((p) => p.codice_esterno);
+  const prodotti = listinoTomellini ? tuttiProdotti.filter((p) => p.codice_esterno || p.id === salvata?.prodotto_id) : tuttiProdotti;
   const { data: categorie = [] } = useQuery({ queryKey: ["configuratore", "categorie"], queryFn: elencoCategorie });
 
   const [prodottoId, setProdottoId] = useState<string | null>(null);
@@ -647,7 +659,8 @@ export function Configura() {
       setStessoColore(!est || est === s.scelte.COLORE_INTERNO?.[0]);
     } else {
       const s = sceltePredefinite(prodotto);
-      const t = conTipo(tipo, s, anteDaTipologia(s.TIPOLOGIA?.[0], s.APERTURA?.[0]), prodotto);
+      const anteIniziali = prodotto.codice_esterno ? anteDaNome(prodotto.nome) : anteDaTipologia(s.TIPOLOGIA?.[0], s.APERTURA?.[0]);
+      const t = conTipo(tipo, s, anteIniziali, prodotto);
       setScelte(t.scelte);
       setTesti({});
       setAnte(t.ante);
@@ -734,6 +747,8 @@ export function Configura() {
   })();
   const DA_APERTURA: Record<string, AperturaAnta> = { BATTENTE: "battente", ANTA_RIBALTA: "anta_ribalta", VASISTAS: "ribalta", NESSUNA: "fissa" };
   const prodottoScelto = prodotti.find((p) => p.id === idProdotto);
+  // Gruppo senza tipi (listino Tomellini): si sceglie subito la voce.
+  const conTipi = !materialeScelto || prodottiDelMateriale.some((p) => tipiDi(p).length > 0);
   const tipoScelto = tipo ?? (prodottoScelto && tipiDi(prodottoScelto).length === 1 ? tipiDi(prodottoScelto)[0] : null);
   // Un fisso ha solo ante fisse.
   const apertureAmmesse: AperturaAnta[] =
@@ -828,6 +843,12 @@ export function Configura() {
     </Table.Tr>
   );
   const indietro = ritorno ?? "/configuratore";
+  // Prezzo consigliato accanto a quello di listino (Allegato P).
+  const conStime = !!prezzo?.prezzo_totale_consigliato;
+  const differenza = (() => {
+    const l = numero(prezzo?.prezzo_totale), c = numero(prezzo?.prezzo_totale_consigliato);
+    return l && c !== null ? ((c - l) / l) * 100 : null;
+  })();
 
   return (
     <>
@@ -871,8 +892,9 @@ export function Configura() {
             <Stack gap="xs">
               <Select
                 size="xs"
-                label="Materiale"
-                data={materiali.map((c) => ({ value: c.id, label: nomeMateriale(c.nome) }))}
+                label={listinoTomellini ? "Gruppo" : "Materiale"}
+                searchable
+                data={materiali.map((c) => ({ value: c.id, label: listinoTomellini ? c.nome : nomeMateriale(c.nome) }))}
                 value={materialeScelto}
                 disabled={!!salvata}
                 allowDeselect={false}
@@ -883,6 +905,22 @@ export function Configura() {
                   setPronto(false);
                 }}
               />
+              {!conTipi && (
+                <Select
+                  size="xs"
+                  label="Voce"
+                  searchable
+                  data={prodottiDelMateriale.map((p) => ({ value: p.id, label: p.nome }))}
+                  value={idProdotto}
+                  disabled={!!salvata || !materialeScelto}
+                  allowDeselect={false}
+                  onChange={(v) => {
+                    setPronto(false);
+                    setProdottoId(v);
+                  }}
+                />
+              )}
+              {conTipi && (
               <Group grow align="flex-start" gap="xs">
                 <Select
                   size="xs"
@@ -906,6 +944,7 @@ export function Configura() {
                   }}
                 />
               </Group>
+              )}
               {prodotto && (
                 <Text size="xs" c="dimmed">
                   {[prodotto.sistema && `Sistema ${prodotto.sistema}`, prodotto.altezza_max_mm && `altezza fino a ${mm(prodotto.altezza_max_mm)} mm`, prodotto.peso_anta_max_kg && `anta fino a ${Number(prodotto.peso_anta_max_kg)} kg`]
@@ -1060,12 +1099,12 @@ export function Configura() {
             {prodotto && pronto && (
               <Card withBorder p={0}>
                 <Table.ScrollContainer minWidth={520}>
-                  <Table verticalSpacing={4} striped={false} withRowBorders>
+                  <Table verticalSpacing={4} striped={false} withRowBorders layout="fixed">
                     <Table.Thead bg="gray.0">
                       <Table.Tr>
                         <Table.Th w="28%">Variante</Table.Th>
                         <Table.Th>Scelta</Table.Th>
-                        <Table.Th ta="right" w="20%">
+                        <Table.Th ta="right" w="22%">
                           Maggiorazione
                         </Table.Th>
                       </Table.Tr>
@@ -1092,7 +1131,7 @@ export function Configura() {
                         </RigaVariante>
                       ))}
                       {righe("apertura")}
-                      {sezione("Colori")}
+                      {(finitura || opzioni.get("COLORE_INTERNO") || opzioniDelPasso("colori").length > 0) && sezione("Colori")}
                       {finitura && (
                         <RigaVariante
                           nome="Finitura"
@@ -1111,6 +1150,7 @@ export function Configura() {
                           />
                         </RigaVariante>
                       )}
+                      {opzioni.get("COLORE_INTERNO") && (
                       <RigaVariante nome="Stesso colore dentro e fuori" maggiorazione={!stessoColore ? bicoloreMaggiorazione : null}>
                         <Switch
                           size="sm"
@@ -1121,6 +1161,7 @@ export function Configura() {
                           onChange={(e) => setStessoColore(e.currentTarget.checked)}
                         />
                       </RigaVariante>
+                      )}
                       {opzioni.get("COLORE_INTERNO") && (
                         <RigaVariante nome={stessoColore ? "Colore" : "Colore interno"} obbligatoria={opzioni.get("COLORE_INTERNO")!.obbligatoria} maggiorazione={maggiorazioneDi(opzioni.get("COLORE_INTERNO")!, scelte)}>
                           <SceltaVariante opzione={opzioni.get("COLORE_INTERNO")!} scelte={scelte} testi={testi} setScelte={setScelte} setTesti={setTesti} disabilitato={disabilitato} />
@@ -1157,12 +1198,22 @@ export function Configura() {
                 <Card withBorder h="100%">
                   <Group justify="space-between" mb={4}>
                     <Text fw={600} size="sm">
-                      Prezzo di listino
+                      Prezzo
                     </Text>
                     {calcolando && <Loader size="xs" />}
                   </Group>
                   {prezzo?.prezzo_totale ? (
+                    <>
                     <Table fz="xs" verticalSpacing={3}>
+                      {conStime && (
+                        <Table.Thead>
+                          <Table.Tr>
+                            <Table.Th>Voce</Table.Th>
+                            <Table.Th ta="right">Listino Tomellini</Table.Th>
+                            <Table.Th ta="right">Consigliato</Table.Th>
+                          </Table.Tr>
+                        </Table.Thead>
+                      )}
                       <Table.Tbody>
                         {prezzo.voci.map((v, i) => (
                           <Table.Tr key={i}>
@@ -1175,6 +1226,19 @@ export function Configura() {
                             <Table.Td ta="right" style={{ whiteSpace: "nowrap" }}>
                               {euro(v.importo)}
                             </Table.Td>
+                            {conStime && (
+                              <Table.Td ta="right" style={{ whiteSpace: "nowrap" }}>
+                                {v.stima ? (
+                                  <Text span size="xs" c="blue.7" fw={600}>
+                                    {euro(v.importo_consigliato)}
+                                  </Text>
+                                ) : (
+                                  <Text span size="xs" c="dimmed" title="Nessuna stima: si usa il prezzo di listino">
+                                    = listino
+                                  </Text>
+                                )}
+                              </Table.Td>
+                            )}
                           </Table.Tr>
                         ))}
                       </Table.Tbody>
@@ -1193,9 +1257,29 @@ export function Configura() {
                               {euro(prezzo.prezzo_totale)}
                             </Text>
                           </Table.Td>
+                          {conStime && (
+                            <Table.Td ta="right">
+                              <Text size="md" fw={700} c="blue.7" style={{ whiteSpace: "nowrap" }}>
+                                {euro(prezzo.prezzo_totale_consigliato)}
+                              </Text>
+                              {differenza !== null && (
+                                <Text size="xs" c={differenza > 0 ? "orange.7" : "teal.7"}>
+                                  {differenza > 0 ? "+" : ""}
+                                  {differenza.toLocaleString("it-IT", { maximumFractionDigits: 1 })}% sul listino
+                                </Text>
+                              )}
+                            </Table.Td>
+                          )}
                         </Table.Tr>
                       </Table.Tfoot>
                     </Table>
+                    {conStime && (
+                      <Text size="xs" c="dimmed" mt={6}>
+                        Il prezzo consigliato è una stima da prezzari regionali, fatture e ricerche sul web, solo per confronto: al
+                        preventivo va il prezzo del listino Tomellini.
+                      </Text>
+                    )}
+                    </>
                   ) : (
                     <Text c="dimmed" size="sm">
                       {prezzo?.avviso ?? "Il prezzo compare appena le scelte sono complete."}

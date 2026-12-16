@@ -1,0 +1,25 @@
+codice_articolo;importo;fonte
+C77K TEST;590;Stima CRM: listino LIS-2027-06 AluK C77K (prezzari Lombardia ed Emilia-Romagna 2026, media 1-2 ante) meno vetro base 104 €/m²
+C77K FISSO TEST;350;Stima CRM: listino LIS-2027-06 C77K fisso (prezzari Lombardia ed Emilia-Romagna 2026) meno vetro base 104 €/m²
+D77 TEST;645;Stima CRM: listino LIS-2027-06 porta AluK D77 (listino AluK -38% profili) meno vetro base 104 €/m²
+VEKA SOFTLINE 76 MD;420;Stima CRM: listino LIS-2027-06 PVC VEKA 76 (prezzari regionali 2026, media 1-2 ante) meno vetro base 104 €/m²
+VEKA SOFTLINE 76 FIS;253;Stima CRM: listino LIS-2027-06 PVC VEKA 76 fisso meno vetro base 104 €/m²
+LAMELLARE  HEMLOCK;565;Stima CRM: listino LIS-2027-06 legno lamellare (prezzari regionali 2026, media 1-2 ante) meno vetro base 104 €/m²
+LAMELL ABETE;565;Stima CRM: listino LIS-2027-06 legno lamellare (prezzari regionali 2026, media 1-2 ante) meno vetro base 104 €/m²
+LA ABETE FISS;337;Stima CRM: listino LIS-2027-06 legno fisso meno vetro base 104 €/m²
+SECCO EBE 85;1130;Stima CRM: listino LIS-2027-06 Secco EBE 85 (prezzo indicato da Mattia 07/12, media 1-2 ante) meno vetro base 104 €/m²
+SECCO EBE 85 FIS;685;Stima CRM: listino LIS-2027-06 Secco EBE 85 fisso meno vetro base 104 €/m²
+VETRO 33 NOR CC TEST;104;Fatture Leali Vetri 2026: 3+3/argon/3+3 BE 65,70 €/m² × 1,584
+VETRO 33 C 33 ANTIRU;122;Fatture Leali Vetri 2026: acustico Silence 3+3/3+3 (vetro base + 18 €/m²)
+VETRO 55-C-33;153;Fatture Leali Vetri 2026: sicurezza 5+5 (vetro base + 49 €/m²)
+VETRO 33-C-4-C-33;146;Fatture Leali Vetri 2026: triplo 3+3/4/3+3 (vetro base + 42 €/m²)
+TAPP ALL COIB;53;Fattura Seraplastic 2026 alluminio coibentato × 1,584 (listino LIS-2027-06)
+TAPP PVC;44;Fattura Seraplastic 2026 PVC × 1,584 (listino LIS-2027-06)
+ZANZ VERT;114;Stima da internet Bettio Neoscenica verticale 2026 (listino LIS-2027-06)
+ZANZ ORIZZ;150;Stima da internet Bettio Neoscenica orizzontale 2026 (listino LIS-2027-06)
+CASS LEGNO TAPP;120;Stima CRM: cassonetto in legno 100 €/m + 20% (listino LIS-2027-06)
+MAN NOVAE ALUK;42;Listino AluK 2026 accessori -20% × ricarico (listino LIS-2027-06)
+BICOLORE INT EST;54;Stima CRM: bicolore +8% su C77K 2 ante (listino LIS-2027-06)
+ALLUMINIO ANODIZ 10%;34;Stima CRM: anodizzato +5% su C77K 2 ante (listino LIS-2027-06)
+T34 TEST;293;Listino AluK T34 2026 -38% profili × 1,584 (listino LIS-2027-06)
+PERS MAT OKUMÉ;456;Stima CRM: scuro in legno (listino LIS-2027-06, stima da internet)
