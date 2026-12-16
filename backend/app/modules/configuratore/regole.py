@@ -105,7 +105,7 @@ def _grandezze_arco(
     altezza_sopraluce_mm: int | None,
 ) -> dict[str, Decimal | None]:
     if aperture_ante is not None:
-        ribalta = sum(1 for a in aperture_ante if a in ("ribalta", "anta_ribalta"))
+        ribalta = sum(1 for a in aperture_ante if a == "anta_ribalta" or a.startswith("ribalta"))
     else:
         ribalta = numero_ante(scelte.get("TIPOLOGIA")) if scelte.get("APERTURA") in ("ANTA_RIBALTA", "VASISTAS") else 0
     vuote = dict.fromkeys(
@@ -194,6 +194,72 @@ def peso_anta_kg(contesto: Contesto, stima: dict) -> Decimal | None:
     profilo = Decimal(str(stima.get("kg_m_profilo_anta", 0)))
     peso = larghezza_m * altezza_m * Decimal(str(kg_mq)) + 2 * (larghezza_m + altezza_m) * profilo
     return peso.quantize(Decimal("0.1"))
+
+
+# ---------- Peso dell'anta degli articoli del listino Tomellini (Allegato Q, Q.2) ----------
+
+# Opzione del profilo → materiale. L'acciaio viene prima: i suoi articoli hanno anche i profili legno.
+PROFILI_MATERIALE = (
+    ("TOM_PROFILI_ACCIAIO", "acciaio"),
+    ("TOM_PROFILI_PVC_NEW", "pvc"),
+    ("TOM_PROFILI_NEW", "alluminio"),
+    ("TOM_PROFI_LEGNO_NEW", "legno"),
+)
+# Limiti in kg per tipo di anta. Fonti: C77K (Allegato A, kit peso compreso), Secco EBE (Serramenti News 2015
+# e scheda EBE 65); PVC, legno e scorrevoli in alluminio sono STIME (portata della ferramenta standard).
+LIMITI_PESO_ANTA = {
+    "alluminio": {"battente": 180, "porta": 180, "scorrevole": 300},
+    "acciaio": {"battente": 150, "porta": 300, "scorrevole": 400},
+    "pvc": {"battente": 130, "porta": 130, "scorrevole": 300},
+    "legno": {"battente": 130, "porta": 130, "scorrevole": 300},
+}
+KG_M_PROFILO = {"alluminio": Decimal("3"), "acciaio": Decimal("3"), "pvc": Decimal("2.5"), "legno": Decimal("2")}
+KG_MQ_PER_MM_VETRO = Decimal("2.5")
+PROFILI_SCORREVOLI = ("SC70", "SC140", "SCOR", "MOVE", "MOTION")
+
+
+def materiale_listino(opzioni: set[str]) -> str | None:
+    """Materiale di un articolo del listino Tomellini, dall'opzione del profilo (None: REI e altri, nessun limite)."""
+    return next((m for codice, m in PROFILI_MATERIALE if codice in opzioni), None)
+
+
+def limite_peso_anta(materiale: str, tipo: str, valori_scelti: set[str]) -> int | None:
+    """Limite in kg dell'anta. tipo: battente, porta o scorrevole. D77: 150 kg; acciaio con cerniere a scomparsa:
+    130 kg; un profilo scorrevole (es. SC70, Veka Motion) usa il limite delle scorrevoli."""
+    limiti = LIMITI_PESO_ANTA.get(materiale)
+    if not limiti:
+        return None
+    codici = {v.upper() for v in valori_scelti if v}
+    if any(x in c for c in codici for x in PROFILI_SCORREVOLI):
+        tipo = "scorrevole"
+    if materiale == "alluminio" and tipo != "scorrevole" and any("D77" in c for c in codici):
+        return 150
+    if materiale == "acciaio" and tipo == "battente" and any("SCOMPARSA" in c for c in codici):
+        return 130
+    return limiti[tipo]
+
+
+def peso_anta_stimato(larghezza_mm: int, altezza_mm: int, vetro_mm: int, materiale: str) -> Decimal:
+    """Superficie × 2,5 kg/m² per mm di vetro + perimetro × kg/m del profilo (Allegato Q, Q.2)."""
+    larghezza_m, altezza_m = Decimal(larghezza_mm) / 1000, Decimal(altezza_mm) / 1000
+    peso = larghezza_m * altezza_m * KG_MQ_PER_MM_VETRO * vetro_mm + 2 * (larghezza_m + altezza_m) * KG_M_PROFILO[materiale]
+    return peso.quantize(Decimal("0.1"))
+
+
+def spessore_vetro_mm(nome: str) -> int:
+    """mm di vetro dal nome della variante: "Doppio vetro 3+3 camera con gas 3+3" = 12; "/4/" in un triplo è una
+    lastra da 4 mm; camere, PVB e classi (EI 60) non contano. 0 se il nome non dice nulla (es. valvola)."""
+    t = nome.lower()
+    t = re.sub(r"(camera\s+\d+|argon\s+\d+(\s*mm)?|\d+\s*lati)", " ", t)
+    t = re.sub(r"(pvb\s*[\d.,]+|ei\s*\d+|br\d|p\d[a-z]|\d+[.,]\d+)", " ", t)
+    totale = 0
+    for a, b in re.findall(r"(\d+)\s*(?:mm)?\s*\+\s*(\d+)", t):
+        totale += int(a) + int(b)
+    t = re.sub(r"(\d+)\s*(?:mm)?\s*\+\s*(\d+)", " ", t)
+    for n in re.findall(r"(?<![\w-])(\d{1,2})(?=\s|mm|/|$)", t):
+        if 2 <= int(n) <= 12:
+            totale += int(n)
+    return totale
 
 
 def _numero(v):

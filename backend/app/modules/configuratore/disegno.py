@@ -10,8 +10,10 @@ sopra la finestra con le stecche e guide ai lati; zanzariera = cassonetto sottil
 (orizzontale) e rete sul vetro; scuro = ante aperte ai lati, con le doghe, nel colore esterno.
 """
 
+import dataclasses
 import math
-from dataclasses import dataclass
+import uuid
+from dataclasses import dataclass, field
 from xml.sax.saxutils import escape
 
 TELAIO_MM = 70
@@ -41,8 +43,18 @@ class Complementi:
 @dataclass
 class AntaDisegno:
     larghezza_mm: int
-    apertura: str  # fissa / battente / ribalta / anta_ribalta
-    lato: str | None  # sinistra / destra (cerniere, vista dall'interno)
+    apertura: str  # fissa / battente / ribalta / anta_ribalta e le aperture dell'Allegato Q
+    lato: str | None  # sinistra / destra: cerniere (battenti) o verso di apertura (scorrevoli), vista dall'interno
+    traversi_mm: list[int] = field(default_factory=list)  # altezze dal basso dell'anta (Allegato Q)
+    inglesine_righe: int = 0
+    inglesine_colonne: int = 0
+    antipanico: bool = False
+
+
+SCORREVOLI = ("scorrevole", "alzante_scorrevole", "traslante")
+TRAVERSO_MM = 40
+INGLESINA_MM = 22
+ALTEZZA_ANTIPANICO_MM = 1000
 
 
 def _scuro(colore: str) -> bool:
@@ -168,7 +180,7 @@ def svg(
     elenco = list(ante) or [AntaDisegno(larghezza_mm, "fissa", None)]
     if lato_vista == "esterno":
         elenco = [
-            AntaDisegno(a.larghezza_mm, a.apertura, {"sinistra": "destra", "destra": "sinistra"}.get(a.lato or ""))
+            dataclasses.replace(a, lato={"sinistra": "destra", "destra": "sinistra"}.get(a.lato or ""))
             for a in reversed(elenco)
         ]
     totale = sum(a.larghezza_mm for a in elenco) or larghezza_mm
@@ -180,13 +192,18 @@ def svg(
             y_in, h_in = y0 + TELAIO_MM / 2, h0 - 1.5 * TELAIO_MM
         else:
             h_in = h0 - 1.5 * TELAIO_MM
-    for anta in elenco:
+    posizioni = []  # (x, larghezza) di ogni anta, per le quote
+    for numero, anta in enumerate(elenco):
         w = anta.larghezza_mm * scala
-        apribile = anta.apertura != "fissa"
-        bordo = ANTA_MM
-        rett(x, y_in, w, h_in, colore)
+        posizioni.append((x, w))
+        apribile = anta.apertura not in ("fissa", "fissa_telaio")
+        # Fisso nel telaio (Allegato Q): il vetro sta nel telaio, senza il profilo dell'anta.
+        bordo = 0 if anta.apertura == "fissa_telaio" else ANTA_MM
+        if bordo:
+            rett(x, y_in, w, h_in, colore)
         vx, vy, vw, vh = x + bordo, y_in + bordo, w - 2 * bordo, h_in - 2 * bordo
         rett(vx, vy, vw, vh, vetro)
+        forma_vetro = parti[-1]
         if complementi and complementi.veneziana and lato_vista == "interno":
             # Veneziana interna (Allegato K): lamelle orizzontali sottili sul vetro.
             passo = 50
@@ -197,8 +214,11 @@ def svg(
                     f'stroke="{GRIGIO}" stroke-width="3" stroke-opacity="0.6"/>'
                 )
                 ly += passo
-        tratteggio = lato_vista == "esterno"
-        if anta.apertura in ("battente", "anta_ribalta") and anta.lato in ("sinistra", "destra"):
+        _traversi_inglesine(parti, anta, numero, forma_vetro, vx, vy, vw, vh, y_in + h_in, colore, linea, spessore,
+                            testo_piccolo=max(larghezza_mm, altezza_mm) * 0.022)
+        # Verso l'esterno (porte a spingere) le linee sono tratteggiate dall'interno e piene dall'esterno.
+        tratteggio = (lato_vista == "esterno") != (anta.apertura == "battente_esterna")
+        if anta.apertura in ("battente", "anta_ribalta", "battente_esterna") and anta.lato in ("sinistra", "destra"):
             cerniera_x = vx if anta.lato == "sinistra" else vx + vw
             maniglia_x = vx + vw if anta.lato == "sinistra" else vx
             segmento(cerniera_x, y_arco(cerniera_x, vy), maniglia_x, vy + vh / 2, tratteggio)
@@ -206,13 +226,44 @@ def svg(
             # Maniglia sul lato opposto alle cerniere.
             mx = x + (w - bordo / 2 - bordo * 0.18 if anta.lato == "sinistra" else bordo / 2 - bordo * 0.18)
             rett(mx, y_in + h_in / 2 - bordo * 1.2, bordo * 0.36, bordo * 2.4, linea, arco=False)
-        if anta.apertura in ("ribalta", "anta_ribalta"):
+            if anta.antipanico:
+                ya = max(vy + vh - ALTEZZA_ANTIPANICO_MM, vy + vh / 3)
+                rett(vx + vw * 0.1, ya - bordo * 0.3, vw * 0.8, bordo * 0.6, NERO, arco=False)
+        tratteggio = lato_vista == "esterno"
+        if anta.apertura in ("ribalta", "anta_ribalta", "ribalta_maniglia_destra", "ribalta_maniglia_sinistra",
+                             "traslante"):
             punta = y_arco(vx + vw / 2, vy)
             segmento(vx, vy + vh, vx + vw / 2, punta, tratteggio)
             segmento(vx + vw, vy + vh, vx + vw / 2, punta, tratteggio)
             if anta.apertura == "ribalta":
                 rett(x + w / 2 - bordo * 1.2, punta - bordo / 2 - bordo * 0.18, bordo * 2.4, bordo * 0.36, linea,
                      arco=False)
+            elif anta.apertura.startswith("ribalta_maniglia_"):
+                destra = anta.apertura.endswith("destra") == (lato_vista == "interno")
+                mx = x + (w - bordo / 2 - bordo * 0.18 if destra else bordo / 2 - bordo * 0.18)
+                rett(mx, y_in + h_in / 2 - bordo * 1.2, bordo * 0.36, bordo * 2.4, linea, arco=False)
+        if anta.apertura == "ribalta_maniglia_basso":
+            # Cerniere in alto, punta in basso verso la maniglia.
+            segmento(vx, y_arco(vx, vy), vx + vw / 2, vy + vh, tratteggio)
+            segmento(vx + vw, y_arco(vx + vw, vy), vx + vw / 2, vy + vh, tratteggio)
+            rett(x + w / 2 - bordo * 1.2, vy + vh + bordo / 2 - bordo * 0.18, bordo * 2.4, bordo * 0.36, linea,
+                 arco=False)
+        if anta.apertura in SCORREVOLI and anta.lato in ("sinistra", "destra"):
+            _freccia_scorrevole(parti, anta, vx, vy, vw, vh, spessore)
+            # Maniglia sul lato da cui si tira l'anta (opposto al verso di apertura).
+            mx = x + (bordo / 2 - bordo * 0.18 if anta.lato == "destra" else w - bordo / 2 - bordo * 0.18)
+            rett(mx, y_in + h_in / 2 - bordo * 1.2, bordo * 0.36, bordo * 2.4, linea, arco=False)
+        if anta.apertura in ("bilico_orizzontale", "bilico_verticale"):
+            cx, cy = vx + vw / 2, vy + vh / 2
+            if anta.apertura == "bilico_orizzontale":
+                segmento(vx, cy, vx + vw, cy, True)
+                punti = [(vx, cy), (cx, vy), (vx + vw, cy), (cx, vy + vh)]
+            else:
+                segmento(cx, vy, cx, vy + vh, True)
+                punti = [(cx, vy), (vx + vw, cy), (cx, vy + vh), (vx, cy)]
+            for k in range(4):
+                (x1, y1), (x2, y2) = punti[k], punti[(k + 1) % 4]
+                segmento(x1, y1, x2, y2, tratteggio)
         if not apribile:
             dimensione = min(vw, vh) * 0.12
             parti.append(
@@ -228,13 +279,32 @@ def svg(
         freccia or dislivello,
     )
 
-    # Quote in basso e a destra.
+    # Quote in basso e a destra; con più ante, sotto ogni anta la sua larghezza (Allegato Q).
     quota = margine * 0.6
     testo = max(larghezza_mm, altezza_mm) * 0.035
+    extra_sotto = 0.0
+    if len(elenco) > 1:
+        piccolo = testo * 0.75
+        extra_sotto = piccolo * 1.4
+        for (xa, wa), anta in zip(posizioni, elenco, strict=True):
+            parti.append(
+                f'<text x="{xa + wa / 2:.1f}" y="{altezza_mm + quota + piccolo:.1f}" font-size="{piccolo:.1f}" '
+                f'text-anchor="middle" fill="{GRIGIO}" font-family="sans-serif">{anta.larghezza_mm}</text>'
+            )
     parti.append(
-        f'<text x="{larghezza_mm / 2:.1f}" y="{altezza_mm + quota + testo:.1f}" font-size="{testo:.1f}" '
+        f'<text x="{larghezza_mm / 2:.1f}" y="{altezza_mm + quota + testo + extra_sotto:.1f}" font-size="{testo:.1f}" '
         f'text-anchor="middle" fill="{GRIGIO}" font-family="sans-serif">{larghezza_mm} mm</text>'
     )
+    if sopraluce and altezza_sopraluce_mm and 0 < altezza_sopraluce_mm < altezza_mm:
+        # Altezza del sopraluce o sottoluce a sinistra.
+        in_alto = sopraluce.startswith("sopra")
+        centro = altezza_sopraluce_mm / 2 if in_alto else altezza_mm - altezza_sopraluce_mm / 2
+        xq = -sinistra - quota
+        parti.append(
+            f'<text x="{xq:.1f}" y="{centro:.1f}" font-size="{testo * 0.75:.1f}" text-anchor="middle" '
+            f'fill="{GRIGIO}" font-family="sans-serif" transform="rotate(-90 {xq:.1f} {centro:.1f})">'
+            f'{altezza_sopraluce_mm}</text>'
+        )
     parti.append(
         f'<text x="{larghezza_mm + destra + quota:.1f}" y="{altezza_mm / 2:.1f}" font-size="{testo:.1f}" '
         f'text-anchor="middle" fill="{GRIGIO}" font-family="sans-serif" '
@@ -242,10 +312,64 @@ def svg(
     )
     titolo = escape(f"Finestra {larghezza_mm} × {altezza_mm} mm, vista {lato_vista}")
     vista = (f"{-margine - sinistra:.1f} {-margine - sopra:.1f} {larghezza_mm + sinistra + destra + 2.5 * margine:.1f} "
-             f"{altezza_mm + sopra + 2.5 * margine:.1f}")
+             f"{altezza_mm + sopra + 2.5 * margine + extra_sotto:.1f}")
     return (
         f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{vista}" role="img" aria-label="{titolo}">'
         f"<title>{titolo}</title>{''.join(parti)}</svg>"
+    )
+
+
+def _traversi_inglesine(
+    parti: list[str], anta: AntaDisegno, numero: int, forma_vetro: str, vx: float, vy: float, vw: float, vh: float,
+    fondo: float, colore: str, linea: str, spessore: float, testo_piccolo: float,
+) -> None:
+    """Traversi orizzontali e inglesine dentro il vetro, tagliati sulla sua forma (arco, trapezio)."""
+    if not (anta.traversi_mm or anta.inglesine_righe or anta.inglesine_colonne):
+        return
+    # Id unico: nella stessa pagina ci sono più disegni (vista interna ed esterna, righe del preventivo).
+    clip = f"vetro{numero}-{uuid.uuid4().hex[:8]}"
+    parti.append(f'<clipPath id="{clip}">{forma_vetro}</clipPath>')
+    dentro: list[str] = []
+
+    def barra(x, y, w, h):
+        dentro.append(
+            f'<rect x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="{h:.1f}" fill="{colore}" stroke="{linea}" '
+            f'stroke-width="{spessore * 0.6:.2f}"/>'
+        )
+
+    righe, colonne = max(anta.inglesine_righe, 1), max(anta.inglesine_colonne, 1)
+    if anta.inglesine_righe or anta.inglesine_colonne:
+        for r in range(1, righe):
+            barra(vx, vy + vh * r / righe - INGLESINA_MM / 2, vw, INGLESINA_MM)
+        for c in range(1, colonne):
+            barra(vx + vw * c / colonne - INGLESINA_MM / 2, vy - vh, INGLESINA_MM, 2 * vh)
+    for t in anta.traversi_mm:
+        y = fondo - t
+        barra(vx - ANTA_MM, y - TRAVERSO_MM / 2, vw + 2 * ANTA_MM, TRAVERSO_MM)
+    parti.append(f'<g clip-path="url(#{clip})">{"".join(dentro)}</g>')
+    for t in anta.traversi_mm:
+        parti.append(
+            f'<text x="{vx + testo_piccolo * 0.4:.1f}" y="{fondo - t - TRAVERSO_MM:.1f}" font-size="{testo_piccolo:.1f}" '
+            f'fill="{GRIGIO}" font-family="sans-serif">{t}</text>'
+        )
+
+
+def _freccia_scorrevole(parti: list[str], anta: AntaDisegno, vx: float, vy: float, vw: float, vh: float,
+                        spessore: float) -> None:
+    """Freccia orizzontale verso cui scorre l'anta; con il gradino per l'alzante, con la punta per il traslante."""
+    verso = 1 if anta.lato == "destra" else -1
+    y = vy + vh * (0.62 if anta.apertura == "traslante" else 0.5)
+    lunghezza = vw * 0.55
+    x0 = vx + vw / 2 - verso * lunghezza / 2
+    x1 = x0 + verso * lunghezza
+    punta = min(vw, vh) * 0.06
+    d = f"M{x0:.1f} {y:.1f} L{x1:.1f} {y:.1f}"
+    if anta.apertura == "alzante_scorrevole":
+        d = f"M{x0:.1f} {y + punta * 1.6:.1f} L{x0:.1f} {y:.1f} L{x1:.1f} {y:.1f}"
+    parti.append(f'<path d="{d}" fill="none" stroke="{NERO}" stroke-width="{spessore * 0.9:.2f}"/>')
+    parti.append(
+        f'<path d="M{x1:.1f} {y:.1f} L{x1 - verso * punta * 1.6:.1f} {y - punta:.1f} '
+        f'L{x1 - verso * punta * 1.6:.1f} {y + punta:.1f} Z" fill="{NERO}"/>'
     )
 
 

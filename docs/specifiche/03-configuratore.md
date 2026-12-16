@@ -1076,3 +1076,43 @@ Nuovo listino **`LIS-TOM-2026`** in vigore dal 16/12/2026, con i prezzi del file
 
 ### P.5 Come si ricarica un listino nuovo
 `python tools/importa_listino_lst.py <file .LST>` riscrive `migrations/dati/listino_tomellini_2026.json`. Per un listino nuovo si aggiunge una migrazione con un nuovo codice di listino e una nuova data; i prezzi passati non si sovrascrivono.
+
+## Allegato Q — Disegno e aperture (Revisione 15)
+
+> Stato: **APPROVATA** (16/12/2026, Mattia: "Sì, procedi" sulla proposta rivista). Origine: tappa 1 "Disegno e aperture" del nuovo preventivatore: si prendono le funzioni dei software per serramentisti, senza marchio, grafica o testi di altri programmi.
+> Risposte di Mattia: "calcola tu limiti di peso da schede tecniche dei serramenti", "ok inglesine nel disegno", "non caricare schemi disegni", "le foto per adesso teniamole in attesa".
+> Nessuna colonna e nessuna tabella nuova, nessuna migrazione: le aperture sono valori dell'anta, traversi e inglesine stanno dentro `cfg_cnf_ante` (JSONB), i limiti di peso sono nel codice (`regole.py`).
+
+### Q.1 Aperture nuove
+Si scelgono con un clic sull'anta o nella riga "Anta n" della tabella, per gli articoli del listino Tomellini (i prodotti CRM con l'opzione APERTURA restano con le aperture di prima):
+- **fissa nel telaio** (`fissa_telaio`, vetro nel telaio senza il profilo dell'anta); "fissa" resta e vale fisso nell'anta;
+- **porta a spingere** (`battente_esterna`), con il lato delle cerniere; "battente" vale anche come porta a tirare;
+- **ribalta con maniglia** in basso, a destra o a sinistra (`ribalta_maniglia_basso`, `_destra`, `_sinistra`); "ribalta" resta con la maniglia in alto;
+- **scorrevole**, **alzante scorrevole**, **traslante** (`scorrevole`, `alzante_scorrevole`, `traslante`): il lato indica verso dove scorre l'anta per aprirsi ed è obbligatorio;
+- **bilico orizzontale** e **verticale**.
+- **Maniglione antipanico** per le ante battenti e a spingere (campo `antipanico` dell'anta).
+
+Simboli neri: freccia orizzontale per le scorrevoli, con il gradino per l'alzante, con la ribalta per il traslante; rombo con l'asse tratteggiato per il bilico; punta verso la maniglia per i vasistas; linee tratteggiate dall'interno per le ante che si aprono verso l'esterno; barra per l'antipanico.
+Per regole e listino dei prodotti CRM le aperture nuove valgono come quelle di prima: fisse come "fissa", vasistas come "ribalta", le altre come "battente".
+
+### Q.2 Traversi, inglesine e quote
+- Ogni anta può avere fino a 4 **traversi** orizzontali (`traversi_mm`, altezze in mm dal basso dell'anta) e le **inglesine** (`inglesine_righe` × `inglesine_colonne`, fino a 10 × 10). Si disegnano soltanto, tagliati sulla forma del vetro (arco e trapezio compresi): **il prezzo non cambia**, le inglesine restano la variante del listino al m².
+- Un traverso fuori dall'anta blocca il salvataggio.
+- **Quote**: con più ante il disegno scrive la larghezza di ogni anta sotto il disegno; scrive anche l'altezza del sopraluce o sottoluce (a sinistra) e quella di ogni traverso.
+- La descrizione dei prodotti CRM nomina le aperture nuove, l'antipanico, i traversi e le inglesine.
+
+### Q.3 Peso dell'anta (articoli del listino Tomellini)
+Peso stimato di ogni anta apribile = larghezza × altezza dell'anta × 2,5 kg/m² per mm di vetro + perimetro × peso del profilo (alluminio e acciaio 3 kg/m, PVC 2,5, legno 2: stima). I mm di vetro si leggono dal nome della variante scelta nel gruppo Vetri (es. "Doppio vetro 3+3 camera con gas 3+3" = 12 mm; camere, PVB e classi EI non contano). Il materiale viene dal gruppo del profilo.
+
+| Materiale | Battente / anta-ribalta | Porte | Scorrevoli e alzanti | Fonte |
+|---|---|---|---|---|
+| Alluminio | 180 kg | 180 kg (D77: 150) | 300 kg | C77K, Allegato A (kit peso compreso dal 14/12); D77, Allegato J; scorrevoli **stima** |
+| Acciaio (Secco) | 150 kg (130 con cerniere a scomparsa) | 300 kg | 400 kg | Serramenti News 10/06/2015 (ferramenta AGB per EBE), scheda EBE 65 |
+| PVC | 130 kg | 130 kg | 300 kg | **stima**: portata della ferramenta anta-ribalta standard (Veka non pubblica il dato) |
+| Legno | 130 kg | 130 kg | 300 kg | **stima**: come sopra |
+
+- Un profilo scorrevole (SC70, SC140, scorrevoli, Veka Move e Motion) usa sempre il limite delle scorrevoli.
+- Il superamento dà un **avviso**, non blocca il salvataggio. REI e articoli senza vetro riconoscibile: nessun controllo.
+
+### Q.4 Restano fuori
+Schemi di apertura e disegni tipo del vecchio programma (Mattia: non caricarli); foto di articoli e varianti (in attesa); fuori squadra a 4 lati liberi e oblò; trasmittanza Uw (tappa 2).
