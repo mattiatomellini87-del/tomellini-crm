@@ -9,7 +9,8 @@ Specifica 03, §4.2 e Allegato B. Tipi di riga del listino (configuratore.prezzi
 - "maggiorazione_importo": importo per ogni anta;
 - "maggiorazione_percentuale": percentuale sul prezzo della fornitura;
 - "formula": importo × quantità calcolata dalla formula della riga su L e H in mm (es. "(L + 300) / 1000"),
-  almeno il minimo della riga (listino Tomellini, Allegato P).
+  almeno il minimo della riga (listino Tomellini, Allegato P);
+- "corpo": prezzo fisso a riga (a corpo); "ore": prezzo all'ora, le ore sono la quantità (sezione Articoli, Allegato R).
 Ogni riga può avere anche un prezzo consigliato (stima, Allegato P): si calcola allo stesso modo e dà il
 totale consigliato, che è solo un confronto. Dove manca la stima si usa il prezzo di listino.
 Una riga senza valore è il prezzo base del prodotto; con un valore vale solo se quel valore è scelto.
@@ -176,6 +177,10 @@ def calcola(
             aggiungi(r, f"{_num(r.importo)} €/m × {_num(metri)} m", metri)
         elif r.tipo == "pezzo":
             aggiungi(r, f"{_num(r.importo)} € a pezzo", Decimal(1))
+        elif r.tipo == "corpo":
+            aggiungi(r, f"{_num(r.importo)} € a corpo", Decimal(1))
+        elif r.tipo == "ore":
+            aggiungi(r, f"{_num(r.importo)} € all'ora", Decimal(1))
         elif r.tipo == "maggiorazione_importo":
             aggiungi(r, f"{_num(r.importo)} € × {numero_ante} ante", Decimal(numero_ante))
         elif r.tipo == "formula" and r.formula_quantita:
@@ -234,6 +239,8 @@ def testo_maggiorazione(righe: list[RigaPrezzo]) -> str | None:
             "ml": " €/m",
             "ml_larghezza": " € al metro di larghezza",
             "pezzo": " € a pezzo",
+            "corpo": " € a corpo",
+            "ore": " € all'ora",
             "maggiorazione_importo": " € ad anta",
             "maggiorazione_percentuale": "%",
             "formula": " € a unità (quantità dalle misure)",

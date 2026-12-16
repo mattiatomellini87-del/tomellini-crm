@@ -93,6 +93,9 @@ export function Configurazioni() {
       <Group justify="space-between" mb="md">
         <Title order={2}>Configuratore</Title>
         <Group gap="xs">
+          <Button variant="default" component={Link} to="/configuratore/articoli">
+            Articoli
+          </Button>
           {amministratore && (
             <Button variant="default" component={Link} to="/configuratore/catalogo">
               Catalogo e listini

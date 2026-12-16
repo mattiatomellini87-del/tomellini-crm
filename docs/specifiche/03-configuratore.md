@@ -1,6 +1,6 @@
 # Modulo Configuratore — Specifica
 
-> Stato: APPROVATA (06/12/2026) · Revisione 1 (percorso guidato, Allegato C): APPROVATA il 07/12/2026 · Revisioni 2-5 (Allegati D-G): APPROVATE il 07/12/2026 · Revisione 6 (Allegato H): APPROVATA il 09/12/2026 · Revisione 13 (Allegato O, schermata Dettaglio): APPROVATA il 16/12/2026 · Revisione 14 (Allegato P, listino Tomellini): APPROVATA il 16/12/2026
+> Stato: APPROVATA (06/12/2026) · Revisione 1 (percorso guidato, Allegato C): APPROVATA il 07/12/2026 · Revisioni 2-5 (Allegati D-G): APPROVATE il 07/12/2026 · Revisione 6 (Allegato H): APPROVATA il 09/12/2026 · Revisione 13 (Allegato O, schermata Dettaglio): APPROVATA il 16/12/2026 · Revisione 14 (Allegato P, listino Tomellini): APPROVATA il 16/12/2026 · Revisione 15 (Allegato R, sezione Articoli): APPROVATA il 16/12/2026
 > Codice modulo: `cfg` · Schema Postgres: `configuratore`
 > Regole del modulo: `backend/app/modules/configuratore/CLAUDE.md`
 > Dipende da: `core`, `anagrafiche`
@@ -1076,3 +1076,55 @@ Nuovo listino **`LIS-TOM-2026`** in vigore dal 16/12/2026, con i prezzi del file
 
 ### P.5 Come si ricarica un listino nuovo
 `python tools/importa_listino_lst.py <file .LST>` riscrive `migrations/dati/listino_tomellini_2026.json`. Per un listino nuovo si aggiunge una migrazione con un nuovo codice di listino e una nuova data; i prezzi passati non si sovrascrivono.
+
+## Allegato R — Sezione Articoli (Revisione 15)
+
+> Stato: **APPROVATA** (16/12/2026). Mattia ha chiesto "un nuovo modulo chiamato articoli, collegato ai preventivi, dove sia possibile configurare gli articoli singolarmente e quelli esistenti", con descrizione interna e descrizione preventivo, unità di misura di vendita, tipo di calcolo del prezzo, "nascondi in PDF" e "inclusione importo in altro articolo". Ha scelto di farla come **sezione Articoli dentro il Configuratore**, sulle tabelle che esistono già, poi ha risposto alle domande e ha detto "Ok, procedi".
+> Nessun modulo nuovo, nessuna tabella nuova: il registro di CLAUDE.md non cambia. Si aggiungono solo 4 colonne. Nulla si rinomina o si cancella; un articolo tolto si **archivia**.
+
+### R.1 Cosa è un articolo
+Un articolo è una **voce** del catalogo (`configuratore.prodotti`): i 350 articoli `TOM-…` del listino TOMELLINI NEW (Allegato P), quelli creati dalla sezione Articoli e i prodotti creati prima nel CRM. Le varianti (profili, vetri, colori…) restano valori dei gruppi di varianti, come oggi; il loro prezzo si modifica dentro l'articolo.
+
+### R.2 Schermata "Articoli"
+Voce di menu nel Configuratore (`/configuratore/articoli`).
+- **Elenco** per gruppo, con ricerca per codice o descrizione e filtro attivi / archiviati.
+- **Scheda articolo** con i campi di R.3, i prezzi della voce e delle varianti (R.4).
+- Pulsanti: **Nuovo articolo**, **Duplica** (copia campi, gruppi di varianti con le varianti, regole e prezzi in vigore, con un codice nuovo), **Archivia** / **Ripristina**.
+- Un articolo archiviato non compare più nel configuratore; le configurazioni e i preventivi già fatti restano come sono.
+- Un articolo nuovo o duplicato riceve come codice esterno il proprio codice, così il configuratore lo mostra insieme agli articoli del listino Tomellini.
+
+### R.3 Campi dell'articolo
+| Campo sullo schermo | Colonna | Note |
+|---|---|---|
+| Codice | `cfg_prd_codice` | unico; si sceglie alla creazione e poi non cambia |
+| Gruppo | `cfg_prd_cfg_cat_id` | |
+| Nome breve | `cfg_prd_nome` | |
+| Descrizione preventivo | `cfg_prd_descrizione` | testo che va nella riga del preventivo e nel PDF (come oggi) |
+| **Descrizione interna** | `cfg_prd_descrizione_interna` | **nuova**, testo; vista solo da Ufficio e Amministratore, mai nel PDF |
+| Unità di misura di vendita | `cfg_prd_unita_misura` | pz, mq, ml, mm, a corpo, ore. "mm" è solo l'unità mostrata, non un tipo di calcolo |
+| Tipo di calcolo del prezzo | `cfg_prz_tipo` della riga base | vedi R.4 |
+| Limiti di misura | `cfg_prd_larghezza_min_mm` … `cfg_prd_altezza_max_mm` | |
+| **Nascondi nel PDF** | `cfg_prd_nascondi_pdf` | **nuova**, booleano, predefinito no |
+| **Importo compreso in un altro articolo** | `cfg_prd_importo_compreso` | **nuova**, booleano, predefinito no |
+| Stato | `cfg_prd_stato` | attivo / archiviato |
+
+Le bandierine stanno solo sull'articolo, non sulle varianti (Mattia, 16/12/2026).
+
+### R.4 Prezzi
+- Si modificano il **prezzo nostro** e il **prezzo consigliato** con la sua fonte, per la voce e per ogni variante dell'articolo.
+- Tipi di calcolo che si scelgono nella scheda: **pezzo**; **mq** = larghezza × altezza in m², in automatico dalle misure, con il minimo; **ml** = metri lineari in automatico dalla larghezza (tipo `ml_larghezza`, con il minimo); **a corpo** (tipo `corpo`, prezzo fisso a riga); **ore** (tipo `ore`, prezzo × ore scritte come quantità). Le righe a tabella L × H, a formula, a perimetro e le maggiorazioni restano come sono e si possono cambiare solo nell'importo.
+- Un prezzo cambiato **non sovrascrive** quello vecchio: si aggiunge una riga con la data da cui vale, nella nuova colonna `cfg_prz_valido_dal` (data; vuota = vale da inizio listino). Per ogni voce o variante il calcolo usa la riga più recente con data uguale o precedente al giorno del calcolo; a parità di data vince l'ultima inserita. Le configurazioni già salvate tengono il prezzo che avevano.
+- Per togliere un prezzo si mette 0.
+- Un articolo nuovo riceve il prezzo nel listino pubblicato più recente in vigore; un articolo duplicato nello stesso listino dell'originale.
+
+### R.5 Collegamento ai Preventivi
+Il Configuratore espone le due bandierine in `ProdottoInfo` e in `ConfigurazionePrezzata` (`nascondi_pdf`, `importo_compreso`), e la descrizione interna in `ProdottoInfo`. Preventivi le legge solo tramite `service.py` e le usa come valore proposto della riga; l'ufficio può cambiarle riga per riga. In Preventivi servono due colonne, da approvare nel thread del modulo Preventivi: `pre_rig_nascondi_pdf` (la riga non si stampa, il totale non cambia) e `pre_rig_compresa_in_pre_rig_id` (la riga in cui è compreso l'importo: nel PDF la riga principale mostra il prezzo comprensivo, la riga compresa compare senza prezzo con "compreso").
+
+### R.6 Permessi
+- **Amministratore**: crea, modifica, duplica, archivia e ripristina articoli e cambia i prezzi.
+- **Ufficio**: vede gli articoli (compresa la descrizione interna), non modifica (Mattia, 16/12/2026).
+
+### R.7 Funzioni ed endpoint
+- `service.elenca_articoli(filtri)`, `get_articolo(cfg_prd_id)`, `crea_articolo(dati, utente_id)`, `modifica_articolo(cfg_prd_id, dati, utente_id)`, `duplica_articolo(cfg_prd_id, codice, nome, utente_id)`, `archivia_articolo` / `ripristina_articolo(cfg_prd_id, utente_id)`, `nuovo_prezzo_articolo(cfg_prd_id, dati, utente_id)`. Ogni modifica va in `core.audit`.
+- API `/api/configuratore/articoli`: GET elenco e scheda (Ufficio), POST / PUT / duplica / archivia / ripristina / prezzi (solo Amministratore).
+- Migrazione 0021: solo le 4 colonne nuove, facoltative (`cfg_prd_descrizione_interna`, `cfg_prd_nascondi_pdf` e `cfg_prd_importo_compreso` con predefinito falso, `cfg_prz_valido_dal`).
