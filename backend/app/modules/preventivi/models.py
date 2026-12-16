@@ -144,6 +144,7 @@ class Riga(Base):
     # Voci separate, costo materiale e ore per unità (specifica 04, §4.2-quater, 10/12/2026).
     pre_rig_voce: Mapped[str | None] = mapped_column(Text)
     pre_rig_costo_materiale: Mapped[Decimal | None] = _importo()
+    pre_rig_locale: Mapped[str | None] = mapped_column(Text)  # locale della posizione (Riepilogo, 16/12/2026)
     pre_rig_ore_officina: Mapped[Decimal | None] = mapped_column(Numeric(8, 2))
     pre_rig_ore_montaggio: Mapped[Decimal | None] = mapped_column(Numeric(8, 2))
     pre_rig_costi_stimati: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")

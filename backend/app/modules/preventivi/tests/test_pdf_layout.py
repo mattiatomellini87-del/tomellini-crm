@@ -101,3 +101,15 @@ def test_posa_in_fondo_alla_posizione(sessione, preventivo, cfg, monkeypatch):  
     service.anteprima_pdf(sessione, preventivo.versione_corrente_id)
     [(tipo, righe)] = pdf._posizioni(dati[0].righe)
     assert [r.voce for r in righe] == ["SERRAMENTO", "APERTURA", "ZANZARIERA", "TAPPARELLA", "POSA"]
+
+
+def test_locale_della_posizione_salvato_e_copiato(sessione, preventivo, senza_servizi):
+    from app.modules.preventivi.schemas import DatiRiga
+
+    v_id = preventivo.versione_corrente_id
+    righe = [DatiRiga(**r.model_dump(include=set(DatiRiga.model_fields))) for r in service.get_versione(sessione, v_id).righe]
+    righe[0].locale = "  Piano terra "
+    v = service.imposta_righe(sessione, v_id, righe)
+    assert v.righe[0].locale == "Piano terra"
+    service.invia(sessione, v_id, RichiestaInvio(destinatari=[Destinatario(canale=CanaleInvio.A_MANO)]))
+    assert service.nuova_versione(sessione, preventivo.id).versione_corrente.righe[0].locale == "Piano terra"
