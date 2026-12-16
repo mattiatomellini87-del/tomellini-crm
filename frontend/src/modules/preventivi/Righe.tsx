@@ -59,13 +59,13 @@ const nuovaRiga = (tipo: DatiRiga["tipo"]): DatiRiga => ({
   configurazione_id: null,
 });
 
-const delProdotto = (r: DatiRiga, ids: (string | null | undefined)[]) =>
+export const delProdotto = (r: DatiRiga, ids: (string | null | undefined)[]) =>
   (r.tipo === "prodotto_configurato" || r.tipo === "voce_prodotto") && !!r.configurazione_id && ids.includes(r.configurazione_id);
 
 /** Inserisce o aggiorna le righe di un prodotto del Configuratore (spec 04 §4.2-quater), senza titolo di
  *  sezione (Mattia, 14/12/2026): serramento e una voce per ogni accessorio scelto, con prezzi scorporati e stime di costo dal backend.
  *  Stessa configurazione o sua nuova versione: le sue righe si rifanno al nuovo listino (IVA e sconto restano). */
-async function conProdotto(righe: DatiRiga[], c: Configurazione): Promise<DatiRiga[]> {
+export async function conProdotto(righe: DatiRiga[], c: Configurazione): Promise<DatiRiga[]> {
   const nuove = await vociConfigurazione(c.id);
   const ids = [c.id, c.precedente_id];
   const i = righe.findIndex((r) => delProdotto(r, ids));
@@ -75,6 +75,7 @@ async function conProdotto(righe: DatiRiga[], c: Configurazione): Promise<DatiRi
     ...n,
     regime_iva: prima.regime_iva ?? n.regime_iva,
     sconto_percentuale: prima.sconto_percentuale,
+    locale: n.tipo === "prodotto_configurato" ? (prima.locale ?? null) : null,
   }));
   const resto = righe.filter((r) => !delProdotto(r, ids));
   const dove = righe.slice(0, i).filter((r) => !delProdotto(r, ids)).length;
@@ -103,7 +104,7 @@ function CostiRiga({ r }: { r: DatiRiga }) {
 }
 
 // Il disegno arriva come testo SVG dal backend: si mostra come immagine (nessuno script viene eseguito).
-const immagine = (svg: string) => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+export const immagine = (svg: string) => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 
 /** Anteprima della finestra della riga prodotto; cliccandola si apre in grande con vista interna ed esterna. */
 function AnteprimaFinestra({ configurazioneId, titolo }: { configurazioneId: string; titolo: string }) {
@@ -143,7 +144,7 @@ function AnteprimaFinestra({ configurazioneId, titolo }: { configurazioneId: str
 const misure = (c: Configurazione | undefined) => (c ? `${c.larghezza_mm} × ${c.altezza_mm} mm` : "");
 
 /** Configurazioni salvate nel Configuratore, da aggiungere come righe. */
-function SceltaConfigurazione({ aperta, chiudi, scegli }: { aperta: boolean; chiudi: () => void; scegli: (c: Configurazione) => void }) {
+export function SceltaConfigurazione({ aperta, chiudi, scegli }: { aperta: boolean; chiudi: () => void; scegli: (c: Configurazione) => void }) {
   const [testo, setTesto] = useState("");
   const { data = [], isLoading } = useQuery({
     queryKey: ["preventivi", "configurazioni", testo],
@@ -301,7 +302,7 @@ function TestoEssenziale({ breve, children }: { breve: string; children: ReactNo
 
 // Solo i campi che il backend accetta in scrittura.
 // Righe salvate prima del 09/12/2026 con la descrizione completa del Configuratore: si parte dal testo breve.
-const datiDi = (r: DatiRiga & { descrizione_essenziale?: string | null; configurazione_snapshot?: Configurazione | null }): DatiRiga => ({
+export const datiDi = (r: DatiRiga & { descrizione_essenziale?: string | null; configurazione_snapshot?: Configurazione | null }): DatiRiga => ({
   tipo: r.tipo,
   codice: r.codice,
   descrizione:
@@ -322,6 +323,7 @@ const datiDi = (r: DatiRiga & { descrizione_essenziale?: string | null; configur
   ore_officina: numero(r.ore_officina ?? null),
   ore_montaggio: numero(r.ore_montaggio ?? null),
   costi_stimati: r.costi_stimati ?? false,
+  locale: r.locale ?? null,
 });
 
 const num = (v: string | number) => (v === "" ? null : Number(v));
@@ -439,7 +441,11 @@ export function Righe({ versione, modificabile }: { versione: Versione; modifica
       const ids = [righe[i].configurazione_id];
       let fine = i;
       while (fine + 1 < righe.length && delProdotto(righe[fine + 1], ids)) fine += 1;
-      const copie = voci.map((v) => ({ ...v, regime_iva: righe[i].regime_iva ?? v.regime_iva }));
+      const copie = voci.map((v) => ({
+        ...v,
+        regime_iva: righe[i].regime_iva ?? v.regime_iva,
+        locale: v.tipo === "prodotto_configurato" ? (righe[i].locale ?? null) : null,
+      }));
       setRighe((attuali) => [...attuali.slice(0, fine + 1), ...copie, ...attuali.slice(fine + 1)]);
       setModificate(true);
       avvisaOk(`Prodotto duplicato come ${c.codice}: salva le righe`);

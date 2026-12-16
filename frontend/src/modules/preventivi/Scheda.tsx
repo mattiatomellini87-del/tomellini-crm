@@ -14,6 +14,7 @@ import {
   Select,
   Stack,
   Table,
+  Tabs,
   Text,
   TextInput,
   Textarea,
@@ -47,6 +48,7 @@ import { descriviIndirizzo, useCliente } from "./clienti";
 import { CANALI_INVIO, METODI_FIRMA, STATI_INVIO, STATI_PREVENTIVO, STATI_VERSIONE, numero, vuotoANull } from "./etichette";
 import { Invio } from "./Invio";
 import { Righe } from "./Righe";
+import { Riepilogo } from "./Riepilogo";
 
 const euro = (v: string | null | undefined) => (v === null || v === undefined ? "" : formattaEuro(Number(v)));
 
@@ -275,6 +277,26 @@ function Condizioni({ versione, modificabile }: { versione: Versione; modificabi
         )}
       </Stack>
     </Paper>
+  );
+}
+
+/** Righe in due schede: Riepilogo delle posizioni (di partenza, 16/12/2026) e Righe dettagliate (prezzi, voci,
+ *  costi). Le due restano montate: il ritorno dal Configuratore lo gestiscono le Righe dettagliate. */
+function SchedeRighe({ versione, modificabile }: { versione: Versione; modificabile: boolean }) {
+  const [scheda, setScheda] = useState<string | null>("riepilogo");
+  return (
+    <Tabs value={scheda} onChange={setScheda} keepMounted>
+      <Tabs.List mb="xs">
+        <Tabs.Tab value="riepilogo">Riepilogo</Tabs.Tab>
+        <Tabs.Tab value="righe">Righe dettagliate</Tabs.Tab>
+      </Tabs.List>
+      <Tabs.Panel value="riepilogo">
+        <Riepilogo versione={versione} modificabile={modificabile} vaiAlleRighe={() => setScheda("righe")} />
+      </Tabs.Panel>
+      <Tabs.Panel value="righe">
+        <Righe versione={versione} modificabile={modificabile} />
+      </Tabs.Panel>
+    </Tabs>
   );
 }
 
@@ -586,7 +608,7 @@ export function Scheda() {
                 </Alert>
               )}
               <Pagamento versione={v} modificabile={lavora && inBozza} />
-              <Righe versione={v} modificabile={lavora && inBozza} />
+              <SchedeRighe versione={v} modificabile={lavora && inBozza} />
               <Condizioni versione={v} modificabile={lavora && inBozza} />
             </Stack>
           </Grid.Col>

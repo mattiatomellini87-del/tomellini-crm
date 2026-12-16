@@ -1,0 +1,360 @@
+import { useEffect, useMemo, useState } from "react";
+import { Box, Button, Grid, Group, Menu, Modal, Paper, ScrollArea, Stack, Table, Text, TextInput } from "@mantine/core";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useNavigate } from "react-router-dom";
+import { useUtente } from "../../core/autenticazione";
+import { formattaEuro } from "../../core/formati";
+import { avvisaErrore, avvisaOk } from "../../core/notifiche";
+import {
+  apriNelConfiguratore,
+  configuraNuovo,
+  duplicaConfigurazione,
+  leggiDisegno,
+  puoConfigurare,
+  salvaRighe,
+  vociConfigurazione,
+  type Configurazione,
+  type DatiRiga,
+  type Riga,
+  type Versione,
+} from "./api";
+import { numero } from "./etichette";
+import { SceltaConfigurazione, conProdotto, datiDi, immagine } from "./Righe";
+
+/** Una posizione del Riepilogo: un prodotto con le sue voci, una riga con importo, oppure un titolo o un testo. */
+interface Posizione {
+  righe: Riga[];
+  numero: number | null; // solo prodotti e righe con importo
+}
+
+const CON_IMPORTO = new Set(["prodotto_configurato", "libera", "sconto", "voce_prodotto"]);
+
+function posizioniDi(righe: Riga[]): Posizione[] {
+  const posizioni: Posizione[] = [];
+  let n = 0;
+  for (const r of righe) {
+    const ultima = posizioni[posizioni.length - 1];
+    if (r.tipo === "voce_prodotto" && ultima && ultima.righe[0].configurazione_id === r.configurazione_id) {
+      ultima.righe.push(r);
+      continue;
+    }
+    posizioni.push({ righe: [r], numero: CON_IMPORTO.has(r.tipo) ? ++n : null });
+  }
+  return posizioni;
+}
+
+const somma = (righe: Riga[]) => righe.reduce((s, r) => s + (numero(r.imponibile) ?? 0), 0);
+const euro = (v: number) => formattaEuro(v);
+const mqDi = (p: Posizione): number | null => {
+  const r = p.righe[0];
+  const c = r.configurazione_snapshot;
+  if (r.tipo === "prodotto_configurato" && c) return ((c.larghezza_mm * c.altezza_mm) / 1e6) * (numero(r.quantita) ?? 1);
+  if ((r.unita_misura ?? "").toLowerCase().replace(/[^a-z]/g, "") === "mq") return numero(r.quantita);
+  return null;
+};
+const nomeDi = (r: Riga) => {
+  const testo = (r.tipo === "prodotto_configurato" ? r.descrizione_essenziale || r.descrizione : r.descrizione) ?? "";
+  return testo.split(/\n| · /)[0] || r.configurazione_snapshot?.prodotto_nome || "";
+};
+const mq = (v: number) => v.toLocaleString("it-IT", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+function Disegno({ configurazioneId }: { configurazioneId: string }) {
+  const { data } = useQuery({
+    queryKey: ["preventivi", "disegno", configurazioneId],
+    queryFn: () => leggiDisegno(configurazioneId),
+    staleTime: Infinity,
+  });
+  if (!data) return null;
+  return <img src={immagine(data.interno)} alt="Disegno della finestra" style={{ width: "100%", maxHeight: 220, objectFit: "contain" }} />;
+}
+
+/** Locale della posizione: si salva uscendo dal campo. */
+function CampoLocale({ valore, salva }: { valore: string; salva: (v: string) => void }) {
+  const [testo, setTesto] = useState(valore);
+  useEffect(() => setTesto(valore), [valore]);
+  return (
+    <TextInput
+      size="xs"
+      w={140}
+      value={testo}
+      placeholder="—"
+      onChange={(e) => setTesto(e.currentTarget.value)}
+      onBlur={() => testo.trim() !== valore && salva(testo.trim())}
+      onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+    />
+  );
+}
+
+/** Riepilogo delle posizioni (spec 04 §4.2-quinquies, 16/12/2026): elenco, disegno e descrizione della riga scelta, totali. */
+export function Riepilogo({ versione, modificabile, vaiAlleRighe }: { versione: Versione; modificabile: boolean; vaiAlleRighe: () => void }) {
+  const qc = useQueryClient();
+  const naviga = useNavigate();
+  const configura = puoConfigurare(useUtente().ruolo);
+  const posizioni = useMemo(() => posizioniDi(versione.righe), [versione.righe]);
+  const [scelta, setScelta] = useState(0);
+  const [sceltaCfg, setSceltaCfg] = useState(false);
+  const [daEliminare, setDaEliminare] = useState(false);
+  const corrente = posizioni[Math.min(scelta, posizioni.length - 1)];
+
+  const salva = useMutation({
+    mutationFn: (righe: DatiRiga[]) => salvaRighe(versione.id, righe),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["preventivi"] }),
+    onError: avvisaErrore,
+  });
+  const dati = (lista: Posizione[]) => lista.flatMap((p) => p.righe.map(datiDi));
+
+  const cambiaLocale = (i: number, locale: string) => {
+    const lista = dati(posizioni);
+    const primo = posizioni.slice(0, i).reduce((s, p) => s + p.righe.length, 0);
+    lista[primo] = { ...lista[primo], locale: locale || null };
+    salva.mutate(lista);
+  };
+  const sposta = (verso: -1 | 1) => {
+    const j = scelta + verso;
+    if (j < 0 || j >= posizioni.length) return;
+    const lista = [...posizioni];
+    [lista[scelta], lista[j]] = [lista[j], lista[scelta]];
+    salva.mutate(dati(lista), { onSuccess: () => setScelta(j) });
+  };
+  const elimina = () => {
+    salva.mutate(dati(posizioni.filter((_, i) => i !== scelta)), {
+      onSuccess: () => {
+        setDaEliminare(false);
+        setScelta((s) => Math.max(0, s - 1));
+        avvisaOk("Posizione eliminata");
+      },
+    });
+  };
+  const duplica = useMutation({
+    mutationFn: async () => {
+      const p = corrente;
+      let copie: DatiRiga[];
+      if (p.righe[0].tipo === "prodotto_configurato" && p.righe[0].configurazione_id) {
+        const c = await duplicaConfigurazione(p.righe[0].configurazione_id);
+        const voci = await vociConfigurazione(c.id);
+        const primo = datiDi(p.righe[0]);
+        copie = voci.map((v) => ({
+          ...v,
+          regime_iva: primo.regime_iva ?? v.regime_iva,
+          sconto_percentuale: primo.sconto_percentuale,
+          locale: v.tipo === "prodotto_configurato" ? (primo.locale ?? null) : null,
+        }));
+      } else copie = p.righe.map(datiDi);
+      const prima = posizioni.slice(0, scelta + 1);
+      const dopo = posizioni.slice(scelta + 1);
+      await salvaRighe(versione.id, [...dati(prima), ...copie, ...dati(dopo)]);
+    },
+    onSuccess: () => {
+      setScelta((s) => s + 1);
+      avvisaOk("Posizione duplicata");
+      qc.invalidateQueries({ queryKey: ["preventivi"] });
+    },
+    onError: avvisaErrore,
+  });
+  const modifica = () => {
+    const r = corrente?.righe[0];
+    if (r?.tipo === "prodotto_configurato" && r.configurazione_id && configura)
+      naviga(apriNelConfiguratore(r.configurazione_id, versione.preventivo_id, versione.id));
+    else vaiAlleRighe();
+  };
+  const aggiungiConfigurazione = (c: Configurazione) =>
+    conProdotto(versione.righe.map(datiDi), c)
+      .then((nuove) => salva.mutateAsync(nuove))
+      .then(() => {
+        setScelta(posizioni.length);
+        avvisaOk(`Prodotto ${c.codice} nel preventivo`);
+      })
+      .catch(avvisaErrore);
+  const aggiungiLibera = () =>
+    salva.mutate(
+      [
+        ...versione.righe.map(datiDi),
+        {
+          tipo: "libera", codice: null, descrizione: "Nuova voce", unita_misura: "pz", quantita: 1, prezzo_listino: null,
+          prezzo_unitario: 0, sconto_percentuale: null, regime_iva: "ordinaria_22", bene_significativo: false,
+          valore_bene_significativo: null, configurazione_id: null,
+        },
+      ],
+      { onSuccess: vaiAlleRighe },
+    );
+
+  const conImporto = posizioni.filter((p) => p.numero !== null);
+  const totQta = conImporto.reduce((s, p) => s + (numero(p.righe[0].quantita) ?? 0), 0);
+  const totMq = conImporto.reduce((s, p) => s + (mqDi(p) ?? 0), 0);
+  const totAcc = conImporto.reduce((s, p) => s + somma(p.righe.slice(1)), 0);
+  const totPos = conImporto.reduce((s, p) => s + somma(p.righe), 0);
+  const occupato = salva.isPending || duplica.isPending;
+  const primo = corrente?.righe[0];
+  const descrizione = corrente
+    ? [primo?.descrizione?.replace(/ · /g, "\n"), ...corrente.righe.slice(1).map((r) => r.descrizione)].filter(Boolean).join("\n")
+    : "";
+
+  return (
+    <Paper withBorder p="md">
+      <ScrollArea>
+        <Table highlightOnHover verticalSpacing={4} miw={720}>
+          <Table.Thead>
+            <Table.Tr>
+              <Table.Th>Pos.</Table.Th>
+              <Table.Th>Voce</Table.Th>
+              <Table.Th>Locale</Table.Th>
+              <Table.Th ta="right">Qtà</Table.Th>
+              <Table.Th ta="right">Mq</Table.Th>
+              <Table.Th ta="right">Sconto</Table.Th>
+              <Table.Th ta="right">Accessori</Table.Th>
+              <Table.Th ta="right">Importo</Table.Th>
+            </Table.Tr>
+          </Table.Thead>
+          <Table.Tbody>
+            {!posizioni.length && (
+              <Table.Tr>
+                <Table.Td colSpan={8} c="dimmed">
+                  Nessuna posizione. Aggiungi un prodotto dal Configuratore o una riga.
+                </Table.Td>
+              </Table.Tr>
+            )}
+            {posizioni.map((p, i) => {
+              const r = p.righe[0];
+              const m = mqDi(p);
+              const sconto = numero(r.sconto_percentuale);
+              return (
+                <Table.Tr
+                  key={r.id}
+                  bg={i === scelta ? "var(--mantine-color-red-light)" : undefined}
+                  style={{ cursor: "pointer" }}
+                  onClick={() => setScelta(i)}
+                  onDoubleClick={() => modificabile && (setScelta(i), modifica())}
+                >
+                  <Table.Td>{p.numero ?? ""}</Table.Td>
+                  {p.numero === null ? (
+                    <Table.Td colSpan={7} fw={r.tipo === "sezione" ? 700 : undefined} c={r.tipo === "testo" ? "dimmed" : undefined}>
+                      {r.descrizione}
+                    </Table.Td>
+                  ) : (
+                    <>
+                      <Table.Td>{nomeDi(r)}</Table.Td>
+                      <Table.Td>
+                        {modificabile ? <CampoLocale valore={r.locale ?? ""} salva={(v) => cambiaLocale(i, v)} /> : r.locale}
+                      </Table.Td>
+                      <Table.Td ta="right">{numero(r.quantita)?.toLocaleString("it-IT") ?? ""}</Table.Td>
+                      <Table.Td ta="right">{m === null ? "" : mq(m)}</Table.Td>
+                      <Table.Td ta="right">{sconto ? `${sconto.toLocaleString("it-IT")}%` : ""}</Table.Td>
+                      <Table.Td ta="right">{p.righe.length > 1 ? euro(somma(p.righe.slice(1))) : ""}</Table.Td>
+                      <Table.Td ta="right" fw={600}>
+                        {euro(somma(p.righe))}
+                      </Table.Td>
+                    </>
+                  )}
+                </Table.Tr>
+              );
+            })}
+          </Table.Tbody>
+          {conImporto.length > 0 && (
+            <Table.Tfoot>
+              <Table.Tr fw={700}>
+                <Table.Td colSpan={3} />
+                <Table.Td ta="right">{totQta.toLocaleString("it-IT")}</Table.Td>
+                <Table.Td ta="right">{mq(totMq)}</Table.Td>
+                <Table.Td />
+                <Table.Td ta="right">{euro(totAcc)}</Table.Td>
+                <Table.Td ta="right">{euro(totPos)}</Table.Td>
+              </Table.Tr>
+            </Table.Tfoot>
+          )}
+        </Table>
+      </ScrollArea>
+
+      <Grid mt="md">
+        <Grid.Col span={{ base: 12, sm: 3 }}>
+          <Box style={{ border: "1px solid var(--mantine-color-default-border)", borderRadius: 4, minHeight: 120 }} p={4}>
+            {primo?.tipo === "prodotto_configurato" && primo.configurazione_id ? <Disegno configurazioneId={primo.configurazione_id} /> : null}
+          </Box>
+        </Grid.Col>
+        <Grid.Col span={{ base: 12, sm: 5 }}>
+          <Box
+            style={{ border: "1px solid var(--mantine-color-default-border)", borderRadius: 4, minHeight: 120, whiteSpace: "pre-wrap", maxHeight: 240, overflow: "auto" }}
+            p="xs"
+          >
+            <Text size="sm">{descrizione}</Text>
+          </Box>
+        </Grid.Col>
+        <Grid.Col span={{ base: 12, sm: 4 }}>
+          <Stack gap={2}>
+            <Group justify="space-between">
+              <Text size="sm">Totale posizioni</Text>
+              <Text size="sm">{euro(totPos)}</Text>
+            </Group>
+            {numero(versione.sconto_percentuale) ? (
+              <Group justify="space-between">
+                <Text size="sm">Sconto {numero(versione.sconto_percentuale)!.toLocaleString("it-IT")}%</Text>
+                <Text size="sm">− {euro(totPos - (numero(versione.totale_imponibile) ?? 0))}</Text>
+              </Group>
+            ) : null}
+            <Group justify="space-between">
+              <Text size="sm">Imponibile</Text>
+              <Text size="sm">{euro(numero(versione.totale_imponibile) ?? 0)}</Text>
+            </Group>
+            <Group justify="space-between">
+              <Text size="sm">IVA</Text>
+              <Text size="sm">{euro(numero(versione.totale_iva) ?? 0)}</Text>
+            </Group>
+            <Group justify="space-between" style={{ borderTop: "1px solid var(--mantine-color-default-border)" }} pt={4}>
+              <Text fw={700}>Totale preventivo</Text>
+              <Text fw={700}>{euro(numero(versione.totale) ?? 0)}</Text>
+            </Group>
+          </Stack>
+        </Grid.Col>
+      </Grid>
+
+      {modificabile && (
+        <Group mt="md" gap="xs">
+          <Menu position="bottom-start">
+            <Menu.Target>
+              <Button size="xs" loading={occupato}>
+                + Aggiungi riga
+              </Button>
+            </Menu.Target>
+            <Menu.Dropdown>
+              <Menu.Item onClick={() => setSceltaCfg(true)}>Prodotto: scegli tra le configurazioni salvate</Menu.Item>
+              {configura && (
+                <Menu.Item onClick={() => naviga(configuraNuovo(versione.preventivo_id, versione.id))}>Prodotto: configura un prodotto nuovo</Menu.Item>
+              )}
+              <Menu.Item onClick={aggiungiLibera}>Riga libera</Menu.Item>
+            </Menu.Dropdown>
+          </Menu>
+          <Button size="xs" variant="default" disabled={!corrente || occupato} onClick={modifica}>
+            Modifica
+          </Button>
+          <Button size="xs" variant="default" disabled={!corrente || occupato} onClick={() => duplica.mutate()}>
+            Duplica
+          </Button>
+          <Button size="xs" variant="default" disabled={!corrente || scelta === 0 || occupato} onClick={() => sposta(-1)}>
+            ↑ Sposta su
+          </Button>
+          <Button size="xs" variant="default" disabled={!corrente || scelta >= posizioni.length - 1 || occupato} onClick={() => sposta(1)}>
+            ↓ Sposta giù
+          </Button>
+          <Button size="xs" color="red" variant="light" disabled={!corrente || occupato} onClick={() => setDaEliminare(true)}>
+            Elimina riga
+          </Button>
+        </Group>
+      )}
+
+      <SceltaConfigurazione aperta={sceltaCfg} chiudi={() => setSceltaCfg(false)} scegli={aggiungiConfigurazione} />
+      <Modal opened={daEliminare} onClose={() => setDaEliminare(false)} title="Elimina riga">
+        <Text size="sm" mb="md">
+          Vuoi togliere la posizione {corrente?.numero ?? ""} «{corrente ? nomeDi(corrente.righe[0]) : ""}» dal preventivo? Per i prodotti la
+          configurazione resta salvata nel Configuratore.
+        </Text>
+        <Group justify="flex-end">
+          <Button variant="default" onClick={() => setDaEliminare(false)}>
+            Annulla
+          </Button>
+          <Button color="red" loading={salva.isPending} onClick={elimina}>
+            Elimina
+          </Button>
+        </Group>
+      </Modal>
+    </Paper>
+  );
+}

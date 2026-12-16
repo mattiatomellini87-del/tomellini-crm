@@ -153,6 +153,7 @@ class DatiRiga(BaseModel):
     ore_officina: Decimal | None = Field(default=None, ge=0)  # per unità
     ore_montaggio: Decimal | None = Field(default=None, ge=0)  # per unità
     costi_stimati: bool = False
+    locale: str | None = Field(default=None, max_length=100)  # es. "Piano terra" (Riepilogo, 16/12/2026)
 
 
 class Destinatario(BaseModel):

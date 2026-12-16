@@ -103,6 +103,7 @@ Un **preventivo** è la pratica (numero, cliente, agente). Ha una o più **versi
 | `pre_rig_bene_significativo` | booleano | riga con un bene significativo (es. serramenti) |
 | `pre_rig_valore_bene_significativo` | numerico(12,2) | valore del bene, base per la ripartizione 10/22 |
 | `pre_rig_totale` | numerico(12,2) | |
+| `pre_rig_locale` | testo | locale della posizione nel Riepilogo, facoltativo (16/12/2026) |
 | `pre_rig_voce` | testo | aggiunta 10/12/2026 (§4.2-quater): `SERRAMENTO` sulla riga del serramento, codice dell'opzione del Configuratore sulle voci separate (es. `TAPPARELLA`, `POSA`); vuota sulle righe di prima |
 | `pre_rig_costo_materiale` | numerico(12,2) | aggiunta 10/12/2026: costo del materiale per unità; tolta e rimessa in uso lo stesso giorno (vedi decisioni) |
 | `pre_rig_ore_officina` | numerico(8,2) | aggiunta 10/12/2026: ore di officina per unità; tolta e rimessa in uso lo stesso giorno (vedi decisioni) |
@@ -172,6 +173,13 @@ Testi standard da scegliere quando si prepara una versione. Il testo scelto vien
 - Totali, sconti e IVA si ricalcolano a ogni modifica.
 - **Margine previsto:** sulla versione in bozza c'è il riquadro "Margine previsto" con il pulsante "Controlla margine". Il gestionale chiede l'analisi all'agente IA di controllo economico (specifica 08, §4.2) tramite le API di `agenti_ia` e mostra costi stimati, utile e livello di rischio. È solo un avviso: non blocca mai l'invio. Il backend di Preventivi non importa nulla da `agenti_ia`.
 - Introduzione, condizioni e pagamento si scelgono dai testi modello (proposto quello predefinito) e si possono ritoccare nella singola versione.
+
+### 4.2-quinquies Riepilogo delle posizioni (16/12/2026)
+- Nella scheda le righe hanno due schede: **Riepilogo** (di partenza) e **Righe dettagliate** (la tabella di §4.2 con prezzi, voci, costi e ore).
+- Il Riepilogo mostra una riga per posizione (prodotto con le sue voci, oppure riga con importo; titoli e testi senza numero): Pos., Voce, Locale, Qtà, Mq (larghezza × altezza × quantità per i prodotti; la quantità per le righe in mq), Sconto, Accessori (somma delle voci tolto il serramento), Importo; in fondo i totali di Qtà, Mq, Accessori e Importo.
+- Sotto: disegno e descrizione della posizione scelta e i totali del preventivo.
+- Pulsanti (solo in bozza): Aggiungi riga (prodotto salvato, prodotto nuovo dal Configuratore, riga libera), Modifica (prodotti: Configuratore con ritorno, come §4.2; altre righe: Righe dettagliate; anche con doppio clic), Duplica, Sposta su/giù (tutta la posizione), Elimina riga con conferma. Ogni azione salva subito.
+- **Locale**: colonna `pre_rig_locale` (testo libero, migrazione 0007) sulla prima riga della posizione; resta quando il prodotto si rifà dal Configuratore e si copia duplicando e nelle nuove versioni.
 
 ### 4.2-quater Voci separate, costo materiale e ore (10/12/2026)
 - **Prodotto diviso in voci.** Quando si aggiunge un prodotto del Configuratore compaiono subito, tutte modificabili: un titolo di sezione (prodotto e codice), la riga del **serramento** (`prodotto_configurato`, voce `SERRAMENTO`) e una riga `voce_prodotto` per ogni opzione scelta con un prezzo proprio: tapparella, zanzariera, scuro, maggiorazioni (apertura, finiture, accessori…) e posa. Restano nel serramento le opzioni di forma e misura (tipologia, uso, forma) e quelle con prezzo negativo. Tutte le righe del gruppo portano la stessa `pre_rig_cfg_cnf_id`.
@@ -343,6 +351,7 @@ Costanti in `core.events`, pubblicati da Integrazioni per conto del Core. Preven
 - 14/12/2026 — Aggiungendo o duplicando un prodotto dal Configuratore non si crea più il titolo di sezione (Mattia). Su ogni prodotto il pulsante "Modifica" (Amministratore e Ufficio, che usano il Configuratore) apre la configurazione nel Configuratore; al ritorno prodotto e voci si rifanno con i nuovi prezzi, IVA e sconto restano; sostituisce il link "apri nel Configuratore". Le stime non corrette a mano ("stima") si ricalcolano a ogni salvataggio delle righe.
 - 14/12/2026 — PDF nel layout aziendale di Mattia (§4.4), non più provvisorio; voci dei prodotti nell'ordine delle opzioni del Configuratore (`get_prodotto`); nel cliente del PDF anche indirizzo, telefono ed email. Casella "Mostra IVA" per versione: colonna `pre_ver_mostra_iva` (migrazione 0006), di partenza no ("IVA esclusa"), copiata nelle nuove versioni. Casella "Schema IVA agevolata" con quota di manodopera per preventivo (20% di partenza): colonne `pre_ver_schema_iva_agevolata` e `pre_ver_quota_manodopera` (migrazione 0006), vedi §4.2-ter.
 - 15/12/2026 — PDF: la voce Posa sempre ultima nella posizione; schema IVA e totali allineati alle posizioni; loghi SOA Laghi e ISO 9001 TÜV separati da una barra; tutti i testi in Montserrat (SIL OFL, file in `risorse/font`) a dimensione 9 (Mattia).
+- 16/12/2026 — Riepilogo delle posizioni nella scheda del preventivo sul modello del gestionale di Mattia, con colonna Locale (`pre_rig_locale`, migrazione 0007). Vedi §4.2-quinquies.
 
 ## 9. Domande aperte
 

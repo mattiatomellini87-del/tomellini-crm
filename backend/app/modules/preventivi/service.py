@@ -237,6 +237,7 @@ def _info_riga(r: Riga) -> RigaInfo:
         ore_officina=r.pre_rig_ore_officina,
         ore_montaggio=r.pre_rig_ore_montaggio,
         costi_stimati=r.pre_rig_costi_stimati,
+        locale=r.pre_rig_locale,
     )
 
 
@@ -943,6 +944,7 @@ def imposta_righe(
             pre_rig_ore_officina=r.ore_officina,
             pre_rig_ore_montaggio=r.ore_montaggio,
             pre_rig_costi_stimati=r.costi_stimati,
+            pre_rig_locale=(r.locale or "").strip() or None,
             pre_rig_creato_da=utente_id,
             pre_rig_modificato_da=utente_id,
         ))

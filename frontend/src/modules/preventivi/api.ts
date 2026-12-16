@@ -34,6 +34,7 @@ export interface DatiRiga {
   ore_officina?: Importo | null;
   ore_montaggio?: Importo | null;
   costi_stimati?: boolean;
+  locale?: string | null; // locale della posizione (Riepilogo, 16/12/2026)
 }
 
 export interface Riga extends DatiRiga {
