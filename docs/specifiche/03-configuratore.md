@@ -1,6 +1,6 @@
 # Modulo Configuratore — Specifica
 
-> Stato: APPROVATA (06/12/2026) · Revisione 1 (percorso guidato, Allegato C): APPROVATA il 07/12/2026 · Revisioni 2-5 (Allegati D-G): APPROVATE il 07/12/2026 · Revisione 6 (Allegato H): APPROVATA il 09/12/2026
+> Stato: APPROVATA (06/12/2026) · Revisione 1 (percorso guidato, Allegato C): APPROVATA il 07/12/2026 · Revisioni 2-5 (Allegati D-G): APPROVATE il 07/12/2026 · Revisione 6 (Allegato H): APPROVATA il 09/12/2026 · Revisione 13 (Allegato O, schermata Dettaglio): APPROVATA il 16/12/2026
 > Codice modulo: `cfg` · Schema Postgres: `configuratore`
 > Regole del modulo: `backend/app/modules/configuratore/CLAUDE.md`
 > Dipende da: `core`, `anagrafiche`
@@ -1010,3 +1010,30 @@ Il cassonetto della tapparella è pieno, senza righe orizzontali né verticali.
 
 ### N.3 Fisso
 Quando tutte le ante sono fisse (o la tipologia è Fisso), non si chiedono e non si pagano: **cerniere, maniglia, ferramenta antieffrazione RC2, zanzariera, tapparella** con cassonetto, colore del cassonetto, monoblocco e posa del monoblocco (Mattia, 14/12/2026). Le scelte inviate si ignorano. Anche lo **scuro** (con ante e tipologia) non c'è: sul fisso resta solo la veneziana interna (Mattia, 14/12/2026).
+
+## Allegato O — Schermata Dettaglio articolo (Revisione 13)
+
+> Stato: **APPROVATA** (16/12/2026, Mattia: "ok procediamo, usiamo il configuratore come un configuratore prezzi articoli" e "Sì, procedi" sulla proposta). Riferimento: le schermate Riepilogo e Dettaglio del programma di preventivi che Tomellini usa oggi, rifatte con la grafica del gestionale (anteprima in `configuratore/prova-layout/` nella cartella dei file del progetto).
+> Cambia solo la schermata. Database, migrazioni, backend, API, regole e prezzi restano come sono.
+
+### O.1 Cosa cambia
+Il configuratore diventa il **calcolo del prezzo di un articolo**: la schermata "Configura" non è più un percorso a 6 passaggi (Allegato C.1 e C.2) ma **una sola pagina "Dettaglio"**, divisa in due colonne.
+
+**A sinistra, l'articolo:**
+- **voce**: materiale, tipo e profilo, scelti da tendine;
+- numero di ante, larghezza, altezza e quantità; ante di larghezza diversa e altezza del sopraluce come oggi;
+- il **disegno** cliccabile (vista interna ed esterna): un clic sull'anta ne cambia l'apertura.
+
+**A destra, le varianti:**
+- una **tabella** con una riga per ogni scelta del prodotto, nell'ordine dei vecchi passaggi (prodotto, misure, apertura, colori, vetri e accessori, complementi). Colonne: **Variante** (con * se obbligatoria), **Scelta** (tendina, oppure campo di testo) e **Maggiorazione** della scelta fatta;
+- l'apertura di ogni anta è una riga della tabella ("Anta 1", "Anta 2"…);
+- finitura, "stesso colore dentro e fuori", colore interno ed esterno e codice RAL sono righe della tabella; nella tendina del colore compare il campione;
+- le scelte che dipendono da un'altra (cassonetto e posa del monoblocco sotto la tapparella, ante e tipologia sotto lo scuro, freccia dell'arco, dati del trapezio) compaiono come righe rientrate solo quando servono, come oggi;
+- sotto la tabella: le **voci di prezzo** con l'importo (dettaglio del listino), il **totale dell'articolo** IVA esclusa, la **descrizione** che andrà nel preventivo e gli **avvisi** delle regole.
+
+**Pulsanti:** **Registra** (salva la configurazione; disattivato se c'è un problema che blocca), **Aggiungi al preventivo** (solo se il configuratore è stato aperto da un preventivo, dopo il salvataggio) e **Annulla** (torna al preventivo o all'elenco).
+
+### O.2 Cosa resta uguale
+- Indirizzi, elenco delle configurazioni, Catalogo, aggancio con Preventivi (`?ritorno=` e `configurazione=`), versioni, sola lettura delle configurazioni in uso con "Nuova versione", validazione dei fuori standard solo Amministratore.
+- Quantità e sconto della riga restano nel preventivo.
+- Il **Riepilogo** delle posizioni (elenco degli articoli con disegno, descrizione e totali) appartiene al modulo Preventivi ed è lavoro della chat Preventivi.

@@ -1,30 +1,23 @@
 // Configurazioni dei prodotti (spec 03, §4.1, §4.4 e Allegato C): elenco e percorso guidato "Configura".
 import { useEffect, useMemo, useState } from "react";
 import {
-  Accordion,
   Alert,
-  Anchor,
   Badge,
   Button,
   Card,
-  Checkbox,
-  Chip,
   Divider,
   ColorSwatch,
   Grid,
   Group,
-  Image,
   Loader,
   Menu,
   Modal,
+  MultiSelect,
   NumberInput,
-  Radio,
   SegmentedControl,
   Select,
-  SimpleGrid,
   Paper,
   Stack,
-  Stepper,
   Switch,
   Table,
   Text,
@@ -213,7 +206,8 @@ function nomeMateriale(categoria: string): string {
 }
 const monocolore = (codice: string) => (codice.endsWith(SUFFISSO_BICOLORE) ? codice.slice(0, -SUFFISSO_BICOLORE.length) : null);
 // Opzioni che il percorso mostra con controlli propri.
-const SPECIALI = new Set(["TIPOLOGIA", "APERTURA", "FINITURA", "COLORE_INTERNO", "COLORE_ESTERNO", "COLORE_ALTRO"]);
+// USO lo decide il Tipo (finestra o porta-finestra) nella colonna di sinistra (Allegato O).
+const SPECIALI = new Set(["TIPOLOGIA", "APERTURA", "USO", "FINITURA", "COLORE_INTERNO", "COLORE_ESTERNO", "COLORE_ALTRO"]);
 // Complementi della finestra (Allegato G), mostrati in un riquadro a parte nel passaggio 5.
 const COMPLEMENTI = new Set(["ZANZARIERA", "TAPPARELLA", "CASSONETTO", "COLORE_CASSONETTO", "POSA_MONOBLOCCO", "SCURO", "ANTE_SCURO", "TIPO_SCURO"]);
 const conTapparella = (s: Scelte) => !!s.TAPPARELLA?.[0] && s.TAPPARELLA[0] !== "NESSUNA";
@@ -448,66 +442,36 @@ function Valida({ configurazione, onFatto }: { configurazione: Configurazione; o
   );
 }
 
-/** Campioni di colore cliccabili. */
-function Campioni({
-  opzione,
-  valore,
-  onScegli,
-  disabilitato,
-}: {
-  opzione: Opzione;
-  valore: string | null;
-  onScegli: (codice: string) => void;
-  disabilitato: boolean;
-}) {
+/** Maggiorazione della scelta, es. "+35 € a pezzo" (Mattia, 12/12/2026). */
+function Maggiorazione({ testo }: { testo: string | null | undefined }) {
+  if (!testo) return <Text span size="xs" c="dimmed">—</Text>;
   return (
-    <SimpleGrid cols={{ base: 3, sm: 5 }} spacing="xs">
-      {opzione.valori.map((v) => {
-        const scelto = v.codice === valore;
-        return (
-          <UnstyledButton
-            key={v.id}
-            disabled={disabilitato}
-            onClick={() => onScegli(v.codice)}
-            p={6}
-            style={{
-              border: `2px solid ${scelto ? "var(--mantine-color-red-7)" : "var(--mantine-color-gray-3)"}`,
-              borderRadius: 8,
-            }}
-            aria-pressed={scelto}
-          >
-            <Stack gap={4} align="center">
-              <ColorSwatch color={v.colore_hex ?? "#ffffff"} size={36} radius="sm" withShadow>
-                {!v.colore_hex && <Text size="lg">{v.codice === "COME_SERRAMENTO" ? "=" : "?"}</Text>}
-              </ColorSwatch>
-              <Text size="xs" ta="center" lh={1.2}>
-                {v.nome}
-              </Text>
-              {v.maggiorazione && (
-                <Text size="xs" c="red.7" fw={600}>
-                  {v.maggiorazione}
-                </Text>
-              )}
-            </Stack>
-          </UnstyledButton>
-        );
-      })}
-    </SimpleGrid>
-  );
-}
-
-/** Maggiorazione della scelta accanto al nome, es. "+35 € a pezzo" (Mattia, 12/12/2026). */
-function Maggiorazione({ testo }: { testo: string | null }) {
-  if (!testo) return null;
-  return (
-    <Text span size="xs" c="red.7" fw={600} ml={6}>
+    <Text span size="xs" c="red.7" fw={600}>
       {testo}
     </Text>
   );
 }
 
-/** Una domanda del catalogo, con il controllo adatto al tipo. */
-function Domanda({
+/** Tendina con il campione di colore accanto al nome. */
+function opzioneConCampione(o: Opzione) {
+  const valori = new Map(o.valori.map((v) => [v.codice, v]));
+  return ({ option }: { option: { value: string; label: string } }) => {
+    const v = valori.get(option.value);
+    return (
+      <Group gap="xs" wrap="nowrap">
+        {v && (
+          <ColorSwatch color={v.colore_hex ?? "#ffffff"} size={16} radius="xs" withShadow>
+            {!v.colore_hex && <Text size="9px">{v.codice === "COME_SERRAMENTO" ? "=" : "?"}</Text>}
+          </ColorSwatch>
+        )}
+        <Text size="sm">{option.label}</Text>
+      </Group>
+    );
+  };
+}
+
+/** Il controllo di una variante nella tabella (Allegato O): tendina, scelta multipla o testo. */
+function SceltaVariante({
   opzione,
   scelte,
   testi,
@@ -523,90 +487,93 @@ function Domanda({
   disabilitato: boolean;
 }) {
   const o = opzione;
-  const titolo = (
-    <Text fw={600} size="sm">
-      {o.nome}
-      {o.obbligatoria && (
-        <Text span c="red">
-          {" "}
-          *
-        </Text>
-      )}
-    </Text>
-  );
-  const aiuto = o.aiuto ? (
-    <Text size="xs" c="dimmed">
-      {o.aiuto}
-    </Text>
-  ) : null;
-
-  if (o.tipo === "scelta_singola" && o.valori.some((v) => v.colore_hex))
+  const data = o.valori.map((v) => ({ value: v.codice, label: v.nome }));
+  if (o.tipo === "scelta_singola") {
+    const colori = o.valori.some((v) => v.colore_hex);
+    const scelto = o.valori.find((v) => v.codice === scelte[o.codice]?.[0]);
     return (
-      <Stack gap={6}>
-        {titolo}
-        {aiuto}
-        <Campioni opzione={o} valore={scelte[o.codice]?.[0] ?? null} onScegli={(c) => setScelte({ ...scelte, [o.codice]: [c] })} disabilitato={disabilitato} />
-      </Stack>
+      <Select
+        size="xs"
+        aria-label={o.nome}
+        data={data}
+        value={scelte[o.codice]?.[0] ?? null}
+        onChange={(v) => setScelte({ ...scelte, [o.codice]: v ? [v] : [] })}
+        disabled={disabilitato}
+        clearable={!o.obbligatoria}
+        allowDeselect={!o.obbligatoria}
+        placeholder="Scegli…"
+        renderOption={colori ? opzioneConCampione(o) : undefined}
+        leftSection={colori && scelto ? <ColorSwatch color={scelto.colore_hex ?? "#ffffff"} size={14} radius="xs" withShadow /> : undefined}
+        comboboxProps={{ withinPortal: true }}
+      />
     );
-  if (o.tipo === "scelta_singola")
-    return (
-      <Radio.Group value={scelte[o.codice]?.[0] ?? null} onChange={(v) => setScelte({ ...scelte, [o.codice]: v ? [v] : [] })} label={titolo} description={o.aiuto}>
-        <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="xs" mt="xs">
-          {o.valori.map((v) => (
-            <Radio.Card key={v.id} value={v.codice} p="sm" radius="md" disabled={disabilitato}>
-              <Group wrap="nowrap" align="flex-start">
-                <Radio.Indicator />
-                <div>
-                  <Text size="sm" fw={500}>
-                    {v.nome}
-                    <Maggiorazione testo={v.maggiorazione} />
-                  </Text>
-                  {v.descrizione && (
-                    <Text size="xs" c="dimmed">
-                      {v.descrizione}
-                    </Text>
-                  )}
-                </div>
-              </Group>
-            </Radio.Card>
-          ))}
-        </SimpleGrid>
-      </Radio.Group>
-    );
+  }
   if (o.tipo === "scelta_multipla")
     return (
-      <Checkbox.Group label={titolo} description={o.aiuto} value={scelte[o.codice] ?? []} onChange={(v) => setScelte({ ...scelte, [o.codice]: v })}>
-        <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="xs" mt="xs">
-          {o.valori.map((v) => (
-            <Checkbox.Card key={v.id} value={v.codice} p="sm" radius="md" disabled={disabilitato}>
-              <Group wrap="nowrap" align="flex-start">
-                <Checkbox.Indicator />
-                <div>
-                  <Text size="sm" fw={500}>
-                    {v.nome}
-                    <Maggiorazione testo={v.maggiorazione} />
-                  </Text>
-                  {v.descrizione && (
-                    <Text size="xs" c="dimmed">
-                      {v.descrizione}
-                    </Text>
-                  )}
-                </div>
-              </Group>
-            </Checkbox.Card>
-          ))}
-        </SimpleGrid>
-      </Checkbox.Group>
+      <MultiSelect
+        size="xs"
+        aria-label={o.nome}
+        data={data}
+        value={scelte[o.codice] ?? []}
+        onChange={(v) => setScelte({ ...scelte, [o.codice]: v })}
+        disabled={disabilitato}
+        placeholder={(scelte[o.codice] ?? []).length ? undefined : "Nessuno"}
+        comboboxProps={{ withinPortal: true }}
+      />
     );
   return (
     <TextInput
-      label={titolo}
-      description={o.aiuto}
+      size="xs"
+      aria-label={o.nome}
       disabled={disabilitato}
       inputMode={o.tipo === "numero" ? "decimal" : undefined}
       value={testi[o.codice] ?? ""}
       onChange={(e) => setTesti({ ...testi, [o.codice]: e.currentTarget.value })}
     />
+  );
+}
+
+/** Maggiorazione della scelta fatta, per la colonna della tabella. */
+function maggiorazioneDi(o: Opzione, scelte: Scelte): string | null {
+  const testi = (scelte[o.codice] ?? []).map((c) => o.valori.find((v) => v.codice === c)?.maggiorazione).filter((x): x is string => !!x);
+  return testi.length ? testi.join(" · ") : null;
+}
+
+/** Una riga della tabella delle varianti. */
+function RigaVariante({
+  nome,
+  obbligatoria,
+  aiuto,
+  rientrata,
+  maggiorazione,
+  children,
+}: {
+  nome: string;
+  obbligatoria?: boolean;
+  aiuto?: string | null;
+  rientrata?: boolean;
+  maggiorazione?: string | null;
+  children: React.ReactNode;
+}) {
+  return (
+    <Table.Tr>
+      <Table.Td pl={rientrata ? "xl" : undefined} style={{ whiteSpace: "nowrap", verticalAlign: "middle" }}>
+        <Text size="sm" fw={rientrata ? 400 : 500} title={aiuto ?? undefined}>
+          {rientrata && "↳ "}
+          {nome}
+          {obbligatoria && (
+            <Text span c="red">
+              {" "}
+              *
+            </Text>
+          )}
+        </Text>
+      </Table.Td>
+      <Table.Td miw={220}>{children}</Table.Td>
+      <Table.Td ta="right" style={{ whiteSpace: "nowrap" }}>
+        <Maggiorazione testo={maggiorazione} />
+      </Table.Td>
+    </Table.Tr>
   );
 }
 
@@ -651,7 +618,6 @@ export function Configura() {
   const [testi, setTesti] = useState<Testi>({});
   const [stessoColore, setStessoColore] = useState(true);
   const [pronto, setPronto] = useState(false);
-  const [passo, setPasso] = useState(0);
   const [vista, setVista] = useState<"interno" | "esterno">("interno");
 
   // Con un solo prodotto in catalogo lo si sceglie subito.
@@ -679,7 +645,6 @@ export function Configura() {
       setTipo(tipoDa(prodotto, s.scelte));
       const est = s.scelte.COLORE_ESTERNO?.[0];
       setStessoColore(!est || est === s.scelte.COLORE_INTERNO?.[0]);
-      if (salvata.stato !== "bozza") setPasso(PASSI.length - 1);
     } else {
       const s = sceltePredefinite(prodotto);
       const t = conTipo(tipo, s, anteDaTipologia(s.TIPOLOGIA?.[0], s.APERTURA?.[0]), prodotto);
@@ -750,7 +715,6 @@ export function Configura() {
     onSuccess: (c) => {
       avvisaOk(`Creata la versione ${c.versione}`);
       aggiorna();
-      setPasso(0);
       naviga(`/configuratore/configurazioni/${c.id}${coda}`);
     },
     onError: avvisaErrore,
@@ -792,7 +756,6 @@ export function Configura() {
   const bloccante = calcolo?.validazione.bloccante ?? false;
   const prezzo = calcolo?.prezzo;
   const disabilitato = !modificabile;
-  const passoCorrente = PASSI[passo].passo;
   // Con la tapparella si apre il cassonetto in legno, verniciato come il serramento; senza, si toglie (14/12/2026).
   const haCassonetto = (prodotto?.opzioni ?? []).some((o) => o.codice === "CASSONETTO");
   const haAnteScuro = (prodotto?.opzioni ?? []).some((o) => o.codice === "ANTE_SCURO");
@@ -819,7 +782,7 @@ export function Configura() {
   // Un fisso non ha cerniere, maniglia, ferramenta, zanzariera né tapparella (14/12/2026).
   const SOLO_APRIBILI = ["CERNIERE", "MANIGLIA", "ZANZARIERA", "TAPPARELLA", "CASSONETTO", "COLORE_CASSONETTO", "POSA_MONOBLOCCO", "SCURO", "ANTE_SCURO", "TIPO_SCURO"];
   const tuttoFisso = ante.length > 0 && ante.every((a) => a.apertura === "fissa");
-  const domande = (p: string, solo?: (codice: string) => boolean) =>
+  const opzioniDelPasso = (p: string, solo?: (codice: string) => boolean) =>
     (prodotto?.opzioni ?? [])
       .filter((o) => o.passo === p && o.visibile && !SPECIALI.has(o.codice))
       // Un fisso non ha cerniere né maniglia (14/12/2026).
@@ -834,371 +797,43 @@ export function Configura() {
       .filter((o) => o.codice !== "CASSONETTO" || conTapparella(scelte))
       .filter((o) => !["ANTE_SCURO", "TIPO_SCURO"].includes(o.codice) || conScuro(scelte))
       .filter((o) => o.codice !== "COLORE_CASSONETTO" || (conTapparella(scelte) && scelte.CASSONETTO?.[0] === "LEGNO"))
-      .filter((o) => o.codice !== "POSA_MONOBLOCCO" || (conTapparella(scelte) && scelte.CASSONETTO?.[0] === "MONOBLOCCO"))
-      .reduce<React.ReactNode[]>((elenco, o, _i, visibili) => {
-        // Le domande che dipendono da tapparella e scuro stanno in un riquadro rientrato sotto di loro (14/12/2026).
-        if (Object.values(SOTTO_DOMANDE).some((figli) => figli.includes(o.codice))) return elenco;
-        const domanda = (x: Opzione) => <Domanda key={x.id} opzione={x} scelte={scelte} testi={testi} setScelte={impostaScelte} setTesti={setTesti} disabilitato={disabilitato} />;
-        elenco.push(domanda(o));
-        const figli = visibili.filter((x) => (SOTTO_DOMANDE[o.codice] ?? []).includes(x.codice));
-        if (figli.length)
-          elenco.push(
-            <Paper key={`${o.id}-sotto`} withBorder radius="md" p="md" ml="xl" bg="gray.0" style={{ borderLeft: "3px solid var(--mantine-color-red-7)" }}>
-              <Stack>{figli.map(domanda)}</Stack>
-            </Paper>,
-          );
-        return elenco;
-      }, []);
+      .filter((o) => o.codice !== "POSA_MONOBLOCCO" || (conTapparella(scelte) && scelte.CASSONETTO?.[0] === "MONOBLOCCO"));
+  /** Righe della tabella per le varianti di un passaggio; le domande figlie vanno rientrate sotto la principale. */
+  const righe = (p: string, solo?: (codice: string) => boolean) => {
+    const visibili = opzioniDelPasso(p, solo);
+    const figlie = new Set(Object.values(SOTTO_DOMANDE).flat());
+    const riga = (o: Opzione, rientrata = false) => (
+      <RigaVariante key={o.id} nome={o.nome} obbligatoria={o.obbligatoria} aiuto={o.aiuto} rientrata={rientrata} maggiorazione={maggiorazioneDi(o, scelte)}>
+        <SceltaVariante opzione={o} scelte={scelte} testi={testi} setScelte={impostaScelte} setTesti={setTesti} disabilitato={disabilitato} />
+      </RigaVariante>
+    );
+    return visibili.flatMap((o) =>
+      figlie.has(o.codice) ? [] : [riga(o), ...visibili.filter((x) => (SOTTO_DOMANDE[o.codice] ?? []).includes(x.codice)).map((x) => riga(x, true))],
+    );
+  };
 
   const sommaAnte = ante.reduce((s, a) => s + (a.larghezza_mm ?? 0), 0);
   const aggiornaAnta = (i: number, modifica: Partial<Anta>) => setAnte(ante.map((a, j) => (j === i ? { ...a, ...modifica } : a)));
-  const disegnoUrl = calcolo ? urlDisegno(vista === "interno" ? calcolo.disegno_interno : calcolo.disegno_esterno) : null;
-
-  const contenuto: Record<string, React.ReactNode> = {
-    prodotto: (
-      <Stack>
-        {/* Prima il materiale (sottocategoria), poi il prodotto di quel materiale (Allegato F.1). */}
-        <Radio.Group label={<Text fw={600} size="sm">Materiale</Text>} value={materialeScelto} onChange={(v) => { setMateriale(v); setTipo(null); setProdottoId(null); setPronto(false); }}>
-          <SimpleGrid cols={{ base: 2, sm: 3 }} spacing="xs" mt="xs">
-            {materiali.map((c) => (
-              <Radio.Card key={c.id} value={c.id} p="sm" radius="md" disabled={!!salvata}>
-                <Group wrap="nowrap">
-                  <Radio.Indicator />
-                  <Text size="sm" fw={500}>
-                    {nomeMateriale(c.nome)}
-                  </Text>
-                </Group>
-              </Radio.Card>
-            ))}
-          </SimpleGrid>
-        </Radio.Group>
-        {materialeScelto && (
-          <Radio.Group label={<Text fw={600} size="sm">Tipo</Text>} value={tipoScelto} onChange={sceltaTipo}>
-            <SimpleGrid cols={{ base: 2, sm: 4 }} spacing="xs" mt="xs">
-              {TIPI.filter((t) => prodottiDelMateriale.some((p) => tipiDi(p).includes(t.value))).map((t) => (
-                <Radio.Card key={t.value} value={t.value} p="sm" radius="md" disabled={!!salvata}>
-                  <Group wrap="nowrap">
-                    <Radio.Indicator />
-                    <Text size="sm" fw={500}>
-                      {t.label}
-                    </Text>
-                  </Group>
-                </Radio.Card>
-              ))}
-            </SimpleGrid>
-          </Radio.Group>
-        )}
-        {materialeScelto && tipoScelto && (
-          <Radio.Group
-            label={<Text fw={600} size="sm">Profilo</Text>}
-            value={idProdotto}
-            onChange={(v) => {
-              setPronto(false);
-              setProdottoId(v);
-            }}
-          >
-            <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="xs" mt="xs">
-              {prodottiDelMateriale
-                .filter((p) => tipiDi(p).includes(tipoScelto))
-                .map((p) => (
-                  <Radio.Card key={p.id} value={p.id} p="sm" radius="md" disabled={!!salvata}>
-                    <Group wrap="nowrap" align="flex-start">
-                      <Radio.Indicator />
-                      <div>
-                        <Text size="sm" fw={500}>
-                          {p.nome}
-                        </Text>
-                        {p.sistema && (
-                          <Text size="xs" c="dimmed">
-                            {p.sistema}
-                          </Text>
-                        )}
-                      </div>
-                    </Group>
-                  </Radio.Card>
-                ))}
-            </SimpleGrid>
-          </Radio.Group>
-        )}
-        {prodotto && (
-          <Card withBorder bg="gray.0">
-            <Text fw={600}>{prodotto.nome}</Text>
-            <Text size="sm" c="dimmed" mt={4}>
-              {prodotto.descrizione}
-            </Text>
-            <Group gap="xs" mt="xs">
-              {prodotto.sistema && <Badge variant="light">Sistema {prodotto.sistema}</Badge>}
-              {prodotto.altezza_max_mm && <Badge variant="light">Altezza fino a {mm(prodotto.altezza_max_mm)} mm</Badge>}
-              {prodotto.peso_anta_max_kg && <Badge variant="light">Anta fino a {Number(prodotto.peso_anta_max_kg)} kg</Badge>}
-            </Group>
-          </Card>
-        )}
-        {domande("prodotto")}
-      </Stack>
-    ),
-    misure: (
-      <Stack>
-        <div>
-          <Text fw={600} size="sm" mb={6}>
-            Numero di ante
-          </Text>
-          <SegmentedControl
-            disabled={disabilitato}
-            value={String(ante.length)}
-            onChange={(v) => setAnte(cambiaNumeroAnte(ante, Number(v)))}
-            data={numeriAnte.map((n) => ({ value: n, label: n === "1" ? "1 anta" : `${n} ante` }))}
-          />
-          <Text size="xs" c="dimmed" mt={4}>
-            Per un fisso scegli 1 anta e, al passaggio Apertura, "Fissa".
-          </Text>
-        </div>
-        <Group grow align="flex-start">
-          <NumberInput
-            label="Larghezza (mm)"
-            description={prodotto?.larghezza_max_mm ? `Fino a ${mm(prodotto.larghezza_max_mm)} mm` : undefined}
-            min={1}
-            disabled={disabilitato}
-            value={larghezza}
-            onChange={setLarghezza}
-            thousandSeparator="."
-            decimalSeparator=","
-            allowDecimal={false}
-          />
-          <NumberInput
-            label="Altezza (mm)"
-            description={prodotto?.altezza_max_mm ? `Fino a ${mm(prodotto.altezza_max_mm)} mm` : undefined}
-            min={1}
-            disabled={disabilitato}
-            value={altezza}
-            onChange={setAltezza}
-            thousandSeparator="."
-            decimalSeparator=","
-            allowDecimal={false}
-          />
-          <NumberInput label={`Quantità (${prodotto?.unita_misura ?? "pz"})`} min={1} disabled={disabilitato} value={quantita} onChange={setQuantita} decimalSeparator="," />
-        </Group>
-        {ante.length > 1 && (
-          <Stack gap="xs">
-            <Switch
-              label="Ante di larghezza diversa"
-              disabled={disabilitato}
-              checked={divisione}
-              onChange={(e) => {
-                const attiva = e.currentTarget.checked;
-                setDivisione(attiva);
-                if (attiva) {
-                  const base = Math.floor(Number(larghezza) / ante.length);
-                  setAnte(ante.map((a, i) => ({ ...a, larghezza_mm: i === ante.length - 1 ? Number(larghezza) - base * (ante.length - 1) : base })));
-                }
-              }}
-            />
-            {divisione && (
-              <>
-                <Group grow>
-                  {ante.map((a, i) => (
-                    <NumberInput
-                      key={i}
-                      label={`Anta ${i + 1} (mm)`}
-                      min={1}
-                      disabled={disabilitato}
-                      value={a.larghezza_mm ?? ""}
-                      onChange={(v) => aggiornaAnta(i, { larghezza_mm: Number(v) || null })}
-                      thousandSeparator="."
-                      decimalSeparator=","
-                      allowDecimal={false}
-                    />
-                  ))}
-                </Group>
-                <Text size="xs" c={sommaAnte === Number(larghezza) ? "dimmed" : "red"}>
-                  Somma delle ante: {mm(sommaAnte)} mm su {mm(Number(larghezza) || 0)} mm, viste dall'interno da sinistra.
-                </Text>
-              </>
-            )}
-          </Stack>
-        )}
-        {domande("misure")}
-        {conSopraluce && (
-          <NumberInput
-            label="Altezza del sopraluce o sottoluce (mm)"
-            description="Compresa nell'altezza totale"
-            min={1}
-            disabled={disabilitato}
-            value={sopraluceMm}
-            onChange={setSopraluceMm}
-            thousandSeparator="."
-            decimalSeparator=","
-            allowDecimal={false}
-            maw={320}
-          />
-        )}
-      </Stack>
-    ),
-    apertura: (
-      <Stack>
-        <Text size="sm" c="dimmed">
-          Per ogni anta, vista dall'interno da sinistra a destra, scegli come si apre e da che parte sono le cerniere.
+  const chiaveAnta = (a: Anta) => `${a.apertura}|${a.lato ?? ""}`;
+  const scelteAnta = SCELTE_ANTA.filter((x) => apertureAmmesse.includes(x.apertura));
+  const finitura = opzioni.get("FINITURA");
+  const bicoloreMaggiorazione = finitura?.valori.find((v) => v.codice === `${finituraBase}${SUFFISSO_BICOLORE}`)?.maggiorazione;
+  const sezione = (titolo: string) => (
+    <Table.Tr key={`sez-${titolo}`}>
+      <Table.Td colSpan={3} bg="gray.0" py={4}>
+        <Text size="xs" fw={700} c="dimmed">
+          {titolo}
         </Text>
-        <SimpleGrid cols={{ base: 1, sm: Math.min(ante.length, 2) }}>
-          {ante.map((a, i) => (
-            <Card key={i} withBorder>
-              <Text fw={600} mb="xs">
-                Anta {i + 1}
-              </Text>
-              <Chip.Group
-                value={a.apertura}
-                onChange={(v) =>
-                  aggiornaAnta(i, {
-                    apertura: v as AperturaAnta,
-                    lato: v === "battente" || v === "anta_ribalta" ? (a.lato ?? (i < ante.length / 2 ? "sinistra" : "destra")) : null,
-                  })
-                }
-              >
-                <Group gap="xs">
-                  {APERTURE.filter((x) => apertureAmmesse.includes(x.value)).map((x) => (
-                    <Chip key={x.value} value={x.value} disabled={disabilitato} color="red" variant="outline">
-                      {x.label}
-                    </Chip>
-                  ))}
-                </Group>
-              </Chip.Group>
-              {(a.apertura === "battente" || a.apertura === "anta_ribalta") && (
-                <Group mt="sm" gap="xs">
-                  <Text size="sm">Cerniere a</Text>
-                  <SegmentedControl
-                    size="xs"
-                    disabled={disabilitato}
-                    value={a.lato ?? ""}
-                    onChange={(v) => aggiornaAnta(i, { lato: v as Lato })}
-                    data={[
-                      { value: "sinistra", label: "sinistra" },
-                      { value: "destra", label: "destra" },
-                    ]}
-                  />
-                </Group>
-              )}
-            </Card>
-          ))}
-        </SimpleGrid>
-        {domande("apertura")}
-      </Stack>
-    ),
-    colori: (
-      <Stack>
-        {opzioni.get("FINITURA") && (
-          <Radio.Group label={<Text fw={600} size="sm">Finitura</Text>} value={finituraBase} onChange={(v) => setScelte({ ...scelte, FINITURA: [v] })}>
-            <Group mt="xs">
-              {opzioni
-                .get("FINITURA")!
-                .valori.filter((v) => !monocolore(v.codice))
-                .map((v) => (
-                  <Radio key={v.id} value={v.codice} label={<>{v.nome.replace(" monocolore", "")}<Maggiorazione testo={v.maggiorazione} /></>} disabled={disabilitato} />
-                ))}
-            </Group>
-          </Radio.Group>
-        )}
-        <Switch label="Stesso colore dentro e fuori" description={(() => {
-          const m = opzioni.get("FINITURA")?.valori.find((v) => v.codice === `${finituraBase}${SUFFISSO_BICOLORE}`)?.maggiorazione;
-          return m ? `Colori diversi dentro e fuori: ${m}` : undefined;
-        })()} disabled={disabilitato} checked={stessoColore} onChange={(e) => setStessoColore(e.currentTarget.checked)} />
-        {opzioni.get("COLORE_INTERNO") && (
-          <Stack gap={6}>
-            <Text fw={600} size="sm">
-              {stessoColore ? "Colore" : "Colore interno"}
-            </Text>
-            <Campioni opzione={opzioni.get("COLORE_INTERNO")!} valore={scelte.COLORE_INTERNO?.[0] ?? null} onScegli={(c) => setScelte({ ...scelte, COLORE_INTERNO: [c] })} disabilitato={disabilitato} />
-          </Stack>
-        )}
-        {!stessoColore && opzioni.get("COLORE_ESTERNO") && (
-          <Stack gap={6}>
-            <Text fw={600} size="sm">
-              Colore esterno
-            </Text>
-            <Campioni opzione={opzioni.get("COLORE_ESTERNO")!} valore={scelte.COLORE_ESTERNO?.[0] ?? null} onScegli={(c) => setScelte({ ...scelte, COLORE_ESTERNO: [c] })} disabilitato={disabilitato} />
-          </Stack>
-        )}
-        {(scelteInviate.COLORE_INTERNO?.[0] === "ALTRO" || scelteInviate.COLORE_ESTERNO?.[0] === "ALTRO") && (
-          <TextInput label="Codice RAL" placeholder="es. RAL 3003" disabled={disabilitato} value={testi.COLORE_ALTRO ?? ""} onChange={(e) => setTesti({ ...testi, COLORE_ALTRO: e.currentTarget.value })} maw={240} />
-        )}
-        {domande("colori")}
-      </Stack>
-    ),
-    vetri_accessori: (
-      <Stack>
-        {domande("vetri_accessori", (c) => !COMPLEMENTI.has(c))}
-        {/* Zanzariera, tapparella con cassonetto e scuro (Allegato G): riquadro a parte. */}
-        {!tuttoFisso && (prodotto?.opzioni ?? []).some((o) => COMPLEMENTI.has(o.codice)) && (
-          <>
-            <Divider label="Complementi" labelPosition="left" />
-            {domande("vetri_accessori", (c) => COMPLEMENTI.has(c))}
-          </>
-        )}
-      </Stack>
-    ),
-    riepilogo: (
-      <Stack>
-        {disegnoUrl && <Image src={disegnoUrl} alt="Disegno della finestra" mah={420} fit="contain" />}
-        {PASSI.slice(0, -1).map((p, i) => {
-          const voci =
-            p.passo === "misure"
-              ? [`${mm(Number(larghezza) || 0)} × ${mm(Number(altezza) || 0)} mm`, `${ante.length} ${ante.length === 1 ? "anta" : "ante"}`, `Quantità ${quantita}`]
-              : p.passo === "apertura"
-                ? ante.map((a, j) => `Anta ${j + 1}: ${APERTURE.find((x) => x.value === a.apertura)?.label}${a.lato ? `, cerniere a ${a.lato}` : ""}`)
-                : [];
-          const opzioniPasso = (prodotto?.opzioni ?? []).filter((o) => o.passo === p.passo && o.visibile);
-          for (const o of opzioniPasso) {
-            const valori = (scelteInviate[o.codice] ?? []).map((c) => o.valori.find((v) => v.codice === c)?.nome ?? c);
-            const testo = testi[o.codice];
-            if (valori.length || testo) voci.push(`${o.nome}: ${[...valori, testo].filter(Boolean).join(", ")}`);
-          }
-          return (
-            <Card key={p.passo} withBorder p="sm">
-              <Group justify="space-between" mb={4}>
-                <Text fw={600}>{p.nome}</Text>
-                {modificabile && (
-                  <Button size="compact-xs" variant="subtle" onClick={() => setPasso(i)}>
-                    Modifica
-                  </Button>
-                )}
-              </Group>
-              {voci.length ? voci.map((v, k) => <Text key={k} size="sm">{v}</Text>) : <Text size="sm" c="dimmed">—</Text>}
-            </Card>
-          );
-        })}
-        {salvata && (
-          <Card withBorder p="sm">
-            <Group justify="space-between">
-              <Text fw={600}>Esito del controllo salvato</Text>
-              <Badge color={ESITI[salvata.esito_tecnico].colore} variant="light">
-                {ESITI[salvata.esito_tecnico].nome}
-              </Badge>
-            </Group>
-            {salvata.esito_tecnico === "fuori_standard" && modificabile && (
-              <Group justify="space-between" mt="xs">
-                <Text size="sm">Serve la validazione dell'Amministratore per usarla in un preventivo.</Text>
-                {amministratore && <Valida configurazione={salvata} onFatto={aggiorna} />}
-              </Group>
-            )}
-            {salvata.nota_validazione && (
-              <Text size="sm" mt="xs">
-                Validata il {salvata.validata_il ? formattaDataOra(salvata.validata_il) : ""}: {salvata.nota_validazione}
-              </Text>
-            )}
-            {salvata.prezzo_consigliato && (
-              <Text size="sm" mt="xs">
-                Prezzo consigliato dall'agente tecnico: <b>{euro(salvata.prezzo_consigliato)}</b> (solo un suggerimento: al preventivo passa il listino)
-              </Text>
-            )}
-          </Card>
-        )}
-      </Stack>
-    ),
-  };
+      </Table.Td>
+    </Table.Tr>
+  );
+  const indietro = ritorno ?? "/configuratore";
 
   return (
     <>
       <Group justify="space-between" mb="md">
         <Group gap="sm">
-          <Title order={2}>{salvata ? `${salvata.codice} · versione ${salvata.versione}` : "Nuova configurazione"}</Title>
+          <Title order={2}>{salvata ? `${salvata.codice} · versione ${salvata.versione}` : "Nuovo articolo"}</Title>
           {salvata && (
             <Badge color={STATI[salvata.stato].colore} variant="outline">
               {STATI[salvata.stato].nome}
@@ -1214,158 +849,437 @@ export function Configura() {
               Nuova versione
             </Button>
           )}
-          {ritorno && salvata && (
-            <Button color="green" onClick={() => naviga(urlRitorno(ritorno, salvata.id))}>
-              Aggiungi al preventivo
-            </Button>
-          )}
         </Group>
       </Group>
 
       {ritorno && (
-        <Alert color="green" variant="light" mb="md">
-          Stai configurando un prodotto per un preventivo. Salva la configurazione, poi usa "Aggiungi al preventivo".{" "}
-          <Anchor component={Link} to={ritorno} size="sm">
-            Torna al preventivo senza aggiungere
-          </Anchor>
+        <Alert color="green" variant="light" mb="md" p="xs">
+          Stai preparando un articolo per un preventivo: registralo, poi usa "Aggiungi al preventivo".
         </Alert>
       )}
 
       {salvata && !modificabile && (
-        <Alert color="blue" mb="md">
+        <Alert color="blue" mb="md" p="xs">
           Questa configurazione è già usata in un preventivo e non si modifica. Per cambiarla crea una nuova versione.
         </Alert>
       )}
 
-      <Stepper active={passo} onStepClick={setPasso} size="sm" mb="lg" allowNextStepsSelect={!!prodotto}>
-        {PASSI.map((p) => (
-          <Stepper.Step key={p.passo} label={p.nome} />
-        ))}
-      </Stepper>
-
       <Grid>
-        <Grid.Col span={{ base: 12, md: 7 }}>
+        {/* A sinistra l'articolo: voce, misure e disegno (Allegato O.1). */}
+        <Grid.Col span={{ base: 12, md: 4 }}>
           <Card withBorder>
-            <Title order={4} mb="md">
-              {PASSI[passo].nome}
-            </Title>
-            {prodotto && pronto ? contenuto[passoCorrente] : contenuto.prodotto}
-            <Group justify="space-between" mt="xl">
-              <Button variant="default" disabled={passo === 0} onClick={() => setPasso(passo - 1)}>
-                Indietro
-              </Button>
-              {passo < PASSI.length - 1 ? (
-                <Button disabled={!prodotto} onClick={() => setPasso(passo + 1)}>
-                  Avanti
-                </Button>
-              ) : (
-                modificabile && (
-                  <Button disabled={!dati || bloccante || calcolando} loading={salva.isPending} onClick={() => salva.mutate()}>
-                    Salva configurazione
-                  </Button>
-                )
+            <Stack gap="xs">
+              <Select
+                size="xs"
+                label="Materiale"
+                data={materiali.map((c) => ({ value: c.id, label: nomeMateriale(c.nome) }))}
+                value={materialeScelto}
+                disabled={!!salvata}
+                allowDeselect={false}
+                onChange={(v) => {
+                  setMateriale(v);
+                  setTipo(null);
+                  setProdottoId(null);
+                  setPronto(false);
+                }}
+              />
+              <Group grow align="flex-start" gap="xs">
+                <Select
+                  size="xs"
+                  label="Tipo"
+                  data={TIPI.filter((t) => prodottiDelMateriale.some((p) => tipiDi(p).includes(t.value)))}
+                  value={tipoScelto}
+                  disabled={!!salvata || !materialeScelto}
+                  allowDeselect={false}
+                  onChange={(v) => v && sceltaTipo(v)}
+                />
+                <Select
+                  size="xs"
+                  label="Profilo"
+                  data={prodottiDelMateriale.filter((p) => !tipoScelto || tipiDi(p).includes(tipoScelto)).map((p) => ({ value: p.id, label: p.nome }))}
+                  value={idProdotto}
+                  disabled={!!salvata || !tipoScelto}
+                  allowDeselect={false}
+                  onChange={(v) => {
+                    setPronto(false);
+                    setProdottoId(v);
+                  }}
+                />
+              </Group>
+              {prodotto && (
+                <Text size="xs" c="dimmed">
+                  {[prodotto.sistema && `Sistema ${prodotto.sistema}`, prodotto.altezza_max_mm && `altezza fino a ${mm(prodotto.altezza_max_mm)} mm`, prodotto.peso_anta_max_kg && `anta fino a ${Number(prodotto.peso_anta_max_kg)} kg`]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </Text>
               )}
+              {prodotto && pronto && (
+                <>
+                  <Divider />
+                  <div>
+                    <Text size="xs" fw={500} mb={4}>
+                      Numero di ante
+                    </Text>
+                    <SegmentedControl
+                      size="xs"
+                      fullWidth
+                      disabled={disabilitato || tipoScelto === "FISSO"}
+                      value={String(ante.length)}
+                      onChange={(v) => setAnte(cambiaNumeroAnte(ante, Number(v)))}
+                      data={numeriAnte.map((n) => ({ value: n, label: n === "1" ? "1 anta" : `${n} ante` }))}
+                    />
+                  </div>
+                  <Group grow align="flex-start" gap="xs">
+                    <NumberInput
+                      size="xs"
+                      label="Larghezza mm"
+                      description={prodotto.larghezza_max_mm ? `max ${mm(prodotto.larghezza_max_mm)}` : "\u00a0"}
+                      min={1}
+                      disabled={disabilitato}
+                      value={larghezza}
+                      onChange={setLarghezza}
+                      thousandSeparator="."
+                      decimalSeparator=","
+                      allowDecimal={false}
+                    />
+                    <NumberInput
+                      size="xs"
+                      label="Altezza mm"
+                      description={prodotto.altezza_max_mm ? `max ${mm(prodotto.altezza_max_mm)}` : "\u00a0"}
+                      min={1}
+                      disabled={disabilitato}
+                      value={altezza}
+                      onChange={setAltezza}
+                      thousandSeparator="."
+                      decimalSeparator=","
+                      allowDecimal={false}
+                    />
+                    <NumberInput size="xs" label={`Qtà (${prodotto.unita_misura ?? "pz"})`} description={"\u00a0"} min={1} disabled={disabilitato} value={quantita} onChange={setQuantita} decimalSeparator="," />
+                  </Group>
+                  {ante.length > 1 && (
+                    <Switch
+                      size="xs"
+                      label="Ante di larghezza diversa"
+                      disabled={disabilitato}
+                      checked={divisione}
+                      onChange={(e) => {
+                        const attiva = e.currentTarget.checked;
+                        setDivisione(attiva);
+                        if (attiva) {
+                          const base = Math.floor(Number(larghezza) / ante.length);
+                          setAnte(ante.map((a, i) => ({ ...a, larghezza_mm: i === ante.length - 1 ? Number(larghezza) - base * (ante.length - 1) : base })));
+                        }
+                      }}
+                    />
+                  )}
+                  {ante.length > 1 && divisione && (
+                    <>
+                      <Group grow gap="xs">
+                        {ante.map((a, i) => (
+                          <NumberInput
+                            key={i}
+                            size="xs"
+                            label={`Anta ${i + 1}`}
+                            min={1}
+                            disabled={disabilitato}
+                            value={a.larghezza_mm ?? ""}
+                            onChange={(v) => aggiornaAnta(i, { larghezza_mm: Number(v) || null })}
+                            thousandSeparator="."
+                            decimalSeparator=","
+                            allowDecimal={false}
+                          />
+                        ))}
+                      </Group>
+                      <Text size="xs" c={sommaAnte === Number(larghezza) ? "dimmed" : "red"}>
+                        Somma {mm(sommaAnte)} su {mm(Number(larghezza) || 0)} mm, viste dall'interno da sinistra.
+                      </Text>
+                    </>
+                  )}
+                  {conSopraluce && (
+                    <NumberInput
+                      size="xs"
+                      label="Altezza sopraluce o sottoluce (mm)"
+                      description="Compresa nell'altezza totale"
+                      min={1}
+                      disabled={disabilitato}
+                      value={sopraluceMm}
+                      onChange={setSopraluceMm}
+                      thousandSeparator="."
+                      decimalSeparator=","
+                      allowDecimal={false}
+                    />
+                  )}
+                </>
+              )}
+            </Stack>
+          </Card>
+          <Card withBorder mt="md">
+            <Group justify="space-between" mb="xs">
+              <Text fw={600} size="sm">
+                Disegno
+              </Text>
+              <SegmentedControl
+                size="xs"
+                value={vista}
+                onChange={(v) => setVista(v as "interno" | "esterno")}
+                data={[
+                  { value: "interno", label: "Interno" },
+                  { value: "esterno", label: "Esterno" },
+                ]}
+              />
             </Group>
+            {calcolo ? (
+              <>
+                <DisegnoCliccabile
+                  svg={vista === "interno" ? calcolo.disegno_interno : calcolo.disegno_esterno}
+                  larghezza={datiStabili?.larghezza_mm ?? (Number(larghezza) || 1)}
+                  altezza={datiStabili?.altezza_mm ?? (Number(altezza) || 1)}
+                  ante={ante}
+                  vista={vista}
+                  altezzaMassima={340}
+                  disabilitato={!modificabile}
+                  onScegli={(i, apertura, lato) => aggiornaAnta(i, { apertura, lato })}
+                />
+                {modificabile && (
+                  <Text size="xs" c="dimmed" ta="center" mt={4}>
+                    Clicca un'anta per cambiarne l'apertura.
+                  </Text>
+                )}
+              </>
+            ) : (
+              <Text c="dimmed" size="sm">
+                Scegli materiale, tipo e profilo.
+              </Text>
+            )}
           </Card>
         </Grid.Col>
 
-        <Grid.Col span={{ base: 12, md: 5 }}>
-          <Stack style={{ position: "sticky", top: 16 }}>
-            <Card withBorder>
-              <Group justify="space-between" mb="xs">
-                <Text fw={600}>La tua finestra</Text>
-                <SegmentedControl
-                  size="xs"
-                  value={vista}
-                  onChange={(v) => setVista(v as "interno" | "esterno")}
-                  data={[
-                    { value: "interno", label: "Interno" },
-                    { value: "esterno", label: "Esterno" },
-                  ]}
-                />
-              </Group>
-              {calcolo ? (
-                <>
-                  <DisegnoCliccabile
-                    svg={vista === "interno" ? calcolo.disegno_interno : calcolo.disegno_esterno}
-                    larghezza={datiStabili?.larghezza_mm ?? (Number(larghezza) || 1)}
-                    altezza={datiStabili?.altezza_mm ?? (Number(altezza) || 1)}
-                    ante={ante}
-                    vista={vista}
-                    altezzaMassima={280}
-                    disabilitato={!modificabile}
-                    onScegli={(i, apertura, lato) => aggiornaAnta(i, { apertura, lato })}
-                  />
-                  {modificabile && (
-                    <Text size="xs" c="dimmed" ta="center" mt={4}>
-                      Clicca un'anta sul disegno per cambiarne l'apertura.
+        {/* A destra le varianti con le maggiorazioni, il prezzo e la descrizione (Allegato O.1). */}
+        <Grid.Col span={{ base: 12, md: 8 }}>
+          <Stack gap="md">
+            {prodotto && pronto && (
+              <Card withBorder p={0}>
+                <Table.ScrollContainer minWidth={520}>
+                  <Table verticalSpacing={4} striped={false} withRowBorders>
+                    <Table.Thead bg="gray.0">
+                      <Table.Tr>
+                        <Table.Th w="28%">Variante</Table.Th>
+                        <Table.Th>Scelta</Table.Th>
+                        <Table.Th ta="right" w="20%">
+                          Maggiorazione
+                        </Table.Th>
+                      </Table.Tr>
+                    </Table.Thead>
+                    <Table.Tbody>
+                      {righe("prodotto")}
+                      {righe("misure")}
+                      {sezione("Apertura")}
+                      {ante.map((a, i) => (
+                        <RigaVariante key={`anta-${i}`} nome={`Anta ${i + 1}`} aiuto="Vista dall'interno, da sinistra">
+                          <Select
+                            size="xs"
+                            aria-label={`Apertura anta ${i + 1}`}
+                            data={scelteAnta.map((x) => ({ value: `${x.apertura}|${x.lato ?? ""}`, label: x.etichetta }))}
+                            value={chiaveAnta(a)}
+                            disabled={disabilitato}
+                            allowDeselect={false}
+                            onChange={(v) => {
+                              const x = scelteAnta.find((s) => `${s.apertura}|${s.lato ?? ""}` === v);
+                              if (x) aggiornaAnta(i, { apertura: x.apertura, lato: x.lato });
+                            }}
+                            comboboxProps={{ withinPortal: true }}
+                          />
+                        </RigaVariante>
+                      ))}
+                      {righe("apertura")}
+                      {sezione("Colori")}
+                      {finitura && (
+                        <RigaVariante
+                          nome="Finitura"
+                          obbligatoria={finitura.obbligatoria}
+                          maggiorazione={finitura.valori.find((v) => v.codice === finituraBase)?.maggiorazione}
+                        >
+                          <Select
+                            size="xs"
+                            aria-label="Finitura"
+                            data={finitura.valori.filter((v) => !monocolore(v.codice)).map((v) => ({ value: v.codice, label: v.nome.replace(" monocolore", "") }))}
+                            value={finituraBase}
+                            disabled={disabilitato}
+                            allowDeselect={false}
+                            onChange={(v) => v && setScelte({ ...scelte, FINITURA: [v] })}
+                            comboboxProps={{ withinPortal: true }}
+                          />
+                        </RigaVariante>
+                      )}
+                      <RigaVariante nome="Stesso colore dentro e fuori" maggiorazione={!stessoColore ? bicoloreMaggiorazione : null}>
+                        <Switch
+                          size="sm"
+                          aria-label="Stesso colore dentro e fuori"
+                          label={stessoColore ? "Sì" : `No${bicoloreMaggiorazione ? ` (bicolore ${bicoloreMaggiorazione})` : ""}`}
+                          disabled={disabilitato}
+                          checked={stessoColore}
+                          onChange={(e) => setStessoColore(e.currentTarget.checked)}
+                        />
+                      </RigaVariante>
+                      {opzioni.get("COLORE_INTERNO") && (
+                        <RigaVariante nome={stessoColore ? "Colore" : "Colore interno"} obbligatoria={opzioni.get("COLORE_INTERNO")!.obbligatoria} maggiorazione={maggiorazioneDi(opzioni.get("COLORE_INTERNO")!, scelte)}>
+                          <SceltaVariante opzione={opzioni.get("COLORE_INTERNO")!} scelte={scelte} testi={testi} setScelte={setScelte} setTesti={setTesti} disabilitato={disabilitato} />
+                        </RigaVariante>
+                      )}
+                      {!stessoColore && opzioni.get("COLORE_ESTERNO") && (
+                        <RigaVariante nome="Colore esterno" obbligatoria={opzioni.get("COLORE_ESTERNO")!.obbligatoria} maggiorazione={maggiorazioneDi(opzioni.get("COLORE_ESTERNO")!, scelte)}>
+                          <SceltaVariante opzione={opzioni.get("COLORE_ESTERNO")!} scelte={scelte} testi={testi} setScelte={setScelte} setTesti={setTesti} disabilitato={disabilitato} />
+                        </RigaVariante>
+                      )}
+                      {(scelteInviate.COLORE_INTERNO?.[0] === "ALTRO" || scelteInviate.COLORE_ESTERNO?.[0] === "ALTRO") && (
+                        <RigaVariante nome="Codice RAL" rientrata>
+                          <TextInput size="xs" aria-label="Codice RAL" placeholder="es. RAL 3003" disabled={disabilitato} value={testi.COLORE_ALTRO ?? ""} onChange={(e) => setTesti({ ...testi, COLORE_ALTRO: e.currentTarget.value })} />
+                        </RigaVariante>
+                      )}
+                      {righe("colori")}
+                      {sezione("Vetri e accessori")}
+                      {righe("vetri_accessori", (c) => !COMPLEMENTI.has(c))}
+                      {/* Zanzariera, tapparella con cassonetto e scuro (Allegato G). */}
+                      {!tuttoFisso && (prodotto.opzioni ?? []).some((o) => COMPLEMENTI.has(o.codice)) && (
+                        <>
+                          {sezione("Complementi")}
+                          {righe("vetri_accessori", (c) => COMPLEMENTI.has(c))}
+                        </>
+                      )}
+                    </Table.Tbody>
+                  </Table>
+                </Table.ScrollContainer>
+              </Card>
+            )}
+
+            <Grid gap="md">
+              <Grid.Col span={{ base: 12, lg: 7 }}>
+                <Card withBorder h="100%">
+                  <Group justify="space-between" mb={4}>
+                    <Text fw={600} size="sm">
+                      Prezzo di listino
+                    </Text>
+                    {calcolando && <Loader size="xs" />}
+                  </Group>
+                  {prezzo?.prezzo_totale ? (
+                    <Table fz="xs" verticalSpacing={3}>
+                      <Table.Tbody>
+                        {prezzo.voci.map((v, i) => (
+                          <Table.Tr key={i}>
+                            <Table.Td>
+                              {v.descrizione}
+                              <Text size="xs" c="dimmed">
+                                {v.calcolo}
+                              </Text>
+                            </Table.Td>
+                            <Table.Td ta="right" style={{ whiteSpace: "nowrap" }}>
+                              {euro(v.importo)}
+                            </Table.Td>
+                          </Table.Tr>
+                        ))}
+                      </Table.Tbody>
+                      <Table.Tfoot>
+                        <Table.Tr>
+                          <Table.Td>
+                            <Text size="sm" fw={700}>
+                              Totale articolo (IVA esclusa)
+                            </Text>
+                            <Text size="xs" c="dimmed">
+                              {euro(prezzo.prezzo_unitario)} a {prodotto?.unita_misura ?? "pz"} · {Number(prezzo.superficie_fatturata_mq).toLocaleString("it-IT")} m² fatturati
+                            </Text>
+                          </Table.Td>
+                          <Table.Td ta="right">
+                            <Text size="lg" fw={700} style={{ whiteSpace: "nowrap" }}>
+                              {euro(prezzo.prezzo_totale)}
+                            </Text>
+                          </Table.Td>
+                        </Table.Tr>
+                      </Table.Tfoot>
+                    </Table>
+                  ) : (
+                    <Text c="dimmed" size="sm">
+                      {prezzo?.avviso ?? "Il prezzo compare appena le scelte sono complete."}
                     </Text>
                   )}
-                </>
-              ) : (
-                <Text c="dimmed" size="sm">
-                  Scegli il prodotto e le misure.
-                </Text>
-              )}
-            </Card>
-            <Card withBorder>
-              <Group justify="space-between">
-                <Text fw={600}>Prezzo di listino</Text>
-                {calcolando && <Loader size="xs" />}
-              </Group>
-              {prezzo?.prezzo_totale ? (
-                <>
-                  <Text size="xl" fw={700}>
-                    {euro(prezzo.prezzo_totale)}
+                </Card>
+              </Grid.Col>
+              <Grid.Col span={{ base: 12, lg: 5 }}>
+                <Stack gap="md" h="100%">
+                  <Card withBorder style={{ flex: 1 }}>
+                    <Text fw={600} size="sm" mb={4}>
+                      Descrizione
+                    </Text>
+                    <Text size="xs" style={{ whiteSpace: "pre-line" }}>
+                      {calcolo?.descrizione || "—"}
+                    </Text>
+                  </Card>
+                  {calcolo && (
+                    <Card withBorder>
+                      <Text fw={600} size="sm" mb={4}>
+                        Controlli
+                      </Text>
+                      {calcolo.validazione.problemi.length === 0 ? (
+                        <Text size="sm" c="green">
+                          Nessun problema trovato.
+                        </Text>
+                      ) : (
+                        <ElencoProblemi problemi={calcolo.validazione.problemi} />
+                      )}
+                    </Card>
+                  )}
+                </Stack>
+              </Grid.Col>
+            </Grid>
+
+            {salvata && (
+              <Card withBorder p="sm">
+                <Group justify="space-between">
+                  <Text fw={600} size="sm">
+                    Esito del controllo salvato
                   </Text>
-                  <Text size="sm" c="dimmed">
-                    IVA esclusa · {euro(prezzo.prezzo_unitario)} a {prodotto?.unita_misura ?? "pz"} · {Number(prezzo.superficie_fatturata_mq).toLocaleString("it-IT")} m² fatturati
+                  <Badge color={ESITI[salvata.esito_tecnico].colore} variant="light">
+                    {ESITI[salvata.esito_tecnico].nome}
+                  </Badge>
+                </Group>
+                {salvata.esito_tecnico === "fuori_standard" && modificabile && (
+                  <Group justify="space-between" mt="xs">
+                    <Text size="sm">Serve la validazione dell'Amministratore per usarla in un preventivo.</Text>
+                    {amministratore && <Valida configurazione={salvata} onFatto={aggiorna} />}
+                  </Group>
+                )}
+                {salvata.nota_validazione && (
+                  <Text size="sm" mt="xs">
+                    Validata il {salvata.validata_il ? formattaDataOra(salvata.validata_il) : ""}: {salvata.nota_validazione}
                   </Text>
-                  <Accordion variant="contained" mt="xs">
-                    <Accordion.Item value="dettaglio">
-                      <Accordion.Control>
-                        <Text size="sm">Dettaglio del prezzo</Text>
-                      </Accordion.Control>
-                      <Accordion.Panel>
-                        <Table fz="xs">
-                          <Table.Tbody>
-                            {prezzo.voci.map((v, i) => (
-                              <Table.Tr key={i}>
-                                <Table.Td>
-                                  {v.descrizione}
-                                  <Text size="xs" c="dimmed">
-                                    {v.calcolo}
-                                  </Text>
-                                </Table.Td>
-                                <Table.Td ta="right">{euro(v.importo)}</Table.Td>
-                              </Table.Tr>
-                            ))}
-                          </Table.Tbody>
-                        </Table>
-                      </Accordion.Panel>
-                    </Accordion.Item>
-                  </Accordion>
-                </>
-              ) : (
-                <Text c="dimmed" size="sm">
-                  {prezzo?.avviso ?? "Il prezzo compare appena le scelte sono complete."}
-                </Text>
-              )}
-            </Card>
-            {calcolo && (
-              <Card withBorder>
-                <Text fw={600} mb="xs">
-                  Controlli
-                </Text>
-                {calcolo.validazione.problemi.length === 0 ? (
-                  <Text size="sm" c="green">
-                    Nessun problema trovato.
+                )}
+                {salvata.prezzo_consigliato && (
+                  <Text size="sm" mt="xs">
+                    Prezzo consigliato dall'agente tecnico: <b>{euro(salvata.prezzo_consigliato)}</b> (solo un suggerimento: al preventivo passa il listino)
                   </Text>
-                ) : (
-                  <ElencoProblemi problemi={calcolo.validazione.problemi} onVai={modificabile ? setPasso : undefined} />
                 )}
               </Card>
             )}
+
+            <Paper withBorder p="sm" radius="md">
+              <Group justify="space-between">
+                <Group gap="xs">
+                  {modificabile && (
+                    <Button disabled={!dati || bloccante || calcolando} loading={salva.isPending} onClick={() => salva.mutate()}>
+                      Registra
+                    </Button>
+                  )}
+                  {ritorno && salvata && (
+                    <Button color="green" onClick={() => naviga(urlRitorno(ritorno, salvata.id))}>
+                      Aggiungi al preventivo
+                    </Button>
+                  )}
+                  <Button variant="default" component={Link} to={indietro}>
+                    {ritorno ? "Annulla e torna al preventivo" : "Annulla"}
+                  </Button>
+                </Group>
+                <Text fw={700}>Totale articolo {euro(prezzo?.prezzo_totale)}</Text>
+              </Group>
+            </Paper>
           </Stack>
         </Grid.Col>
       </Grid>
