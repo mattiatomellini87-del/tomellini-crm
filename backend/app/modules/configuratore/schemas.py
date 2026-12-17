@@ -66,6 +66,9 @@ class AperturaAnta(StrEnum):
     TRASLANTE = "traslante"  # scorrevole a ribalta
     BILICO_ORIZZONTALE = "bilico_orizzontale"
     BILICO_VERTICALE = "bilico_verticale"
+    # Allegato T (17/12/2026), porte.
+    LIBRO = "libro"  # porta a libro o a soffietto: lato = verso cui si piega
+    ROTOTRASLANTE = "rototraslante"  # lato = lato verso cui trasla
 
 
 # Aperture che non hanno parti apribili (Allegato Q).
@@ -74,6 +77,7 @@ APERTURE_FISSE = frozenset({AperturaAnta.FISSA, AperturaAnta.FISSA_TELAIO})
 APERTURE_CON_LATO = frozenset({
     AperturaAnta.BATTENTE, AperturaAnta.ANTA_RIBALTA, AperturaAnta.BATTENTE_ESTERNA,
     AperturaAnta.SCORREVOLE, AperturaAnta.ALZANTE_SCORREVOLE, AperturaAnta.TRASLANTE,
+    AperturaAnta.LIBRO, AperturaAnta.ROTOTRASLANTE,
 })
 APERTURE_SCORREVOLI = frozenset({AperturaAnta.SCORREVOLE, AperturaAnta.ALZANTE_SCORREVOLE, AperturaAnta.TRASLANTE})
 
@@ -126,6 +130,18 @@ class OpzioneInfo(BaseModel):
     visibile: bool = True
 
 
+class PortaInfo(BaseModel):
+    """Porta letta dal nome della voce (Allegato T, T.2): numero di ante e tipo non si scelgono."""
+
+    ante: int
+    tipo: str  # battente, scorrevole_scomparsa, scorrevole_ridosso, libro, soffietto, rototraslante
+    lavorata: bool = False
+    vetro: bool = False
+    oblo: bool = False
+    blindata: bool = False
+    sigla: str | None = None
+
+
 class ProdottoInfo(BaseModel):
     id: uuid.UUID
     categoria_id: uuid.UUID
@@ -145,6 +161,9 @@ class ProdottoInfo(BaseModel):
     codice_esterno: str | None = None  # codice nel programma preventivi Tomellini (Allegato P)
     # Disegno della finestra, ante e aperture solo per i gruppi dei serramenti (Allegato S, S.1).
     con_disegno: bool = True
+    # "finestra", "porta" (Allegato T) o vuoto; per le porte com'è fatta la porta, letta dal nome della voce.
+    tipo_disegno: str | None = "finestra"
+    porta: PortaInfo | None = None
     # Sezione Articoli (Allegato R): descrizione per l'ufficio e bandierine proposte alla riga del preventivo.
     descrizione_interna: str | None = None
     nascondi_pdf: bool = False
@@ -202,6 +221,8 @@ class Anta(BaseModel):
     inglesine_righe: int = Field(default=0, ge=0, le=10)
     inglesine_colonne: int = Field(default=0, ge=0, le=10)
     antipanico: bool = False
+    # Porte a 2 ante (Allegato T): anta semifissa, senza maniglia; l'altra è la principale.
+    semifissa: bool = False
 
 
 class DatiConfigurazione(BaseModel):

@@ -24,7 +24,10 @@ export type AperturaAnta =
   | "alzante_scorrevole"
   | "traslante"
   | "bilico_orizzontale"
-  | "bilico_verticale";
+  | "bilico_verticale"
+  // Allegato T (17/12/2026), porte
+  | "libro"
+  | "rototraslante";
 export type Lato = "sinistra" | "destra";
 
 /** Un'anta, da sinistra a destra vista dall'interno. larghezza_mm null = ante uguali. */
@@ -39,6 +42,8 @@ export interface Anta {
   inglesine_colonne?: number;
   /** Maniglione antipanico (porte). */
   antipanico?: boolean;
+  /** Porte a 2 ante (Allegato T): anta semifissa, senza maniglia. */
+  semifissa?: boolean;
 }
 
 /** Ante senza parti apribili. */
@@ -96,6 +101,20 @@ export interface Prodotto {
   codice_esterno?: string | null;
   /** Disegno della finestra, ante e aperture: solo per i gruppi dei serramenti (Allegato S). */
   con_disegno?: boolean;
+  /** "finestra", "porta" (Allegato T) o null. */
+  tipo_disegno?: "finestra" | "porta" | null;
+  porta?: PortaInfo | null;
+}
+
+/** Porta letta dal nome della voce (Allegato T): numero di ante e tipo non si scelgono. */
+export interface PortaInfo {
+  ante: number;
+  tipo: "battente" | "scorrevole_scomparsa" | "scorrevole_ridosso" | "libro" | "soffietto" | "rototraslante";
+  lavorata: boolean;
+  vetro: boolean;
+  oblo: boolean;
+  blindata: boolean;
+  sigla: string | null;
 }
 
 export interface ProdottoDettaglio extends Prodotto {

@@ -53,6 +53,7 @@ import {
   urlDisegno,
   validaFuoriStandard,
   type Anta,
+  type PortaInfo,
   type AperturaAnta,
   type Configurazione,
   type DatiConfigurazione,
@@ -235,6 +236,34 @@ const TIPI_BASE = ["FINESTRA", "PORTAFINESTRA", "FISSO"];
 const tipiDi = (p: Prodotto) => (p.tipi?.length ? p.tipi : p.codice_esterno ? [] : TIPI_BASE);
 
 /** Ante di un articolo del listino Tomellini dal suo nome: "2 ante" → 2, "fissa" → fissa. */
+/** Ante iniziali di una porta (Allegato T): con 2 ante cerniere ai lati e la seconda semifissa. */
+function antePorta(porta: PortaInfo): Anta[] {
+  const apertura: AperturaAnta =
+    porta.tipo === "battente" ? "battente" : porta.tipo === "libro" || porta.tipo === "soffietto" ? "libro" : porta.tipo === "rototraslante" ? "rototraslante" : "scorrevole";
+  if (porta.ante === 2)
+    return [
+      { larghezza_mm: null, apertura, lato: "sinistra", semifissa: false },
+      { larghezza_mm: null, apertura, lato: "destra", semifissa: apertura === "battente" },
+    ];
+  return [{ larghezza_mm: null, apertura, lato: "sinistra" }];
+}
+
+/** Scelte di apertura di un'anta della porta (Allegato T, T.3), vista dal lato da cui si tira. */
+function sceltePorta(porta: PortaInfo, anta: Anta): { etichetta: string; apertura: AperturaAnta; lato: Lato | null }[] {
+  if (porta.tipo === "battente") {
+    const lati: Lato[] = porta.ante === 2 ? [anta.lato ?? "sinistra"] : ["sinistra", "destra"];
+    return (["battente", "battente_esterna"] as AperturaAnta[]).flatMap((apertura) =>
+      lati.map((lato) => ({
+        etichetta: `${apertura === "battente" ? "A tirare" : "A spingere"}${porta.ante === 2 ? "" : `, cerniere a ${lato}`}`,
+        apertura,
+        lato,
+      })),
+    );
+  }
+  const apertura = anta.apertura;
+  return (["sinistra", "destra"] as Lato[]).map((lato) => ({ etichetta: `Si apre verso ${lato}`, apertura, lato }));
+}
+
 function anteDaNome(nome: string): Anta[] {
   const n = Number(/(\d)\s*ant[ae]\b/i.exec(nome)?.[1] ?? 0);
   if (!n && /\bfiss[oa]\b/i.test(nome)) return anteDaTipologia("FISSO", undefined);
@@ -780,6 +809,8 @@ export function Configura() {
   const modificabile = !salvata || salvata.stato === "bozza";
   // Disegno della finestra e ante solo per i serramenti (Allegato S); senza prodotto il riquadro resta come guida.
   const conDisegno = prodotto?.con_disegno !== false;
+  // Porte (Allegato T): ante e tipo dal nome della voce, si sceglie solo il verso.
+  const porta = prodotto?.porta ?? null;
 
   // Riempie la schermata: valori predefiniti per una nuova, valori salvati per una esistente.
   useEffect(() => {
@@ -801,7 +832,11 @@ export function Configura() {
       setStessoColore(!est || est === s.scelte.COLORE_INTERNO?.[0]);
     } else {
       const s = sceltePredefinite(prodotto);
-      const anteIniziali = prodotto.codice_esterno ? anteDaNome(prodotto.nome) : anteDaTipologia(s.TIPOLOGIA?.[0], s.APERTURA?.[0]);
+      const anteIniziali = prodotto.porta
+        ? antePorta(prodotto.porta)
+        : prodotto.codice_esterno
+          ? anteDaNome(prodotto.nome)
+          : anteDaTipologia(s.TIPOLOGIA?.[0], s.APERTURA?.[0]);
       const t = conTipo(tipo, s, anteIniziali, prodotto);
       setScelte(t.scelte);
       setTesti({});
@@ -810,6 +845,11 @@ export function Configura() {
       if (prodotto.tipi?.length === 1 && prodotto.tipi[0] === "PORTA") {
         setLarghezza(1000);
         setAltezza(2200);
+      }
+      // Porte del listino (Allegato T): misure da porta, 900 o 1400 × 2100.
+      if (prodotto.porta) {
+        setLarghezza(prodotto.porta.ante === 2 ? 1400 : 900);
+        setAltezza(2100);
       }
     }
     setPronto(true);
@@ -1182,7 +1222,7 @@ export function Configura() {
               {prodotto && pronto && (
                 <>
                   <Divider />
-                  {conDisegno && (
+                  {conDisegno && !porta && (
                   <div>
                     <Text size="xs" fw={500} mb={4}>
                       Numero di ante
@@ -1224,7 +1264,7 @@ export function Configura() {
                     />
                     <NumberInput size="xs" label={`Qtà (${prodotto.unita_misura ?? "pz"})`} description={"\u00a0"} min={1} disabled={disabilitato} value={quantita} onChange={setQuantita} decimalSeparator="," />
                   </Group>
-                  {ante.length > 1 && (
+                  {ante.length > 1 && !porta && (
                     <Switch
                       size="xs"
                       label="Ante di larghezza diversa"
@@ -1306,10 +1346,10 @@ export function Configura() {
                   ante={ante}
                   vista={vista}
                   altezzaMassima={340}
-                  disabilitato={!modificabile}
+                  disabilitato={!modificabile || !!porta}
                   onScegli={(i, apertura, lato) => aggiornaAnta(i, { apertura, lato })}
                 />
-                {modificabile && (
+                {modificabile && !porta && (
                   <Text size="xs" c="dimmed" ta="center" mt={4}>
                     Clicca un'anta per cambiarne l'apertura.
                   </Text>
@@ -1322,7 +1362,7 @@ export function Configura() {
             )}
           </Card>
           )}
-          {calcolo && conDisegno && ante.length > 0 && (
+          {calcolo && conDisegno && !porta && ante.length > 0 && (
             <TraversiInglesine ante={ante} disabilitato={disabilitato} onCambia={aggiornaAnta} />
           )}
         </Grid.Col>
@@ -1347,7 +1387,7 @@ export function Configura() {
                       {!prodotto.codice_esterno && righe("prodotto")}
                       {!prodotto.codice_esterno && righe("misure")}
                       {conDisegno && sezione("Apertura")}
-                      {conDisegno && ante.map((a, i) => (
+                      {conDisegno && !porta && ante.map((a, i) => (
                         <RigaVariante key={`anta-${i}`} nome={`Anta ${i + 1}`} aiuto="Vista dall'interno, da sinistra">
                           <Select
                             size="xs"
@@ -1364,6 +1404,44 @@ export function Configura() {
                           />
                         </RigaVariante>
                       ))}
+                      {porta &&
+                        (porta.ante === 2 && porta.tipo !== "battente" ? (
+                          <RigaVariante key="porta-ante" nome="Ante">
+                            <Text size="xs">Le due ante si aprono verso i lati</Text>
+                          </RigaVariante>
+                        ) : (
+                          ante.map((a, i) => (
+                            <RigaVariante key={`porta-${i}`} nome={porta.ante === 2 ? `Anta ${i + 1}` : "Apertura"} aiuto="Vista dal lato da cui si tira">
+                              <Select
+                                size="xs"
+                                aria-label={`Apertura anta ${i + 1}`}
+                                data={sceltePorta(porta, a).map((x) => ({ value: `${x.apertura}|${x.lato ?? ""}`, label: x.etichetta }))}
+                                value={chiaveAnta(a)}
+                                disabled={disabilitato}
+                                allowDeselect={false}
+                                onChange={(v) => {
+                                  const x = sceltePorta(porta, a).find((s) => `${s.apertura}|${s.lato ?? ""}` === v);
+                                  if (x) aggiornaAnta(i, { apertura: x.apertura, lato: x.lato });
+                                }}
+                                comboboxProps={{ withinPortal: true }}
+                              />
+                            </RigaVariante>
+                          ))
+                        ))}
+                      {porta && porta.ante === 2 && porta.tipo === "battente" && (
+                        <RigaVariante key="porta-principale" nome="Anta principale" aiuto="Con la maniglia; l'altra è semifissa">
+                          <SegmentedControl
+                            size="xs"
+                            disabled={disabilitato}
+                            value={ante[1]?.semifissa ? "1" : "2"}
+                            onChange={(v) => setAnte(ante.map((a, k) => ({ ...a, semifissa: k !== Number(v) - 1 })))}
+                            data={[
+                              { value: "1", label: "Sinistra" },
+                              { value: "2", label: "Destra" },
+                            ]}
+                          />
+                        </RigaVariante>
+                      )}
                       {prodotto.codice_esterno ? (
                         <>
                           {sezione("Varianti")}
