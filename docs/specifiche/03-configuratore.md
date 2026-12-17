@@ -1,6 +1,6 @@
 # Modulo Configuratore — Specifica
 
-> Stato: APPROVATA (06/12/2026) · Revisione 1 (percorso guidato, Allegato C): APPROVATA il 07/12/2026 · Revisioni 2-5 (Allegati D-G): APPROVATE il 07/12/2026 · Revisione 6 (Allegato H): APPROVATA il 09/12/2026 · Revisione 13 (Allegato O, schermata Dettaglio): APPROVATA il 16/12/2026 · Revisione 14 (Allegato P, listino Tomellini): APPROVATA il 16/12/2026, P.6 varianti dai gruppi APPROVATO il 16/12/2026, P.7 colore tapparella APPROVATO il 17/12/2026, P.9 colonna Prezzo APPROVATO il 17/12/2026, P.10 unità di misura APPROVATO il 17/12/2026, P.8 aggiornamento mensile delle stime APPROVATO il 17/12/2026 · Revisione 15 (Allegato Q, disegno e aperture): APPROVATA il 16/12/2026 · Revisione 16 (Allegato R, sezione Articoli): APPROVATA il 16/12/2026 · Revisione 17 (Allegato S, disegno per gruppo): APPROVATA il 17/12/2026 · Revisione 18 (Allegato T, configuratore porte): APPROVATA il 17/12/2026 · Revisione 19 (Allegato U, configuratore inferriate): APPROVATA il 17/12/2026
+> Stato: APPROVATA (06/12/2026) · Revisione 1 (percorso guidato, Allegato C): APPROVATA il 07/12/2026 · Revisioni 2-5 (Allegati D-G): APPROVATE il 07/12/2026 · Revisione 6 (Allegato H): APPROVATA il 09/12/2026 · Revisione 13 (Allegato O, schermata Dettaglio): APPROVATA il 16/12/2026 · Revisione 14 (Allegato P, listino Tomellini): APPROVATA il 16/12/2026, P.6 varianti dai gruppi APPROVATO il 16/12/2026, P.7 colore tapparella APPROVATO il 17/12/2026, P.9 colonna Prezzo APPROVATO il 17/12/2026, P.10 unità di misura APPROVATO il 17/12/2026, P.11 persiane sui serramenti APPROVATO il 17/12/2026, P.8 aggiornamento mensile delle stime APPROVATO il 17/12/2026 · Revisione 15 (Allegato Q, disegno e aperture): APPROVATA il 16/12/2026 · Revisione 16 (Allegato R, sezione Articoli): APPROVATA il 16/12/2026 · Revisione 17 (Allegato S, disegno per gruppo): APPROVATA il 17/12/2026 · Revisione 18 (Allegato T, configuratore porte): APPROVATA il 17/12/2026 · Revisione 19 (Allegato U, configuratore inferriate): APPROVATA il 17/12/2026 · Revisione 20 (Allegato V, serratura nelle porte dei serramenti): APPROVATA il 17/12/2026
 > Codice modulo: `cfg` · Schema Postgres: `configuratore`
 > Regole del modulo: `backend/app/modules/configuratore/CLAUDE.md`
 > Dipende da: `core`, `anagrafiche`
@@ -1121,6 +1121,11 @@ Nuovo listino **`LIS-TOM-2026`** in vigore dal 16/12/2026, con i prezzi del file
 - La **scala monotrave** resta in sospeso (scelta di Mattia): per ora resta come importata.
 - Migrazione `0027_unita_listino_tomellini` (solo dati): per i 57 articoli corretti si aggiunge una riga di prezzo con il tipo giusto, valida dal 17/12/2026; le righe vecchie restano. Il prezzo consigliato di queste righe torna "= listino" finché la stima non si rifà con l'unità giusta (P.8). Lo strumento `importa_listino_lst.py` segue la stessa regola per i prossimi listini; il file `listino_tomellini_2026.json` della migrazione 0020 resta com'era.
 
+### P.11 Profilo e tinta della persiana sui serramenti (17/12/2026, Mattia)
+- Problema trovato da Mattia ("quando aggiungo una persiana in una finestra non mi apre la selezione del gruppo profilo persiana e tinta"): nel listino del programma i serramenti hanno il gruppo "Persiane" ma non "Profilo per persiane" né "Tinta colore scuri", e la persiana come variante vale 0 €/m² (il prezzo sta nel profilo).
+- Migrazione `0029_persiane_sulle_finestre` (solo inserimenti): a ogni articolo con il gruppo Persiane si aggiungono le opzioni TOM_PROFILO_PERSIAN e TOM_TINTA_SCURI_NEW con gli stessi articoli, prezzi e stime delle persiane vendute da sole; **nessun valore proposto, il profilo si sceglie ogni volta** (Mattia). Una regola che blocca: con una persiana scelta, profilo e tinta sono obbligatori.
+- Nel Dettaglio, su un serramento, profilo e tinta sono righe rientrate sotto la persiana: scelta la persiana si apre il menu del profilo, scelto il profilo compare e si apre la tinta. Togliendo la persiana si tolgono anche profilo e tinta. Sulle persiane vendute da sole restano gruppi normali.
+
 ## Allegato Q — Disegno e aperture (Revisione 15)
 
 > Stato: **APPROVATA** (16/12/2026, Mattia: "Sì, procedi" sulla proposta rivista). Origine: tappa 1 "Disegno e aperture" del nuovo preventivatore: si prendono le funzioni dei software per serramentisti, senza marchio, grafica o testi di altri programmi.
@@ -1337,4 +1342,19 @@ Le misure sono quelle della voce: da sola si scrivono, come variante sono quelle
 | `tests/test_inferriate.py` (nuovo) | disegni, scelte, salvataggio |
 | `frontend/.../Configura.tsx`, `api.ts` | righe "Ante" e "Lato cerniere" (da sola) o rientrate sotto la variante Inferriate (nel serramento) |
 - In `ConfigurazionePrezzata` e in `DatiConfigurazione` il campo `varianti_disegno` (per codice dell'opzione: `ante` 1 o 2, `lato` delle cerniere con 1 anta, visto dall'esterno). Nella descrizione una riga "Ante: …" (inferriata da sola) o "Inferriata: …" (variante), solo per le apribili.
+
+## Allegato V — Serratura di sicurezza nelle porte dei serramenti (Revisione 20)
+
+> Stato: APPROVATA (17/12/2026). Mattia: "inserisci sempre accessori serratura di sicurezza 3 punti", "in tutte le porte dei serramenti", "Sì, procedi" e poi "dai però la possibilità di toglierlo".
+
+- **Accessorio**: "Serratura sicurezza per profilo D77 porta ingresso" (`SERR_SIC_ALL_D77`, gruppo Accessori ferramenta `TOM_ACCES_FERR`, "Serratura di sicurezza a 3 punti"), 150 € al pezzo dal listino. Nessun articolo nuovo.
+- **Porte**: le 11 voci porta dei gruppi serramenti:
+  - Alluminio: porta 1 anta e 2 ante.
+  - PVC: porta 1 anta e 2 ante, Porta Uscita emergenza PVC.
+  - Legno: porta ingresso e porta 2 ante.
+  - Acciaio: porta ingresso.
+  - REI: porta 1, 2 e 3 ante.
+
+  Anche le porte in legno hanno questa serratura a 3 punti. Restano escluse le porte interne, REI e multiuso, i portoncini blindati (che hanno già la serratura) e le porte finestre.
+- **Funzionamento**: in ogni configurazione nuova di queste porte la serratura è **già scelta** negli Accessori ferramenta e **si può togliere** come ogni altro accessorio. Il configuratore non la rimette da solo e le configurazioni già salvate non cambiano. `OpzioneInfo.valori_proposti` (campo calcolato) indica i valori già scelti. Nessuna colonna e nessuna migrazione.
 

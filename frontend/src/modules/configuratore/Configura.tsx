@@ -308,6 +308,9 @@ function sceltePredefinite(p: ProdottoDettaglio): Scelte {
   for (const o of p.opzioni) {
     const pred = o.valori.find((v) => v.id === o.predefinito_id);
     scelte[o.codice] = pred ? [pred.codice] : [];
+    // Allegato V: valori già scelti (es. serratura di sicurezza nelle porte), che si possono togliere.
+    for (const c of o.valori_proposti ?? [])
+      if (o.valori.some((v) => v.codice === c) && !scelte[o.codice].includes(c)) scelte[o.codice] = [...scelte[o.codice], c];
   }
   return scelte;
 }
@@ -1033,17 +1036,31 @@ export function Configura() {
     const alfabetico = (a: Opzione, b: Opzione) => a.nome.localeCompare(b.nome, "it");
     // Il colore della tapparella (Allegato P.7) non è un gruppo: sta sotto la tapparella.
     const COLORE_TAPP = ["COLORE_TAPPARELLA", "COLORE_TAPPARELLA_RAL"];
+    // Profilo e tinta della persiana (Allegato P.11): su un serramento stanno sotto la persiana, non tra i gruppi.
+    const SOTTO_PERSIANA = ["TOM_PROFILO_PERSIAN", "TOM_TINTA_SCURI_NEW"];
+    const conFigliPersiana = opzioni.has("TOM_PERSIANE_NEW");
     const tutte = ["prodotto", "misure", "apertura", "colori", "vetri_accessori"]
       .flatMap((p) => opzioniDelPasso(p))
       .filter((o) => !COLORE_TAPP.includes(o.codice))
+      .filter((o) => !(conFigliPersiana && SOTTO_PERSIANA.includes(o.codice)))
       .sort(alfabetico);
     const usata = (o: Opzione) => o.obbligatoria || aggiunti.includes(o.codice) || (scelte[o.codice] ?? []).length > 0 || !!testi[o.codice];
     const mostrate = tutte.filter(usata);
     const libere = tutte.filter((o) => !usata(o));
     const conTapp = (x: Scelte) => (x.TOM_TAPPARELLE ?? []).length > 0;
+    const conPersiana = (x: Scelte) => conFigliPersiana && (x.TOM_PERSIANE_NEW ?? []).length > 0;
+    const conProfiloPersiana = (x: Scelte) => (x.TOM_PROFILO_PERSIAN ?? []).length > 0;
     /** Scelta una tapparella si apre il menu del colore; senza tapparella il colore si toglie. */
     const scegli = (nuove: Scelte) => {
       if (conTapp(nuove) && !conTapp(scelte)) setDaAprire("COLORE_TAPPARELLA");
+      // Scelta la persiana si apre il profilo, scelto il profilo si apre la tinta; senza persiana si tolgono.
+      if (conPersiana(nuove) && !conPersiana(scelte) && !conProfiloPersiana(nuove)) setDaAprire("TOM_PROFILO_PERSIAN");
+      if (conPersiana(nuove) && conProfiloPersiana(nuove) && !conProfiloPersiana(scelte) && !(nuove.TOM_TINTA_SCURI_NEW ?? []).length)
+        setDaAprire("TOM_TINTA_SCURI_NEW");
+      if (conFigliPersiana && !conPersiana(nuove)) {
+        const { TOM_PROFILO_PERSIAN: _p, TOM_TINTA_SCURI_NEW: _t, ...resto } = nuove;
+        nuove = resto;
+      }
       if (!conTapp(nuove)) {
         const { COLORE_TAPPARELLA: _c, ...resto } = nuove;
         nuove = resto;
@@ -1062,11 +1079,11 @@ export function Configura() {
       setTesti(altriTesti);
       scegli(resto);
     };
-    const riga = (o: Opzione, rientrata = false) => (
+    const riga = (o: Opzione, rientrata = false, obbligatoria = o.obbligatoria) => (
       <RigaVariante
         key={o.id}
         nome={o.nome}
-        obbligatoria={o.obbligatoria}
+        obbligatoria={obbligatoria}
         aiuto={o.aiuto}
         rientrata={rientrata}
         // Nel listino Tomellini la variante ha il suo prezzo, non un sovrapprezzo: niente "+" (Allegato P.9).
@@ -1078,6 +1095,8 @@ export function Configura() {
     );
     const colore = opzioni.get("COLORE_TAPPARELLA");
     const ral = opzioni.get("COLORE_TAPPARELLA_RAL");
+    const profiloPersiana = conFigliPersiana ? opzioni.get("TOM_PROFILO_PERSIAN") : undefined;
+    const tintaPersiana = conFigliPersiana ? opzioni.get("TOM_TINTA_SCURI_NEW") : undefined;
     /** Inferriata scelta nel serramento (Allegato U): ante e cerniere in righe rientrate sotto la variante. */
     const righeInferriata = (o: Opzione) => {
       const scelto = o.valori.find((v) => v.codice === scelte[o.codice]?.[0]);
@@ -1121,6 +1140,12 @@ export function Configura() {
       ...mostrate.flatMap((o) => [
         riga(o),
         ...(o.codice === "TOM_INFERRIATE_NEW" ? righeInferriata(o) : []),
+        ...(o.codice === "TOM_PERSIANE_NEW" && conPersiana(scelte)
+          ? [
+              ...(profiloPersiana ? [riga(profiloPersiana, true, true)] : []),
+              ...(tintaPersiana && (conProfiloPersiana(scelte) || (scelte.TOM_TINTA_SCURI_NEW ?? []).length > 0) ? [riga(tintaPersiana, true, true)] : []),
+            ]
+          : []),
         ...(o.codice === "TOM_TAPPARELLE" && conTapp(scelte) && colore
           ? [riga(colore, true), ...(ral && scelte.COLORE_TAPPARELLA?.[0] === "ALTRO" ? [riga(ral, true)] : [])]
           : []),
