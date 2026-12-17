@@ -10,7 +10,7 @@
 - Audit di tutte le modifiche
 - Sistema di eventi tra moduli
 - Lavori a orario (es. controlli notturni), registrati dai moduli con `lavori.pianifica`
-- Interfacce per servizi esterni implementate da Integrazioni: `core.messaggi`, `core.firma`, `core.conversioni` (DEPRECATA: la conversione passa dalla coda di Integrazioni), `core.calendario_esterno` (non usata per ora), `core.modello_ia`, `core.dati_aziendali`
+- Interfacce per servizi esterni implementate da Integrazioni: `core.messaggi`, `core.firma`, `core.conversioni` (DEPRECATA: la conversione passa dalla coda di Integrazioni), `core.calendario_esterno` (non usata per ora), `core.modello_ia`, `core.dati_aziendali`, `core.anteprima_documenti`
 - Utenti tecnici senza login (es. Agente IA)
 
 ## Di cosa NON si occupa
