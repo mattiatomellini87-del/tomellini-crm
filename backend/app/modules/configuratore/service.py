@@ -210,6 +210,26 @@ def _maggiorazioni(sessione: Session, cfg_prd_id: uuid.UUID) -> dict[uuid.UUID, 
     return {v: t for v, t in testi.items() if t}
 
 
+# Allegato V (Mattia, 17/12/2026): nelle porte dei serramenti la serratura di sicurezza a 3 punti è già scelta
+# in ogni configurazione nuova, ma si può togliere ("dai però la possibilità di toglierlo").
+OPZIONE_ACCESSORI_FERRAMENTA = "TOM_ACCES_FERR"
+SERRATURA_PORTE = "SERR_SIC_ALL_D77"  # "Serratura sicurezza per profilo D77 porta ingresso", a 3 punti
+PORTE_SERRAMENTI = frozenset({
+    "SERR ALL INGRESSO", "SERR ALL INGR 2 ANTE",  # alluminio
+    "SERR PVC INGRESSO", "SERR PVC INGR 2 ANTE", "PORTA US PVC",  # PVC
+    "SERR INGRESSO", "SERR LEGN ING 2 ANTE",  # legno
+    "SERR ACC INGRESSO",  # acciaio
+    "SERR PORTA REI 1 ANT", "SERR REI INGR 2 ANTE", "SERR REI 3 ANTE",  # REI
+})
+
+
+def valori_proposti(p: Prodotto) -> dict[str, list[str]]:
+    """Valori già scelti nelle configurazioni nuove dell'articolo, per codice dell'opzione (Allegato V)."""
+    if p.cfg_prd_codice_esterno in PORTE_SERRAMENTI:
+        return {OPZIONE_ACCESSORI_FERRAMENTA: [SERRATURA_PORTE]}
+    return {}
+
+
 def get_prodotto(sessione: Session, cfg_prd_id: uuid.UUID) -> ProdottoDettaglio | None:
     p = repository.prodotto(sessione, cfg_prd_id)
     if p is None:
@@ -217,6 +237,7 @@ def get_prodotto(sessione: Session, cfg_prd_id: uuid.UUID) -> ProdottoDettaglio 
     opzioni = repository.opzioni_attive(sessione, p.cfg_prd_id)
     valori = repository.valori_attivi(sessione, [o.cfg_opz_id for o in opzioni])
     maggiorazioni = _maggiorazioni(sessione, p.cfg_prd_id)
+    proposti = valori_proposti(p)
     return ProdottoDettaglio(
         **_info_prodotto(p, repository.codici_categorie(sessione)).model_dump(),
         opzioni=[
@@ -230,6 +251,7 @@ def get_prodotto(sessione: Session, cfg_prd_id: uuid.UUID) -> ProdottoDettaglio 
                 passo=_passo(o),
                 aiuto=o.cfg_opz_aiuto,
                 visibile=o.cfg_opz_visibile,
+                valori_proposti=proposti.get(o.cfg_opz_codice, []),
                 valori=[
                     ValoreInfo(id=v.cfg_val_id, codice=v.cfg_val_codice, nome=v.cfg_val_nome, documento_id=v.cfg_val_cor_doc_id,
                                colore_hex=v.cfg_val_colore_hex, descrizione=v.cfg_val_descrizione,

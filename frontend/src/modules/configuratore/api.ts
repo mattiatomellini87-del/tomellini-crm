@@ -79,6 +79,8 @@ export interface Opzione {
   passo: Passo;
   aiuto: string | null;
   visibile: boolean;
+  /** Allegato V: valori già scelti nelle configurazioni nuove, che si possono togliere. */
+  valori_proposti?: string[];
 }
 
 export interface Prodotto {

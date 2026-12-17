@@ -128,6 +128,8 @@ class OpzioneInfo(BaseModel):
     aiuto: str | None = None
     # Falso per le opzioni ricavate dalle ante (TIPOLOGIA, APERTURA): non si chiedono.
     visibile: bool = True
+    # Allegato V: valori già scelti nelle configurazioni nuove, che si possono togliere (serratura nelle porte).
+    valori_proposti: list[str] = []
 
 
 class PortaInfo(BaseModel):

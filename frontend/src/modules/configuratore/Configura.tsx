@@ -308,6 +308,9 @@ function sceltePredefinite(p: ProdottoDettaglio): Scelte {
   for (const o of p.opzioni) {
     const pred = o.valori.find((v) => v.id === o.predefinito_id);
     scelte[o.codice] = pred ? [pred.codice] : [];
+    // Allegato V: valori già scelti (es. serratura di sicurezza nelle porte), che si possono togliere.
+    for (const c of o.valori_proposti ?? [])
+      if (o.valori.some((v) => v.codice === c) && !scelte[o.codice].includes(c)) scelte[o.codice] = [...scelte[o.codice], c];
   }
   return scelte;
 }
