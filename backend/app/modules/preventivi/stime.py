@@ -140,6 +140,14 @@ def stima_voce(cfg: ConfigurazionePrezzata, voce: str | None, listino: Decimal) 
     return stima(listino, *_ore_voce(cfg, voce))
 
 
+def testo_voce(o) -> str:
+    """Testo della voce: le varianti del listino Tomellini (codice TOM_) senza il nome del gruppo davanti
+    (Mattia, 17/12/2026); le opzioni degli altri prodotti restano "Opzione: valore"."""
+    if (o.opzione_codice or "").startswith("TOM_"):
+        return o.valore
+    return f"{o.opzione}: {o.valore}"
+
+
 def voci_prodotto(
     cfg: ConfigurazionePrezzata, descrizione_serramento: str | None, ordine: list[str] | None = None
 ) -> list[DatiRiga]:
@@ -164,7 +172,7 @@ def voci_prodotto(
     for o in opzioni:
         righe.append(DatiRiga(
             tipo=TipoRiga.VOCE_PRODOTTO, voce=o.opzione_codice, codice=cfg.codice,
-            descrizione=f"{o.opzione}: {o.valore}", prezzo_listino=o.prezzo, prezzo_unitario=o.prezzo,
+            descrizione=testo_voce(o), prezzo_listino=o.prezzo, prezzo_unitario=o.prezzo,
             **comuni, **stima_voce(cfg, o.opzione_codice, o.prezzo),
         ))
     return righe

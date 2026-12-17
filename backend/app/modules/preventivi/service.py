@@ -860,7 +860,7 @@ def _con_configurazione(
         descrizione = r.descrizione or descrizioni.essenziale(copia) or cfg.descrizione
     else:
         opzione = next((o for o in cfg.opzioni if o.opzione_codice == voce), None)
-        descrizione = r.descrizione or (f"{opzione.opzione}: {opzione.valore}" if opzione else voce)
+        descrizione = r.descrizione or (stime.testo_voce(opzione) if opzione else voce)
     aggiorna = {
         "voce": voce,
         "codice": r.codice or cfg.codice,

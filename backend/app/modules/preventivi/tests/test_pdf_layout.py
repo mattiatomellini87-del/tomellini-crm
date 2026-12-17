@@ -175,3 +175,15 @@ def test_articolo_da_nascondere_proposto_nelle_righe(sessione, cfg, monkeypatch)
     vera = service.leggi_configurazione
     monkeypatch.setattr(service, "leggi_configurazione", lambda s, i: vera(s, i).model_copy(update={"nascondi_pdf": True}))
     assert all(r.nascondi_pdf for r in service.voci_configurazione(sessione, cfg.id))
+
+
+def test_voce_tomellini_senza_nome_del_gruppo():
+    from types import SimpleNamespace
+
+    from app.modules.preventivi import stime
+
+    tom = SimpleNamespace(opzione_codice="TOM_TENDE", opzione="Tende - Oscuranti - Veneziane - pellicole",
+                          valore="B Box Duo 136mm Oscurante + filtrante e motore radio")
+    assert stime.testo_voce(tom) == "B Box Duo 136mm Oscurante + filtrante e motore radio"
+    vecchia = SimpleNamespace(opzione_codice="TAPPARELLA", opzione="Tapparella", valore="Seraplastic PVC")
+    assert stime.testo_voce(vecchia) == "Tapparella: Seraplastic PVC"
