@@ -594,6 +594,8 @@ function SceltaVariante({
   setScelte,
   setTesti,
   disabilitato,
+  apri,
+  chiudiDopoScelta,
 }: {
   opzione: Opzione;
   scelte: Scelte;
@@ -601,8 +603,14 @@ function SceltaVariante({
   setScelte: (s: Scelte) => void;
   setTesti: (t: Testi) => void;
   disabilitato: boolean;
+  /** Menu già aperto quando la riga compare (Allegato P.6, 17/12/2026). */
+  apri?: boolean;
+  /** Scelta multipla che si chiude alla prima scelta (tapparella: poi si apre il colore, Allegato P.7). */
+  chiudiDopoScelta?: boolean;
 }) {
   const o = opzione;
+  const [aperto, setAperto] = useState(!!apri);
+  const menu = { dropdownOpened: aperto, onDropdownOpen: () => setAperto(true), onDropdownClose: () => setAperto(false) };
   const data = o.valori.map((v) => ({ value: v.codice, label: v.nome }));
   if (o.tipo === "scelta_singola") {
     const colori = o.valori.some((v) => v.colore_hex);
@@ -618,6 +626,7 @@ function SceltaVariante({
         clearable={!o.obbligatoria}
         allowDeselect={!o.obbligatoria}
         placeholder="Scegli…"
+        {...menu}
         renderOption={colori ? opzioneConCampione(o) : undefined}
         leftSection={colori && scelto ? <ColorSwatch color={scelto.colore_hex ?? "#ffffff"} size={14} radius="xs" withShadow /> : undefined}
         comboboxProps={{ withinPortal: true }}
@@ -631,9 +640,13 @@ function SceltaVariante({
         aria-label={o.nome}
         data={data}
         value={scelte[o.codice] ?? []}
-        onChange={(v) => setScelte({ ...scelte, [o.codice]: v })}
+        onChange={(v) => {
+          if (chiudiDopoScelta) setAperto(false);
+          setScelte({ ...scelte, [o.codice]: v });
+        }}
         disabled={disabilitato}
         placeholder={(scelte[o.codice] ?? []).length ? undefined : "Nessuno"}
+        {...menu}
         comboboxProps={{ withinPortal: true }}
       />
     );
@@ -749,6 +762,9 @@ export function Configura() {
   const [scelte, setScelte] = useState<Scelte>({});
   // Gruppi facoltativi aggiunti dalla riga "Selezionare..." (Allegato P.6).
   const [aggiunti, setAggiunti] = useState<string[]>([]);
+  // Menu da aprire da solo: la riga appena aggiunta, il colore della tapparella, la Voce dopo il Gruppo.
+  const [daAprire, setDaAprire] = useState<string | null>(null);
+  const [vociAperte, setVociAperte] = useState(false);
   const [testi, setTesti] = useState<Testi>({});
   const [stessoColore, setStessoColore] = useState(true);
   const [pronto, setPronto] = useState(false);
@@ -767,6 +783,7 @@ export function Configura() {
   useEffect(() => {
     if (!prodotto) return;
     setAggiunti([]);
+    setDaAprire(null);
     if (salvata) {
       const s = scelteDaConfigurazione(prodotto, salvata);
       setScelte(s.scelte);
@@ -955,30 +972,59 @@ export function Configura() {
   /** Listino Tomellini (Allegato P.6): gruppi obbligatori e già scelti in ordine alfabetico, poi "Selezionare..." per aggiungerne. */
   const righeTomellini = () => {
     const alfabetico = (a: Opzione, b: Opzione) => a.nome.localeCompare(b.nome, "it");
-    const tutte = ["prodotto", "misure", "apertura", "colori", "vetri_accessori"].flatMap((p) => opzioniDelPasso(p)).sort(alfabetico);
+    // Il colore della tapparella (Allegato P.7) non è un gruppo: sta sotto la tapparella.
+    const COLORE_TAPP = ["COLORE_TAPPARELLA", "COLORE_TAPPARELLA_RAL"];
+    const tutte = ["prodotto", "misure", "apertura", "colori", "vetri_accessori"]
+      .flatMap((p) => opzioniDelPasso(p))
+      .filter((o) => !COLORE_TAPP.includes(o.codice))
+      .sort(alfabetico);
     const usata = (o: Opzione) => o.obbligatoria || aggiunti.includes(o.codice) || (scelte[o.codice] ?? []).length > 0 || !!testi[o.codice];
     const mostrate = tutte.filter(usata);
     const libere = tutte.filter((o) => !usata(o));
+    const conTapp = (x: Scelte) => (x.TOM_TAPPARELLE ?? []).length > 0;
+    /** Scelta una tapparella si apre il menu del colore; senza tapparella il colore si toglie. */
+    const scegli = (nuove: Scelte) => {
+      if (conTapp(nuove) && !conTapp(scelte)) setDaAprire("COLORE_TAPPARELLA");
+      if (!conTapp(nuove)) {
+        const { COLORE_TAPPARELLA: _c, ...resto } = nuove;
+        nuove = resto;
+      }
+      // Il codice RAL serve solo con "Altro RAL".
+      if (testi.COLORE_TAPPARELLA_RAL && nuove.COLORE_TAPPARELLA?.[0] !== "ALTRO") {
+        const { COLORE_TAPPARELLA_RAL: _r, ...altri } = testi;
+        setTesti(altri);
+      }
+      impostaScelte(nuove);
+    };
     const togli = (o: Opzione) => {
       const { [o.codice]: _s, ...resto } = scelte;
       const { [o.codice]: _t, ...altriTesti } = testi;
       setAggiunti(aggiunti.filter((c) => c !== o.codice));
-      impostaScelte(resto);
       setTesti(altriTesti);
+      scegli(resto);
     };
+    const riga = (o: Opzione, rientrata = false) => (
+      <RigaVariante
+        key={o.id}
+        nome={o.nome}
+        obbligatoria={o.obbligatoria}
+        aiuto={o.aiuto}
+        rientrata={rientrata}
+        maggiorazione={maggiorazioneDi(o, scelte)}
+        onRimuovi={!rientrata && !o.obbligatoria && !disabilitato ? () => togli(o) : undefined}
+      >
+        <SceltaVariante opzione={o} scelte={scelte} testi={testi} setScelte={scegli} setTesti={setTesti} disabilitato={disabilitato} apri={daAprire === o.codice} chiudiDopoScelta={o.codice === "TOM_TAPPARELLE"} />
+      </RigaVariante>
+    );
+    const colore = opzioni.get("COLORE_TAPPARELLA");
+    const ral = opzioni.get("COLORE_TAPPARELLA_RAL");
     return [
-      ...mostrate.map((o) => (
-        <RigaVariante
-          key={o.id}
-          nome={o.nome}
-          obbligatoria={o.obbligatoria}
-          aiuto={o.aiuto}
-          maggiorazione={maggiorazioneDi(o, scelte)}
-          onRimuovi={!o.obbligatoria && !disabilitato ? () => togli(o) : undefined}
-        >
-          <SceltaVariante opzione={o} scelte={scelte} testi={testi} setScelte={impostaScelte} setTesti={setTesti} disabilitato={disabilitato} />
-        </RigaVariante>
-      )),
+      ...mostrate.flatMap((o) => [
+        riga(o),
+        ...(o.codice === "TOM_TAPPARELLE" && conTapp(scelte) && colore
+          ? [riga(colore, true), ...(ral && scelte.COLORE_TAPPARELLA?.[0] === "ALTRO" ? [riga(ral, true)] : [])]
+          : []),
+      ]),
       libere.length > 0 && !disabilitato ? (
         <RigaVariante key="aggiungi-gruppo" nome="Aggiungi variante">
           <Select
@@ -988,7 +1034,11 @@ export function Configura() {
             searchable
             data={libere.map((o) => ({ value: o.codice, label: o.nome }))}
             value={null}
-            onChange={(v) => v && setAggiunti([...aggiunti, v])}
+            onChange={(v) => {
+              if (!v) return;
+              setAggiunti([...aggiunti, v]);
+              setDaAprire(v);
+            }}
             comboboxProps={{ withinPortal: true }}
           />
         </RigaVariante>
@@ -1072,6 +1122,8 @@ export function Configura() {
                   setTipo(null);
                   setProdottoId(null);
                   setPronto(false);
+                  // Listino Tomellini: scelto il Gruppo si apre subito il menu Voce (Allegato P.6).
+                  if (listinoTomellini) setTimeout(() => setVociAperte(true), 0);
                 }}
               />
               {!conTipi && (
@@ -1083,6 +1135,9 @@ export function Configura() {
                   value={idProdotto}
                   disabled={!!salvata || !materialeScelto}
                   allowDeselect={false}
+                  dropdownOpened={vociAperte}
+                  onDropdownOpen={() => setVociAperte(true)}
+                  onDropdownClose={() => setVociAperte(false)}
                   onChange={(v) => {
                     setPronto(false);
                     setProdottoId(v);
