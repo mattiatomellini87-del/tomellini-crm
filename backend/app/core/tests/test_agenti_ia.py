@@ -4,7 +4,10 @@ import pytest
 
 from app.core import repository, service
 from app.core.schemas import (
+    FORMATI_DOCUMENTI_IA,
     FORMATI_IMMAGINE_IA,
+    AnteprimaDocumenti,
+    DocumentoIA,
     DatiAziendali,
     ErroreModelloIA,
     EsitoPartitaIva,
@@ -58,6 +61,18 @@ class ModelloFinto:
             raise ErroreModelloIA("formato non supportato")
         return {"totale": "12.50"}
 
+    def genera_json_da_documenti(self, istruzioni: str, documenti: list[DocumentoIA], schema: dict) -> dict:
+        if any(d.tipo_mime not in FORMATI_DOCUMENTI_IA for d in documenti):
+            raise ErroreModelloIA("formato non supportato")
+        return {"posizioni": [d.nome for d in documenti]}
+
+
+class AnteprimaFinta:
+    def pagina_come_immagine(self, contenuto_pdf: bytes, pagina: int, dpi: int = 150) -> bytes:
+        if pagina < 1:
+            raise ValueError("pagina inesistente")
+        return b"\x89PNG"
+
 
 class ViesFinto:
     def verifica_partita_iva(self, partita_iva: str, paese: str = "IT") -> EsitoPartitaIva:
@@ -86,3 +101,25 @@ def test_interfacce_modello_ia_e_dati_aziendali():
         service.modello_ia().genera_json_da_immagine("leggi", b"...", "image/heic", {"type": "object"})
     assert service.dati_aziendali().verifica_partita_iva("00000000000").valida is True
     assert service.dati_aziendali().verifica_partita_iva("12345678901").valida is False
+
+
+def test_documenti_al_modello_ia_e_anteprima_pagine():
+    with pytest.raises(service.ServizioNonDisponibile):
+        service.anteprima_documenti()
+    service.registra_modello_ia(ModelloFinto())
+    anteprima: AnteprimaDocumenti = AnteprimaFinta()
+    service.registra_anteprima_documenti(anteprima)
+    documenti = [
+        DocumentoIA(contenuto=b"%PDF-1.7", tipo_mime="application/pdf", nome="disegno.pdf"),
+        DocumentoIA(contenuto=b"\xff\xd8", tipo_mime="image/jpeg", nome="foto.jpg"),
+    ]
+    assert service.modello_ia().genera_json_da_documenti("posizioni", documenti, {"type": "object"}) == {
+        "posizioni": ["disegno.pdf", "foto.jpg"]
+    }
+    with pytest.raises(ErroreModelloIA):
+        service.modello_ia().genera_json_da_documenti(
+            "posizioni", [DocumentoIA(contenuto=b"x", tipo_mime="application/zip")], {"type": "object"}
+        )
+    assert service.anteprima_documenti().pagina_come_immagine(b"%PDF-1.7", 1).startswith(b"\x89PNG")
+    with pytest.raises(ValueError):
+        service.anteprima_documenti().pagina_come_immagine(b"%PDF-1.7", 0)
