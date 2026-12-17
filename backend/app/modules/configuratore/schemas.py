@@ -142,6 +142,11 @@ class PortaInfo(BaseModel):
     sigla: str | None = None
 
 
+class InferriataInfo(BaseModel):
+    apribile: bool
+    snodo: bool = False
+
+
 class ProdottoInfo(BaseModel):
     id: uuid.UUID
     categoria_id: uuid.UUID
@@ -164,6 +169,8 @@ class ProdottoInfo(BaseModel):
     # "finestra", "porta" (Allegato T) o vuoto; per le porte com'è fatta la porta, letta dal nome della voce.
     tipo_disegno: str | None = "finestra"
     porta: PortaInfo | None = None
+    # "inferriata" (Allegato U): fissa o apribile, con o senza doppio snodo, dal nome della voce.
+    inferriata: InferriataInfo | None = None
     # Sezione Articoli (Allegato R): descrizione per l'ufficio e bandierine proposte alla riga del preventivo.
     descrizione_interna: str | None = None
     nascondi_pdf: bool = False
@@ -225,6 +232,16 @@ class Anta(BaseModel):
     semifissa: bool = False
 
 
+class VarianteDisegno(BaseModel):
+    """Scelte di disegno di una variante del serramento (Allegato U): per ora l'inferriata.
+
+    ante: 1 o 2 (vuoto = proposta dalla larghezza); lato: cerniere con 1 anta, viste dall'esterno.
+    """
+
+    ante: int | None = Field(default=None, ge=1, le=2)
+    lato: LatoCerniere | None = None
+
+
 class DatiConfigurazione(BaseModel):
     prodotto_id: uuid.UUID
     quantita: Decimal = Field(default=Decimal(1), gt=0)
@@ -234,6 +251,8 @@ class DatiConfigurazione(BaseModel):
     # Revisione 1 (Allegato C). Facoltativi: senza ante si usano TIPOLOGIA e APERTURA come prima.
     ante: list[Anta] = Field(default=[], max_length=4)
     altezza_sopraluce_mm: int | None = Field(default=None, gt=0)
+    # Allegato U: scelte di disegno delle varianti, per codice dell'opzione (es. "TOM_INFERRIATE_NEW").
+    varianti_disegno: dict[str, VarianteDisegno] = {}
 
 
 class Problema(BaseModel):
@@ -324,6 +343,7 @@ class ConfigurazionePrezzata(BaseModel):
     altezza_mm: int
     ante: list[Anta] = []
     altezza_sopraluce_mm: int | None = None
+    varianti_disegno: dict[str, VarianteDisegno] = {}
     prezzo_unitario_listino: Decimal | None
     prezzo_totale_listino: Decimal | None
     opzioni: list[OpzioneScelta]

@@ -78,6 +78,7 @@ def svg(
     trapezio: tuple[str, float] | None = None,
     complementi: Complementi | None = None,
     colore_esterno: str | None = None,
+    inferriata: tuple[bool, bool, int, str | None] | None = None,
 ) -> str:
     """Restituisce l'SVG. sopraluce: None, "sopra_fisso", "sopra_vasistas" o "sotto_fisso".
 
@@ -273,6 +274,15 @@ def svg(
                 f'font-family="sans-serif">F</text>'
             )
         x += w
+
+    # Inferriata scelta come variante (Allegato U): (apribile, snodo, ante, cerniere viste dall'esterno).
+    # Dall'esterno sta davanti alla finestra; dall'interno si vede in grigio chiaro dietro il vetro.
+    if inferriata:
+        apribile, snodo, n_ante, lato_inf = inferriata
+        if lato_vista == "interno":
+            lato_inf = {"sinistra": "destra", "destra": "sinistra"}.get(lato_inf or "")
+        _inferriata(parti, 0, 0, larghezza_mm, altezza_mm, apribile, snodo, n_ante, lato_inf, spessore,
+                    FERRO if lato_vista == "esterno" else GRIGIO, 1.0 if lato_vista == "esterno" else 0.35)
 
     # Complementi attorno alla finestra (Allegato H).
     sinistra, destra, sopra = _complementi(
@@ -629,6 +639,91 @@ def svg_porta(
     titolo = escape(f"Porta {larghezza_mm} × {altezza_mm} mm, vista {lato_vista}")
     vista = (f"{-margine - sinistra:.1f} {-margine - sopra:.1f} {larghezza_mm + sinistra + destra + 2.5 * margine:.1f} "
              f"{altezza_mm + sopra + 2.5 * margine:.1f}")
+    return (
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{vista}" role="img" aria-label="{titolo}">'
+        f"<title>{titolo}</title>{''.join(parti)}</svg>"
+    )
+
+
+# =====================================================================
+# Inferriate (specifica 03, Allegato U): "disegno semplice" del listino, da sola o sopra la finestra.
+# =====================================================================
+
+FERRO = "#3A3D40"
+PIATTO_MM = 40  # telaio e traversi in piatto
+TONDO_MM = 16  # barre verticali
+PASSO_BARRE_MM = 120
+
+
+def _inferriata(parti: list[str], x0: float, y0: float, w: float, h: float, apribile: bool, snodo: bool,
+                ante: int, lato: str | None, spessore: float, colore: str = FERRO, opacita: float = 1.0) -> None:
+    """Inferriata nel riquadro: telaio, barre verticali a circa 120 mm, 2 traversi a 1/3 e 2/3, e per le apribili
+    cerniere, serratura e snodi. lato = lato delle cerniere (1 anta) nella vista che si sta disegnando."""
+    op = f' fill-opacity="{opacita}" stroke-opacity="{opacita}"' if opacita < 1 else ""
+
+    def piena(x, y, ww, hh, riempi=colore):
+        parti.append(f'<rect x="{x:.1f}" y="{y:.1f}" width="{max(ww, 0):.1f}" height="{max(hh, 0):.1f}" '
+                     f'fill="{riempi}"{op}/>')
+
+    n = ante if apribile and ante in (1, 2) else 1
+    lw = w / n
+    for k in range(n):
+        ax = x0 + k * lw
+        # Telaio dell'anta (o dell'inferriata fissa).
+        piena(ax, y0, lw, PIATTO_MM)
+        piena(ax, y0 + h - PIATTO_MM, lw, PIATTO_MM)
+        piena(ax, y0, PIATTO_MM, h)
+        piena(ax + lw - PIATTO_MM, y0, PIATTO_MM, h)
+        for frazione in (1 / 3, 2 / 3):
+            piena(ax, y0 + h * frazione - PIATTO_MM * 0.4, lw, PIATTO_MM * 0.8)
+        interno = lw - 2 * PIATTO_MM
+        barre = max(int(round(interno / PASSO_BARRE_MM)) - 1, 1)
+        passo = interno / (barre + 1)
+        for b in range(1, barre + 1):
+            piena(ax + PIATTO_MM + b * passo - TONDO_MM / 2, y0, TONDO_MM, h)
+        if apribile:
+            if snodo:
+                # Snodo a metà anta: montante doppio con le cerniere della piega e linea tratteggiata.
+                xs = ax + lw / 2
+                piena(xs - PIATTO_MM / 2, y0, PIATTO_MM, h)
+                for frazione in (0.15, 0.85):
+                    piena(xs - PIATTO_MM * 0.75, y0 + h * frazione - PIATTO_MM, PIATTO_MM * 1.5, PIATTO_MM * 2, NERO)
+                dash = f' stroke-dasharray="{spessore * 4:.1f} {spessore * 3:.1f}"'
+                parti.append(f'<line x1="{xs:.1f}" y1="{y0:.1f}" x2="{xs:.1f}" y2="{y0 + h:.1f}" stroke="#FFFFFF" '
+                             f'stroke-width="{spessore * 0.8:.2f}"{dash}{op}/>')
+            cerniere = (("sinistra" if k == 0 else "destra") if n == 2 else (lato or "sinistra"))
+            xc = ax - PIATTO_MM * 0.5 if cerniere == "sinistra" else ax + lw - PIATTO_MM * 0.5
+            for frazione in (0.15, 0.85):
+                piena(xc, y0 + h * frazione - PIATTO_MM, PIATTO_MM, PIATTO_MM * 2, NERO)
+        if apribile and n == 1:
+            xs = ax + lw - PIATTO_MM * 2.2 if (lato or "sinistra") == "sinistra" else ax + PIATTO_MM * 1.2
+            piena(xs, y0 + h / 2 - PIATTO_MM * 1.5, PIATTO_MM, PIATTO_MM * 3, NERO)
+    if apribile and n == 2:
+        piena(x0 + w / 2 - PIATTO_MM * 0.5, y0 + h / 2 - PIATTO_MM * 1.5, PIATTO_MM, PIATTO_MM * 3, NERO)
+
+
+def svg_inferriata(larghezza_mm: int, altezza_mm: int, apribile: bool, snodo: bool, ante: int,
+                   lato: str | None, lato_vista: str = "esterno") -> str:
+    """Inferriata da sola (Allegato U). lato = cerniere viste dall'esterno; dall'interno è specchiata."""
+    if lato_vista == "interno":
+        lato = {"sinistra": "destra", "destra": "sinistra"}.get(lato or "")
+    spessore = max(larghezza_mm, altezza_mm) / 220
+    margine = max(larghezza_mm, altezza_mm) * 0.04
+    parti: list[str] = []
+    _inferriata(parti, 0, 0, larghezza_mm, altezza_mm, apribile, snodo, ante, lato, spessore)
+    quota = margine * 0.6
+    testo = max(larghezza_mm, altezza_mm) * 0.035
+    parti.append(
+        f'<text x="{larghezza_mm / 2:.1f}" y="{altezza_mm + quota + testo:.1f}" font-size="{testo:.1f}" '
+        f'text-anchor="middle" fill="{GRIGIO}" font-family="sans-serif">{larghezza_mm} mm</text>'
+    )
+    xq = larghezza_mm + quota
+    parti.append(
+        f'<text x="{xq:.1f}" y="{altezza_mm / 2:.1f}" font-size="{testo:.1f}" text-anchor="middle" fill="{GRIGIO}" '
+        f'font-family="sans-serif" transform="rotate(90 {xq:.1f} {altezza_mm / 2:.1f})">{altezza_mm} mm</text>'
+    )
+    titolo = escape(f"Inferriata {larghezza_mm} × {altezza_mm} mm, vista {lato_vista}")
+    vista = f"{-margine:.1f} {-margine:.1f} {larghezza_mm + 2.5 * margine:.1f} {altezza_mm + 2.5 * margine:.1f}"
     return (
         f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{vista}" role="img" aria-label="{titolo}">'
         f"<title>{titolo}</title>{''.join(parti)}</svg>"
