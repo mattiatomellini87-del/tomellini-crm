@@ -93,3 +93,13 @@ def test_colore_tapparella(sessione):
     assert con.prezzo.prezzo_totale == senza.prezzo.prezzo_totale
     assert "Colore tapparella: Altro RAL" in con.descrizione
     assert "Codice RAL tapparella: RAL 3003" in con.descrizione
+
+
+def test_unita_di_misura_dal_listino(sessione):
+    # Allegato P.10: la porta interna è a pezzo (non al m²), il parapetto in vetro al metro di larghezza.
+    porta = service.anteprima(sessione, _dati(sessione, "PORTA INT STD", larghezza=800, altezza=2100, quantita=1))
+    voce = porta.prezzo.voci[0]
+    assert voce.importo == Decimal("450.00")
+    assert voce.importo_consigliato is None or not voce.stima
+    parapetto = service.anteprima(sessione, _dati(sessione, "PARAP VETRO", larghezza=3000, altezza=1000, quantita=1))
+    assert parapetto.prezzo.voci[0].importo == Decimal("2400.00")  # 800 €/m × 3 m

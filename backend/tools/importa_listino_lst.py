@@ -72,6 +72,10 @@ def formula(testo: str | None) -> str | None:
     return re.sub(r"\s+", " ", f).strip()
 
 
+# Articoli con l'unità ancora da decidere: restano con la formula del programma (scala monotrave, Mattia 17/12/2026).
+UNITA_IN_SOSPESO = {"SCALA MONOTRAVE"}
+
+
 def prezzo(articolo: dict, formule: dict, tabelle: dict, stime: dict) -> dict:
     """Come si calcola il prezzo di un articolo: tipo di riga del listino, importo, formula, minimo."""
     um = (articolo.get("TARUM") or "pz").lower()
@@ -80,14 +84,22 @@ def prezzo(articolo: dict, formule: dict, tabelle: dict, stime: dict) -> dict:
     # Con "minimo dall'articolo" la variante usa il minimo del prodotto, non il suo.
     minimo = None if articolo.get("TARFLMINDAART") == "1" else numero(articolo.get("TARQTAMIN"))
     riga: dict = {"importo": importo, "minimo": minimo}
+    # Decide l'unità di misura (TARUM), non la formula del programma (Allegato P.10, Mattia 17/12/2026:
+    # "hai importato i prezzi delle porte interne al mq, invece sono cadauno").
     if tabelle.get(articolo["TARCOD"]):
         riga.update(tipo="tabella", tabella=tabelle[articolo["TARCOD"]])
+    elif articolo["TARCOD"] in UNITA_IN_SOSPESO:
+        riga.update(tipo="formula", formula=f) if f not in (None, "1") else riga.update(tipo="pezzo")
+    elif um == "pz" and f in (None, "1", "(L * H) / 1000000", "L"):
+        riga.update(tipo="pezzo")
+    elif um == "ml" and f in (None, "1"):
+        riga.update(tipo="formula", formula="L / 1000")  # al metro di larghezza
+    elif um == "mq" and f in (None, "1", "(L * H) / 1000000"):
+        riga.update(tipo="mq")
     elif f is None or f == "1":
         riga.update(tipo="pezzo")
-    elif f == "(L * H) / 1000000":
-        riga.update(tipo="mq")
     else:
-        riga.update(tipo="formula", formula=f)
+        riga.update(tipo="formula", formula=f)  # es. imbotte al metro di perimetro, tapparelle con H + 150
     if articolo["TARCOD"] in stime:
         riga["consigliato"], riga["fonte"] = stime[articolo["TARCOD"]]
     riga["unita"] = um

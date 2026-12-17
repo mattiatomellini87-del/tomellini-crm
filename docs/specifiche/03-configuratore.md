@@ -1,6 +1,6 @@
 # Modulo Configuratore — Specifica
 
-> Stato: APPROVATA (06/12/2026) · Revisione 1 (percorso guidato, Allegato C): APPROVATA il 07/12/2026 · Revisioni 2-5 (Allegati D-G): APPROVATE il 07/12/2026 · Revisione 6 (Allegato H): APPROVATA il 09/12/2026 · Revisione 13 (Allegato O, schermata Dettaglio): APPROVATA il 16/12/2026 · Revisione 14 (Allegato P, listino Tomellini): APPROVATA il 16/12/2026, P.6 varianti dai gruppi APPROVATO il 16/12/2026, P.7 colore tapparella APPROVATO il 17/12/2026, P.9 colonna Prezzo APPROVATO il 17/12/2026, P.8 aggiornamento mensile delle stime APPROVATO il 17/12/2026 · Revisione 15 (Allegato Q, disegno e aperture): APPROVATA il 16/12/2026 · Revisione 16 (Allegato R, sezione Articoli): APPROVATA il 16/12/2026 · Revisione 17 (Allegato S, disegno per gruppo): APPROVATA il 17/12/2026 · Revisione 18 (Allegato T, configuratore porte): APPROVATA il 17/12/2026 · Revisione 19 (Allegato U, configuratore inferriate): APPROVATA il 17/12/2026
+> Stato: APPROVATA (06/12/2026) · Revisione 1 (percorso guidato, Allegato C): APPROVATA il 07/12/2026 · Revisioni 2-5 (Allegati D-G): APPROVATE il 07/12/2026 · Revisione 6 (Allegato H): APPROVATA il 09/12/2026 · Revisione 13 (Allegato O, schermata Dettaglio): APPROVATA il 16/12/2026 · Revisione 14 (Allegato P, listino Tomellini): APPROVATA il 16/12/2026, P.6 varianti dai gruppi APPROVATO il 16/12/2026, P.7 colore tapparella APPROVATO il 17/12/2026, P.9 colonna Prezzo APPROVATO il 17/12/2026, P.10 unità di misura APPROVATO il 17/12/2026, P.8 aggiornamento mensile delle stime APPROVATO il 17/12/2026 · Revisione 15 (Allegato Q, disegno e aperture): APPROVATA il 16/12/2026 · Revisione 16 (Allegato R, sezione Articoli): APPROVATA il 16/12/2026 · Revisione 17 (Allegato S, disegno per gruppo): APPROVATA il 17/12/2026 · Revisione 18 (Allegato T, configuratore porte): APPROVATA il 17/12/2026 · Revisione 19 (Allegato U, configuratore inferriate): APPROVATA il 17/12/2026
 > Codice modulo: `cfg` · Schema Postgres: `configuratore`
 > Regole del modulo: `backend/app/modules/configuratore/CLAUDE.md`
 > Dipende da: `core`, `anagrafiche`
@@ -1110,6 +1110,15 @@ Nuovo listino **`LIS-TOM-2026`** in vigore dal 16/12/2026, con i prezzi del file
 ### P.9 Colonna "Prezzo" nella tabella delle varianti (17/12/2026, approvato da Mattia)
 - I prezzi del .LST si caricano così come sono (TARLISTINO1), senza maggiorazioni né ricarichi.
 - Per gli articoli del listino Tomellini la terza colonna della tabella delle varianti si chiama **"Prezzo"** (non "Maggiorazione") e i valori si scrivono senza "+" (es. "550 €/m²"), perché sono i prezzi degli articoli. Cambia solo la schermata.
+
+### P.10 Unità di misura dal listino (17/12/2026, Mattia)
+- Errore trovato da Mattia ("hai importato i prezzi delle porte interne al mq, invece sono cadauno"): l'import seguiva la formula di quantità del programma invece dell'unità di misura (TARUM). Da ora decide l'**unità di misura**:
+  - "pz" → a pezzo (anche con formula L×H o L): porte interne, porte REI e multiuso, porte blindate, Bandalux, attuatori REI;
+  - "ml" senza formula → al metro di larghezza (L / 1000): battiscopa, parapetti in vetro;
+  - "mq" senza formula → al m²: pannello policarbonato 10 mm, profilo 67CL TEST (minimo 2 m²);
+  - le altre formule restano: tapparelle al m² con H + 150 mm, imbotte legno al metro di perimetro ((2L + H) / 1000, scelta di Mattia).
+- La **scala monotrave** resta in sospeso (scelta di Mattia): per ora resta come importata.
+- Migrazione `0027_unita_listino_tomellini` (solo dati): per i 57 articoli corretti si aggiunge una riga di prezzo con il tipo giusto, valida dal 17/12/2026; le righe vecchie restano. Il prezzo consigliato di queste righe torna "= listino" finché la stima non si rifà con l'unità giusta (P.8). Lo strumento `importa_listino_lst.py` segue la stessa regola per i prossimi listini; il file `listino_tomellini_2026.json` della migrazione 0020 resta com'era.
 
 ## Allegato Q — Disegno e aperture (Revisione 15)
 
