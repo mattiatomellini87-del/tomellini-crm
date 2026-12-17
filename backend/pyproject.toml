@@ -20,6 +20,9 @@ dependencies = [
     "openpyxl>=3.1",
     "reportlab>=4.2",  # PDF dei preventivi
     "svglib>=1.5",  # disegno della finestra nel PDF dei preventivi
+    "anthropic>=2.22",  # modello IA (Claude) in Integrazioni
+    "Pillow>=11",  # riduzione delle foto per il modello IA
+    "pypdfium2>=4.30",  # pagine di PDF come immagini
 ]
 
 [project.optional-dependencies]
