@@ -1,6 +1,6 @@
 # Modulo Configuratore — Specifica
 
-> Stato: APPROVATA (06/12/2026) · Revisione 1 (percorso guidato, Allegato C): APPROVATA il 07/12/2026 · Revisioni 2-5 (Allegati D-G): APPROVATE il 07/12/2026 · Revisione 6 (Allegato H): APPROVATA il 09/12/2026 · Revisione 13 (Allegato O, schermata Dettaglio): APPROVATA il 16/12/2026 · Revisione 14 (Allegato P, listino Tomellini): APPROVATA il 16/12/2026, P.6 varianti dai gruppi APPROVATO il 16/12/2026, P.7 colore tapparella APPROVATO il 17/12/2026 · Revisione 15 (Allegato Q, disegno e aperture): APPROVATA il 16/12/2026 · Revisione 16 (Allegato R, sezione Articoli): APPROVATA il 16/12/2026 · Revisione 17 (Allegato S, disegno per gruppo): APPROVATA il 17/12/2026
+> Stato: APPROVATA (06/12/2026) · Revisione 1 (percorso guidato, Allegato C): APPROVATA il 07/12/2026 · Revisioni 2-5 (Allegati D-G): APPROVATE il 07/12/2026 · Revisione 6 (Allegato H): APPROVATA il 09/12/2026 · Revisione 13 (Allegato O, schermata Dettaglio): APPROVATA il 16/12/2026 · Revisione 14 (Allegato P, listino Tomellini): APPROVATA il 16/12/2026, P.6 varianti dai gruppi APPROVATO il 16/12/2026, P.7 colore tapparella APPROVATO il 17/12/2026, P.8 aggiornamento mensile delle stime APPROVATO il 17/12/2026 · Revisione 15 (Allegato Q, disegno e aperture): APPROVATA il 16/12/2026 · Revisione 16 (Allegato R, sezione Articoli): APPROVATA il 16/12/2026 · Revisione 17 (Allegato S, disegno per gruppo): APPROVATA il 17/12/2026
 > Codice modulo: `cfg` · Schema Postgres: `configuratore`
 > Regole del modulo: `backend/app/modules/configuratore/CLAUDE.md`
 > Dipende da: `core`, `anagrafiche`
@@ -1089,6 +1089,17 @@ Nuovo listino **`LIS-TOM-2026`** in vigore dal 16/12/2026, con i prezzi del file
 
 ### P.5 Come si ricarica un listino nuovo
 `python tools/importa_listino_lst.py <file .LST>` riscrive `migrations/dati/listino_tomellini_2026.json`. Per un listino nuovo si aggiunge una migrazione con un nuovo codice di listino e una nuova data; i prezzi passati non si sovrascrivono.
+
+### P.8 Aggiornamento mensile delle stime (17/12/2026, Mattia: "ogni mese devi cercare e aggiornare le stime degli articoli", scelta "PR mensile da approvare" e "ok procedi")
+1. **Quando**: un'attività pianificata di Claude parte il **1° di ogni mese alle 8:00** (ora italiana).
+2. **Cosa fa ogni tornata**:
+   - ricontrolla le stime già presenti (prezzari regionali dell'anno, listini e prezzi pubblici in rete, fatture e listini dei fornitori già nel CRM);
+   - aggiunge le stime per circa **50 articoli nuovi**, un gruppo del listino alla volta (prima i gruppi più usati nei preventivi), finché tutti gli articoli hanno una stima;
+   - per ogni stima scrive la **fonte** con il mese (es. "Prezzario Regione Lombardia 2027, voce …, gennaio 2027"). I prezzi da fornitore seguono la regola dell'Allegato M (costo × 1,584). Se una fonte non basta, la stima si segna come "STIMA" e si spiega nella fonte.
+3. **Come arriva nel CRM**: la tornata apre una PR con il file `migrations/dati/stime/AAAA-MM.csv` (stesso formato di `stime_consigliate.csv`: `codice_articolo;importo;fonte`) e una migrazione di soli dati che chiama `migrations/stime.py` (`applica_tornata`). Nella PR c'è la tabella delle stime cambiate (prima, dopo, differenza in %). Le stime entrano nel CRM **solo quando Mattia unisce la PR**.
+4. **Cosa cambia nel database**: per ogni articolo del file si aggiunge una riga di prezzo uguale a quella in vigore nel listino Tomellini, con la nuova stima, la nuova fonte e `cfg_prz_valido_dal` = data della tornata (Allegato R.4). Il **prezzo nostro non cambia mai** e la riga precedente resta nel database. Una stima uguale alla precedente non aggiunge righe.
+5. **Esclusi**: le righe a tabella larghezza × altezza (la stima è a pezzo, al m² o al metro e non si applica a una griglia) e le varianti comprese nel prezzo (senza riga di prezzo): restano "= listino".
+6. Nessuna colonna e nessuna tabella nuova.
 
 ## Allegato Q — Disegno e aperture (Revisione 15)
 
