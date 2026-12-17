@@ -23,7 +23,7 @@ from sqlalchemy.orm import Session
 
 from app.core.schemas import AzioneAudit
 from app.core.service import audit, eventi
-from app.modules.configuratore import disegno, events, porte, prezzi, regole, repository
+from app.modules.configuratore import disegno, events, inferriate, porte, prezzi, regole, repository
 from app.modules.configuratore.models import (
     Configurazione,
     Prezzo,
@@ -44,8 +44,10 @@ from app.modules.configuratore.schemas import (
     FiltriArticoli,
     NuovoArticolo,
     NuovoPrezzo,
+    InferriataInfo,
     LatoCerniere,
     PortaInfo,
+    VarianteDisegno,
     PrezzoArticolo,
     AnteprimaConfigurazione,
     AperturaAnta,
@@ -127,9 +129,12 @@ def ha_disegno_finestra(codice_categoria: str | None) -> bool:
     )
 
 
-def tipo_disegno(codice_categoria: str | None, nome: str | None) -> tuple[str | None, "porte.Porta | None"]:
-    """("finestra", None) per i serramenti (Allegato S), ("porta", porta) per le porte (Allegato T), altrimenti
-    (None, None): niente disegno e niente ante."""
+def tipo_disegno(codice_categoria: str | None, nome: str | None) -> tuple[str | None, object]:
+    """("finestra", None) per i serramenti (Allegato S), ("porta", porta) per le porte (Allegato T),
+    ("inferriata", inferriata) per le inferriate (Allegato U), altrimenti (None, None): niente disegno né ante."""
+    if codice_categoria == inferriate.GRUPPO_INFERRIATE:
+        inferriata = inferriate.leggi_inferriata(nome)
+        return ("inferriata", inferriata) if inferriata else (None, None)
     if codice_categoria in porte.GRUPPI_PORTE:
         porta = porte.leggi_porta(nome)
         return ("porta", porta) if porta else (None, None)
@@ -142,7 +147,9 @@ def _tipo_disegno_prodotto(sessione: Session, p: Prodotto, codici: dict | None =
 
 
 def _info_prodotto(p: Prodotto, codici_categorie: dict[uuid.UUID, str]) -> ProdottoInfo:
-    tipo, porta = tipo_disegno(codici_categorie.get(p.cfg_prd_cfg_cat_id), p.cfg_prd_nome)
+    tipo, forma = tipo_disegno(codici_categorie.get(p.cfg_prd_cfg_cat_id), p.cfg_prd_nome)
+    porta = forma if tipo == "porta" else None
+    inferriata = forma if tipo == "inferriata" else None
     return ProdottoInfo(
         id=p.cfg_prd_id,
         categoria_id=p.cfg_prd_cfg_cat_id,
@@ -166,6 +173,7 @@ def _info_prodotto(p: Prodotto, codici_categorie: dict[uuid.UUID, str]) -> Prodo
         con_disegno=tipo is not None,
         tipo_disegno=tipo,
         porta=PortaInfo(**dataclasses.asdict(porta)) if porta else None,
+        inferriata=InferriataInfo(**dataclasses.asdict(inferriata)) if inferriata else None,
     )
 
 
@@ -427,10 +435,15 @@ class _Lavoro:
         }
         # Fuori dai serramenti niente disegno della finestra né ante (Allegato S, S.1): le ante inviate si ignorano.
         # Porte (Allegato T): ante e aperture ammesse dal nome della voce.
-        self.tipo_disegno, self.porta = _tipo_disegno_prodotto(sessione, p)
+        # Inferriate (Allegato U): fissa o apribile dal nome, 1 o 2 ante.
+        self.tipo_disegno, forma = _tipo_disegno_prodotto(sessione, p)
+        self.porta = forma if self.tipo_disegno == "porta" else None
+        self.inferriata = forma if self.tipo_disegno == "inferriata" else None
         self.con_disegno = self.tipo_disegno is not None
         if self.porta:
             self.ante, problemi_ante = _ante_porta(self.porta, dati), []
+        elif self.inferriata:
+            self.ante, problemi_ante = _ante_inferriata(self.inferriata, dati), []
         else:
             self.ante, problemi_ante = _ante_risolte(dati) if self.con_disegno else ([], [])
         scelte = _scelte_dalle_ante(_senza_archiviate(sessione, p.cfg_prd_id, dati.scelte), self.ante)
@@ -491,6 +504,9 @@ class _Lavoro:
         if self.porta:
             return disegno.svg_porta(self.dati.larghezza_mm, self.dati.altezza_mm, self.porta,
                                      _ante_disegno(self.ante), None, lato_vista)
+        if self.inferriata:
+            return _disegna_inferriata(self.dati.larghezza_mm, self.dati.altezza_mm, self.inferriata, self.ante,
+                                       lato_vista)
         int_ = self.scelte.get("COLORE_INTERNO")
         est = self.scelte.get("COLORE_ESTERNO") or int_
         codice = int_ if lato_vista == "interno" else est
@@ -498,7 +514,29 @@ class _Lavoro:
         esterno = self.valori_hex.get(("COLORE_ESTERNO", est)) or self.valori_hex.get(("COLORE_INTERNO", est))
         cassonetto = self.valori_hex.get(("COLORE_CASSONETTO", _scelta_unica(self.scelte.get("COLORE_CASSONETTO"))))
         return _disegna(self.dati.larghezza_mm, self.dati.altezza_mm, self.ante, self.scelte, colore,
-                        self.dati.altezza_sopraluce_mm, lato_vista, esterno, cassonetto)
+                        self.dati.altezza_sopraluce_mm, lato_vista, esterno, cassonetto,
+                        _inferriata_sopra(self.inferriata_variante(), self.varianti_disegno().get(
+                            inferriate.GRUPPO_INFERRIATE)))
+
+    def inferriata_variante(self) -> "inferriate.Inferriata | None":
+        """Inferriata scelta come variante del serramento (Allegato U), dal nome del valore scelto."""
+        if self.tipo_disegno != "finestra":
+            return None
+        codice = _scelta_unica(self.scelte.get(inferriate.GRUPPO_INFERRIATE))
+        opzione = self.catalogo.get(inferriate.GRUPPO_INFERRIATE)
+        if not codice or opzione is None:
+            return None
+        return inferriate.leggi_inferriata(opzione.nomi_valori.get(codice))
+
+    def varianti_disegno(self) -> dict[str, VarianteDisegno]:
+        """Scelte di disegno delle varianti, completate con le proposte (Allegato U, U.3)."""
+        inf = self.inferriata_variante()
+        if inf is None:
+            return {}
+        v = self.dati.varianti_disegno.get(inferriate.GRUPPO_INFERRIATE) or VarianteDisegno()
+        ante = (v.ante or inferriate.ante_proposte(self.dati.larghezza_mm)) if inf.apribile else 1
+        lato = (v.lato or LatoCerniere.SINISTRA) if inf.apribile and ante == 1 else None
+        return {inferriate.GRUPPO_INFERRIATE: VarianteDisegno(ante=ante, lato=lato)}
 
     # ---- controllo ----
 
@@ -524,7 +562,7 @@ class _Lavoro:
     def _peso_ante_listino(self) -> list[regole.Problema]:
         """Avviso sul peso di ogni anta per gli articoli del listino Tomellini (Allegato Q, Q.2)."""
         p, d = self.prodotto, self.dati
-        if not p.cfg_prd_codice_esterno or not self.ante or self.porta:
+        if not p.cfg_prd_codice_esterno or not self.ante or self.tipo_disegno != "finestra":
             return []
         materiale = regole.materiale_listino(set(self.catalogo))
         if materiale is None:
@@ -665,6 +703,11 @@ class _Lavoro:
             righe = [p.cfg_prd_descrizione or p.cfg_prd_nome, f"Misure mm {d.larghezza_mm} x {d.altezza_mm}"]
             if self.porta:
                 righe.append(_descrizione_ante_porta(self.ante))  # verso della porta (Allegato T, T.4)
+            if self.inferriata and self.inferriata.apribile:
+                righe.append(_descrizione_inferriata(len(self.ante), self.ante[0].lato if len(self.ante) == 1 else None))
+            variante = self.varianti_disegno().get(inferriate.GRUPPO_INFERRIATE)
+            if variante and self.inferriata_variante().apribile:
+                righe.append("Inferriata: " + _descrizione_inferriata(variante.ante, variante.lato).removeprefix("Ante: "))
             for opzione, cod, testo in self.righe_scelte():
                 righe.append(self.testi_valori.get((opzione.codice, cod), testo) if cod else f"{opzione.nome}: {testo}")
             return "\n".join(r for r in righe if r)
@@ -759,6 +802,39 @@ def _ante_porta(porta: "porte.Porta", dati: DatiConfigurazione) -> list[Anta]:
     return ante
 
 
+def _ante_inferriata(inf: "inferriate.Inferriata", dati: DatiConfigurazione) -> list[Anta]:
+    """Ante dell'inferriata da sola (Allegato U): una fissa, oppure 1 o 2 ante (proposta dalla larghezza);
+    con 1 anta il lato delle cerniere visto dall'esterno."""
+    if not inf.apribile:
+        return [Anta(larghezza_mm=dati.larghezza_mm, apertura=AperturaAnta.FISSA)]
+    n = len(dati.ante) if len(dati.ante) in (1, 2) else inferriate.ante_proposte(dati.larghezza_mm)
+    if n == 1:
+        lato = (dati.ante[0].lato if dati.ante else None) or LatoCerniere.SINISTRA
+        return [Anta(larghezza_mm=dati.larghezza_mm, apertura=AperturaAnta.BATTENTE, lato=lato)]
+    base, resto = divmod(dati.larghezza_mm, 2)
+    return [Anta(larghezza_mm=base + resto, apertura=AperturaAnta.BATTENTE, lato=LatoCerniere.SINISTRA),
+            Anta(larghezza_mm=base, apertura=AperturaAnta.BATTENTE, lato=LatoCerniere.DESTRA)]
+
+
+def _descrizione_inferriata(ante: int, lato) -> str:
+    if ante == 2:
+        return "Ante: 2 ante apribili"
+    return "Ante: 1 anta apribile" + (f", cerniere a {getattr(lato, 'value', lato)} (vista esterna)" if lato else "")
+
+
+def _disegna_inferriata(larghezza_mm, altezza_mm, inf: "inferriate.Inferriata", ante: list[Anta], lato_vista):
+    lato = ante[0].lato.value if len(ante) == 1 and ante[0].lato else None
+    return disegno.svg_inferriata(larghezza_mm, altezza_mm, inf.apribile, inf.snodo, len(ante) or 1, lato,
+                                  lato_vista)
+
+
+def _inferriata_sopra(inf, variante: VarianteDisegno | None):
+    """Parametro `inferriata` di disegno.svg per l'inferriata scelta come variante del serramento."""
+    if inf is None or variante is None:
+        return None
+    return (inf.apribile, inf.snodo, variante.ante or 1, variante.lato.value if variante.lato else None)
+
+
 def _descrizione_ante_porta(ante: list[Anta]) -> str:
     """"Apertura: a tirare, cerniere a sinistra" (vista dal lato da cui si tira, Allegato T)."""
     parti = []
@@ -776,7 +852,7 @@ def _descrizione_ante_porta(ante: list[Anta]) -> str:
 
 def _disegna(
     larghezza_mm, altezza_mm, ante: list[Anta], scelte: dict, colore, altezza_sopraluce_mm, lato_vista,
-    colore_esterno=None, colore_cassonetto=None,
+    colore_esterno=None, colore_cassonetto=None, inferriata=None,
 ):
     if ante:
         elenco = _ante_disegno(ante)
@@ -810,7 +886,7 @@ def _disegna(
         monoblocco=_scelta_unica(scelte.get("CASSONETTO")) == "MONOBLOCCO",
     )
     return disegno.svg(larghezza_mm, altezza_mm, elenco, colore, sopraluce, altezza_luce, lato_vista,
-                       float(freccia) if freccia else None, trapezio, complementi, colore_esterno)
+                       float(freccia) if freccia else None, trapezio, complementi, colore_esterno, inferriata)
 
 
 def _scelte_multiple(valore) -> set[str]:
@@ -862,6 +938,7 @@ def _info(sessione: Session, c: Configurazione) -> ConfigurazionePrezzata:
         altezza_mm=c.cfg_cnf_altezza_mm,
         # Ante solo per i serramenti (Allegato S, S.1): quelle salvate prima su altri articoli restano nel DB.
         ante=[Anta(**a) for a in (c.cfg_cnf_ante or [])] if _tipo_disegno_prodotto(sessione, p)[0] else [],
+        varianti_disegno={k: VarianteDisegno(**v) for k, v in (c.cfg_cnf_varianti_disegno or {}).items()},
         altezza_sopraluce_mm=c.cfg_cnf_altezza_sopraluce_mm,
         prezzo_unitario_listino=c.cfg_cnf_prezzo_unitario_listino,
         prezzo_totale_listino=c.cfg_cnf_prezzo_totale_listino,
@@ -910,10 +987,11 @@ def disegno_configurazione(sessione: Session, cfg_cnf_id: uuid.UUID, lato: str =
     valori = {v.cfg_val_id: v for v in repository.valori_per_id(
         sessione, {r.cfg_cri_cfg_val_id for r in righe if r.cfg_cri_cfg_val_id}
     )}
-    scelte, colori = {}, {}
+    scelte, colori, nomi = {}, {}, {}
     for r in righe:
         o, v = opzioni.get(r.cfg_cri_cfg_opz_id), valori.get(r.cfg_cri_cfg_val_id)
         if o and v:
+            nomi[o.cfg_opz_codice] = v.cfg_val_nome
             gia = scelte.get(o.cfg_opz_codice)
             if gia is None:
                 scelte[o.cfg_opz_codice] = v.cfg_val_codice
@@ -923,18 +1001,24 @@ def disegno_configurazione(sessione: Session, cfg_cnf_id: uuid.UUID, lato: str =
         elif o and r.cfg_cri_valore_libero:
             scelte[o.cfg_opz_codice] = r.cfg_cri_valore_libero
     p = repository.prodotto(sessione, c.cfg_cnf_cfg_prd_id)
-    tipo, porta = _tipo_disegno_prodotto(sessione, p) if p is not None else ("finestra", None)
+    tipo, forma = _tipo_disegno_prodotto(sessione, p) if p is not None else ("finestra", None)
     if tipo is None:
         return ""  # articolo senza disegno (Allegato S, S.1)
-    if porta:
+    if tipo == "porta":
         ante_porta = [Anta(**a) for a in (c.cfg_cnf_ante or [])]
-        return disegno.svg_porta(c.cfg_cnf_larghezza_mm, c.cfg_cnf_altezza_mm, porta, _ante_disegno(ante_porta),
+        return disegno.svg_porta(c.cfg_cnf_larghezza_mm, c.cfg_cnf_altezza_mm, forma, _ante_disegno(ante_porta),
                                  None, lato)
+    if tipo == "inferriata":
+        ante_inf = [Anta(**a) for a in (c.cfg_cnf_ante or [])]
+        return _disegna_inferriata(c.cfg_cnf_larghezza_mm, c.cfg_cnf_altezza_mm, forma, ante_inf, lato)
+    variante = (c.cfg_cnf_varianti_disegno or {}).get(inferriate.GRUPPO_INFERRIATE)
+    inf = inferriate.leggi_inferriata(nomi.get(inferriate.GRUPPO_INFERRIATE)) if variante else None
     esterno = colori.get("COLORE_ESTERNO") or colori.get("COLORE_INTERNO")
     colore = colori.get("COLORE_INTERNO") if lato == "interno" else esterno
     ante = [Anta(**a) for a in (c.cfg_cnf_ante or [])]
     return _disegna(c.cfg_cnf_larghezza_mm, c.cfg_cnf_altezza_mm, ante, scelte, colore,
-                    c.cfg_cnf_altezza_sopraluce_mm, lato, esterno, colori.get("COLORE_CASSONETTO"))
+                    c.cfg_cnf_altezza_sopraluce_mm, lato, esterno, colori.get("COLORE_CASSONETTO"),
+                    _inferriata_sopra(inf, VarianteDisegno(**variante) if variante else None))
 
 
 def get_configurazione(sessione: Session, cfg_cnf_id: uuid.UUID) -> ConfigurazionePrezzata | None:
@@ -973,6 +1057,7 @@ def _scrivi(sessione: Session, c: Configurazione, lavoro: _Lavoro, utente_id: uu
     c.cfg_cnf_altezza_mm = d.altezza_mm
     c.cfg_cnf_ante = [a.model_dump(mode="json") for a in lavoro.ante] or None
     c.cfg_cnf_altezza_sopraluce_mm = d.altezza_sopraluce_mm
+    c.cfg_cnf_varianti_disegno = {k: v.model_dump(mode="json") for k, v in lavoro.varianti_disegno().items()} or None
     c.cfg_cnf_descrizione = lavoro.descrizione()
     c.cfg_cnf_unita_misura = lavoro.prodotto.cfg_prd_unita_misura
     c.cfg_cnf_prezzo_unitario_listino = dettaglio.prezzo_unitario
@@ -1111,6 +1196,7 @@ def _copia(
         larghezza_mm=vecchia.cfg_cnf_larghezza_mm, altezza_mm=vecchia.cfg_cnf_altezza_mm, scelte=list(scelte.values()),
         ante=[Anta(**a) for a in (vecchia.cfg_cnf_ante or [])],
         altezza_sopraluce_mm=vecchia.cfg_cnf_altezza_sopraluce_mm,
+        varianti_disegno={k: VarianteDisegno(**v) for k, v in (vecchia.cfg_cnf_varianti_disegno or {}).items()},
     )
     lavoro = _Lavoro(sessione, dati)
     nuova = Configurazione(

@@ -102,8 +102,10 @@ export interface Prodotto {
   /** Disegno della finestra, ante e aperture: solo per i gruppi dei serramenti (Allegato S). */
   con_disegno?: boolean;
   /** "finestra", "porta" (Allegato T) o null. */
-  tipo_disegno?: "finestra" | "porta" | null;
+  tipo_disegno?: "finestra" | "porta" | "inferriata" | null;
   porta?: PortaInfo | null;
+  /** Inferriata (Allegato U): fissa o apribile, con o senza doppio snodo. */
+  inferriata?: { apribile: boolean; snodo: boolean } | null;
 }
 
 /** Porta letta dal nome della voce (Allegato T): numero di ante e tipo non si scelgono. */
@@ -144,6 +146,14 @@ export interface DatiConfigurazione {
   scelte: Scelta[];
   ante?: Anta[];
   altezza_sopraluce_mm?: number | null;
+  /** Allegato U: scelte di disegno delle varianti, per codice dell'opzione (es. TOM_INFERRIATE_NEW). */
+  varianti_disegno?: Record<string, VarianteDisegno>;
+}
+
+/** Inferriata come variante del serramento: 1 o 2 ante, cerniere viste dall'esterno (Allegato U). */
+export interface VarianteDisegno {
+  ante?: number | null;
+  lato?: Lato | null;
 }
 
 export interface Problema {
@@ -210,6 +220,7 @@ export interface Configurazione {
   altezza_mm: number;
   ante: Anta[];
   altezza_sopraluce_mm: number | null;
+  varianti_disegno?: Record<string, VarianteDisegno>;
   prezzo_unitario_listino: string | null;
   prezzo_totale_listino: string | null;
   opzioni: OpzioneScelta[];

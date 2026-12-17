@@ -283,6 +283,8 @@ class Configurazione(Base):
     # Revisione 1: ante con larghezza, apertura e lato cerniere; altezza del sopraluce o sottoluce.
     cfg_cnf_ante: Mapped[list | None] = mapped_column(JSONB)
     cfg_cnf_altezza_sopraluce_mm: Mapped[int | None] = mapped_column(Integer)
+    # Allegato U: scelte di disegno delle varianti (es. inferriata nel serramento).
+    cfg_cnf_varianti_disegno: Mapped[dict | None] = mapped_column(JSONB)
     cfg_cnf_creato_il: Mapped[datetime] = _creato_il()
     cfg_cnf_modificato_il: Mapped[datetime] = _modificato_il()
     cfg_cnf_creato_da: Mapped[uuid.UUID | None] = _utente()

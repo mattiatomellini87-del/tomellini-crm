@@ -54,6 +54,7 @@ import {
   validaFuoriStandard,
   type Anta,
   type PortaInfo,
+  type VarianteDisegno,
   type AperturaAnta,
   type Configurazione,
   type DatiConfigurazione,
@@ -786,6 +787,8 @@ export function Configura() {
   const [larghezza, setLarghezza] = useState<number | string>(1200);
   const [altezza, setAltezza] = useState<number | string>(1400);
   const [ante, setAnte] = useState<Anta[]>([{ larghezza_mm: null, apertura: "battente", lato: "sinistra" }]);
+  // Allegato U: ante e cerniere dell'inferriata scelta come variante del serramento.
+  const [variantiDisegno, setVariantiDisegno] = useState<Record<string, VarianteDisegno>>({});
   const [divisione, setDivisione] = useState(false);
   const [sopraluceMm, setSopraluceMm] = useState<number | string>(400);
   const [scelte, setScelte] = useState<Scelte>({});
@@ -811,6 +814,9 @@ export function Configura() {
   const conDisegno = prodotto?.con_disegno !== false;
   // Porte (Allegato T): ante e tipo dal nome della voce, si sceglie solo il verso.
   const porta = prodotto?.porta ?? null;
+  // Inferriata da sola (Allegato U): si scelgono solo ante e cerniere; porte e inferriate hanno un disegno proprio.
+  const inferriata = prodotto?.inferriata ?? null;
+  const formaPropria = !!porta || !!inferriata;
 
   // Riempie la schermata: valori predefiniti per una nuova, valori salvati per una esistente.
   useEffect(() => {
@@ -827,13 +833,22 @@ export function Configura() {
       setAnte(salvata.ante.length ? salvata.ante : anteDaTipologia(s.scelte.TIPOLOGIA?.[0], s.scelte.APERTURA?.[0]));
       setDivisione(salvata.ante.length > 0 && new Set(salvata.ante.map((a) => a.larghezza_mm)).size > 1);
       if (salvata.altezza_sopraluce_mm) setSopraluceMm(salvata.altezza_sopraluce_mm);
+      setVariantiDisegno(salvata.varianti_disegno ?? {});
       setTipo(tipoDa(prodotto, s.scelte));
       const est = s.scelte.COLORE_ESTERNO?.[0];
       setStessoColore(!est || est === s.scelte.COLORE_INTERNO?.[0]);
     } else {
       const s = sceltePredefinite(prodotto);
+      setVariantiDisegno({});
       const anteIniziali = prodotto.porta
         ? antePorta(prodotto.porta)
+        : prodotto.inferriata
+          ? prodotto.inferriata.apribile
+            ? [
+                { larghezza_mm: null, apertura: "battente" as AperturaAnta, lato: "sinistra" as Lato },
+                { larghezza_mm: null, apertura: "battente" as AperturaAnta, lato: "destra" as Lato },
+              ]
+            : [{ larghezza_mm: null, apertura: "fissa" as AperturaAnta, lato: null }]
         : prodotto.codice_esterno
           ? anteDaNome(prodotto.nome)
           : anteDaTipologia(s.TIPOLOGIA?.[0], s.APERTURA?.[0]);
@@ -884,8 +899,9 @@ export function Configura() {
       // Fuori dai serramenti niente ante (Allegato S): il backend le ignorerebbe comunque.
       ante: prodotto.con_disegno === false ? [] : ante.map((a) => ({ ...a, larghezza_mm: divisione ? a.larghezza_mm : null })),
       altezza_sopraluce_mm: conSopraluce ? Number(sopraluceMm) || null : null,
+      varianti_disegno: variantiDisegno,
     };
-  }, [prodotto, pronto, larghezza, altezza, quantita, scelteInviate, testi, ante, divisione, conSopraluce, sopraluceMm]);
+  }, [prodotto, pronto, larghezza, altezza, quantita, scelteInviate, testi, ante, divisione, conSopraluce, sopraluceMm, variantiDisegno]);
   const [datiStabili] = useDebouncedValue(dati, 300);
 
   // Prezzo, controlli e disegno si aggiornano a ogni scelta (spec 03, §4.1 e Allegato C, C.1).
@@ -1061,9 +1077,49 @@ export function Configura() {
     );
     const colore = opzioni.get("COLORE_TAPPARELLA");
     const ral = opzioni.get("COLORE_TAPPARELLA_RAL");
+    /** Inferriata scelta nel serramento (Allegato U): ante e cerniere in righe rientrate sotto la variante. */
+    const righeInferriata = (o: Opzione) => {
+      const scelto = o.valori.find((v) => v.codice === scelte[o.codice]?.[0]);
+      if (!scelto || !/apribil/i.test(scelto.nome)) return [];
+      const v = variantiDisegno[o.codice] ?? {};
+      const nAnte = v.ante ?? (Number(larghezza) > 1000 ? 2 : 1);
+      const cambia = (modifica: VarianteDisegno) =>
+        setVariantiDisegno({ ...variantiDisegno, [o.codice]: { ante: nAnte, lato: v.lato ?? null, ...modifica } });
+      return [
+        <RigaVariante key="inferriata-ante" nome="Ante inferriata" rientrata>
+          <SegmentedControl
+            size="xs"
+            disabled={disabilitato}
+            value={String(nAnte)}
+            onChange={(x) => cambia({ ante: Number(x) })}
+            data={[
+              { value: "1", label: "1 anta" },
+              { value: "2", label: "2 ante" },
+            ]}
+          />
+        </RigaVariante>,
+        ...(nAnte === 1
+          ? [
+              <RigaVariante key="inferriata-lato" nome="Cerniere inferriata" aiuto="Viste dall'esterno" rientrata>
+                <SegmentedControl
+                  size="xs"
+                  disabled={disabilitato}
+                  value={v.lato ?? "sinistra"}
+                  onChange={(x) => cambia({ lato: x as Lato })}
+                  data={[
+                    { value: "sinistra", label: "Sinistra" },
+                    { value: "destra", label: "Destra" },
+                  ]}
+                />
+              </RigaVariante>,
+            ]
+          : []),
+      ];
+    };
     return [
       ...mostrate.flatMap((o) => [
         riga(o),
+        ...(o.codice === "TOM_INFERRIATE_NEW" ? righeInferriata(o) : []),
         ...(o.codice === "TOM_TAPPARELLE" && conTapp(scelte) && colore
           ? [riga(colore, true), ...(ral && scelte.COLORE_TAPPARELLA?.[0] === "ALTRO" ? [riga(ral, true)] : [])]
           : []),
@@ -1222,7 +1278,7 @@ export function Configura() {
               {prodotto && pronto && (
                 <>
                   <Divider />
-                  {conDisegno && !porta && (
+                  {conDisegno && !formaPropria && (
                   <div>
                     <Text size="xs" fw={500} mb={4}>
                       Numero di ante
@@ -1264,7 +1320,7 @@ export function Configura() {
                     />
                     <NumberInput size="xs" label={`Qtà (${prodotto.unita_misura ?? "pz"})`} description={"\u00a0"} min={1} disabled={disabilitato} value={quantita} onChange={setQuantita} decimalSeparator="," />
                   </Group>
-                  {ante.length > 1 && !porta && (
+                  {ante.length > 1 && !formaPropria && (
                     <Switch
                       size="xs"
                       label="Ante di larghezza diversa"
@@ -1346,10 +1402,10 @@ export function Configura() {
                   ante={ante}
                   vista={vista}
                   altezzaMassima={340}
-                  disabilitato={!modificabile || !!porta}
+                  disabilitato={!modificabile || formaPropria}
                   onScegli={(i, apertura, lato) => aggiornaAnta(i, { apertura, lato })}
                 />
-                {modificabile && !porta && (
+                {modificabile && !formaPropria && (
                   <Text size="xs" c="dimmed" ta="center" mt={4}>
                     Clicca un'anta per cambiarne l'apertura.
                   </Text>
@@ -1362,7 +1418,7 @@ export function Configura() {
             )}
           </Card>
           )}
-          {calcolo && conDisegno && !porta && ante.length > 0 && (
+          {calcolo && conDisegno && !formaPropria && ante.length > 0 && (
             <TraversiInglesine ante={ante} disabilitato={disabilitato} onCambia={aggiornaAnta} />
           )}
         </Grid.Col>
@@ -1387,7 +1443,7 @@ export function Configura() {
                       {!prodotto.codice_esterno && righe("prodotto")}
                       {!prodotto.codice_esterno && righe("misure")}
                       {conDisegno && sezione("Apertura")}
-                      {conDisegno && !porta && ante.map((a, i) => (
+                      {conDisegno && !formaPropria && ante.map((a, i) => (
                         <RigaVariante key={`anta-${i}`} nome={`Anta ${i + 1}`} aiuto="Vista dall'interno, da sinistra">
                           <Select
                             size="xs"
@@ -1404,6 +1460,43 @@ export function Configura() {
                           />
                         </RigaVariante>
                       ))}
+                      {inferriata?.apribile && (
+                        <RigaVariante key="inferriata-ante" nome="Ante">
+                          <SegmentedControl
+                            size="xs"
+                            disabled={disabilitato}
+                            value={String(ante.length)}
+                            onChange={(v) =>
+                              setAnte(
+                                v === "2"
+                                  ? [
+                                      { larghezza_mm: null, apertura: "battente", lato: "sinistra" },
+                                      { larghezza_mm: null, apertura: "battente", lato: "destra" },
+                                    ]
+                                  : [{ larghezza_mm: null, apertura: "battente", lato: ante[0]?.lato ?? "sinistra" }],
+                              )
+                            }
+                            data={[
+                              { value: "1", label: "1 anta" },
+                              { value: "2", label: "2 ante" },
+                            ]}
+                          />
+                        </RigaVariante>
+                      )}
+                      {inferriata?.apribile && ante.length === 1 && (
+                        <RigaVariante key="inferriata-lato" nome="Cerniere" aiuto="Viste dall'esterno">
+                          <SegmentedControl
+                            size="xs"
+                            disabled={disabilitato}
+                            value={ante[0].lato ?? "sinistra"}
+                            onChange={(v) => aggiornaAnta(0, { lato: v as Lato })}
+                            data={[
+                              { value: "sinistra", label: "Sinistra" },
+                              { value: "destra", label: "Destra" },
+                            ]}
+                          />
+                        </RigaVariante>
+                      )}
                       {porta &&
                         (porta.ante === 2 && porta.tipo !== "battente" ? (
                           <RigaVariante key="porta-ante" nome="Ante">

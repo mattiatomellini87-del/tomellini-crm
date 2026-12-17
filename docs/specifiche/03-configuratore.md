@@ -1,6 +1,6 @@
 # Modulo Configuratore — Specifica
 
-> Stato: APPROVATA (06/12/2026) · Revisione 1 (percorso guidato, Allegato C): APPROVATA il 07/12/2026 · Revisioni 2-5 (Allegati D-G): APPROVATE il 07/12/2026 · Revisione 6 (Allegato H): APPROVATA il 09/12/2026 · Revisione 13 (Allegato O, schermata Dettaglio): APPROVATA il 16/12/2026 · Revisione 14 (Allegato P, listino Tomellini): APPROVATA il 16/12/2026, P.6 varianti dai gruppi APPROVATO il 16/12/2026, P.7 colore tapparella APPROVATO il 17/12/2026, P.8 aggiornamento mensile delle stime APPROVATO il 17/12/2026 · Revisione 15 (Allegato Q, disegno e aperture): APPROVATA il 16/12/2026 · Revisione 16 (Allegato R, sezione Articoli): APPROVATA il 16/12/2026 · Revisione 17 (Allegato S, disegno per gruppo): APPROVATA il 17/12/2026 · Revisione 18 (Allegato T, configuratore porte): APPROVATA il 17/12/2026
+> Stato: APPROVATA (06/12/2026) · Revisione 1 (percorso guidato, Allegato C): APPROVATA il 07/12/2026 · Revisioni 2-5 (Allegati D-G): APPROVATE il 07/12/2026 · Revisione 6 (Allegato H): APPROVATA il 09/12/2026 · Revisione 13 (Allegato O, schermata Dettaglio): APPROVATA il 16/12/2026 · Revisione 14 (Allegato P, listino Tomellini): APPROVATA il 16/12/2026, P.6 varianti dai gruppi APPROVATO il 16/12/2026, P.7 colore tapparella APPROVATO il 17/12/2026, P.8 aggiornamento mensile delle stime APPROVATO il 17/12/2026 · Revisione 15 (Allegato Q, disegno e aperture): APPROVATA il 16/12/2026 · Revisione 16 (Allegato R, sezione Articoli): APPROVATA il 16/12/2026 · Revisione 17 (Allegato S, disegno per gruppo): APPROVATA il 17/12/2026 · Revisione 18 (Allegato T, configuratore porte): APPROVATA il 17/12/2026 · Revisione 19 (Allegato U, configuratore inferriate): APPROVATA il 17/12/2026
 > Codice modulo: `cfg` · Schema Postgres: `configuratore`
 > Regole del modulo: `backend/app/modules/configuratore/CLAUDE.md`
 > Dipende da: `core`, `anagrafiche`
@@ -1275,3 +1275,51 @@ Il **prezzo non cambia**: resta quello della voce e delle varianti del listino.
 | `backend/.../configuratore/service.py` | porte: ante proposte dal nome, controlli del verso, disegno porta |
 | `backend/.../configuratore/tests/test_porte.py` (nuovo) | lettura dei nomi di tutte le 47 porte e disegni |
 | `frontend/.../configuratore/Configura.tsx`, `api.ts` | per le porte: disegno + tendine di apertura della porta, senza numero di ante (viene dal nome) né traversi/inglesine |
+
+## Allegato U — Configuratore inferriate (Revisione 19)
+
+> Stato: APPROVATA (17/12/2026, Mattia: "Sì, procedi"). Seconda famiglia dell'Allegato S, S.2.
+> Decisioni: "disegno semplice" fisso (barre a circa 120 mm, 2 traversi); nella vista interna della finestra l'inferriata si vede in grigio chiaro; colonna nuova `cfg_cnf_varianti_disegno` (migrazione 0025).
+
+### U.1 Dove compaiono le inferriate
+
+- **Articolo da solo**, gruppo Inferriate (3 voci): "Inferriata fissa a disegno semplice" (350 €/m²), "Inferriata apribile a disegno semplice" (550 €/m²), "Inferriata apribile a disegno semplice DOPPIO SNODO" (600 €/m²). In questo caso si disegna **solo l'inferriata**.
+- **Variante di un serramento**: il gruppo di varianti "Inferriate" è già nei 38 serramenti in alluminio, PVC e legno. Quando lo si sceglie, l'inferriata compare **nel disegno della finestra** e le sue scelte stanno in righe rientrate sotto la variante.
+
+### U.2 Disegno
+
+- Telaio in piatto lungo il perimetro, **barre verticali** a passo di circa **120 mm** (il numero si calcola dalla larghezza) e **2 traversi orizzontali** a 1/3 e 2/3 dell'altezza: il "disegno semplice" del listino.
+- **Fissa**: un solo pannello.
+- **Apribile**: 1 o 2 ante con le cerniere sul lato scelto e la serratura al centro (o sul lato maniglia, con 1 anta).
+- **Doppio snodo**: ogni anta si piega in due (linea di snodo tratteggiata), per aprirla tutta contro il muro.
+- Colore grigio scuro (ferro verniciato); la tinta scelta nella variante "Tinta" non cambia il disegno.
+- **Sopra la finestra**: vista esterna, inferriata davanti alla finestra in tratto pieno; vista interna, la stessa in grigio chiaro, dietro il vetro.
+
+### U.3 Cosa si sceglie
+
+| Scelta | Valori | Proposto |
+|---|---|---|
+| Ante | fissa (per la voce "fissa"); 1 o 2 ante (per le apribili) | 2 ante se larghezza oltre 1.000 mm, altrimenti 1 |
+| Lato cerniere (1 anta) | sinistra / destra (vista dall'esterno) | sinistra |
+
+Le misure sono quelle della voce: da sola si scrivono, come variante sono quelle della finestra. Il **prezzo non cambia**: resta quello al m² del listino.
+
+### U.4 Come si salva
+
+- Articolo da solo: ante e lato nelle ante della configurazione (`cfg_cnf_ante`, colonna già esistente), come per le porte.
+- Variante di un serramento: le ante della configurazione sono già della finestra, quindi serve **una colonna nuova**, facoltativa, `cfg_cnf_varianti_disegno` (JSONB) con le scelte di disegno delle varianti, per esempio `{"TOM_INFERRIATE_NEW": {"ante": 2}}`. Servirà anche per persiane, tapparelle e zanzariere più avanti. Migrazione **0025**, che aggiunge solo la colonna.
+- Il disegno arriva al preventivo e al PDF come quello di finestre e porte.
+
+### U.5 File che cambiano
+
+| File | Cosa |
+|---|---|
+| `docs/specifiche/03-configuratore.md` | Allegato U (Revisione 19) |
+| `migrations/versions/0025_varianti_disegno.py` (nuovo) | colonna `cfg_cnf_varianti_disegno` JSONB facoltativa |
+| `models.py`, `schemas.py` | colonna nuova; `DatiConfigurazione.varianti_disegno`; `ProdottoInfo.tipo_disegno = "inferriata"` |
+| `disegno.py` | `svg_inferriata` (da sola) e inferriata sopra la finestra |
+| `service.py` | inferriata da sola e come variante: ante proposte, controlli, disegno, salvataggio |
+| `tests/test_inferriate.py` (nuovo) | disegni, scelte, salvataggio |
+| `frontend/.../Configura.tsx`, `api.ts` | righe "Ante" e "Lato cerniere" (da sola) o rientrate sotto la variante Inferriate (nel serramento) |
+- In `ConfigurazionePrezzata` e in `DatiConfigurazione` il campo `varianti_disegno` (per codice dell'opzione: `ante` 1 o 2, `lato` delle cerniere con 1 anta, visto dall'esterno). Nella descrizione una riga "Ante: …" (inferriata da sola) o "Inferriata: …" (variante), solo per le apribili.
+
