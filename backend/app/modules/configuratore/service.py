@@ -112,7 +112,20 @@ def _audit(sessione: Session, tabella: str, record_id: uuid.UUID, azione: Azione
 # =====================================================================
 
 
-def _info_prodotto(p: Prodotto) -> ProdottoInfo:
+# Gruppi del listino Tomellini con il disegno della finestra (Allegato S, S.1).
+GRUPPI_SERRAMENTI = frozenset({
+    "TOM_SERRAMENTI", "TOM_SERRAMENTI_PVC", "TOM_SERRAMENT_LEGNO", "TOM_SERRAMENT_ACCIA", "TOM_SERR_REI",
+})
+
+
+def ha_disegno_finestra(codice_categoria: str | None) -> bool:
+    """Vero per i serramenti del listino e per le categorie SERRAMENTI* create prima nel CRM (C77K, D77...)."""
+    return bool(codice_categoria) and (
+        codice_categoria in GRUPPI_SERRAMENTI or codice_categoria.startswith("SERRAMENTI")
+    )
+
+
+def _info_prodotto(p: Prodotto, codici_categorie: dict[uuid.UUID, str]) -> ProdottoInfo:
     return ProdottoInfo(
         id=p.cfg_prd_id,
         categoria_id=p.cfg_prd_cfg_cat_id,
@@ -133,6 +146,7 @@ def _info_prodotto(p: Prodotto) -> ProdottoInfo:
         descrizione_interna=p.cfg_prd_descrizione_interna,
         nascondi_pdf=bool(p.cfg_prd_nascondi_pdf),
         importo_compreso=bool(p.cfg_prd_importo_compreso),
+        con_disegno=ha_disegno_finestra(codici_categorie.get(p.cfg_prd_cfg_cat_id)),
     )
 
 
@@ -145,7 +159,8 @@ def elenca_categorie(sessione: Session) -> list[CategoriaInfo]:
 
 
 def elenca_prodotti(sessione: Session, cfg_cat_id: uuid.UUID | None = None) -> list[ProdottoInfo]:
-    return [_info_prodotto(p) for p in repository.prodotti(sessione, cfg_cat_id)]
+    codici = repository.codici_categorie(sessione)
+    return [_info_prodotto(p, codici) for p in repository.prodotti(sessione, cfg_cat_id)]
 
 
 def _maggiorazioni(sessione: Session, cfg_prd_id: uuid.UUID) -> dict[uuid.UUID, str]:
@@ -176,7 +191,7 @@ def get_prodotto(sessione: Session, cfg_prd_id: uuid.UUID) -> ProdottoDettaglio 
     valori = repository.valori_attivi(sessione, [o.cfg_opz_id for o in opzioni])
     maggiorazioni = _maggiorazioni(sessione, p.cfg_prd_id)
     return ProdottoDettaglio(
-        **_info_prodotto(p).model_dump(),
+        **_info_prodotto(p, repository.codici_categorie(sessione)).model_dump(),
         opzioni=[
             OpzioneInfo(
                 id=o.cfg_opz_id,
@@ -389,7 +404,9 @@ class _Lavoro:
         self.testi_valori = {
             (codici_opzione[v.cfg_val_cfg_opz_id], v.cfg_val_codice): v.cfg_val_descrizione or v.cfg_val_nome for v in valori
         }
-        self.ante, problemi_ante = _ante_risolte(dati)
+        # Fuori dai serramenti niente disegno della finestra né ante (Allegato S, S.1): le ante inviate si ignorano.
+        self.con_disegno = ha_disegno_finestra(repository.codici_categorie(sessione).get(p.cfg_prd_cfg_cat_id))
+        self.ante, problemi_ante = _ante_risolte(dati) if self.con_disegno else ([], [])
         scelte = _scelte_dalle_ante(_senza_archiviate(sessione, p.cfg_prd_id, dati.scelte), self.ante)
         # Gli articoli del listino Tomellini (Allegato P) non hanno TIPOLOGIA e APERTURA: le ante bastano.
         scelte = [x for x in scelte if x.opzione in self.catalogo or x.opzione not in ("TIPOLOGIA", "APERTURA")]
@@ -443,6 +460,8 @@ class _Lavoro:
     # ---- disegno ----
 
     def disegno(self, lato_vista: str = "interno") -> str:
+        if not self.con_disegno:
+            return ""
         int_ = self.scelte.get("COLORE_INTERNO")
         est = self.scelte.get("COLORE_ESTERNO") or int_
         codice = int_ if lato_vista == "interno" else est
@@ -754,7 +773,9 @@ def _info(sessione: Session, c: Configurazione) -> ConfigurazionePrezzata:
         quantita=c.cfg_cnf_quantita,
         larghezza_mm=c.cfg_cnf_larghezza_mm,
         altezza_mm=c.cfg_cnf_altezza_mm,
-        ante=[Anta(**a) for a in (c.cfg_cnf_ante or [])],
+        # Ante solo per i serramenti (Allegato S, S.1): quelle salvate prima su altri articoli restano nel DB.
+        ante=[Anta(**a) for a in (c.cfg_cnf_ante or [])]
+        if ha_disegno_finestra(repository.codici_categorie(sessione).get(p.cfg_prd_cfg_cat_id)) else [],
         altezza_sopraluce_mm=c.cfg_cnf_altezza_sopraluce_mm,
         prezzo_unitario_listino=c.cfg_cnf_prezzo_unitario_listino,
         prezzo_totale_listino=c.cfg_cnf_prezzo_totale_listino,
@@ -815,6 +836,9 @@ def disegno_configurazione(sessione: Session, cfg_cnf_id: uuid.UUID, lato: str =
             colori[o.cfg_opz_codice] = v.cfg_val_colore_hex
         elif o and r.cfg_cri_valore_libero:
             scelte[o.cfg_opz_codice] = r.cfg_cri_valore_libero
+    p = repository.prodotto(sessione, c.cfg_cnf_cfg_prd_id)
+    if p is not None and not ha_disegno_finestra(repository.codici_categorie(sessione).get(p.cfg_prd_cfg_cat_id)):
+        return ""  # articolo senza disegno della finestra (Allegato S, S.1)
     esterno = colori.get("COLORE_ESTERNO") or colori.get("COLORE_INTERNO")
     colore = colori.get("COLORE_INTERNO") if lato == "interno" else esterno
     ante = [Anta(**a) for a in (c.cfg_cnf_ante or [])]
@@ -1229,17 +1253,21 @@ def distinta_configurazione(sessione: Session, cfg_cnf_id: uuid.UUID) -> Distint
 # =====================================================================
 
 
-def _info_articolo(sessione: Session, p: Prodotto, categorie: dict | None = None) -> ArticoloInfo:
+def _info_articolo(sessione: Session, p: Prodotto, categorie: dict | None = None,
+                   codici: dict | None = None) -> ArticoloInfo:
     if categorie is None:
         categorie = {c.cfg_cat_id: c.cfg_cat_nome for c in repository.categorie_attive(sessione)}
-    return ArticoloInfo(**_info_prodotto(p).model_dump(), stato=p.cfg_prd_stato,
+    if codici is None:
+        codici = repository.codici_categorie(sessione)
+    return ArticoloInfo(**_info_prodotto(p, codici).model_dump(), stato=p.cfg_prd_stato,
                         categoria_nome=categorie.get(p.cfg_prd_cfg_cat_id))
 
 
 def elenca_articoli(sessione: Session, filtri: FiltriArticoli) -> list[ArticoloInfo]:
     categorie = {c.cfg_cat_id: c.cfg_cat_nome for c in repository.categorie_attive(sessione)}
     stato = filtri.stato.value if filtri.stato else None
-    return [_info_articolo(sessione, p, categorie)
+    codici = repository.codici_categorie(sessione)
+    return [_info_articolo(sessione, p, categorie, codici)
             for p in repository.cerca_articoli(sessione, filtri.categoria_id, filtri.testo, stato)]
 
 
