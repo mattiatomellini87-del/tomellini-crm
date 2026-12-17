@@ -143,6 +143,8 @@ class ProdottoInfo(BaseModel):
     documento_id: uuid.UUID | None
     tipi: list[str] = []  # tipi di serramento: FINESTRA, PORTAFINESTRA, PORTA, FISSO (Allegato J)
     codice_esterno: str | None = None  # codice nel programma preventivi Tomellini (Allegato P)
+    # Disegno della finestra, ante e aperture solo per i gruppi dei serramenti (Allegato S, S.1).
+    con_disegno: bool = True
     # Sezione Articoli (Allegato R): descrizione per l'ufficio e bandierine proposte alla riga del preventivo.
     descrizione_interna: str | None = None
     nascondi_pdf: bool = False

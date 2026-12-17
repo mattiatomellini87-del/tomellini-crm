@@ -28,6 +28,11 @@ def categorie_attive(sessione: Session) -> list[Categoria]:
     return list(sessione.scalars(q.order_by(Categoria.cfg_cat_ordine, Categoria.cfg_cat_nome)))
 
 
+def codici_categorie(sessione: Session) -> dict[uuid.UUID, str]:
+    """Codice di ogni categoria, anche archiviata (per sapere se un prodotto ha il disegno della finestra)."""
+    return {i: c for i, c in sessione.execute(select(Categoria.cfg_cat_id, Categoria.cfg_cat_codice))}
+
+
 def prodotti(sessione: Session, categoria_id: uuid.UUID | None) -> list[Prodotto]:
     q = select(Prodotto).where(Prodotto.cfg_prd_stato == "attivo")
     if categoria_id:
