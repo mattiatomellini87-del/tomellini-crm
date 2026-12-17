@@ -124,6 +124,7 @@ function AnteprimaFinestra({ configurazioneId, titolo }: { configurazioneId: str
     staleTime: Infinity,
   });
   if (!data) return <div style={{ width: 72, height: 72 }} />;
+  if (!data.interno) return null; // prodotti senza disegno (persiane, porte, tende…)
   return (
     <>
       <img

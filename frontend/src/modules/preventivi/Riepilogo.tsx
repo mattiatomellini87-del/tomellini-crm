@@ -64,7 +64,7 @@ function Disegno({ configurazioneId }: { configurazioneId: string }) {
     queryFn: () => leggiDisegno(configurazioneId),
     staleTime: Infinity,
   });
-  if (!data) return null;
+  if (!data?.interno) return null; // prodotti senza disegno (persiane, porte, tende…)
   return <img src={immagine(data.interno)} alt="Disegno della finestra" style={{ width: "100%", maxHeight: 220, objectFit: "contain" }} />;
 }
 

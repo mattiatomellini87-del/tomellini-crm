@@ -362,6 +362,7 @@ Costanti in `core.events`, pubblicati da Integrazioni per conto del Core. Preven
 - 15/12/2026 — PDF: la voce Posa sempre ultima nella posizione; schema IVA e totali allineati alle posizioni; loghi SOA Laghi e ISO 9001 TÜV separati da una barra; tutti i testi in Montserrat (SIL OFL, file in `risorse/font`) a dimensione 9 (Mattia).
 - 16/12/2026 — Riepilogo delle posizioni nella scheda del preventivo sul modello del gestionale di Mattia, con colonna Locale (`pre_rig_locale`, migrazione 0007). Vedi §4.2-quinquies.
 - 17/12/2026 — Righe "nascondi nel PDF" e "importo compreso in un'altra riga" (migrazione 0008), per gli articoli del Configuratore (Mattia). Vedi §4.2-sexies.
+- 17/12/2026 — Voci delle righe nuove: le varianti del listino Tomellini (opzioni con codice `TOM_`) senza il nome del gruppo davanti (es. solo "B Box Duo 136mm…"); gli altri prodotti restano "Opzione: valore"; le righe salvate non cambiano. Nessuna miniatura per i prodotti senza disegno (persiane, porte, tende…) (Mattia).
 
 ## 9. Domande aperte
 
