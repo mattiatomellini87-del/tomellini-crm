@@ -24,7 +24,7 @@ def _anteprima(sessione):
 
 def test_nuova_stima_non_tocca_il_prezzo_nostro(sessione):
     prima, totale_prima = _anteprima(sessione)
-    assert prima.importo_consigliato == Decimal("885.00")  # 590 €/m² × 1,5 m²
+    assert prima.importo_consigliato == Decimal("1042.50")  # 695 €/m² × 1,5 m² (tornata 2026-12)
     conn = sessione.connection()
     esito = stime.applica_stime(conn, {"C77K TEST": (Decimal("600"), FONTE), "NON ESISTE": (Decimal("1"), FONTE)},
                                 date.today())
@@ -55,7 +55,7 @@ def test_stima_futura_vale_dalla_sua_data(sessione):
     stime.applica_stime(sessione.connection(), {"C77K TEST": (Decimal("600"), FONTE)}, date(2099, 1, 1))
     sessione.expire_all()
     voce, _ = _anteprima(sessione)
-    assert voce.importo_consigliato == Decimal("885.00")
+    assert voce.importo_consigliato == Decimal("1042.50")
 
 
 def test_file_non_valido(tmp_path):

@@ -46,7 +46,7 @@ def test_prezzo_come_nel_programma(sessione):
 def test_prezzo_consigliato_affiancato(sessione):
     esito = service.anteprima(sessione, _dati(sessione, "SERR 1 ANTA DK TEST"))
     profilo = next(v for v in esito.prezzo.voci if "C77K" in v.descrizione)
-    assert profilo.stima and profilo.importo_consigliato == Decimal("885.00")  # 590 €/m² × 1,5 m²
+    assert profilo.stima and profilo.importo_consigliato == Decimal("1042.50")  # 695 €/m² × 1,5 m² (tornata 2026-12)
     assert esito.prezzo.prezzo_totale_consigliato is not None
     assert esito.prezzo.prezzo_totale_consigliato != esito.prezzo.prezzo_totale
 
