@@ -44,6 +44,7 @@ import {
   elencoCategorie,
   elencoConfigurazioni,
   elencoProdotti,
+  isFissa,
   leggiConfigurazione,
   leggiProdotto,
   modificaConfigurazione,
@@ -249,7 +250,7 @@ function tipoDa(p: Prodotto, s: Scelte): string {
 /** Le risposte che il tipo decide: uso, oppure fisso senza apertura. */
 function conTipo(tipo: string | null, scelte: Scelte, ante: Anta[], p: ProdottoDettaglio): { scelte: Scelte; ante: Anta[] } {
   const ha = (codice: string) => p.opzioni.some((o) => o.codice === codice);
-  const fisso = ante.length === 1 && ante[0].apertura === "fissa";
+  const fisso = ante.length === 1 && isFissa(ante[0].apertura);
   if (tipo === "FISSO") {
     const nuove: Scelte = { ...scelte };
     if (ha("TIPOLOGIA")) nuove.TIPOLOGIA = ["FISSO"];
@@ -344,7 +345,30 @@ const SCELTE_ANTA: { etichetta: string; apertura: AperturaAnta; lato: Lato | nul
   { etichetta: "Ribalta (vasistas)", apertura: "ribalta", lato: null },
   { etichetta: "Anta-ribalta, cerniere a sinistra", apertura: "anta_ribalta", lato: "sinistra" },
   { etichetta: "Anta-ribalta, cerniere a destra", apertura: "anta_ribalta", lato: "destra" },
+  // Allegato Q (16/12/2026): per i prodotti senza l'opzione APERTURA, cioè gli articoli del listino Tomellini.
+  { etichetta: "Fissa nel telaio", apertura: "fissa_telaio", lato: null },
+  { etichetta: "Porta a spingere, cerniere a sinistra", apertura: "battente_esterna", lato: "sinistra" },
+  { etichetta: "Porta a spingere, cerniere a destra", apertura: "battente_esterna", lato: "destra" },
+  { etichetta: "Ribalta, maniglia in basso", apertura: "ribalta_maniglia_basso", lato: null },
+  { etichetta: "Ribalta, maniglia a sinistra", apertura: "ribalta_maniglia_sinistra", lato: null },
+  { etichetta: "Ribalta, maniglia a destra", apertura: "ribalta_maniglia_destra", lato: null },
+  { etichetta: "Scorrevole, apre verso sinistra", apertura: "scorrevole", lato: "sinistra" },
+  { etichetta: "Scorrevole, apre verso destra", apertura: "scorrevole", lato: "destra" },
+  { etichetta: "Alzante scorrevole, apre verso sinistra", apertura: "alzante_scorrevole", lato: "sinistra" },
+  { etichetta: "Alzante scorrevole, apre verso destra", apertura: "alzante_scorrevole", lato: "destra" },
+  { etichetta: "Traslante, apre verso sinistra", apertura: "traslante", lato: "sinistra" },
+  { etichetta: "Traslante, apre verso destra", apertura: "traslante", lato: "destra" },
+  { etichetta: "Bilico orizzontale", apertura: "bilico_orizzontale", lato: null },
+  { etichetta: "Bilico verticale", apertura: "bilico_verticale", lato: null },
 ];
+
+/** Riquadro del disegno nel viewBox dell'SVG (le quote e i complementi lo allargano). */
+function riquadroSvg(svg: string, larghezza: number, altezza: number) {
+  const m = /viewBox="([-\d.]+) ([-\d.]+) ([\d.]+) ([\d.]+)"/.exec(svg);
+  if (m) return { x: Number(m[1]), y: Number(m[2]), w: Number(m[3]), h: Number(m[4]) };
+  const margine = Math.max(larghezza, altezza) * 0.04;
+  return { x: -margine, y: -margine, w: larghezza + 2.5 * margine, h: altezza + 2.5 * margine };
+}
 
 /** Disegno con le ante cliccabili: un clic su un'anta apre il menu per sceglierne l'apertura (Allegato C, C.2). */
 function DisegnoCliccabile({
@@ -366,9 +390,9 @@ function DisegnoCliccabile({
   disabilitato: boolean;
   onScegli: (indice: number, apertura: AperturaAnta, lato: Lato | null) => void;
 }) {
-  const margine = Math.max(larghezza, altezza) * 0.04;
-  const larghezzaVista = larghezza + 2.5 * margine;
-  const altezzaVista = altezza + 2.5 * margine;
+  const vista_ = riquadroSvg(svg, larghezza, altezza);
+  const larghezzaVista = vista_.w;
+  const altezzaVista = vista_.h;
   const larghezze = ante.map((a) => a.larghezza_mm ?? larghezza / ante.length);
   const totale = larghezze.reduce((x, y) => x + y, 0) || larghezza;
   const scala = (larghezza - 2 * TELAIO_MM) / totale;
@@ -377,11 +401,11 @@ function DisegnoCliccabile({
   let x = TELAIO_MM;
   const zone = ordine.map((i) => {
     const w = larghezze[i] * scala;
-    const zona = { indice: i, left: ((x + margine) / larghezzaVista) * 100, width: (w / larghezzaVista) * 100 };
+    const zona = { indice: i, left: ((x - vista_.x) / larghezzaVista) * 100, width: (w / larghezzaVista) * 100 };
     x += w;
     return zona;
   });
-  const top = ((TELAIO_MM + margine) / altezzaVista) * 100;
+  const top = ((TELAIO_MM - vista_.y) / altezzaVista) * 100;
   const height = ((altezza - 2 * TELAIO_MM) / altezzaVista) * 100;
 
   return (
@@ -413,6 +437,86 @@ function DisegnoCliccabile({
           </Menu>
         ))}
     </div>
+  );
+}
+
+/** Traversi e inglesine di ogni anta: solo disegno, il prezzo non cambia (Allegato Q). */
+function TraversiInglesine({
+  ante,
+  disabilitato,
+  onCambia,
+}: {
+  ante: Anta[];
+  disabilitato: boolean;
+  onCambia: (indice: number, modifica: Partial<Anta>) => void;
+}) {
+  return (
+    <Card withBorder mt="md">
+      <Text fw={600} size="sm">
+        Traversi e inglesine
+      </Text>
+      <Text size="xs" c="dimmed" mb="xs">
+        Solo nel disegno: il prezzo delle inglesine resta la variante del listino.
+      </Text>
+      <Stack gap="xs">
+        {ante.map((a, i) => (
+          <Group key={i} gap="xs" grow align="flex-end" wrap="nowrap">
+            <TextInput
+              key={(a.traversi_mm ?? []).join(",")}
+              size="xs"
+              label={`Anta ${i + 1}: traversi (mm dal basso)`}
+              placeholder="es. 900"
+              disabled={disabilitato}
+              defaultValue={(a.traversi_mm ?? []).join(", ")}
+              onBlur={(e) => {
+                const valori = e.currentTarget.value
+                  .split(/[,;\s]+/)
+                  .map((x) => Number(x.replace(/\./g, "")))
+                  .filter((x) => Number.isInteger(x) && x > 0)
+                  .slice(0, 4);
+                onCambia(i, { traversi_mm: valori });
+              }}
+            />
+            <NumberInput
+              size="xs"
+              label="Inglesine righe"
+              min={0}
+              max={10}
+              allowDecimal={false}
+              disabled={disabilitato}
+              value={a.inglesine_righe ?? 0}
+              onChange={(v) => onCambia(i, { inglesine_righe: Number(v) || 0 })}
+            />
+            <NumberInput
+              size="xs"
+              label="colonne"
+              min={0}
+              max={10}
+              allowDecimal={false}
+              disabled={disabilitato}
+              value={a.inglesine_colonne ?? 0}
+              onChange={(v) => onCambia(i, { inglesine_colonne: Number(v) || 0 })}
+            />
+          </Group>
+        ))}
+        {ante.some((a) => a.apertura === "battente" || a.apertura === "battente_esterna") && (
+          <Group gap="md">
+            {ante.map((a, i) =>
+              a.apertura === "battente" || a.apertura === "battente_esterna" ? (
+                <Switch
+                  key={i}
+                  size="xs"
+                  label={`Antipanico anta ${i + 1}`}
+                  disabled={disabilitato}
+                  checked={!!a.antipanico}
+                  onChange={(e) => onCambia(i, { antipanico: e.currentTarget.checked })}
+                />
+              ) : null,
+            )}
+          </Group>
+        )}
+      </Stack>
+    </Card>
   );
 }
 
@@ -814,7 +918,7 @@ export function Configura() {
   };
   // Un fisso non ha cerniere, maniglia, ferramenta, zanzariera né tapparella (14/12/2026).
   const SOLO_APRIBILI = ["CERNIERE", "MANIGLIA", "ZANZARIERA", "TAPPARELLA", "CASSONETTO", "COLORE_CASSONETTO", "POSA_MONOBLOCCO", "SCURO", "ANTE_SCURO", "TIPO_SCURO"];
-  const tuttoFisso = ante.length > 0 && ante.every((a) => a.apertura === "fissa");
+  const tuttoFisso = ante.length > 0 && ante.every((a) => isFissa(a.apertura));
   const opzioniDelPasso = (p: string, solo?: (codice: string) => boolean) =>
     (prodotto?.opzioni ?? [])
       .filter((o) => o.passo === p && o.visibile && !SPECIALI.has(o.codice))
@@ -1153,6 +1257,9 @@ export function Configura() {
               </Text>
             )}
           </Card>
+          {calcolo && ante.length > 0 && (
+            <TraversiInglesine ante={ante} disabilitato={disabilitato} onCambia={aggiornaAnta} />
+          )}
         </Grid.Col>
 
         {/* A destra le varianti con le maggiorazioni, il prezzo e la descrizione (Allegato O.1). */}

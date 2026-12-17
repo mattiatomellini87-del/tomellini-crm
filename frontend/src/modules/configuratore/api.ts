@@ -9,15 +9,40 @@ export type Gravita = "blocca" | "richiede_revisione" | "fuori_standard" | "avvi
 export type EsitoTecnico = "da_controllare" | "ok" | "richiede_revisione" | "fuori_standard" | "validata_ufficio";
 export type StatoConfigurazione = "bozza" | "in_uso" | "sostituita" | "archiviata";
 export type Passo = "prodotto" | "misure" | "apertura" | "colori" | "vetri_accessori";
-export type AperturaAnta = "fissa" | "battente" | "ribalta" | "anta_ribalta";
+export type AperturaAnta =
+  | "fissa"
+  | "battente"
+  | "ribalta"
+  | "anta_ribalta"
+  // Allegato Q (16/12/2026)
+  | "fissa_telaio"
+  | "battente_esterna"
+  | "ribalta_maniglia_basso"
+  | "ribalta_maniglia_destra"
+  | "ribalta_maniglia_sinistra"
+  | "scorrevole"
+  | "alzante_scorrevole"
+  | "traslante"
+  | "bilico_orizzontale"
+  | "bilico_verticale";
 export type Lato = "sinistra" | "destra";
 
 /** Un'anta, da sinistra a destra vista dall'interno. larghezza_mm null = ante uguali. */
 export interface Anta {
   larghezza_mm: number | null;
   apertura: AperturaAnta;
+  /** Cerniere per battenti e porte, verso di apertura per le scorrevoli. */
   lato: Lato | null;
+  /** Allegato Q: solo disegno, senza prezzo. Altezze dei traversi in mm dal basso dell'anta. */
+  traversi_mm?: number[];
+  inglesine_righe?: number;
+  inglesine_colonne?: number;
+  /** Maniglione antipanico (porte). */
+  antipanico?: boolean;
 }
+
+/** Ante senza parti apribili. */
+export const isFissa = (a: AperturaAnta) => a === "fissa" || a === "fissa_telaio";
 
 export interface Categoria {
   id: string;
@@ -250,6 +275,16 @@ export const APERTURE: { value: AperturaAnta; label: string }[] = [
   { value: "battente", label: "Battente" },
   { value: "ribalta", label: "Ribalta" },
   { value: "anta_ribalta", label: "Anta-ribalta" },
+  { value: "fissa_telaio", label: "Fissa nel telaio" },
+  { value: "battente_esterna", label: "A spingere" },
+  { value: "ribalta_maniglia_basso", label: "Ribalta, maniglia in basso" },
+  { value: "ribalta_maniglia_destra", label: "Ribalta, maniglia a destra" },
+  { value: "ribalta_maniglia_sinistra", label: "Ribalta, maniglia a sinistra" },
+  { value: "scorrevole", label: "Scorrevole" },
+  { value: "alzante_scorrevole", label: "Alzante scorrevole" },
+  { value: "traslante", label: "Traslante" },
+  { value: "bilico_orizzontale", label: "Bilico orizzontale" },
+  { value: "bilico_verticale", label: "Bilico verticale" },
 ];
 
 /** Disegno SVG del backend come immagine (niente HTML iniettato nella pagina). */
