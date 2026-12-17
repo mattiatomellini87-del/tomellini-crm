@@ -103,6 +103,7 @@ Nessuno.
 4. (06/12/2026) Logo e colori aziendali si prendono dal sito tomellini.com.
 5. (06/12/2026) Specifica approvata da Mattia ("ok procedi").
 6. (06/12/2026) Una cartella di modulo può leggere le API dei moduli da cui il suo modulo dipende nel backend (§4.7), per esempio il nome del cliente nei Preventivi. Scelta di Mattia.
+7. (17/12/2026) Ogni schermata ha in alto a sinistra un tasto "← Indietro", messo nella cornice comune. Torna alla schermata precedente; se la pagina è stata aperta direttamente va alla pagina principale della sezione (es. dalla scheda preventivo all'elenco Preventivi); nelle pagine principali del menu senza pagina precedente resta grigio. Richiesta di Mattia.
 
 ## 9. Domande aperte
 
