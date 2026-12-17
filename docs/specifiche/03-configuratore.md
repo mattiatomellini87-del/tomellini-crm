@@ -1100,6 +1100,11 @@ Nuovo listino **`LIS-TOM-2026`** in vigore dal 16/12/2026, con i prezzi del file
 4. **Cosa cambia nel database**: per ogni articolo del file si aggiunge una riga di prezzo uguale a quella in vigore nel listino Tomellini, con la nuova stima, la nuova fonte e `cfg_prz_valido_dal` = data della tornata (Allegato R.4). Il **prezzo nostro non cambia mai** e la riga precedente resta nel database. Una stima uguale alla precedente non aggiunge righe.
 5. **Esclusi**: le righe a tabella larghezza × altezza (la stima è a pezzo, al m² o al metro e non si applica a una griglia) e le varianti comprese nel prezzo (senza riga di prezzo): restano "= listino".
 6. Nessuna colonna e nessuna tabella nuova.
+7. **Da dove si prende la stima** (17/12/2026, Mattia: "se trovi un listino caricato da me i prezzi li carichi da listino, altrimenti cerca su internet" e "la posa inseriscila tu come stima"):
+   - **prima** i listini e le fatture che Mattia ha caricato (elenco in `configuratore/listini-fornitori.md` nella cartella dei file del progetto). Calcolo: materiale da listino con gli sconti di Tomellini (AluK: 38% profili, 20% accessori; profili a €/kg con la verniciatura a cartella e i pesi dei manuali, +10% sfrido) **× 1,2** (Allegato M) + officina a 35 €/h + **posa stimata** (ore di cantiere dei tempi di riferimento a 35 €/h + materiali di posa) → **× 1,10** generali **× 1,20** utile;
+   - **solo se manca il listino** si cercano prezzari regionali e prezzi in rete;
+   - ogni fonte dice quale listino, lo sconto, cosa è STIMA (pesi mancanti, ferramenta non nel listino, ore) e quanta parte della stima è posa (€/m²). Il vetro resta fuori dalla stima dei profili, come nel listino Tomellini.
+8. **Tornata di dicembre 2026** (migrazione 0024, file `stime/2026-12.csv`): profili AluK C77K, C77K CS, C67K (finestre e fissi), porta D77, scuri T34 (antone e a libro), lamelle 45P fisse e apribili, smontaggio del vecchio serramento. Esempio C77K a 2 ante 1.200 × 1.400 mm: profili 24,8 kg + 10% × 11,04 €/kg = 301 €; accessori AluK 48 €; ferramenta anta-ribalta 120 € (STIMA); materiale × 1,2 = 563 €; officina 5 h = 175 €; posa 4 h + 25 € = 165 €; totale × 1,32 = 1.192 € → 709 €/m² (a 1 anta 682 €/m²; stima 695 €/m², di cui posa 138 €/m²).
 
 ## Allegato Q — Disegno e aperture (Revisione 15)
 

@@ -1,0 +1,12 @@
+codice_articolo;importo;fonte
+C77K TEST;695;Listino AluK profili B 15/06/2026 serie 313 C77K (16,15+1,65 €/kg) -38%, pesi catalogo C77K, accessori AluK -20%, ferramenta anta-ribalta STIMA, materiale ×1,2 (Allegato M), officina 5 h (2 ante)/3,5 h (1 anta) a 35 €/h, POSA STIMA 4/3 h cantiere + 25 € materiali (138 €/m²), ×1,10 ×1,20; media 1-2 ante, senza vetro; dicembre 2026
+C77K FISSO TEST;280;Listino AluK profili B 15/06/2026 serie 313 C77K -38%, pesi catalogo C77K (fisso 1000×1400), accessori AluK -20%, materiale ×1,2, officina 2 h, POSA STIMA 2 h + 20 € (85 €/m²), ×1,10 ×1,20; senza vetro; dicembre 2026
+C77K CS TEST;700;Listino AluK profili B 15/06/2026 serie 314 C77K-CS (16,43+1,65 €/kg) -38%, pesi come C77K (STIMA), resto come C77K TEST, POSA STIMA compresa (138 €/m²); senza vetro; dicembre 2026
+C77K-CS FISSO;280;Listino AluK profili B 15/06/2026 serie 314 C77K-CS -38%, pesi come C77K fisso (STIMA), POSA STIMA compresa (85 €/m²); senza vetro; dicembre 2026
+C67K TEST;680;Listino AluK profili B 15/06/2026 serie 366 C67K (15,92+1,65 €/kg) -38%, pesi C77K ×0,95 (STIMA), resto come C77K TEST, POSA STIMA compresa (138 €/m²); senza vetro; dicembre 2026
+D77 TEST;770;Listino AluK profili B 15/06/2026 serie 315 D77 -38% e accessori -20% (calcolo Allegato J, porta 1 anta 1000×2200), cerniere/serratura/maniglia STIMA, materiale ×1,2, officina 6 h, POSA STIMA 5 h + 25 € (120 €/m²), ×1,10 ×1,20; senza vetro; dicembre 2026
+T34 TEST;345;Listino AluK profili B 15/06/2026 serie 115 T34 (12,96+1,65 €/kg) -38%, 15 kg/m² (manuale T34) +10% sfrido, materiale ×1,2, officina 1,2 h/m², POSA STIMA 1 h/m² + 5 €, ×1,10 ×1,20; ferramenta a parte; dicembre 2026
+PERS T34 LIBRO;395;Come T34 TEST con officina 1,9 h/m² e POSA STIMA 1,4 h/m² (tempi scuri a libro 8/3,5 h); ferramenta a parte; dicembre 2026
+T34 PERS LAM FIS;360;Come T34 TEST + lamelle 45P fisse (serie 160, +11 €/m² dell'Allegato J ×1,2, STIMA); dicembre 2026
+45P PERS LAM APRIBIL;450;Come T34 TEST + lamelle 45P orientabili (+86 €/m² dell'Allegato J ×1,2, STIMA); dicembre 2026
+SMONT SERRAMENT;89;POSA STIMA: 1,5 h cantiere a 35 €/h (tempi di riferimento "rimozione") + 15 € conferimento in discarica (STIMA), ×1,10 ×1,20; dicembre 2026
