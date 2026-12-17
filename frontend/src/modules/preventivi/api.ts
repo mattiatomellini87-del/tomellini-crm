@@ -35,6 +35,11 @@ export interface DatiRiga {
   ore_montaggio?: Importo | null;
   costi_stimati?: boolean;
   locale?: string | null; // locale della posizione (Riepilogo, 16/12/2026)
+  // Articoli (17/12/2026): riga non stampata nel PDF; importo compreso in un'altra riga. Nel gestionale la riga
+  // principale si indica con la sua chiave; salvaRighe la trasforma nella posizione (compresa_in) per il backend.
+  nascondi_pdf?: boolean;
+  chiave?: string;
+  compresa_chiave?: string | null;
 }
 
 export interface Riga extends DatiRiga {
@@ -44,6 +49,7 @@ export interface Riga extends DatiRiga {
   descrizione_essenziale: string | null; // prodotti del Configuratore: solo le informazioni essenziali
   aliquota_iva: string | null;
   imponibile: string | null;
+  compresa_in_id: string | null;
 }
 
 // Configurazione del Configuratore, letta tramite /api/preventivi (anche gli Agenti la vedono).
@@ -199,7 +205,16 @@ export const modificaVersione = (
   id: string,
   d: { testo_introduttivo?: string | null; condizioni?: string | null; pagamento?: string | null; sconto_percentuale?: Importo | null; valida_fino?: string | null; mostra_iva?: boolean; schema_iva_agevolata?: boolean; quota_manodopera?: Importo },
 ) => chiamaApi<Versione>(`${B}/versioni/${id}`, { metodo: "PATCH", corpo: d });
-export const salvaRighe = (id: string, righe: DatiRiga[]) => chiamaApi<Versione>(`${B}/versioni/${id}/righe`, { metodo: "PUT", corpo: righe });
+export const salvaRighe = (id: string, righe: DatiRiga[]) => {
+  const posizioni = new Map<string, number>();
+  righe.forEach((r, i) => r.chiave && posizioni.set(r.chiave, i + 1));
+  const corpo = righe.map(({ chiave: _c, compresa_chiave, ...r }) => ({
+    ...r,
+    nascondi_pdf: r.nascondi_pdf ?? false,
+    compresa_in: compresa_chiave ? (posizioni.get(compresa_chiave) ?? null) : null,
+  }));
+  return chiamaApi<Versione>(`${B}/versioni/${id}/righe`, { metodo: "PUT", corpo });
+};
 export const anteprimaPdf = (id: string) => `${B}/versioni/${id}/anteprima-pdf`;
 export const inviaVersione = (id: string, d: { destinatari: Destinatario[]; messaggio: string | null; firmatario_nome: string | null; firmatario_cellulare: string | null }) =>
   chiamaApi<Versione>(`${B}/versioni/${id}/invia`, { corpo: d });

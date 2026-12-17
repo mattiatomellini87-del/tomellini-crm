@@ -324,6 +324,9 @@ export const datiDi = (r: DatiRiga & { descrizione_essenziale?: string | null; c
   ore_montaggio: numero(r.ore_montaggio ?? null),
   costi_stimati: r.costi_stimati ?? false,
   locale: r.locale ?? null,
+  nascondi_pdf: r.nascondi_pdf ?? false,
+  chiave: "id" in r && typeof r.id === "string" ? r.id : r.chiave,
+  compresa_chiave: "compresa_in_id" in r ? (r.compresa_in_id as string | null) : (r.compresa_chiave ?? null),
 });
 
 const num = (v: string | number) => (v === "" ? null : Number(v));
@@ -379,6 +382,11 @@ export function Righe({ versione, modificabile }: { versione: Versione; modifica
       .catch(avvisaErrore)
       .finally(pulisci);
   }, [cfgRitorno, versioneRitorno, versione, modificabile, parametri, setParametri, qc]);
+
+  // Ogni riga ha una chiave, per poter indicare la riga in cui è compreso l'importo (17/12/2026).
+  useEffect(() => {
+    if (righe.some((r) => !r.chiave)) setRighe((rs) => rs.map((r) => (r.chiave ? r : { ...r, chiave: crypto.randomUUID() })));
+  }, [righe]);
 
   const salva = useMutation({
     mutationFn: (da?: DatiRiga[]) => salvaRighe(versione.id, da ?? righe),
@@ -727,6 +735,27 @@ export function Righe({ versione, modificabile }: { versione: Versione; modifica
                       />
                     )}
                     {r.regime_iva === "mista_10_22" && <Checkbox label="Bene significativo" checked readOnly />}
+                  </Group>
+                )}
+                {r.tipo !== "sezione" && r.tipo !== "testo" && (
+                  <Group gap="md" align="flex-end">
+                    <Checkbox
+                      label="Nascondi nel PDF"
+                      checked={!!r.nascondi_pdf}
+                      onChange={(e) => cambia(i, { nascondi_pdf: e.currentTarget.checked })}
+                    />
+                    <Select
+                      size="xs"
+                      w={280}
+                      placeholder="Importo compreso in…"
+                      clearable
+                      data={righe
+                        .map((x, j) => ({ x, j }))
+                        .filter(({ x, j }) => j !== i && x.chiave && !x.compresa_chiave && x.tipo !== "sezione" && x.tipo !== "testo")
+                        .map(({ x, j }) => ({ value: x.chiave!, label: `Compreso in: ${j + 1}. ${(x.descrizione ?? "").split("\n")[0].slice(0, 40)}` }))}
+                      value={r.compresa_chiave ?? null}
+                      onChange={(v) => cambia(i, { compresa_chiave: v })}
+                    />
                   </Group>
                 )}
                 {costi && (r.tipo === "libera" || r.tipo === "prodotto_configurato" || r.tipo === "voce_prodotto") && (

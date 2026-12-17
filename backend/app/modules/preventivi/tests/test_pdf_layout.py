@@ -113,3 +113,58 @@ def test_locale_della_posizione_salvato_e_copiato(sessione, preventivo, senza_se
     assert v.righe[0].locale == "Piano terra"
     service.invia(sessione, v_id, RichiestaInvio(destinatari=[Destinatario(canale=CanaleInvio.A_MANO)]))
     assert service.nuova_versione(sessione, preventivo.id).versione_corrente.righe[0].locale == "Piano terra"
+
+
+def _libera(descrizione, prezzo, **altro):
+    from decimal import Decimal as D
+
+    from app.modules.preventivi.schemas import DatiRiga, RegimeIva, TipoRiga
+
+    return DatiRiga(tipo=TipoRiga.LIBERA, descrizione=descrizione, unita_misura="pz", quantita=D("1"),
+                    prezzo_unitario=D(prezzo), regime_iva=RegimeIva.ORDINARIA_22, **altro)
+
+
+def test_nascondi_nel_pdf_e_importo_compreso(sessione, preventivo, senza_servizi, monkeypatch):
+    from decimal import Decimal as D
+
+    v_id = preventivo.versione_corrente_id
+    v = service.imposta_righe(sessione, v_id, [
+        _libera("Finestra", "1000"),
+        _libera("Coprifili", "50", compresa_in=1),
+        _libera("Trasporto interno", "30", nascondi_pdf=True),
+    ])
+    assert v.totale_imponibile == D("1080.00")  # il totale non cambia
+    assert v.righe[1].compresa_in == 1 and v.righe[1].compresa_in_id == v.righe[0].id
+    assert v.righe[2].nascondi_pdf and v.righe[2].compresa_in is None
+
+    dati = []
+    monkeypatch.setattr(pdf, "genera", lambda d: dati.append(d) or b"%PDF")
+    service.anteprima_pdf(sessione, v_id)
+    finestra, coprifili, trasporto = dati[0].righe
+    assert (finestra.prezzo_unitario, finestra.totale) == (D("1050.00"), D("1050.00"))
+    assert coprifili.compresa and trasporto.nascosta
+    stili = pdf._stili()
+    testo = _testi([pdf._tabella_posizione(2, [coprifili], stili), *pdf._totali(dati[0], stili)])
+    assert "compreso" in testo and "1.080,00 €" in testo  # imponibile, senza contare due volte il compreso
+    monkeypatch.undo()
+    assert service.anteprima_pdf(sessione, v_id).startswith(b"%PDF")
+
+    # Nuova versione: il collegamento punta alla copia della riga principale.
+    service.invia(sessione, v_id, RichiestaInvio(destinatari=[Destinatario(canale=CanaleInvio.A_MANO)]))
+    nuova = service.nuova_versione(sessione, preventivo.id).versione_corrente
+    assert nuova.righe[1].compresa_in_id == nuova.righe[0].id != v.righe[0].id
+
+
+def test_compreso_non_valido(sessione, preventivo):
+    import pytest
+
+    from app.modules.preventivi.service import ErrorePreventivi
+
+    v_id = preventivo.versione_corrente_id
+    for righe in (
+        [_libera("A", "10", compresa_in=1)],
+        [_libera("A", "10", compresa_in=2), _libera("B", "10", compresa_in=1)],
+        [_libera("A", "10", compresa_in=5)],
+    ):
+        with pytest.raises(ErrorePreventivi):
+            service.imposta_righe(sessione, v_id, righe)

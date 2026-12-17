@@ -154,6 +154,10 @@ class DatiRiga(BaseModel):
     ore_montaggio: Decimal | None = Field(default=None, ge=0)  # per unità
     costi_stimati: bool = False
     locale: str | None = Field(default=None, max_length=100)  # es. "Piano terra" (Riepilogo, 16/12/2026)
+    # Articoli (17/12/2026): riga non stampata nel PDF; compresa_in = posizione (da 1, nell'elenco inviato) della
+    # riga in cui è compreso l'importo di questa riga.
+    nascondi_pdf: bool = False
+    compresa_in: int | None = Field(default=None, ge=1)
 
 
 class Destinatario(BaseModel):
@@ -220,6 +224,7 @@ class RigaInfo(DatiRiga):
     descrizione_essenziale: str | None = None  # prodotti del Configuratore: solo le informazioni essenziali
     aliquota_iva: Decimal | None = None
     imponibile: Decimal | None = None  # totale della riga, senza IVA
+    compresa_in_id: uuid.UUID | None = None  # id della riga in cui è compreso l'importo
 
 
 class InvioInfo(BaseModel):

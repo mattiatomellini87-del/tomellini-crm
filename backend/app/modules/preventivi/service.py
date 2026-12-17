@@ -212,7 +212,12 @@ def _testo_pdf(r: Riga) -> str | None:
     return breve.replace(" · ", "\n") if breve else r.pre_rig_descrizione
 
 
-def _info_riga(r: Riga) -> RigaInfo:
+def _info_righe(righe: list[Riga]) -> list[RigaInfo]:
+    ordini = {r.pre_rig_id: r.pre_rig_ordine for r in righe}
+    return [_info_riga(r, ordini) for r in righe]
+
+
+def _info_riga(r: Riga, ordini: dict) -> RigaInfo:
     return RigaInfo(
         id=r.pre_rig_id,
         ordine=r.pre_rig_ordine,
@@ -238,6 +243,9 @@ def _info_riga(r: Riga) -> RigaInfo:
         ore_montaggio=r.pre_rig_ore_montaggio,
         costi_stimati=r.pre_rig_costi_stimati,
         locale=r.pre_rig_locale,
+        nascondi_pdf=r.pre_rig_nascondi_pdf,
+        compresa_in=ordini.get(r.pre_rig_compresa_in_pre_rig_id),
+        compresa_in_id=r.pre_rig_compresa_in_pre_rig_id,
     )
 
 
@@ -299,7 +307,7 @@ def _info_versione(sessione: Session, v: Versione, completa: bool = True) -> Ver
         mostra_iva=v.pre_ver_mostra_iva,
         schema_iva_agevolata=v.pre_ver_schema_iva_agevolata,
         quota_manodopera=v.pre_ver_quota_manodopera,
-        righe=[_info_riga(r) for r in repository.righe_di(sessione, v.pre_ver_id)] if completa else [],
+        righe=_info_righe(repository.righe_di(sessione, v.pre_ver_id)) if completa else [],
         invii=[_info_invio(i) for i in repository.invii_di(sessione, v.pre_ver_id)] if completa else [],
         firme=[_info_firma(f) for f in repository.firme_di(sessione, v.pre_ver_id)] if completa else [],
     )
@@ -629,9 +637,12 @@ def nuova_versione(sessione: Session, preventivo_id: uuid.UUID, utente_id: uuid.
     nuova.pre_ver_mostra_iva = vecchia.pre_ver_mostra_iva
     nuova.pre_ver_schema_iva_agevolata = vecchia.pre_ver_schema_iva_agevolata
     nuova.pre_ver_quota_manodopera = vecchia.pre_ver_quota_manodopera
-    for r in repository.righe_di(sessione, vecchia.pre_ver_id):
+    vecchie = repository.righe_di(sessione, vecchia.pre_ver_id)
+    nuovi_id = {r.pre_rig_id: uuid.uuid4() for r in vecchie}
+    for r in vecchie:
         copia = Riga(**{k: v for k, v in _colonne(r).items() if not k.endswith(("_creato_il", "_modificato_il"))})
-        copia.pre_rig_id = uuid.uuid4()
+        copia.pre_rig_id = nuovi_id[r.pre_rig_id]
+        copia.pre_rig_compresa_in_pre_rig_id = nuovi_id.get(r.pre_rig_compresa_in_pre_rig_id)
         copia.pre_rig_pre_ver_id = nuova.pre_ver_id
         copia.pre_rig_creato_da = copia.pre_rig_modificato_da = utente_id
         sessione.add(copia)
@@ -785,6 +796,17 @@ def _ricalcola(sessione: Session, versione: Versione) -> None:
     sessione.flush()
 
 
+def _controlla_compresa(posizione: int, r: DatiRiga, righe: list[DatiRiga]) -> None:
+    """Importo compreso in un'altra riga (17/12/2026): una riga con importo, diversa e non compresa a sua volta."""
+    if r.compresa_in is None:
+        return
+    if r.tipo not in calcoli.TIPI_CON_IMPORTO or r.compresa_in == posizione or r.compresa_in > len(righe):
+        raise ErrorePreventivi(f"Riga {posizione}: la riga in cui è compreso l'importo non è valida")
+    principale = righe[r.compresa_in - 1]
+    if principale.tipo not in calcoli.TIPI_CON_IMPORTO or principale.compresa_in is not None:
+        raise ErrorePreventivi(f"Riga {posizione}: l'importo va compreso in una riga con prezzo, non compresa a sua volta")
+
+
 def _controlla_riga(posizione: int, r: DatiRiga) -> None:
     if r.tipo == TipoRiga.VOCE_PRODOTTO and (r.configurazione_id is None or not r.voce):
         raise ErrorePreventivi(f"Riga {posizione}: la voce non è collegata a un prodotto")
@@ -906,6 +928,7 @@ def imposta_righe(
     _controlla_bozza(v)
     for posizione, r in enumerate(righe, start=1):
         _controlla_riga(posizione, r)
+        _controlla_compresa(posizione, r, righe)
     serramenti = {r.configurazione_id for r in righe if r.tipo == TipoRiga.PRODOTTO_CONFIGURATO}
     for posizione, r in enumerate(righe, start=1):
         if r.tipo == TipoRiga.VOCE_PRODOTTO and r.configurazione_id not in serramenti:
@@ -921,9 +944,10 @@ def imposta_righe(
     for vecchia in repository.righe_di(sessione, v.pre_ver_id):
         sessione.delete(vecchia)
     sessione.flush()
+    nuovi_id = [uuid.uuid4() for _ in complete]
     for ordine, (r, snapshot) in enumerate(complete, start=1):
         sessione.add(Riga(
-            pre_rig_id=uuid.uuid4(),
+            pre_rig_id=nuovi_id[ordine - 1],
             pre_rig_pre_ver_id=v.pre_ver_id,
             pre_rig_ordine=ordine,
             pre_rig_tipo=r.tipo.value,
@@ -945,6 +969,8 @@ def imposta_righe(
             pre_rig_ore_montaggio=r.ore_montaggio,
             pre_rig_costi_stimati=r.costi_stimati,
             pre_rig_locale=(r.locale or "").strip() or None,
+            pre_rig_nascondi_pdf=r.nascondi_pdf,
+            pre_rig_compresa_in_pre_rig_id=nuovi_id[r.compresa_in - 1] if r.compresa_in else None,
             pre_rig_creato_da=utente_id,
             pre_rig_modificato_da=utente_id,
         ))
@@ -1054,8 +1080,27 @@ def _disegno_per_pdf(sessione: Session, r: Riga) -> str | None:
     return configuratore.disegno_configurazione(sessione, r.pre_rig_cfg_cnf_id, "interno")
 
 
+def _importi_pdf(righe: list[Riga]) -> dict:
+    """Prezzo e totale da stampare (17/12/2026): la riga principale comprende gli importi delle righe compresse."""
+    compresi: dict = {}
+    for r in righe:
+        if r.pre_rig_compresa_in_pre_rig_id and r.pre_rig_totale is not None:
+            compresi[r.pre_rig_compresa_in_pre_rig_id] = compresi.get(r.pre_rig_compresa_in_pre_rig_id, ZERO) + r.pre_rig_totale
+    importi = {}
+    for r in righe:
+        extra = compresi.get(r.pre_rig_id)
+        if extra is None or r.pre_rig_totale is None:
+            importi[r.pre_rig_id] = (r.pre_rig_prezzo_unitario, r.pre_rig_sconto_percentuale, r.pre_rig_totale)
+            continue
+        totale = r.pre_rig_totale + extra
+        quantita = r.pre_rig_quantita or Decimal("1")
+        importi[r.pre_rig_id] = (calcoli.tondo(totale / quantita) if quantita else totale, None, totale)
+    return importi
+
+
 def _genera_pdf(sessione: Session, p: Preventivo, v: Versione, snapshot: dict) -> bytes:
     righe = repository.righe_di(sessione, v.pre_ver_id)
+    importi = _importi_pdf(righe)
     dati = pdf.DatiPdf(
         numero=p.pre_pre_numero,
         revisione=v.pre_ver_numero,
@@ -1073,13 +1118,15 @@ def _genera_pdf(sessione: Session, p: Preventivo, v: Versione, snapshot: dict) -
                 descrizione=_testo_pdf(r),
                 unita_misura=r.pre_rig_unita_misura,
                 quantita=r.pre_rig_quantita,
-                prezzo_unitario=r.pre_rig_prezzo_unitario,
-                sconto_percentuale=r.pre_rig_sconto_percentuale,
-                totale=r.pre_rig_totale,
+                prezzo_unitario=importi[r.pre_rig_id][0],
+                sconto_percentuale=importi[r.pre_rig_id][1],
+                totale=importi[r.pre_rig_id][2],
                 iva=_etichetta_iva(r),
                 disegno_svg=_disegno_per_pdf(sessione, r),
                 configurazione_id=str(r.pre_rig_cfg_cnf_id) if r.pre_rig_cfg_cnf_id else None,
                 voce=r.pre_rig_voce,
+                nascosta=r.pre_rig_nascondi_pdf,
+                compresa=r.pre_rig_compresa_in_pre_rig_id is not None,
             )
             for r in righe
         ],
