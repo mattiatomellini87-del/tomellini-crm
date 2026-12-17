@@ -18,7 +18,7 @@ from __future__ import annotations
 import csv
 import uuid
 from dataclasses import dataclass, field
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from pathlib import Path
 
@@ -60,7 +60,7 @@ def leggi_file(percorso: Path) -> dict[str, tuple[Decimal, str]]:
 
 
 def _ordine(r) -> tuple:
-    return (r.cfg_prz_valido_dal or date.min, r.cfg_prz_creato_il or datetime.min)
+    return (r.cfg_prz_valido_dal or date.min, r.cfg_prz_creato_il or datetime.min.replace(tzinfo=UTC))
 
 
 def applica_stime(conn: Connection, stime: dict[str, tuple[Decimal, str]], valido_dal: date) -> Esito:
@@ -93,7 +93,10 @@ def applica_stime(conn: Connection, stime: dict[str, tuple[Decimal, str]], valid
             in_vigore[k] = r
     trovati: set[str] = set()
     cambiati: set[str] = set()
-    t_prezzi = sa.table('prezzi', *(sa.column(c) for c in ('cfg_prz_id', *COLONNE)), schema=S)
+    t_prezzi = sa.table('prezzi', *(sa.column(c) for c in ('cfg_prz_id', 'cfg_prz_creato_il', 'cfg_prz_modificato_il',
+                                                           *COLONNE)), schema=S)
+    # Ora esplicita (non now() della transazione): a parità di data la stima vince sulle righe inserite prima.
+    adesso = datetime.now(UTC)
     nuove = []
     for r in in_vigore.values():
         if r.cfg_prz_tipo == 'tabella':
@@ -105,7 +108,8 @@ def applica_stime(conn: Connection, stime: dict[str, tuple[Decimal, str]], valid
             continue
         cambiati.add(codice)
         riga = {c: getattr(r, c) for c in COLONNE}
-        riga.update(cfg_prz_id=uuid.uuid4(), cfg_prz_importo_consigliato=importo,
+        riga.update(cfg_prz_id=uuid.uuid4(), cfg_prz_creato_il=adesso, cfg_prz_modificato_il=adesso,
+                    cfg_prz_importo_consigliato=importo,
                     cfg_prz_fonte_consigliato=fonte, cfg_prz_valido_dal=valido_dal)
         nuove.append(riga)
     if nuove:

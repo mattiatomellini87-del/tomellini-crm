@@ -100,6 +100,6 @@ def test_unita_di_misura_dal_listino(sessione):
     porta = service.anteprima(sessione, _dati(sessione, "PORTA INT STD", larghezza=800, altezza=2100, quantita=1))
     voce = porta.prezzo.voci[0]
     assert voce.importo == Decimal("450.00")
-    assert voce.importo_consigliato is None or not voce.stima
+    assert voce.stima and voce.importo_consigliato == Decimal("410.00")  # stima a pezzo (Allegato P.8 punto 10)
     parapetto = service.anteprima(sessione, _dati(sessione, "PARAP VETRO", larghezza=3000, altezza=1000, quantita=1))
     assert parapetto.prezzo.voci[0].importo == Decimal("2400.00")  # 800 €/m × 3 m
