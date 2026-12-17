@@ -1,6 +1,6 @@
 # Modulo Configuratore — Specifica
 
-> Stato: APPROVATA (06/12/2026) · Revisione 1 (percorso guidato, Allegato C): APPROVATA il 07/12/2026 · Revisioni 2-5 (Allegati D-G): APPROVATE il 07/12/2026 · Revisione 6 (Allegato H): APPROVATA il 09/12/2026 · Revisione 13 (Allegato O, schermata Dettaglio): APPROVATA il 16/12/2026 · Revisione 14 (Allegato P, listino Tomellini): APPROVATA il 16/12/2026, P.6 varianti dai gruppi APPROVATO il 16/12/2026, P.7 colore tapparella APPROVATO il 17/12/2026, P.8 aggiornamento mensile delle stime APPROVATO il 17/12/2026 · Revisione 15 (Allegato Q, disegno e aperture): APPROVATA il 16/12/2026 · Revisione 16 (Allegato R, sezione Articoli): APPROVATA il 16/12/2026 · Revisione 17 (Allegato S, disegno per gruppo): APPROVATA il 17/12/2026 · Revisione 18 (Allegato T, configuratore porte): APPROVATA il 17/12/2026 · Revisione 19 (Allegato U, configuratore inferriate): APPROVATA il 17/12/2026
+> Stato: APPROVATA (06/12/2026) · Revisione 1 (percorso guidato, Allegato C): APPROVATA il 07/12/2026 · Revisioni 2-5 (Allegati D-G): APPROVATE il 07/12/2026 · Revisione 6 (Allegato H): APPROVATA il 09/12/2026 · Revisione 13 (Allegato O, schermata Dettaglio): APPROVATA il 16/12/2026 · Revisione 14 (Allegato P, listino Tomellini): APPROVATA il 16/12/2026, P.6 varianti dai gruppi APPROVATO il 16/12/2026, P.7 colore tapparella APPROVATO il 17/12/2026, P.9 colonna Prezzo APPROVATO il 17/12/2026, P.8 aggiornamento mensile delle stime APPROVATO il 17/12/2026 · Revisione 15 (Allegato Q, disegno e aperture): APPROVATA il 16/12/2026 · Revisione 16 (Allegato R, sezione Articoli): APPROVATA il 16/12/2026 · Revisione 17 (Allegato S, disegno per gruppo): APPROVATA il 17/12/2026 · Revisione 18 (Allegato T, configuratore porte): APPROVATA il 17/12/2026 · Revisione 19 (Allegato U, configuratore inferriate): APPROVATA il 17/12/2026
 > Codice modulo: `cfg` · Schema Postgres: `configuratore`
 > Regole del modulo: `backend/app/modules/configuratore/CLAUDE.md`
 > Dipende da: `core`, `anagrafiche`
@@ -1105,6 +1105,10 @@ Nuovo listino **`LIS-TOM-2026`** in vigore dal 16/12/2026, con i prezzi del file
    - **solo se manca il listino** si cercano prezzari regionali e prezzi in rete;
    - ogni fonte dice quale listino, lo sconto, cosa è STIMA (pesi mancanti, ferramenta non nel listino, ore) e quanta parte della stima è posa (€/m²). Il vetro resta fuori dalla stima dei profili, come nel listino Tomellini.
 8. **Tornata di dicembre 2026** (migrazione 0024, file `stime/2026-12.csv`): profili AluK C77K, C77K CS, C67K (finestre e fissi), porta D77, scuri T34 (antone e a libro), lamelle 45P fisse e apribili, smontaggio del vecchio serramento. Esempio C77K a 2 ante 1.200 × 1.400 mm: profili 24,8 kg + 10% × 11,04 €/kg = 301 €; accessori AluK 48 €; ferramenta anta-ribalta 120 € (STIMA); materiale × 1,2 = 563 €; officina 5 h = 175 €; posa 4 h + 25 € = 165 €; totale × 1,32 = 1.192 € → 709 €/m² (a 1 anta 682 €/m²; stima 695 €/m², di cui posa 138 €/m²).
+
+### P.9 Colonna "Prezzo" nella tabella delle varianti (17/12/2026, approvato da Mattia)
+- I prezzi del .LST si caricano così come sono (TARLISTINO1), senza maggiorazioni né ricarichi.
+- Per gli articoli del listino Tomellini la terza colonna della tabella delle varianti si chiama **"Prezzo"** (non "Maggiorazione") e i valori si scrivono senza "+" (es. "550 €/m²"), perché sono i prezzi degli articoli. Cambia solo la schermata.
 
 ## Allegato Q — Disegno e aperture (Revisione 15)
 
