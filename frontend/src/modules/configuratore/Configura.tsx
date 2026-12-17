@@ -5,6 +5,7 @@ import {
   Badge,
   Button,
   Card,
+  CloseButton,
   Divider,
   ColorSwatch,
   Grid,
@@ -554,6 +555,7 @@ function RigaVariante({
   aiuto,
   rientrata,
   maggiorazione,
+  onRimuovi,
   children,
 }: {
   nome: string;
@@ -561,6 +563,8 @@ function RigaVariante({
   aiuto?: string | null;
   rientrata?: boolean;
   maggiorazione?: string | null;
+  /** Se c'è, la riga ha la × per togliere il gruppo (Allegato P.6). */
+  onRimuovi?: () => void;
   children: React.ReactNode;
 }) {
   return (
@@ -577,7 +581,16 @@ function RigaVariante({
           )}
         </Text>
       </Table.Td>
-      <Table.Td>{children}</Table.Td>
+      <Table.Td>
+        {onRimuovi ? (
+          <Group gap={4} wrap="nowrap">
+            <div style={{ flex: 1, minWidth: 0 }}>{children}</div>
+            <CloseButton size="sm" aria-label={`Togli ${nome}`} title="Togli questa variante" onClick={onRimuovi} />
+          </Group>
+        ) : (
+          children
+        )}
+      </Table.Td>
       <Table.Td ta="right">
         <Maggiorazione testo={maggiorazione} />
       </Table.Td>
@@ -627,6 +640,8 @@ export function Configura() {
   const [divisione, setDivisione] = useState(false);
   const [sopraluceMm, setSopraluceMm] = useState<number | string>(400);
   const [scelte, setScelte] = useState<Scelte>({});
+  // Gruppi facoltativi aggiunti dalla riga "Selezionare..." (Allegato P.6).
+  const [aggiunti, setAggiunti] = useState<string[]>([]);
   const [testi, setTesti] = useState<Testi>({});
   const [stessoColore, setStessoColore] = useState(true);
   const [pronto, setPronto] = useState(false);
@@ -644,6 +659,7 @@ export function Configura() {
   // Riempie la schermata: valori predefiniti per una nuova, valori salvati per una esistente.
   useEffect(() => {
     if (!prodotto) return;
+    setAggiunti([]);
     if (salvata) {
       const s = scelteDaConfigurazione(prodotto, salvata);
       setScelte(s.scelte);
@@ -737,6 +753,8 @@ export function Configura() {
   if (id && !salvata) return <Loader />;
 
   const materiali = categorie.filter((c) => prodotti.some((p) => p.categoria_id === c.id));
+  // Listino Tomellini: gruppi in ordine alfabetico (Allegato P.6).
+  if (listinoTomellini) materiali.sort((a, b) => a.nome.localeCompare(b.nome, "it"));
   const materialeScelto = materiale ?? prodotti.find((p) => p.id === idProdotto)?.categoria_id ?? null;
   const prodottiDelMateriale = prodotti.filter((p) => p.categoria_id === materialeScelto);
   // Numero di ante e aperture che il prodotto ammette (es. porta D77: 1 o 2 ante, solo battente).
@@ -825,6 +843,50 @@ export function Configura() {
     return visibili.flatMap((o) =>
       figlie.has(o.codice) ? [] : [riga(o), ...visibili.filter((x) => (SOTTO_DOMANDE[o.codice] ?? []).includes(x.codice)).map((x) => riga(x, true))],
     );
+  };
+
+  /** Listino Tomellini (Allegato P.6): gruppi obbligatori e già scelti in ordine alfabetico, poi "Selezionare..." per aggiungerne. */
+  const righeTomellini = () => {
+    const alfabetico = (a: Opzione, b: Opzione) => a.nome.localeCompare(b.nome, "it");
+    const tutte = ["prodotto", "misure", "apertura", "colori", "vetri_accessori"].flatMap((p) => opzioniDelPasso(p)).sort(alfabetico);
+    const usata = (o: Opzione) => o.obbligatoria || aggiunti.includes(o.codice) || (scelte[o.codice] ?? []).length > 0 || !!testi[o.codice];
+    const mostrate = tutte.filter(usata);
+    const libere = tutte.filter((o) => !usata(o));
+    const togli = (o: Opzione) => {
+      const { [o.codice]: _s, ...resto } = scelte;
+      const { [o.codice]: _t, ...altriTesti } = testi;
+      setAggiunti(aggiunti.filter((c) => c !== o.codice));
+      impostaScelte(resto);
+      setTesti(altriTesti);
+    };
+    return [
+      ...mostrate.map((o) => (
+        <RigaVariante
+          key={o.id}
+          nome={o.nome}
+          obbligatoria={o.obbligatoria}
+          aiuto={o.aiuto}
+          maggiorazione={maggiorazioneDi(o, scelte)}
+          onRimuovi={!o.obbligatoria && !disabilitato ? () => togli(o) : undefined}
+        >
+          <SceltaVariante opzione={o} scelte={scelte} testi={testi} setScelte={impostaScelte} setTesti={setTesti} disabilitato={disabilitato} />
+        </RigaVariante>
+      )),
+      libere.length > 0 && !disabilitato ? (
+        <RigaVariante key="aggiungi-gruppo" nome="Aggiungi variante">
+          <Select
+            size="xs"
+            aria-label="Aggiungi variante"
+            placeholder="Selezionare..."
+            searchable
+            data={libere.map((o) => ({ value: o.codice, label: o.nome }))}
+            value={null}
+            onChange={(v) => v && setAggiunti([...aggiunti, v])}
+            comboboxProps={{ withinPortal: true }}
+          />
+        </RigaVariante>
+      ) : null,
+    ];
   };
 
   const sommaAnte = ante.reduce((s, a) => s + (a.larghezza_mm ?? 0), 0);
@@ -1110,8 +1172,8 @@ export function Configura() {
                       </Table.Tr>
                     </Table.Thead>
                     <Table.Tbody>
-                      {righe("prodotto")}
-                      {righe("misure")}
+                      {!prodotto.codice_esterno && righe("prodotto")}
+                      {!prodotto.codice_esterno && righe("misure")}
                       {sezione("Apertura")}
                       {ante.map((a, i) => (
                         <RigaVariante key={`anta-${i}`} nome={`Anta ${i + 1}`} aiuto="Vista dall'interno, da sinistra">
@@ -1130,6 +1192,13 @@ export function Configura() {
                           />
                         </RigaVariante>
                       ))}
+                      {prodotto.codice_esterno ? (
+                        <>
+                          {sezione("Varianti")}
+                          {righeTomellini()}
+                        </>
+                      ) : (
+                      <>
                       {righe("apertura")}
                       {(finitura || opzioni.get("COLORE_INTERNO") || opzioniDelPasso("colori").length > 0) && sezione("Colori")}
                       {finitura && (
@@ -1186,6 +1255,8 @@ export function Configura() {
                           {sezione("Complementi")}
                           {righe("vetri_accessori", (c) => COMPLEMENTI.has(c))}
                         </>
+                      )}
+                      </>
                       )}
                     </Table.Tbody>
                   </Table>
