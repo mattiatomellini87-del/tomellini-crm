@@ -145,6 +145,9 @@ def calcola(
         importo = euro(r.importo * quantita_riga)
         unitario_cons = r.importo if r.importo_consigliato is None else r.importo_consigliato
         consigliato = euro(unitario_cons * (quantita_riga if base_consigliata is None else base_consigliata))
+        if r.valore_id is None and importo == 0 and consigliato == 0:
+            # Prezzo base a 0 (voci del listino Tomellini: il prezzo viene dalle varianti): non si mostra (Mattia, 17/12/2026).
+            return
         voci.append(VocePrezzo(
             descrizione=nome(r), calcolo=calcolo, importo=importo,
             importo_consigliato=consigliato if con_stime else None,

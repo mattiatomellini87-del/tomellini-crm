@@ -181,3 +181,10 @@ def test_serramenti_senza_serrande_e_parapetti(sessione):
         assert not codici & {"TOM_SARACINESCE_NEW", "TOM_PARAPE_E_RECINZ"}
     scale = [p for p in prodotti if categorie.get(p.categoria_id) == "TOM_SCALE"]
     assert any("TOM_PARAPE_E_RECINZ" in {o.codice for o in service.get_prodotto(sessione, p.id).opzioni} for p in scale)
+
+
+def test_prezzo_base_a_zero_nascosto(sessione):
+    """Mattia, 17/12/2026: la riga "Prezzo base" a 0 non si mostra nel dettaglio prezzi."""
+    p = next(x for x in service.elenca_prodotti(sessione) if x.codice_esterno == "SERR 1 ANTA DK TEST")
+    voci = service.anteprima(sessione, _dati(p.id, 980, 1260, sessione=sessione)).prezzo.voci
+    assert voci and all(v.descrizione != "Prezzo base" for v in voci)
