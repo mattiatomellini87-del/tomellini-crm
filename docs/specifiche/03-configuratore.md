@@ -1128,3 +1128,8 @@ Il Configuratore espone le due bandierine in `ProdottoInfo` e in `Configurazione
 - `service.elenca_articoli(filtri)`, `get_articolo(cfg_prd_id)`, `crea_articolo(dati, utente_id)`, `modifica_articolo(cfg_prd_id, dati, utente_id)`, `duplica_articolo(cfg_prd_id, codice, nome, utente_id)`, `archivia_articolo` / `ripristina_articolo(cfg_prd_id, utente_id)`, `nuovo_prezzo_articolo(cfg_prd_id, dati, utente_id)`. Ogni modifica va in `core.audit`.
 - API `/api/configuratore/articoli`: GET elenco e scheda (Ufficio), POST / PUT / duplica / archivia / ripristina / prezzi (solo Amministratore).
 - Migrazione 0021: solo le 4 colonne nuove, facoltative (`cfg_prd_descrizione_interna`, `cfg_prd_nascondi_pdf` e `cfg_prd_importo_compreso` con predefinito falso, `cfg_prz_valido_dal`).
+
+### R.8 Catalogo per gruppi, senza serrande e parapetti nei serramenti (17/12/2026)
+Mattia: "i prodotti della sezione catalogo e listini devono essere modificabili e catalogati per i gruppi come da listino importato, inoltre nel configuratore nella sezione vetri e accessori togli serrande e parapetti", poi "ok procedi".
+- **Catalogo e listini**: prodotti divisi per gruppo, prima i gruppi del listino Tomellini nell'ordine del listino, poi quelli creati prima nel CRM; ogni prodotto ha **Modifica**, che apre la sua scheda articolo (R.2).
+- **Serrande e parapetti**: migrazione 0022 di soli dati. I gruppi di varianti "Serrande" (`TOM_SARACINESCE_NEW`) e "Parapetti - recinzioni - Cancelli" (`TOM_PARAPE_E_RECINZ`) sono **archiviati** come opzioni dei 15 articoli del gruppo "Serramenti alluminio"; non si cancella nulla. Le scale tengono i parapetti. Serrande e parapetti restano vendibili come articoli a sé.

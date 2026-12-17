@@ -168,3 +168,16 @@ def test_permessi_api(client, token_di, sessione):
                     headers=admin)
     assert r.status_code == 201 and Decimal(r.json()["prezzi"][0]["importo"]) == 12
     assert client.post("/api/configuratore/articoli", json=corpo, headers=admin).status_code == 400  # codice già usato
+
+
+def test_serramenti_senza_serrande_e_parapetti(sessione):
+    """Migrazione 0022 (Allegato R.8): tolti dalle varianti dei serramenti in alluminio, restano sulle scale."""
+    categorie = {c.id: c.codice for c in service.elenca_categorie(sessione)}
+    prodotti = service.elenca_prodotti(sessione)
+    serramenti = [p for p in prodotti if categorie.get(p.categoria_id) == "TOM_SERRAMENTI"]
+    assert serramenti
+    for p in serramenti:
+        codici = {o.codice for o in service.get_prodotto(sessione, p.id).opzioni}
+        assert not codici & {"TOM_SARACINESCE_NEW", "TOM_PARAPE_E_RECINZ"}
+    scale = [p for p in prodotti if categorie.get(p.categoria_id) == "TOM_SCALE"]
+    assert any("TOM_PARAPE_E_RECINZ" in {o.codice for o in service.get_prodotto(sessione, p.id).opzioni} for p in scale)
