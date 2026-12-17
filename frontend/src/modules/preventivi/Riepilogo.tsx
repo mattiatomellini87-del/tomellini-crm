@@ -138,6 +138,7 @@ export function Riepilogo({ versione, modificabile, vaiAlleRighe }: { versione: 
           regime_iva: primo.regime_iva ?? v.regime_iva,
           sconto_percentuale: primo.sconto_percentuale,
           locale: v.tipo === "prodotto_configurato" ? (primo.locale ?? null) : null,
+          compresa_chiave: primo.compresa_chiave ?? null,
         }));
       } else copie = p.righe.map(datiDi);
       const prima = posizioni.slice(0, scelta + 1);
