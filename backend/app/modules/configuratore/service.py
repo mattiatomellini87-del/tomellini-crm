@@ -23,7 +23,7 @@ from sqlalchemy.orm import Session
 
 from app.core.schemas import AzioneAudit
 from app.core.service import audit, eventi
-from app.modules.configuratore import disegno, events, prezzi, regole, repository
+from app.modules.configuratore import disegno, events, porte, prezzi, regole, repository
 from app.modules.configuratore.models import (
     Configurazione,
     Prezzo,
@@ -44,6 +44,8 @@ from app.modules.configuratore.schemas import (
     FiltriArticoli,
     NuovoArticolo,
     NuovoPrezzo,
+    LatoCerniere,
+    PortaInfo,
     PrezzoArticolo,
     AnteprimaConfigurazione,
     AperturaAnta,
@@ -125,7 +127,22 @@ def ha_disegno_finestra(codice_categoria: str | None) -> bool:
     )
 
 
+def tipo_disegno(codice_categoria: str | None, nome: str | None) -> tuple[str | None, "porte.Porta | None"]:
+    """("finestra", None) per i serramenti (Allegato S), ("porta", porta) per le porte (Allegato T), altrimenti
+    (None, None): niente disegno e niente ante."""
+    if codice_categoria in porte.GRUPPI_PORTE:
+        porta = porte.leggi_porta(nome)
+        return ("porta", porta) if porta else (None, None)
+    return ("finestra", None) if ha_disegno_finestra(codice_categoria) else (None, None)
+
+
+def _tipo_disegno_prodotto(sessione: Session, p: Prodotto, codici: dict | None = None):
+    codici = codici if codici is not None else repository.codici_categorie(sessione)
+    return tipo_disegno(codici.get(p.cfg_prd_cfg_cat_id), p.cfg_prd_nome)
+
+
 def _info_prodotto(p: Prodotto, codici_categorie: dict[uuid.UUID, str]) -> ProdottoInfo:
+    tipo, porta = tipo_disegno(codici_categorie.get(p.cfg_prd_cfg_cat_id), p.cfg_prd_nome)
     return ProdottoInfo(
         id=p.cfg_prd_id,
         categoria_id=p.cfg_prd_cfg_cat_id,
@@ -146,7 +163,9 @@ def _info_prodotto(p: Prodotto, codici_categorie: dict[uuid.UUID, str]) -> Prodo
         descrizione_interna=p.cfg_prd_descrizione_interna,
         nascondi_pdf=bool(p.cfg_prd_nascondi_pdf),
         importo_compreso=bool(p.cfg_prd_importo_compreso),
-        con_disegno=ha_disegno_finestra(codici_categorie.get(p.cfg_prd_cfg_cat_id)),
+        con_disegno=tipo is not None,
+        tipo_disegno=tipo,
+        porta=PortaInfo(**dataclasses.asdict(porta)) if porta else None,
     )
 
 
@@ -257,6 +276,8 @@ NOMI_APERTURE = {
     AperturaAnta.TRASLANTE: "traslante",
     AperturaAnta.BILICO_ORIZZONTALE: "a bilico orizzontale",
     AperturaAnta.BILICO_VERTICALE: "a bilico verticale",
+    AperturaAnta.LIBRO: "a libro",
+    AperturaAnta.ROTOTRASLANTE: "rototraslante",
 }
 APERTURE_VASISTAS = frozenset({
     AperturaAnta.RIBALTA, AperturaAnta.RIBALTA_MANIGLIA_BASSO, AperturaAnta.RIBALTA_MANIGLIA_DESTRA,
@@ -405,8 +426,13 @@ class _Lavoro:
             (codici_opzione[v.cfg_val_cfg_opz_id], v.cfg_val_codice): v.cfg_val_descrizione or v.cfg_val_nome for v in valori
         }
         # Fuori dai serramenti niente disegno della finestra né ante (Allegato S, S.1): le ante inviate si ignorano.
-        self.con_disegno = ha_disegno_finestra(repository.codici_categorie(sessione).get(p.cfg_prd_cfg_cat_id))
-        self.ante, problemi_ante = _ante_risolte(dati) if self.con_disegno else ([], [])
+        # Porte (Allegato T): ante e aperture ammesse dal nome della voce.
+        self.tipo_disegno, self.porta = _tipo_disegno_prodotto(sessione, p)
+        self.con_disegno = self.tipo_disegno is not None
+        if self.porta:
+            self.ante, problemi_ante = _ante_porta(self.porta, dati), []
+        else:
+            self.ante, problemi_ante = _ante_risolte(dati) if self.con_disegno else ([], [])
         scelte = _scelte_dalle_ante(_senza_archiviate(sessione, p.cfg_prd_id, dati.scelte), self.ante)
         # Gli articoli del listino Tomellini (Allegato P) non hanno TIPOLOGIA e APERTURA: le ante bastano.
         scelte = [x for x in scelte if x.opzione in self.catalogo or x.opzione not in ("TIPOLOGIA", "APERTURA")]
@@ -462,6 +488,9 @@ class _Lavoro:
     def disegno(self, lato_vista: str = "interno") -> str:
         if not self.con_disegno:
             return ""
+        if self.porta:
+            return disegno.svg_porta(self.dati.larghezza_mm, self.dati.altezza_mm, self.porta,
+                                     _ante_disegno(self.ante), None, lato_vista)
         int_ = self.scelte.get("COLORE_INTERNO")
         est = self.scelte.get("COLORE_ESTERNO") or int_
         codice = int_ if lato_vista == "interno" else est
@@ -495,7 +524,7 @@ class _Lavoro:
     def _peso_ante_listino(self) -> list[regole.Problema]:
         """Avviso sul peso di ogni anta per gli articoli del listino Tomellini (Allegato Q, Q.2)."""
         p, d = self.prodotto, self.dati
-        if not p.cfg_prd_codice_esterno or not self.ante:
+        if not p.cfg_prd_codice_esterno or not self.ante or self.porta:
             return []
         materiale = regole.materiale_listino(set(self.catalogo))
         if materiale is None:
@@ -634,6 +663,8 @@ class _Lavoro:
             # Articolo del listino Tomellini: come nel programma preventivi, il testo dell'articolo e poi
             # il testo completo di ogni variante scelta, una per riga (Allegato P).
             righe = [p.cfg_prd_descrizione or p.cfg_prd_nome, f"Misure mm {d.larghezza_mm} x {d.altezza_mm}"]
+            if self.porta:
+                righe.append(_descrizione_ante_porta(self.ante))  # verso della porta (Allegato T, T.4)
             for opzione, cod, testo in self.righe_scelte():
                 righe.append(self.testi_valori.get((opzione.codice, cod), testo) if cod else f"{opzione.nome}: {testo}")
             return "\n".join(r for r in righe if r)
@@ -681,18 +712,74 @@ def anteprima(sessione: Session, dati: DatiConfigurazione) -> AnteprimaConfigura
     )
 
 
+def _ante_disegno(ante: list[Anta]) -> list[disegno.AntaDisegno]:
+    return [
+        disegno.AntaDisegno(
+            a.larghezza_mm or 0, a.apertura.value, a.lato.value if a.lato else None, a.traversi_mm,
+            a.inglesine_righe, a.inglesine_colonne, a.antipanico, a.semifissa,
+        )
+        for a in ante
+    ]
+
+
+# Aperture ammesse per ogni tipo di porta (Allegato T, T.3); la prima è quella proposta.
+APERTURE_PORTA = {
+    porte.BATTENTE: (AperturaAnta.BATTENTE, AperturaAnta.BATTENTE_ESTERNA),
+    porte.SCOMPARSA: (AperturaAnta.SCORREVOLE,),
+    porte.RIDOSSO: (AperturaAnta.SCORREVOLE,),
+    porte.LIBRO: (AperturaAnta.LIBRO,),
+    porte.SOFFIETTO: (AperturaAnta.LIBRO,),
+    porte.ROTOTRASLANTE: (AperturaAnta.ROTOTRASLANTE,),
+}
+
+
+def _ante_porta(porta: "porte.Porta", dati: DatiConfigurazione) -> list[Anta]:
+    """Ante della porta: numero e tipo dal nome della voce; dalle ante inviate si tengono verso e lato.
+
+    Con 2 ante la prima ha le cerniere (o scorre) a sinistra e la seconda a destra; una sola è semifissa
+    (proposta: la seconda). Traversi, inglesine e antipanico non valgono per le porte.
+    """
+    ammesse = APERTURE_PORTA[porta.tipo]
+    inviate = list(dati.ante or [])
+    base, resto = divmod(dati.larghezza_mm, porta.ante)
+    ante = []
+    for i in range(porta.ante):
+        a = inviate[i] if i < len(inviate) else None
+        apertura = a.apertura if a and a.apertura in ammesse else ammesse[0]
+        if porta.ante == 2:
+            lato = LatoCerniere.SINISTRA if i == 0 else LatoCerniere.DESTRA
+        else:
+            lato = (a.lato if a and a.lato else None) or LatoCerniere.SINISTRA
+        ante.append(Anta(larghezza_mm=base + (1 if i < resto else 0), apertura=apertura, lato=lato,
+                         semifissa=bool(a and a.semifissa)))
+    if porta.ante == 2 and porta.tipo == porte.BATTENTE and sum(a.semifissa for a in ante) != 1:
+        ante = [a.model_copy(update={"semifissa": i == 1}) for i, a in enumerate(ante)]
+    if porta.ante == 2 and porta.tipo != porte.BATTENTE:
+        ante = [a.model_copy(update={"semifissa": False}) for a in ante]
+    return ante
+
+
+def _descrizione_ante_porta(ante: list[Anta]) -> str:
+    """"Apertura: a tirare, cerniere a sinistra" (vista dal lato da cui si tira, Allegato T)."""
+    parti = []
+    for i, a in enumerate(ante, start=1):
+        if a.apertura in (AperturaAnta.BATTENTE, AperturaAnta.BATTENTE_ESTERNA):
+            testo = ("a spingere" if a.apertura == AperturaAnta.BATTENTE_ESTERNA else "a tirare") + (
+                f", cerniere a {a.lato.value}" if a.lato else "")
+            if len(ante) > 1:
+                testo += ", semifissa" if a.semifissa else ", principale"
+        else:
+            testo = f"{NOMI_APERTURE[a.apertura]}, si apre verso {a.lato.value}" if a.lato else NOMI_APERTURE[a.apertura]
+        parti.append(f"{i}) {testo}" if len(ante) > 1 else testo)
+    return "Apertura: " + " · ".join(parti)
+
+
 def _disegna(
     larghezza_mm, altezza_mm, ante: list[Anta], scelte: dict, colore, altezza_sopraluce_mm, lato_vista,
     colore_esterno=None, colore_cassonetto=None,
 ):
     if ante:
-        elenco = [
-            disegno.AntaDisegno(
-                a.larghezza_mm, a.apertura.value, a.lato.value if a.lato else None, a.traversi_mm,
-                a.inglesine_righe, a.inglesine_colonne, a.antipanico,
-            )
-            for a in ante
-        ]
+        elenco = _ante_disegno(ante)
     else:
         # Configurazioni senza ante (salvate prima della revisione 1): ante uguali dalla tipologia.
         n = regole.numero_ante(scelte.get("TIPOLOGIA"))
@@ -774,8 +861,7 @@ def _info(sessione: Session, c: Configurazione) -> ConfigurazionePrezzata:
         larghezza_mm=c.cfg_cnf_larghezza_mm,
         altezza_mm=c.cfg_cnf_altezza_mm,
         # Ante solo per i serramenti (Allegato S, S.1): quelle salvate prima su altri articoli restano nel DB.
-        ante=[Anta(**a) for a in (c.cfg_cnf_ante or [])]
-        if ha_disegno_finestra(repository.codici_categorie(sessione).get(p.cfg_prd_cfg_cat_id)) else [],
+        ante=[Anta(**a) for a in (c.cfg_cnf_ante or [])] if _tipo_disegno_prodotto(sessione, p)[0] else [],
         altezza_sopraluce_mm=c.cfg_cnf_altezza_sopraluce_mm,
         prezzo_unitario_listino=c.cfg_cnf_prezzo_unitario_listino,
         prezzo_totale_listino=c.cfg_cnf_prezzo_totale_listino,
@@ -837,8 +923,13 @@ def disegno_configurazione(sessione: Session, cfg_cnf_id: uuid.UUID, lato: str =
         elif o and r.cfg_cri_valore_libero:
             scelte[o.cfg_opz_codice] = r.cfg_cri_valore_libero
     p = repository.prodotto(sessione, c.cfg_cnf_cfg_prd_id)
-    if p is not None and not ha_disegno_finestra(repository.codici_categorie(sessione).get(p.cfg_prd_cfg_cat_id)):
-        return ""  # articolo senza disegno della finestra (Allegato S, S.1)
+    tipo, porta = _tipo_disegno_prodotto(sessione, p) if p is not None else ("finestra", None)
+    if tipo is None:
+        return ""  # articolo senza disegno (Allegato S, S.1)
+    if porta:
+        ante_porta = [Anta(**a) for a in (c.cfg_cnf_ante or [])]
+        return disegno.svg_porta(c.cfg_cnf_larghezza_mm, c.cfg_cnf_altezza_mm, porta, _ante_disegno(ante_porta),
+                                 None, lato)
     esterno = colori.get("COLORE_ESTERNO") or colori.get("COLORE_INTERNO")
     colore = colori.get("COLORE_INTERNO") if lato == "interno" else esterno
     ante = [Anta(**a) for a in (c.cfg_cnf_ante or [])]

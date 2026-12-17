@@ -1,6 +1,6 @@
 # Modulo Configuratore — Specifica
 
-> Stato: APPROVATA (06/12/2026) · Revisione 1 (percorso guidato, Allegato C): APPROVATA il 07/12/2026 · Revisioni 2-5 (Allegati D-G): APPROVATE il 07/12/2026 · Revisione 6 (Allegato H): APPROVATA il 09/12/2026 · Revisione 13 (Allegato O, schermata Dettaglio): APPROVATA il 16/12/2026 · Revisione 14 (Allegato P, listino Tomellini): APPROVATA il 16/12/2026, P.6 varianti dai gruppi APPROVATO il 16/12/2026, P.7 colore tapparella APPROVATO il 17/12/2026, P.8 aggiornamento mensile delle stime APPROVATO il 17/12/2026 · Revisione 15 (Allegato Q, disegno e aperture): APPROVATA il 16/12/2026 · Revisione 16 (Allegato R, sezione Articoli): APPROVATA il 16/12/2026 · Revisione 17 (Allegato S, disegno per gruppo): APPROVATA il 17/12/2026
+> Stato: APPROVATA (06/12/2026) · Revisione 1 (percorso guidato, Allegato C): APPROVATA il 07/12/2026 · Revisioni 2-5 (Allegati D-G): APPROVATE il 07/12/2026 · Revisione 6 (Allegato H): APPROVATA il 09/12/2026 · Revisione 13 (Allegato O, schermata Dettaglio): APPROVATA il 16/12/2026 · Revisione 14 (Allegato P, listino Tomellini): APPROVATA il 16/12/2026, P.6 varianti dai gruppi APPROVATO il 16/12/2026, P.7 colore tapparella APPROVATO il 17/12/2026, P.8 aggiornamento mensile delle stime APPROVATO il 17/12/2026 · Revisione 15 (Allegato Q, disegno e aperture): APPROVATA il 16/12/2026 · Revisione 16 (Allegato R, sezione Articoli): APPROVATA il 16/12/2026 · Revisione 17 (Allegato S, disegno per gruppo): APPROVATA il 17/12/2026 · Revisione 18 (Allegato T, configuratore porte): APPROVATA il 17/12/2026
 > Codice modulo: `cfg` · Schema Postgres: `configuratore`
 > Regole del modulo: `backend/app/modules/configuratore/CLAUDE.md`
 > Dipende da: `core`, `anagrafiche`
@@ -1218,3 +1218,60 @@ Mattia: "i prodotti della sezione catalogo e listini devono essere modificabili 
 
 ### S.2 Dopo: un disegno per ogni famiglia
 Ogni famiglia avrà un solo disegno con le sue scelte, usato in due modi: **articolo da solo** (si disegna solo quello, es. solo la persiana) e **variante di un serramento** (compare nel disegno della finestra e le sue scelte stanno come righe rientrate sotto la variante). Una famiglia alla volta, ognuna con un allegato da approvare. Ordine scelto da Mattia: prima le **porte** (porte interne, blindate, REI e multiuso), poi inferriate, parapetti e cancelli, persiane, portoni e serrande, tapparelle/zanzariere/tende. Restano senza disegno vetri, maniglie, accessori, cassonetti, imbotti, monoblocchi, bancali, scale, corrimano, inglesine, pannelli, modifiche disegno.
+
+## Allegato T — Configuratore porte (Revisione 18)
+
+> Stato: APPROVATA (17/12/2026, Mattia: "Sì, procedi"). Prima famiglia dell'Allegato S, S.2.
+> Decisioni: ante, tipo e pannello si leggono dal nome della voce; gli scorrevoli senza "a ridosso" sono a scomparsa; il "Portone scorrevole REI 120" resta con le porte (scorrevole a ridosso a 1 anta) finché non si fanno i portoni.
+
+### T.1 Quali articoli
+
+Gruppi del listino: **Porte interne** (33 voci), **Porte e portoncini blindati** (5), **Porte REI e multiuso** (15).
+Hanno il disegno della porta solo le voci che sono porte (nel nome compare "porta", "portoncino" o "portone"). Le altre voci di questi gruppi restano senza disegno, come oggi: battiscopa, maggiorazione cassa alluminio, serratura motorizzata, elettromagnete.
+
+### T.2 Cosa si legge dal nome della voce (niente da scegliere)
+
+Le voci del listino dicono già com'è fatta la porta, per esempio "Porta interna lavorata scorrevole 2 ante A RIDOSSO" o "Porta interna REI 60 1 anta con oblò". Quindi il disegno parte da lì:
+
+| Nel nome | Nel disegno |
+|---|---|
+| 1 anta / 2 ante | numero di ante (2 ante divise a metà) |
+| battente (o niente) | anta a battente |
+| scorrevole | scorrevole **a scomparsa** (controtelaio tratteggiato nel muro accanto) |
+| scorrevole A RIDOSSO | scorrevole **esterno muro** (binario sopra, anta davanti al muro) |
+| a libro / a SOFFIETTO | anta piegata (zig-zag) |
+| ROTOTRASLANTE | anta che ruota e trasla (simbolo proprio) |
+| liscia / lavorata | pannello liscio oppure con due riquadri (bugne) |
+| CON VETRO | riquadro vetro nel pannello |
+| con oblò | oblò rotondo |
+| blindato | maniglia + pomolo, soglia |
+| REI 60 / 120 / multiuso | maniglione o maniglia, sigla REI piccola nel disegno |
+
+### T.3 Cosa si sceglie (nella sezione "Apertura", come per le finestre)
+
+Per ogni anta, una tendina:
+- **battente**: "a tirare, cerniere a sinistra", "a tirare, cerniere a destra", "a spingere, cerniere a sinistra", "a spingere, cerniere a destra" (vista dal lato da cui si tira);
+- **2 ante battenti**: quale anta è la principale (con maniglia) e quale la semifissa;
+- **scorrevole**: "apre verso sinistra" / "apre verso destra".
+
+Misure: larghezza × altezza come oggi; una porta nuova parte da 900 × 2100 mm (1 anta) o 1400 × 2100 mm (2 ante). Le ante hanno sempre la stessa larghezza. Niente traversi, inglesine né peso dell'anta per le porte.
+Il **prezzo non cambia**: resta quello della voce e delle varianti del listino.
+
+### T.4 Come si salva e cosa arriva al preventivo
+
+- Ante e verso si salvano nelle ante della configurazione (`cfg_cnf_ante`, colonna già esistente) con le aperture che ci sono già (battente, battente_esterna = a spingere, scorrevole) più "a libro" e "rototraslante".
+- Il disegno della porta arriva al preventivo e al PDF come quello delle finestre.
+- Nella descrizione della voce, sotto le misure, una riga "Apertura: a tirare, cerniere a sinistra" (con 2 ante anche principale/semifissa; per scorrevoli, libro e rototraslante "si apre verso …").
+- **Nessuna colonna nuova e nessuna migrazione.**
+
+### T.5 File che cambiano
+
+| File | Cosa |
+|---|---|
+| `docs/specifiche/03-configuratore.md` | Allegato T (Revisione 18) |
+| `backend/.../configuratore/porte.py` (nuovo) | lettura del nome della voce → ante, tipo, pannello |
+| `backend/.../configuratore/disegno.py` | disegno della porta (cassa, anta, pannello, vetro/oblò, maniglia, simboli di apertura e scorrimento) |
+| `backend/.../configuratore/schemas.py` | `ProdottoInfo.tipo_disegno` calcolato ("finestra", "porta" o vuoto); aperture "libro" e "rototraslante" |
+| `backend/.../configuratore/service.py` | porte: ante proposte dal nome, controlli del verso, disegno porta |
+| `backend/.../configuratore/tests/test_porte.py` (nuovo) | lettura dei nomi di tutte le 47 porte e disegni |
+| `frontend/.../configuratore/Configura.tsx`, `api.ts` | per le porte: disegno + tendine di apertura della porta, senza numero di ante (viene dal nome) né traversi/inglesine |

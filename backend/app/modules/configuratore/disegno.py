@@ -49,6 +49,7 @@ class AntaDisegno:
     inglesine_righe: int = 0
     inglesine_colonne: int = 0
     antipanico: bool = False
+    semifissa: bool = False  # porte a 2 ante (Allegato T): senza maniglia
 
 
 SCORREVOLI = ("scorrevole", "alzante_scorrevole", "traslante")
@@ -472,3 +473,163 @@ def _anta_scuro(rett, riga, x: float, larghezza: float, altezza: float, colore: 
         riga(xi, 0, xi, altezza)
     for y in (altezza * 0.15, altezza * 0.85):
         riga(x, y, x + larghezza, y, fine=0.8)
+
+
+# =====================================================================
+# Porte (specifica 03, Allegato T): com'è fatta la porta arriva dal nome della voce (porte.py).
+# =====================================================================
+
+CASSA_PORTA_MM = 70
+ALTEZZA_MANIGLIA_MM = 1050
+
+
+def svg_porta(
+    larghezza_mm: int,
+    altezza_mm: int,
+    porta,  # porte.Porta
+    ante: list[AntaDisegno],
+    colore: str | None = None,
+    lato_vista: str = "interno",
+) -> str:
+    """Disegno della porta: cassa senza traverso in basso, ante con pannello, vetro o oblò, maniglia e simboli.
+
+    Battente: linee dagli angoli delle cerniere al lato maniglia (tratteggiate se la porta si apre verso
+    l'altra parte, come per le finestre). Scorrevole a scomparsa: controtelaio tratteggiato nel muro dal lato in
+    cui scorre; a ridosso: binario sopra. Libro e soffietto: linee di piega; rototraslante: asse tratteggiato.
+    """
+    colore = colore or "#F1ECE1"
+    linea = "#E8E8E8" if _scuro(colore) else "#2B2B2B"
+    spessore = max(larghezza_mm, altezza_mm) / 220
+    margine = max(larghezza_mm, altezza_mm) * 0.04
+    parti: list[str] = []
+    C = CASSA_PORTA_MM
+    vetro = "#CFE3EC"
+
+    def rett(x, y, w, h, riempi, tratto=linea, extra=""):
+        parti.append(
+            f'<rect x="{x:.1f}" y="{y:.1f}" width="{max(w, 0):.1f}" height="{max(h, 0):.1f}" fill="{riempi}" '
+            f'stroke="{tratto}" stroke-width="{spessore:.2f}" {extra}/>'
+        )
+
+    def segmento(x1, y1, x2, y2, tratteggio=False, colore_linea=NERO):
+        dash = f' stroke-dasharray="{spessore * 4:.1f} {spessore * 3:.1f}"' if tratteggio else ""
+        parti.append(
+            f'<line x1="{x1:.1f}" y1="{y1:.1f}" x2="{x2:.1f}" y2="{y2:.1f}" stroke="{colore_linea}" '
+            f'stroke-width="{spessore * 0.8:.2f}"{dash}/>'
+        )
+
+    elenco = list(ante) or [AntaDisegno(larghezza_mm, "battente", "sinistra")]
+    if lato_vista == "esterno":
+        elenco = [
+            dataclasses.replace(a, lato={"sinistra": "destra", "destra": "sinistra"}.get(a.lato or ""))
+            for a in reversed(elenco)
+        ]
+    luce_x, luce_w = C, larghezza_mm - 2 * C
+    luce_y, luce_h = C, altezza_mm - C
+    w_anta = luce_w / len(elenco)
+    sinistra = destra = sopra = 0.0
+
+    # Scorrevoli: controtelaio nel muro o binario sopra, dal lato in cui scorre ogni anta.
+    if porta.scorrevole:
+        for i, a in enumerate(elenco):
+            verso = a.lato or ("sinistra" if i == 0 else "destra")
+            if porta.tipo == "scorrevole_scomparsa":
+                x = -w_anta if verso == "sinistra" else larghezza_mm
+                rett(x, luce_y, w_anta, luce_h, "none", GRIGIO,
+                     f'stroke-dasharray="{spessore * 4:.1f} {spessore * 3:.1f}"')
+            else:
+                sopra = C * 0.9
+            if verso == "sinistra":
+                sinistra = max(sinistra, w_anta - (C if porta.tipo == "scorrevole_ridosso" else 0))
+            else:
+                destra = max(destra, w_anta - (C if porta.tipo == "scorrevole_ridosso" else 0))
+
+    if porta.tipo == "scorrevole_ridosso":
+        # Binario sopra la porta, lungo tutta la corsa delle ante.
+        rett(-sinistra, -sopra, larghezza_mm + sinistra + destra, C * 0.6, GRIGIO, GRIGIO)
+    # Cassa (coprifilo) su tre lati e pavimento.
+    rett(0, 0, larghezza_mm, C, colore)
+    rett(0, 0, C, altezza_mm, colore)
+    rett(larghezza_mm - C, 0, C, altezza_mm, colore)
+    if porta.blindata:
+        rett(C, altezza_mm - C * 0.25, luce_w, C * 0.25, GRIGIO, GRIGIO)  # soglia
+    segmento(-sinistra - margine * 0.5, altezza_mm, larghezza_mm + destra + margine * 0.5, altezza_mm,
+             colore_linea=GRIGIO)
+
+    for i, a in enumerate(elenco):
+        # A ridosso l'anta copre anche la cassa (sta davanti al muro).
+        sporge = C if porta.tipo == "scorrevole_ridosso" else 0
+        x, w = luce_x + i * w_anta, w_anta
+        if i == 0:
+            x, w = x - sporge, w + sporge
+        if i == len(elenco) - 1:
+            w += sporge
+        y, h = luce_y - sporge / 2, luce_h - 10 + sporge / 2
+        rett(x, y, w, h, colore)
+        # Pannello: riquadri della lavorata, vetro, oblò.
+        if porta.lavorata:
+            rett(x + w * 0.15, y + h * 0.08, w * 0.7, h * 0.38, colore)
+            rett(x + w * 0.15, y + h * 0.52, w * 0.7, h * 0.4, colore)
+        if porta.vetro:
+            rett(x + w * 0.18, y + h * (0.11 if porta.lavorata else 0.1), w * 0.64, h * 0.32 if porta.lavorata else h * 0.5,
+                 vetro)
+        if porta.oblo:
+            r = min(w * 0.22, 180)
+            parti.append(f'<circle cx="{x + w / 2:.1f}" cy="{y + h * 0.3:.1f}" r="{r:.1f}" fill="{vetro}" '
+                         f'stroke="{linea}" stroke-width="{spessore:.2f}"/>')
+        if porta.sigla:
+            t = min(w, h) * 0.07
+            parti.append(f'<text x="{x + w / 2:.1f}" y="{y + h * 0.06 + t:.1f}" font-size="{t:.1f}" text-anchor="middle" '
+                         f'fill="{GRIGIO}" font-family="sans-serif">{escape(porta.sigla)}</text>')
+        ym = altezza_mm - ALTEZZA_MANIGLIA_MM
+        maniglia_w, maniglia_h = max(w * 0.025, 18), 140
+
+        def maniglia(lato_maniglia: str):
+            mx = x + w - 60 - maniglia_w if lato_maniglia == "destra" else x + 60
+            rett(mx, ym - maniglia_h / 2, maniglia_w, maniglia_h, linea)
+            if porta.blindata and lato_vista == "esterno":
+                parti.append(f'<circle cx="{mx + maniglia_w / 2:.1f}" cy="{ym - maniglia_h:.1f}" r="{maniglia_w:.1f}" '
+                             f'fill="{linea}"/>')
+
+        if a.apertura in ("battente", "battente_esterna") and a.lato in ("sinistra", "destra"):
+            tratteggio = (lato_vista == "esterno") != (a.apertura == "battente_esterna")
+            cerniera_x = x if a.lato == "sinistra" else x + w
+            maniglia_x = x + w if a.lato == "sinistra" else x
+            segmento(cerniera_x, y, maniglia_x, y + h / 2, tratteggio)
+            segmento(cerniera_x, y + h, maniglia_x, y + h / 2, tratteggio)
+            if not a.semifissa:
+                maniglia("destra" if a.lato == "sinistra" else "sinistra")
+        elif a.apertura == "scorrevole" and a.lato in ("sinistra", "destra"):
+            _freccia_scorrevole(parti, a, x, y + h * 0.1, w, h * 0.5, spessore)
+            maniglia("sinistra" if a.lato == "destra" else "destra")
+        elif a.apertura == "libro" and a.lato in ("sinistra", "destra"):
+            pieghe = 4 if porta.tipo == "soffietto" else 1
+            for k in range(1, pieghe + 1):
+                segmento(x + w * k / (pieghe + 1), y, x + w * k / (pieghe + 1), y + h, True)
+            _freccia_scorrevole(parti, AntaDisegno(0, "scorrevole", a.lato), x, y + h * 0.1, w, h * 0.5, spessore)
+            maniglia("sinistra" if a.lato == "destra" else "destra")
+        elif a.apertura == "rototraslante" and a.lato in ("sinistra", "destra"):
+            asse = x + (w * 0.33 if a.lato == "sinistra" else w * 0.67)
+            segmento(asse, y, asse, y + h, True)
+            _freccia_scorrevole(parti, AntaDisegno(0, "scorrevole", a.lato), x, y + h * 0.1, w, h * 0.5, spessore)
+            maniglia("sinistra" if a.lato == "destra" else "destra")
+
+    # Quote come per le finestre.
+    quota = margine * 0.6
+    testo = max(larghezza_mm, altezza_mm) * 0.035
+    parti.append(
+        f'<text x="{larghezza_mm / 2:.1f}" y="{altezza_mm + quota + testo:.1f}" font-size="{testo:.1f}" '
+        f'text-anchor="middle" fill="{GRIGIO}" font-family="sans-serif">{larghezza_mm} mm</text>'
+    )
+    xq = larghezza_mm + destra + quota
+    parti.append(
+        f'<text x="{xq:.1f}" y="{altezza_mm / 2:.1f}" font-size="{testo:.1f}" text-anchor="middle" fill="{GRIGIO}" '
+        f'font-family="sans-serif" transform="rotate(90 {xq:.1f} {altezza_mm / 2:.1f})">{altezza_mm} mm</text>'
+    )
+    titolo = escape(f"Porta {larghezza_mm} × {altezza_mm} mm, vista {lato_vista}")
+    vista = (f"{-margine - sinistra:.1f} {-margine - sopra:.1f} {larghezza_mm + sinistra + destra + 2.5 * margine:.1f} "
+             f"{altezza_mm + sopra + 2.5 * margine:.1f}")
+    return (
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{vista}" role="img" aria-label="{titolo}">'
+        f"<title>{titolo}</title>{''.join(parti)}</svg>"
+    )
