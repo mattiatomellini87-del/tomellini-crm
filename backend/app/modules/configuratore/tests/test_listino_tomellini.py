@@ -5,7 +5,7 @@ from decimal import Decimal
 import pytest
 
 from app.modules.configuratore import prezzi, service
-from app.modules.configuratore.schemas import DatiConfigurazione
+from app.modules.configuratore.schemas import DatiConfigurazione, Scelta
 
 
 def _prodotto(sessione, codice_esterno):
@@ -77,3 +77,19 @@ def test_descrizione_con_i_testi_delle_varianti(sessione):
     esito = service.anteprima(sessione, _dati(sessione, "SERR 1 ANTA DK TEST"))
     assert esito.descrizione.startswith("Serramento in alluminio 1 anta")
     assert "AluK C77K" in esito.descrizione
+
+
+def test_colore_tapparella(sessione):
+    # Allegato P.7: con la tapparella si sceglie il colore, senza sovrapprezzo, e va nella descrizione.
+    p = service.get_prodotto(sessione, _prodotto(sessione, "SERR 1 ANTA DK TEST").id)
+    colore = next(o for o in p.opzioni if o.codice == "COLORE_TAPPARELLA")
+    assert not colore.obbligatoria and len(colore.valori) == 8
+    tapparella = next(o for o in p.opzioni if o.codice == "TOM_TAPPARELLE").valori[0].codice
+    senza = service.anteprima(sessione, _dati(sessione, "SERR 1 ANTA DK TEST", cambia={"TOM_TAPPARELLE": [tapparella]}))
+    dati = _dati(sessione, "SERR 1 ANTA DK TEST", cambia={"TOM_TAPPARELLE": [tapparella], "COLORE_TAPPARELLA": ["ALTRO"]})
+    dati.scelte = [s for s in dati.scelte if s.opzione != "COLORE_TAPPARELLA_RAL"] + [
+        Scelta(opzione="COLORE_TAPPARELLA_RAL", testo="RAL 3003")]
+    con = service.anteprima(sessione, dati)
+    assert con.prezzo.prezzo_totale == senza.prezzo.prezzo_totale
+    assert "Colore tapparella: Altro RAL" in con.descrizione
+    assert "Codice RAL tapparella: RAL 3003" in con.descrizione
