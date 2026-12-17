@@ -132,8 +132,8 @@ Una riga per ogni chiamata al modello IA. **Non si salvano** il testo inviato n�
 | `int_ria_modulo_origine` | testo | modulo che ha chiesto la chiamata (es. agenti_ia) |
 | `int_ria_riferimento_id` | uuid | oggetto del modulo di origine (es. l'esecuzione dell'agente) |
 | `int_ria_schema` | testo | nome e versione dello schema JSON richiesto |
-| `int_ria_tipo_dato` | testo | testo / immagine: cosa è stato mandato al modello (aggiunta del 05/12/2026) |
-| `int_ria_modello` | testo | modello usato |
+| `int_ria_tipo_dato` | testo | testo / immagine / documenti: cosa è stato mandato al modello (aggiunta del 05/12/2026; "documenti" dal 17/12/2026) |
+| `int_ria_modello` | testo | modello che ha dato la risposta (se è intervenuto il modello di riserva, quello di riserva) |
 | `int_ria_token_entrata` | intero | |
 | `int_ria_token_uscita` | intero | |
 | `int_ria_costo_stimato` | numerico | in dollari, calcolato dai token e dal listino |
@@ -236,14 +236,21 @@ Nomi indicativi, i valori non vanno mai nel repository:
 - Implementa `core.modello_ia`: riceve istruzioni, dati e lo **schema JSON** atteso dal modulo che chiede (es. Agenti IA) e restituisce una risposta che rispetta sempre quello schema (funzione "structured outputs" dell'API). Una risposta che non rispetta lo schema è un errore, mai un risultato.
 - Si usa l'SDK ufficiale Anthropic per Python. Chiave (`INT_IA_CHIAVE`) e nome del modello (`INT_IA_MODELLO`) solo nelle variabili d'ambiente di Railway: il modello si cambia senza toccare il codice.
 - Ogni chiamata si registra in `integrazioni.richieste_ia` con modulo, modello, token, costo stimato, durata ed esito. Il testo inviato e la risposta non si salvano.
-- Se il modello rifiuta la richiesta, lo stato è "rifiutata" e il modulo che chiede riceve un errore chiaro.
-- Se il servizio non risponde, si riprova come da 4.1; dopo l'ultimo tentativo l'errore torna al modulo che ha chiesto.
+- Se il modello rifiuta la richiesta, Anthropic la passa da sola a un **modello di riserva** (funzione "server-side fallback", configurazione predefinita di Anthropic). Se rifiuta anche quello, lo stato è "rifiutata" e il modulo che chiede riceve un errore chiaro. (17/12/2026)
+- Se il servizio non risponde, si riprova **subito un paio di volte** (2 nuovi tentativi a pochi secondi di distanza). Dopo l'ultimo tentativo l'errore torna al modulo che ha chiesto, che riprova con la propria coda di lavori: Integrazioni non tiene una coda per il modello IA. `int_ria_tentativi` conta i tentativi fatti. (17/12/2026)
+- Il modulo che chiede la chiamata si ricava dal codice chiamante (`int_ria_modulo_origine`); `int_ria_riferimento_id` resta vuoto finché il Core non lo passa nell'interfaccia. Il nome dello schema è il suo `title`, se c'è, altrimenti un'impronta breve dello schema.
 - Integrazioni non decide cosa chiedere al modello né cosa fare del risultato: lo decide il modulo che lo chiede.
 - **Lettura da immagine** (es. scontrini di Cantieri): implementa `genera_json_da_immagine(istruzioni, immagine, tipo_mime, schema) -> dict`, con lo stesso controllo dello schema e lo stesso `ErroreModelloIA` di `genera_json`.
   - Una sola immagine per chiamata, nei formati JPEG, PNG o WebP; un altro formato dà l'errore "formato non supportato". La foto può arrivare fino al limite dei file del Core (50 MB).
   - Se la foto è più grande di quanto il modello accetta, Integrazioni la riduce in memoria prima dell'invio; l'originale non cambia.
   - Integrazioni non salva né la foto né la risposta: la foto resta in `core.documenti`, a carico del modulo che la carica.
   - La chiamata si registra in `integrazioni.richieste_ia` come le altre, con `int_ria_tipo_dato` = immagine.
+- **Lettura di documenti** (es. disegni tecnici allegati ai preventivi, chiesta da Preventivi il 17/12/2026): implementa `genera_json_da_documenti(istruzioni, documenti: list[DocumentoIA], schema) -> dict` del Core, con lo stesso controllo dello schema e lo stesso `ErroreModelloIA`. Ogni `DocumentoIA` ha contenuto, tipo e nome del file.
+  - In una sola chiamata più documenti insieme, tra i formati `FORMATI_DOCUMENTI_IA` del Core: PDF (anche scansioni e PDF di più pagine) e immagini JPEG, PNG o WebP. Un altro formato dà l'errore "formato non supportato".
+  - Limiti del modello per una chiamata: circa **32 MB** in tutto e **600 pagine** di PDF. Oltre, errore chiaro ("documenti troppo grandi" / "troppe pagine") prima di chiamare il modello, senza tagliare niente di nascosto.
+  - Le immagini troppo grandi si riducono in memoria come per `genera_json_da_immagine`; i PDF si mandano così come sono. Niente si salva: i file restano in `core.documenti`.
+  - La chiamata si registra in `integrazioni.richieste_ia` con `int_ria_tipo_dato` = documenti.
+- **Pagina come immagine** (`core.anteprima_documenti`): implementa `pagina_come_immagine(contenuto_pdf, pagina, dpi=150) -> bytes`, che trasforma una pagina di un PDF in un'immagine PNG con la libreria pypdfium2, senza chiamare il modello. Le pagine si contano da 1. Pagina inesistente o PDF illeggibile: `ValueError`, come da Core. Serve al modulo che chiede per prendere il disegno dall'allegato quando non riesce a ricavarne uno proprio. Il PNG non si salva: se serve, lo salva il modulo che lo chiede in `core.documenti` come file derivato. Non si registra in `integrazioni.richieste_ia`, perché non è una chiamata al modello.
 
 ### 4.11 Verifica partita IVA (VIES)
 - Implementa `core.dati_aziendali`: dato il codice paese e la partita IVA, interroga **VIES**, il servizio gratuito della Commissione Europea, e restituisce se la partita IVA è valida, la ragione sociale e l'indirizzo registrati.
@@ -272,7 +279,8 @@ Le firme esatte si decidono nella specifica del Core (`00-core.md`). Qui c'è so
 | `firma().avvia_firma(RichiestaFirma)` — campi: cor_doc_id, nome_firmatario, cellulare_firmatario (E.164), scadenza, modulo_origine, riferimento_id | crea la richiesta in `integrazioni.firme`, invia il link e restituisce l'id della richiesta (`int_fir_id`) |
 | `firma().annulla(id)` | annulla una richiesta non ancora firmata |
 | `core.calendario_esterno` (leggi, crea, modifica, cancella evento) | parla con il calendario esterno per conto di `core.calendario` |
-| `core.modello_ia` (richiesta con schema JSON) | chiama Claude, registra in `integrazioni.richieste_ia` e restituisce il JSON validato |
+| `core.modello_ia` (`genera_json`, `genera_json_da_immagine`, `genera_json_da_documenti`) | chiama Claude, registra in `integrazioni.richieste_ia` e restituisce il JSON validato |
+| `core.anteprima_documenti().pagina_come_immagine(contenuto_pdf, pagina, dpi)` | trasforma una pagina di PDF in PNG (punto 4.10), senza salvare nulla |
 | `core.dati_aziendali` (verifica partita IVA) | interroga VIES e restituisce validità, ragione sociale e indirizzo |
 
 Le vecchie funzioni `invia` e `richiedi_firma`, che il Core mantiene per non cambiare firme già approvate, passano alle nuove `invia_messaggio` e `avvia_firma`.
@@ -324,6 +332,9 @@ Il 04/12/2026:
 17. GDPR e modello IA: si possono inviare al fornitore del modello i dati dei clienti necessari al lavoro richiesto. Prima dell'uso in produzione si accetta il DPA di Anthropic e si aggiorna l'informativa privacy.
 18. Allineamento con il Core approvato (04/12/2026): messaggi e firma usano i nomi del Core (`invia_messaggio`, `avvia_firma`, `annulla`, `core.messaggio_aggiornato`, `core.firma_completata`, `core.firma_rifiutata`). `invia_messaggio` restituisce l'id dell'invio nel CRM e accetta una `chiave_idempotenza` facoltativa. La conversione DWG/DXF resta in coda: parte da `core.documento_salvato`, si chiude con `documenti.registra_conversione` e l'evento di fine lo pubblica il Core (`core.conversione_completata`).
 19. (05/12/2026) Lettura di immagini per gli scontrini di Cantieri: Integrazioni implementa `genera_json_da_immagine` del Core (JPEG/PNG/WebP, una immagine, riduzione in memoria, nessun salvataggio della foto né della risposta). Nuova colonna `int_ria_tipo_dato` (testo / immagine).
+
+Il 17/12/2026:
+20. Lettura di disegni e documenti, chiesta da Preventivi: `genera_json_da_documenti` (PDF anche scansionati o di più pagine, più immagini, fino a circa 32 MB e 600 pagine per chiamata) e `core.anteprima_documenti().pagina_come_immagine` (pagina di PDF → PNG con pypdfium2). `int_ria_tipo_dato` vale anche "documenti". Se il servizio non risponde si riprova subito 2 volte, poi l'errore torna al modulo che chiede. Se il modello rifiuta, interviene il modello di riserva di Anthropic. Prima implementazione del modulo: tabella `integrazioni.richieste_ia` e collegamento a Claude, attivo solo se c'è `INT_IA_CHIAVE`.
 
 ## 9. Domande aperte
 
