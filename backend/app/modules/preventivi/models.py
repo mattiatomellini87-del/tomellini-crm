@@ -149,6 +149,9 @@ class Riga(Base):
     # è compreso in un'altra riga della stessa versione (nel PDF senza prezzo, "compreso").
     pre_rig_nascondi_pdf: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
     pre_rig_compresa_in_pre_rig_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    # Preventivo da allegati (§4.8, 17/12/2026): disegno ritagliato dall'allegato (core.documenti), usato quando
+    # il Configuratore non sa disegnare la posizione.
+    pre_rig_disegno_cor_doc_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
     pre_rig_ore_officina: Mapped[Decimal | None] = mapped_column(Numeric(8, 2))
     pre_rig_ore_montaggio: Mapped[Decimal | None] = mapped_column(Numeric(8, 2))
     pre_rig_costi_stimati: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")

@@ -42,6 +42,7 @@ import {
   type RegimeIva,
   type Versione,
 } from "./api";
+import { MiniaturaAllegato } from "./DaAllegati";
 import { REGIMI_IVA, TIPI_RIGA, numero, opzioni } from "./etichette";
 
 const nuovaRiga = (tipo: DatiRiga["tipo"]): DatiRiga => ({
@@ -82,6 +83,7 @@ export async function conProdotto(righe: DatiRiga[], c: Configurazione): Promise
     regime_iva: prima.regime_iva ?? n.regime_iva,
     sconto_percentuale: prima.sconto_percentuale,
     locale: n.tipo === "prodotto_configurato" ? (prima.locale ?? null) : null,
+    disegno_documento_id: n.tipo === "prodotto_configurato" ? (prima.disegno_documento_id ?? null) : null,
     nascondi_pdf: prima.nascondi_pdf ?? n.nascondi_pdf,
     compresa_chiave: prima.compresa_chiave ?? null,
   }));
@@ -115,7 +117,7 @@ function CostiRiga({ r }: { r: DatiRiga }) {
 export const immagine = (svg: string) => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 
 /** Anteprima della finestra della riga prodotto; cliccandola si apre in grande con vista interna ed esterna. */
-function AnteprimaFinestra({ configurazioneId, titolo }: { configurazioneId: string; titolo: string }) {
+function AnteprimaFinestra({ configurazioneId, titolo, disegnoAllegato }: { configurazioneId: string; titolo: string; disegnoAllegato?: string | null }) {
   const [aperta, setAperta] = useState(false);
   const [lato, setLato] = useState<"interno" | "esterno">("interno");
   const { data } = useQuery({
@@ -124,7 +126,8 @@ function AnteprimaFinestra({ configurazioneId, titolo }: { configurazioneId: str
     staleTime: Infinity,
   });
   if (!data) return <div style={{ width: 72, height: 72 }} />;
-  if (!data.interno) return null; // prodotti senza disegno (persiane, porte, tende…)
+  // Prodotti senza disegno (persiane, porte, tende…): il disegno dell'allegato, se c'è (§4.8).
+  if (!data.interno) return disegnoAllegato ? <MiniaturaAllegato documentoId={disegnoAllegato} titolo={titolo} /> : null;
   return (
     <>
       <img
@@ -334,6 +337,7 @@ export const datiDi = (r: DatiRiga & { descrizione_essenziale?: string | null; c
   costi_stimati: r.costi_stimati ?? false,
   locale: r.locale ?? null,
   nascondi_pdf: r.nascondi_pdf ?? false,
+  disegno_documento_id: r.disegno_documento_id ?? null,
   chiave: "id" in r && typeof r.id === "string" ? r.id : r.chiave,
   compresa_chiave: "compresa_in_id" in r ? (r.compresa_in_id as string | null) : (r.compresa_chiave ?? null),
 });
@@ -462,6 +466,7 @@ export function Righe({ versione, modificabile }: { versione: Versione; modifica
         ...v,
         regime_iva: righe[i].regime_iva ?? v.regime_iva,
         locale: v.tipo === "prodotto_configurato" ? (righe[i].locale ?? null) : null,
+        disegno_documento_id: v.tipo === "prodotto_configurato" ? (righe[i].disegno_documento_id ?? null) : null,
         compresa_chiave: righe[i].compresa_chiave ?? null,
       }));
       setRighe((attuali) => [...attuali.slice(0, fine + 1), ...copie, ...attuali.slice(fine + 1)]);
@@ -546,7 +551,7 @@ export function Righe({ versione, modificabile }: { versione: Versione; modifica
                   <Table.Td style={{ whiteSpace: "pre-wrap", paddingLeft: r.tipo === "voce_prodotto" ? 32 : undefined }}>
                     <Group gap="sm" align="flex-start" wrap="nowrap">
                       {r.tipo === "prodotto_configurato" && r.configurazione_id && (
-                        <AnteprimaFinestra configurazioneId={r.configurazione_id} titolo={r.codice ?? "Finestra"} />
+                        <AnteprimaFinestra configurazioneId={r.configurazione_id} titolo={r.codice ?? "Finestra"} disegnoAllegato={r.disegno_documento_id} />
                       )}
                       <div>
                         {r.tipo === "prodotto_configurato" && (
@@ -627,7 +632,7 @@ export function Righe({ versione, modificabile }: { versione: Versione; modifica
                 </ActionIcon>
               </Stack>
               {r.tipo === "prodotto_configurato" && r.configurazione_id && (
-                <AnteprimaFinestra configurazioneId={r.configurazione_id} titolo={r.codice ?? "Finestra"} />
+                <AnteprimaFinestra configurazioneId={r.configurazione_id} titolo={r.codice ?? "Finestra"} disegnoAllegato={r.disegno_documento_id} />
               )}
               <Stack gap={4} style={{ flex: 1 }}>
                 {r.tipo === "prodotto_configurato" ? (

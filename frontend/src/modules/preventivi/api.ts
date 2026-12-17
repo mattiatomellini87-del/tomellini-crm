@@ -38,6 +38,7 @@ export interface DatiRiga {
   // Articoli (17/12/2026): riga non stampata nel PDF; importo compreso in un'altra riga. Nel gestionale la riga
   // principale si indica con la sua chiave; salvaRighe la trasforma nella posizione (compresa_in) per il backend.
   nascondi_pdf?: boolean;
+  disegno_documento_id?: string | null; // disegno ritagliato dall'allegato (spec 04 §4.8)
   chiave?: string;
   compresa_chiave?: string | null;
 }
@@ -271,3 +272,79 @@ export const timelineCliente = (id: string) =>
   });
 
 export const elencoUtenti = () => chiamaApi<Utente[]>("/api/core/utenti");
+
+// ---------- Preventivo da allegati (spec 04 §4.8, 17/12/2026): solo Amministratore e Ufficio ----------
+
+export const ESTENSIONI_ALLEGATI = ".pdf,.jpg,.jpeg,.png,.webp,.xlsx,.csv,.txt";
+export const SICUREZZA_MINIMA = 80;
+
+export interface AllegatoCaricato {
+  documento_id: string;
+  nome: string;
+  tipo_mime: string;
+  dimensione: number;
+}
+
+export interface RiquadroDisegno {
+  allegato: number;
+  pagina: number;
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+}
+
+export interface VarianteProposta {
+  opzione: string;
+  opzione_nome: string | null;
+  valore: string | null;
+  valore_nome: string | null;
+  testo: string | null;
+}
+
+export interface PosizioneProposta {
+  descrizione_allegato: string | null;
+  articolo_id: string | null;
+  articolo_codice: string | null;
+  articolo_nome: string | null;
+  unita_misura: string | null;
+  larghezza_mm: number | null;
+  altezza_mm: number | null;
+  quantita: Importo;
+  locale: string | null;
+  varianti: VarianteProposta[];
+  sicurezza: number;
+  domande: string[];
+  disegno: RiquadroDisegno | null;
+  prezzo_unitario: Importo | null;
+  prezzo_totale: Importo | null;
+  problemi: string[];
+  avvisi: string[];
+}
+
+export interface PropostaAllegati {
+  posizioni: PosizioneProposta[];
+  domande: string[];
+  note: string | null;
+}
+
+export interface ArticoloBreve {
+  id: string;
+  codice: string;
+  nome: string;
+  unita_misura: string;
+  categoria_nome: string | null;
+}
+
+export const caricaAllegato = async (versioneId: string, file: File) =>
+  (await inviaModulo<AllegatoCaricato[]>(`${B}/versioni/${versioneId}/allegati`, {}, file))[0];
+export const propostaDaAllegati = (
+  versioneId: string,
+  d: { documenti: string[]; risposte: { domanda: string; risposta: string }[]; note: string | null },
+) => chiamaApi<PropostaAllegati>(`${B}/versioni/${versioneId}/allegati/proposta`, { corpo: d });
+export const prezzaPosizione = (p: PosizioneProposta) => chiamaApi<PosizioneProposta>(`${B}/allegati/prezzo`, { corpo: p });
+export const articoliPerAllegati = () => chiamaApi<ArticoloBreve[]>(`${B}/allegati/articoli`);
+export const inserisciDaAllegati = (versioneId: string, d: { documenti: string[]; posizioni: PosizioneProposta[] }) =>
+  chiamaApi<Versione>(`${B}/versioni/${versioneId}/allegati/inserisci`, { corpo: d });
+export const leggiDisegnoAllegato = (documentoId: string) =>
+  chiamaApi<{ documento_id: string; immagine: string }>(`${B}/disegni/${documentoId}`);

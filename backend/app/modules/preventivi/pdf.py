@@ -83,6 +83,7 @@ class RigaPdf:
     voce: str | None = None  # SERRAMENTO, POSA, ... (opzione del Configuratore)
     nascosta: bool = False  # non si stampa; il suo importo conta nel totale della posizione (17/12/2026)
     compresa: bool = False  # importo compreso in un'altra riga: si stampa senza prezzo, "compreso"
+    disegno_png: bytes | None = None  # disegno ritagliato dall'allegato, se il Configuratore non disegna (§4.8)
 
 
 @dataclass
@@ -129,6 +130,22 @@ def _disegno(svg: str | None):
     disegno.width, disegno.height = disegno.width * scala, disegno.height * scala
     disegno.scale(scala, scala)
     return disegno
+
+
+def _disegno_immagine(contenuto: bytes | None):
+    """Disegno preso dall'allegato (PNG) in proporzione dentro 24 × 28 mm. None se manca o non si legge."""
+    if not contenuto:
+        return None
+    try:
+        immagine = Image(BytesIO(contenuto))
+    except Exception:  # noqa: BLE001 - un disegno illeggibile non deve fermare il PDF
+        log.warning("Disegno dall'allegato non leggibile: PDF senza anteprima")
+        return None
+    if not immagine.imageWidth or not immagine.imageHeight:
+        return None
+    scala = min(DISEGNO_LARGHEZZA / immagine.imageWidth, DISEGNO_ALTEZZA / immagine.imageHeight)
+    immagine.drawWidth, immagine.drawHeight = immagine.imageWidth * scala, immagine.imageHeight * scala
+    return immagine
 
 
 def _immagine(percorso: Path, larghezza: float, altezza_max: float | None = None):
@@ -224,7 +241,7 @@ def _tabella_posizione(numero: int, righe: list[RigaPdf], stili: dict) -> Table:
     descrizione, cella, intestazione = stili["descrizione"], stili["cella"], stili["intestazione"]
     dati = [[Paragraph(t, intestazione) for t in INTESTAZIONE_TABELLA]]
     for i, r in enumerate([r for r in righe if not r.nascosta]):
-        disegno = _disegno(r.disegno_svg) if i == 0 else None
+        disegno = (_disegno(r.disegno_svg) or _disegno_immagine(r.disegno_png)) if i == 0 else None
         a_pezzi = (r.unita_misura or "").strip().lower() in UNITA_A_PEZZI
         prezzo = "compreso" if r.compresa else _euro(r.prezzo_unitario)
         if r.sconto_percentuale and not r.compresa:

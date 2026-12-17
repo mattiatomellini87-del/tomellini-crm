@@ -18,6 +18,7 @@ import {
   type Riga,
   type Versione,
 } from "./api";
+import { DaAllegati, ImmagineAllegato } from "./DaAllegati";
 import { numero } from "./etichette";
 import { SceltaConfigurazione, conProdotto, datiDi, immagine } from "./Righe";
 
@@ -58,13 +59,15 @@ const nomeDi = (r: Riga) => {
 };
 const mq = (v: number) => v.toLocaleString("it-IT", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-function Disegno({ configurazioneId }: { configurazioneId: string }) {
+function Disegno({ configurazioneId, disegnoAllegato }: { configurazioneId: string; disegnoAllegato?: string | null }) {
   const { data } = useQuery({
     queryKey: ["preventivi", "disegno", configurazioneId],
     queryFn: () => leggiDisegno(configurazioneId),
     staleTime: Infinity,
   });
-  if (!data?.interno) return null; // prodotti senza disegno (persiane, porte, tende…)
+  if (!data) return null;
+  // Prodotti senza disegno (persiane, porte, tende…): il disegno dell'allegato, se c'è (§4.8).
+  if (!data.interno) return disegnoAllegato ? <ImmagineAllegato documentoId={disegnoAllegato} /> : null;
   return <img src={immagine(data.interno)} alt="Disegno della finestra" style={{ width: "100%", maxHeight: 220, objectFit: "contain" }} />;
 }
 
@@ -94,6 +97,7 @@ export function Riepilogo({ versione, modificabile, vaiAlleRighe }: { versione: 
   const [scelta, setScelta] = useState(0);
   const [sceltaCfg, setSceltaCfg] = useState(false);
   const [daEliminare, setDaEliminare] = useState(false);
+  const [daAllegati, setDaAllegati] = useState(false);
   const corrente = posizioni[Math.min(scelta, posizioni.length - 1)];
 
   const salva = useMutation({
@@ -138,6 +142,7 @@ export function Riepilogo({ versione, modificabile, vaiAlleRighe }: { versione: 
           regime_iva: primo.regime_iva ?? v.regime_iva,
           sconto_percentuale: primo.sconto_percentuale,
           locale: v.tipo === "prodotto_configurato" ? (primo.locale ?? null) : null,
+          disegno_documento_id: v.tipo === "prodotto_configurato" ? (primo.disegno_documento_id ?? null) : null,
           compresa_chiave: primo.compresa_chiave ?? null,
         }));
       } else copie = p.righe.map(datiDi);
@@ -268,7 +273,7 @@ export function Riepilogo({ versione, modificabile, vaiAlleRighe }: { versione: 
       <Grid mt="md">
         <Grid.Col span={{ base: 12, sm: 3 }}>
           <Box style={{ border: "1px solid var(--mantine-color-default-border)", borderRadius: 4, minHeight: 120 }} p={4}>
-            {primo?.tipo === "prodotto_configurato" && primo.configurazione_id ? <Disegno configurazioneId={primo.configurazione_id} /> : null}
+            {primo?.tipo === "prodotto_configurato" && primo.configurazione_id ? <Disegno configurazioneId={primo.configurazione_id} disegnoAllegato={primo.disegno_documento_id} /> : null}
           </Box>
         </Grid.Col>
         <Grid.Col span={{ base: 12, sm: 5 }}>
@@ -323,6 +328,11 @@ export function Riepilogo({ versione, modificabile, vaiAlleRighe }: { versione: 
               <Menu.Item onClick={aggiungiLibera}>Riga libera</Menu.Item>
             </Menu.Dropdown>
           </Menu>
+          {configura && (
+            <Button size="xs" variant="light" disabled={occupato} onClick={() => setDaAllegati(true)}>
+              Da allegati
+            </Button>
+          )}
           <Button size="xs" variant="default" disabled={!corrente || occupato} onClick={modifica}>
             Modifica
           </Button>
@@ -341,6 +351,7 @@ export function Riepilogo({ versione, modificabile, vaiAlleRighe }: { versione: 
         </Group>
       )}
 
+      {daAllegati && <DaAllegati versioneId={versione.id} chiudi={() => setDaAllegati(false)} />}
       <SceltaConfigurazione aperta={sceltaCfg} chiudi={() => setSceltaCfg(false)} scegli={aggiungiConfigurazione} />
       <Modal opened={daEliminare} onClose={() => setDaEliminare(false)} title="Elimina riga">
         <Text size="sm" mb="md">
