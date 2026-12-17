@@ -281,11 +281,13 @@ function Condizioni({ versione, modificabile }: { versione: Versione; modificabi
 }
 
 /** Righe in due schede: Riepilogo delle posizioni (di partenza, 16/12/2026) e Righe dettagliate (prezzi, voci,
- *  costi). Le due restano montate: il ritorno dal Configuratore lo gestiscono le Righe dettagliate. */
+ *  costi). Le due restano montate: il ritorno dal Configuratore lo gestiscono le Righe dettagliate.
+ *  "display-none" e non "activity" (Mantine 9): una scheda nascosta con Activity non esegue i suoi effetti
+ *  e il prodotto tornato dal Configuratore non entrava nel preventivo (17/12/2026). */
 function SchedeRighe({ versione, modificabile }: { versione: Versione; modificabile: boolean }) {
   const [scheda, setScheda] = useState<string | null>("riepilogo");
   return (
-    <Tabs value={scheda} onChange={setScheda} keepMounted>
+    <Tabs value={scheda} onChange={setScheda} keepMounted keepMountedMode="display-none">
       <Tabs.List mb="xs">
         <Tabs.Tab value="riepilogo">Riepilogo</Tabs.Tab>
         <Tabs.Tab value="righe">Righe dettagliate</Tabs.Tab>
