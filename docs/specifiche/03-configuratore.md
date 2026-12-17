@@ -1,6 +1,6 @@
 # Modulo Configuratore — Specifica
 
-> Stato: APPROVATA (06/12/2026) · Revisione 1 (percorso guidato, Allegato C): APPROVATA il 07/12/2026 · Revisioni 2-5 (Allegati D-G): APPROVATE il 07/12/2026 · Revisione 6 (Allegato H): APPROVATA il 09/12/2026 · Revisione 13 (Allegato O, schermata Dettaglio): APPROVATA il 16/12/2026 · Revisione 14 (Allegato P, listino Tomellini): APPROVATA il 16/12/2026, P.6 varianti dai gruppi APPROVATO il 16/12/2026 · Revisione 15 (Allegato Q, disegno e aperture): APPROVATA il 16/12/2026 · Revisione 16 (Allegato R, sezione Articoli): APPROVATA il 16/12/2026 · Revisione 17 (Allegato S, disegno per gruppo): APPROVATA il 17/12/2026
+> Stato: APPROVATA (06/12/2026) · Revisione 1 (percorso guidato, Allegato C): APPROVATA il 07/12/2026 · Revisioni 2-5 (Allegati D-G): APPROVATE il 07/12/2026 · Revisione 6 (Allegato H): APPROVATA il 09/12/2026 · Revisione 13 (Allegato O, schermata Dettaglio): APPROVATA il 16/12/2026 · Revisione 14 (Allegato P, listino Tomellini): APPROVATA il 16/12/2026, P.6 varianti dai gruppi APPROVATO il 16/12/2026, P.7 colore tapparella APPROVATO il 17/12/2026 · Revisione 15 (Allegato Q, disegno e aperture): APPROVATA il 16/12/2026 · Revisione 16 (Allegato R, sezione Articoli): APPROVATA il 16/12/2026 · Revisione 17 (Allegato S, disegno per gruppo): APPROVATA il 17/12/2026
 > Codice modulo: `cfg` · Schema Postgres: `configuratore`
 > Regole del modulo: `backend/app/modules/configuratore/CLAUDE.md`
 > Dipende da: `core`, `anagrafiche`
@@ -1080,6 +1080,12 @@ Nuovo listino **`LIS-TOM-2026`** in vigore dal 16/12/2026, con i prezzi del file
 - Con la **×** si toglie la riga di un gruppo facoltativo e la sua scelta. I gruppi obbligatori restano sempre.
 - I gruppi sono in **ordine alfabetico**: nel menu "Gruppo" a sinistra, nell'elenco "Selezionare..." e nelle righe della tabella.
 - Cambia solo la schermata: backend, prezzi e regole restano come in P.1-P.4.
+- Quando si sceglie un gruppo (17/12/2026, Mattia: "quando seleziono scuri deve aprirsi il menu della selezione del tipo di scuro") il menu successivo **si apre da solo**: aggiunto un gruppo da "Selezionare...", si apre il menu dei suoi articoli (es. "Persiane" → tipi di scuro); scelto il Gruppo a sinistra, si apre il menu Voce.
+
+### P.7 Colore della tapparella (17/12/2026, approvato da Mattia)
+- Il listino Tomellini non ha colori per le tapparelle. Ogni articolo con il gruppo "Tapparelle in alluminio e pvc" riceve l'opzione **COLORE_TAPPARELLA** ("Colore tapparella", facoltativa, senza sovrapprezzo) con i valori: Bianco RAL 9010, Avorio RAL 1013, Grigio RAL 7035, Argento RAL 9006, Marrone RAL 8017, Verde RAL 6005, Effetto legno, Altro RAL. Con "Altro RAL" si scrive il codice in **COLORE_TAPPARELLA_RAL** (testo).
+- Nella tabella il colore compare come riga rientrata sotto la tapparella solo quando una tapparella è scelta, con il menu già aperto; togliendo la tapparella si toglie anche il colore. Il colore va nella descrizione del preventivo.
+- Migrazione `0023_colore_tapparella`: solo inserimenti (opzioni e valori), nessun prezzo.
 
 ### P.5 Come si ricarica un listino nuovo
 `python tools/importa_listino_lst.py <file .LST>` riscrive `migrations/dati/listino_tomellini_2026.json`. Per un listino nuovo si aggiunge una migrazione con un nuovo codice di listino e una nuova data; i prezzi passati non si sovrascrivono.

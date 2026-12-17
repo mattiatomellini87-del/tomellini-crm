@@ -69,13 +69,21 @@ export async function conProdotto(righe: DatiRiga[], c: Configurazione): Promise
   const nuove = await vociConfigurazione(c.id);
   const ids = [c.id, c.precedente_id];
   const i = righe.findIndex((r) => delProdotto(r, ids));
-  if (i < 0) return [...righe, ...nuove];
+  if (i < 0) {
+    // Articolo con importo compreso (spec 03 R.5): proposta = ultima riga prodotto non compresa, modificabile.
+    const principale = c.importo_compreso
+      ? [...righe].reverse().find((r) => (r.tipo === "prodotto_configurato" || r.tipo === "libera") && !r.compresa_chiave && r.chiave)
+      : undefined;
+    return [...righe, ...nuove.map((n) => ({ ...n, compresa_chiave: principale?.chiave ?? null }))];
+  }
   const prima = righe[i];
   const tenute = nuove.map((n) => ({
     ...n,
     regime_iva: prima.regime_iva ?? n.regime_iva,
     sconto_percentuale: prima.sconto_percentuale,
     locale: n.tipo === "prodotto_configurato" ? (prima.locale ?? null) : null,
+    nascondi_pdf: prima.nascondi_pdf ?? n.nascondi_pdf,
+    compresa_chiave: prima.compresa_chiave ?? null,
   }));
   const resto = righe.filter((r) => !delProdotto(r, ids));
   const dove = righe.slice(0, i).filter((r) => !delProdotto(r, ids)).length;
@@ -453,6 +461,7 @@ export function Righe({ versione, modificabile }: { versione: Versione; modifica
         ...v,
         regime_iva: righe[i].regime_iva ?? v.regime_iva,
         locale: v.tipo === "prodotto_configurato" ? (righe[i].locale ?? null) : null,
+        compresa_chiave: righe[i].compresa_chiave ?? null,
       }));
       setRighe((attuali) => [...attuali.slice(0, fine + 1), ...copie, ...attuali.slice(fine + 1)]);
       setModificate(true);
