@@ -1,6 +1,6 @@
 # Modulo Configuratore — Specifica
 
-> Stato: APPROVATA (06/12/2026) · Revisione 1 (percorso guidato, Allegato C): APPROVATA il 07/12/2026 · Revisioni 2-5 (Allegati D-G): APPROVATE il 07/12/2026 · Revisione 6 (Allegato H): APPROVATA il 09/12/2026 · Revisione 13 (Allegato O, schermata Dettaglio): APPROVATA il 16/12/2026 · Revisione 14 (Allegato P, listino Tomellini): APPROVATA il 16/12/2026, P.6 varianti dai gruppi APPROVATO il 16/12/2026 · Revisione 15 (Allegato Q, disegno e aperture): APPROVATA il 16/12/2026 · Revisione 16 (Allegato R, sezione Articoli): APPROVATA il 16/12/2026
+> Stato: APPROVATA (06/12/2026) · Revisione 1 (percorso guidato, Allegato C): APPROVATA il 07/12/2026 · Revisioni 2-5 (Allegati D-G): APPROVATE il 07/12/2026 · Revisione 6 (Allegato H): APPROVATA il 09/12/2026 · Revisione 13 (Allegato O, schermata Dettaglio): APPROVATA il 16/12/2026 · Revisione 14 (Allegato P, listino Tomellini): APPROVATA il 16/12/2026, P.6 varianti dai gruppi APPROVATO il 16/12/2026 · Revisione 15 (Allegato Q, disegno e aperture): APPROVATA il 16/12/2026 · Revisione 16 (Allegato R, sezione Articoli): APPROVATA il 16/12/2026 · Revisione 17 (Allegato S, disegno per gruppo): APPROVATA il 17/12/2026
 > Codice modulo: `cfg` · Schema Postgres: `configuratore`
 > Regole del modulo: `backend/app/modules/configuratore/CLAUDE.md`
 > Dipende da: `core`, `anagrafiche`
@@ -1181,3 +1181,17 @@ Mattia: "i prodotti della sezione catalogo e listini devono essere modificabili 
 - **Catalogo e listini**: prodotti divisi per gruppo, prima i gruppi del listino Tomellini nell'ordine del listino, poi quelli creati prima nel CRM; ogni prodotto ha **Modifica**, che apre la sua scheda articolo (R.2).
 - **Serrande e parapetti**: migrazione 0022 di soli dati. I gruppi di varianti "Serrande" (`TOM_SARACINESCE_NEW`) e "Parapetti - recinzioni - Cancelli" (`TOM_PARAPE_E_RECINZ`) sono **archiviati** come opzioni dei 15 articoli del gruppo "Serramenti alluminio"; non si cancella nulla. Le scale tengono i parapetti. Serrande e parapetti restano vendibili come articoli a sé.
 - **Prezzo base a 0**: nel dettaglio prezzi del configuratore la riga "Prezzo base" non si mostra quando vale 0 (voci del listino Tomellini, dove il prezzo viene dalle varianti). Nella scheda articolo resta, per poterlo impostare (Mattia, 17/12/2026: "si nascondi").
+
+## Allegato S — Disegno per gruppo di articoli (Revisione 17)
+
+> Stato: APPROVATA (17/12/2026, Mattia: "Ok, poi le porte").
+> Richiesta di Mattia (17/12/2026): "le immagini delle finestre vanno bene solo selezionando i gruppi serramenti legno acciaio alluminio etc, per il gruppo porte devi creare configuratore porte, per inferriate configuratore [inferriate] etc etc". Precisazione: "se nel serramento aggiungo la voce inferriata, devo poter configurare l'inferriata, se aggiungo persiana devo poter modificare disegno persiana, se invece sono articoli singoli esempio solo persiana, disegna solo persiana".
+
+### S.1 Disegno della finestra solo per i serramenti
+- Il disegno della finestra, il numero di ante, le aperture (Allegato Q), i traversi e le inglesine valgono **solo** per gli articoli dei gruppi dei serramenti: Serramenti alluminio (`TOM_SERRAMENTI`), Serramenti PVC (`TOM_SERRAMENTI_PVC`), Serramenti legno (`TOM_SERRAMENT_LEGNO`), Serramento in acciaio (`TOM_SERRAMENT_ACCIA`), Serramenti REI (`TOM_SERR_REI`). I prodotti creati prima nel CRM (categorie `SERRAMENTI*`, es. C77K, D77) tengono il loro disegno.
+- Negli altri gruppi il Dettaglio mostra solo voce, misure, quantità e varianti: niente disegno, niente ante. Le ante eventualmente inviate si ignorano (non si salvano e non danno avvisi di peso).
+- `ProdottoInfo` ha il campo calcolato `con_disegno` (vero per i serramenti). Nessuna colonna e nessuna migrazione.
+- `disegno_configurazione` e l'anteprima restituiscono un testo vuoto per gli articoli senza disegno: al preventivo e nel PDF non arriva il disegno della finestra (il PDF già salta un disegno vuoto; nella scheda del preventivo la miniatura va nascosta quando il disegno è vuoto, a cura del modulo Preventivi).
+
+### S.2 Dopo: un disegno per ogni famiglia
+Ogni famiglia avrà un solo disegno con le sue scelte, usato in due modi: **articolo da solo** (si disegna solo quello, es. solo la persiana) e **variante di un serramento** (compare nel disegno della finestra e le sue scelte stanno come righe rientrate sotto la variante). Una famiglia alla volta, ognuna con un allegato da approvare. Ordine scelto da Mattia: prima le **porte** (porte interne, blindate, REI e multiuso), poi inferriate, parapetti e cancelli, persiane, portoni e serrande, tapparelle/zanzariere/tende. Restano senza disegno vetri, maniglie, accessori, cassonetti, imbotti, monoblocchi, bancali, scale, corrimano, inglesine, pannelli, modifiche disegno.

@@ -762,6 +762,8 @@ export function Configura() {
     enabled: !!idProdotto,
   });
   const modificabile = !salvata || salvata.stato === "bozza";
+  // Disegno della finestra e ante solo per i serramenti (Allegato S); senza prodotto il riquadro resta come guida.
+  const conDisegno = prodotto?.con_disegno !== false;
 
   // Riempie la schermata: valori predefiniti per una nuova, valori salvati per una esistente.
   useEffect(() => {
@@ -822,7 +824,8 @@ export function Configura() {
       scelte: prodotto.opzioni
         .filter((o) => !["TIPOLOGIA", "APERTURA"].includes(o.codice))
         .map((o) => ({ opzione: o.codice, valori: scelteInviate[o.codice] ?? [], testo: testi[o.codice] || null })),
-      ante: ante.map((a) => ({ ...a, larghezza_mm: divisione ? a.larghezza_mm : null })),
+      // Fuori dai serramenti niente ante (Allegato S): il backend le ignorerebbe comunque.
+      ante: prodotto.con_disegno === false ? [] : ante.map((a) => ({ ...a, larghezza_mm: divisione ? a.larghezza_mm : null })),
       altezza_sopraluce_mm: conSopraluce ? Number(sopraluceMm) || null : null,
     };
   }, [prodotto, pronto, larghezza, altezza, quantita, scelteInviate, testi, ante, divisione, conSopraluce, sopraluceMm]);
@@ -1124,6 +1127,7 @@ export function Configura() {
               {prodotto && pronto && (
                 <>
                   <Divider />
+                  {conDisegno && (
                   <div>
                     <Text size="xs" fw={500} mb={4}>
                       Numero di ante
@@ -1137,6 +1141,7 @@ export function Configura() {
                       data={numeriAnte.map((n) => ({ value: n, label: n === "1" ? "1 anta" : `${n} ante` }))}
                     />
                   </div>
+                  )}
                   <Group grow align="flex-start" gap="xs">
                     <NumberInput
                       size="xs"
@@ -1221,6 +1226,7 @@ export function Configura() {
               )}
             </Stack>
           </Card>
+          {conDisegno && (
           <Card withBorder mt="md">
             <Group justify="space-between" mb="xs">
               <Text fw={600} size="sm">
@@ -1260,7 +1266,8 @@ export function Configura() {
               </Text>
             )}
           </Card>
-          {calcolo && ante.length > 0 && (
+          )}
+          {calcolo && conDisegno && ante.length > 0 && (
             <TraversiInglesine ante={ante} disabilitato={disabilitato} onCambia={aggiornaAnta} />
           )}
         </Grid.Col>
@@ -1284,8 +1291,8 @@ export function Configura() {
                     <Table.Tbody>
                       {!prodotto.codice_esterno && righe("prodotto")}
                       {!prodotto.codice_esterno && righe("misure")}
-                      {sezione("Apertura")}
-                      {ante.map((a, i) => (
+                      {conDisegno && sezione("Apertura")}
+                      {conDisegno && ante.map((a, i) => (
                         <RigaVariante key={`anta-${i}`} nome={`Anta ${i + 1}`} aiuto="Vista dall'interno, da sinistra">
                           <Select
                             size="xs"

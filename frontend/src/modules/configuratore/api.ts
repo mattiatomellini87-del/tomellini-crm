@@ -94,6 +94,8 @@ export interface Prodotto {
   tipi?: string[];
   /** Codice dell'articolo nel listino Tomellini (Allegato P); vuoto per i prodotti creati nel CRM. */
   codice_esterno?: string | null;
+  /** Disegno della finestra, ante e aperture: solo per i gruppi dei serramenti (Allegato S). */
+  con_disegno?: boolean;
 }
 
 export interface ProdottoDettaglio extends Prodotto {
