@@ -302,7 +302,8 @@ function FinestraPrezzo({
     setDal(null);
   }, [aperta, riga]);
 
-  const varianti = articolo.opzioni.flatMap((o) => o.valori.map((v) => ({ value: v.id, label: `${o.nome}: ${v.nome}` })));
+  // Varianti divise per gruppo: il nome del gruppo non va davanti alla variante (Mattia, 17/12/2026).
+  const varianti = articolo.opzioni.map((o) => ({ group: o.nome, items: o.valori.map((v) => ({ value: v.id, label: v.nome })) }));
   const salva = useMutation({
     mutationFn: () =>
       nuovoPrezzo(articolo.id, {
@@ -331,7 +332,7 @@ function FinestraPrezzo({
       <Stack>
         {riga ? (
           <Text fw={600}>
-            {riga.valore_id ? `${riga.opzione_nome}: ${riga.valore_nome}` : "Prezzo della voce"}
+            {riga.valore_id ? riga.valore_nome : "Prezzo della voce"}
             {riga.larghezza_fino_mm ? ` · fino a ${riga.larghezza_fino_mm} × ${riga.altezza_fino_mm} mm` : ""}
           </Text>
         ) : (
@@ -415,7 +416,7 @@ function PrezziArticolo({ articolo, amministratore }: { articolo: ArticoloDettag
           {righe.slice(0, MAX_RIGHE_PREZZI).map((p) => (
             <Table.Tr key={p.id}>
               <Table.Td>
-                {p.valore_id ? `${p.opzione_nome}: ${p.valore_nome}` : <Text span fw={600}>Prezzo della voce</Text>}
+                {p.valore_id ? p.valore_nome : <Text span fw={600}>Prezzo della voce</Text>}
                 {p.larghezza_fino_mm ? <Text span c="dimmed"> · fino a {p.larghezza_fino_mm} × {p.altezza_fino_mm} mm</Text> : null}
                 {p.larghezza_da_mm ? <Text span c="dimmed"> · oltre {p.larghezza_da_mm} mm</Text> : null}
               </Table.Td>

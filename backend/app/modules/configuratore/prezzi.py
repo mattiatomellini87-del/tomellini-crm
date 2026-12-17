@@ -137,6 +137,9 @@ def calcola(
         if r.valore_id is None:
             return "Prezzo base"
         s = scelti[r.valore_id]
+        # Articoli del listino Tomellini: solo il nome della variante, senza il gruppo davanti (Mattia, 17/12/2026).
+        if s.opzione_codice.startswith("TOM_"):
+            return s.valore_nome
         return f"{s.opzione_nome}: {s.valore_nome}"
 
     def aggiungi(r: RigaPrezzo, calcolo: str, quantita_riga: Decimal, base_consigliata: Decimal | None = None):

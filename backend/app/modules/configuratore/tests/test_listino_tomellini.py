@@ -34,15 +34,18 @@ def test_caricati_articoli_e_varianti(sessione):
 def test_prezzo_come_nel_programma(sessione):
     # 3 finestre 980 × 1260: minimo 1,5 m² a pezzo dalla voce (le varianti usano il minimo della voce).
     esito = service.anteprima(sessione, _dati(sessione, "SERR 1 ANTA DK TEST"))
-    voci = {v.descrizione.split(":")[0]: v for v in esito.prezzo.voci}
-    assert voci["Profili alluminio"].importo == Decimal("825.00")  # 550 €/m² × 1,5 m²
+    # Solo il nome della variante, senza il gruppo davanti (Mattia, 17/12/2026).
+    voci = {v.descrizione: v for v in esito.prezzo.voci}
+    assert all(":" not in d.split(" ")[0] for d in voci) and not any(d.startswith("Profili alluminio") for d in voci)
+    profilo = next(v for d, v in voci.items() if "C77K" in d)
+    assert profilo.importo == Decimal("825.00")  # 550 €/m² × 1,5 m²
     assert esito.prezzo.superficie_fatturata_mq == Decimal("1.5")
     assert not esito.validazione.bloccante
 
 
 def test_prezzo_consigliato_affiancato(sessione):
     esito = service.anteprima(sessione, _dati(sessione, "SERR 1 ANTA DK TEST"))
-    profilo = next(v for v in esito.prezzo.voci if v.descrizione.startswith("Profili alluminio"))
+    profilo = next(v for v in esito.prezzo.voci if "C77K" in v.descrizione)
     assert profilo.stima and profilo.importo_consigliato == Decimal("1042.50")  # 695 €/m² × 1,5 m² (tornata 2026-12)
     assert esito.prezzo.prezzo_totale_consigliato is not None
     assert esito.prezzo.prezzo_totale_consigliato != esito.prezzo.prezzo_totale
