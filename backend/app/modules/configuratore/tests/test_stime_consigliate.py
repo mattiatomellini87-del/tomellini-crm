@@ -19,7 +19,7 @@ def _anteprima(sessione):
               for o in p.opzioni]
     dati = DatiConfigurazione(prodotto_id=p.id, quantita=3, larghezza_mm=980, altezza_mm=1260, scelte=scelte)
     esito = service.anteprima(sessione, dati)
-    return next(v for v in esito.prezzo.voci if v.descrizione.startswith("Profili alluminio")), esito.prezzo
+    return next(v for v in esito.prezzo.voci if "C77K" in v.descrizione), esito.prezzo
 
 
 def test_nuova_stima_non_tocca_il_prezzo_nostro(sessione):
