@@ -17,6 +17,13 @@ from app.core.service import richiede_ruolo
 from app.modules.configuratore import service
 from app.modules.configuratore.schemas import (
     AnteprimaConfigurazione,
+    ArticoloDettaglio,
+    ArticoloInfo,
+    CopiaArticolo,
+    DatiArticolo,
+    FiltriArticoli,
+    NuovoArticolo,
+    NuovoPrezzo,
     CategoriaInfo,
     ConfigurazionePrezzata,
     DatiConfigurazione,
@@ -81,6 +88,50 @@ def listini(sessione: Sessione, _u: Amministratore):
 @router.get("/materiali", response_model=list[MaterialeInfo])
 def materiali(sessione: Sessione, _u: Amministratore, testo: str | None = None):
     return service.elenca_materiali(sessione, testo)
+
+
+# ---------- Articoli (Allegato R): l'Ufficio vede, solo l'Amministratore modifica ----------
+
+
+@router.get("/articoli", response_model=list[ArticoloInfo])
+def articoli(sessione: Sessione, _u: Ufficio, filtri: Annotated[FiltriArticoli, Query()]):
+    return service.elenca_articoli(sessione, filtri)
+
+
+@router.get("/articoli/{cfg_prd_id}", response_model=ArticoloDettaglio)
+def articolo(cfg_prd_id: uuid.UUID, sessione: Sessione, _u: Ufficio):
+    return _trovato(service.get_articolo(sessione, cfg_prd_id), "Articolo non trovato")
+
+
+@router.post("/articoli", response_model=ArticoloDettaglio, status_code=status.HTTP_201_CREATED)
+def crea_articolo(dati: NuovoArticolo, sessione: Sessione, utente: Amministratore):
+    return _esegui(service.crea_articolo, sessione, dati, utente.id)
+
+
+@router.put("/articoli/{cfg_prd_id}", response_model=ArticoloDettaglio)
+def modifica_articolo(cfg_prd_id: uuid.UUID, dati: DatiArticolo, sessione: Sessione, utente: Amministratore):
+    return _esegui(service.modifica_articolo, sessione, cfg_prd_id, dati, utente.id)
+
+
+@router.post("/articoli/{cfg_prd_id}/duplica", response_model=ArticoloDettaglio, status_code=status.HTTP_201_CREATED)
+def duplica_articolo(cfg_prd_id: uuid.UUID, dati: CopiaArticolo, sessione: Sessione, utente: Amministratore):
+    return _esegui(service.duplica_articolo, sessione, cfg_prd_id, dati, utente.id)
+
+
+@router.post("/articoli/{cfg_prd_id}/archivia", response_model=ArticoloDettaglio)
+def archivia_articolo(cfg_prd_id: uuid.UUID, sessione: Sessione, utente: Amministratore):
+    return _esegui(service.archivia_articolo, sessione, cfg_prd_id, utente.id)
+
+
+@router.post("/articoli/{cfg_prd_id}/ripristina", response_model=ArticoloDettaglio)
+def ripristina_articolo(cfg_prd_id: uuid.UUID, sessione: Sessione, utente: Amministratore):
+    return _esegui(service.ripristina_articolo, sessione, cfg_prd_id, utente.id)
+
+
+@router.post("/articoli/{cfg_prd_id}/prezzi", response_model=ArticoloDettaglio, status_code=status.HTTP_201_CREATED)
+def nuovo_prezzo(cfg_prd_id: uuid.UUID, dati: NuovoPrezzo, sessione: Sessione, utente: Amministratore):
+    """Il prezzo vecchio resta: si aggiunge una riga con la data da cui vale."""
+    return _esegui(service.nuovo_prezzo_articolo, sessione, cfg_prd_id, dati, utente.id)
 
 
 # ---------- Configurazioni ----------

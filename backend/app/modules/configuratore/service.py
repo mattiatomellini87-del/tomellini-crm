@@ -26,6 +26,7 @@ from app.core.service import audit, eventi
 from app.modules.configuratore import disegno, events, prezzi, regole, repository
 from app.modules.configuratore.models import (
     Configurazione,
+    Prezzo,
     Prodotto,
     RigaConfigurazione,
     RigaDistintaConfigurazione,
@@ -34,7 +35,16 @@ from app.modules.configuratore.schemas import (
     APERTURE_CON_LATO,
     APERTURE_FISSE,
     APERTURE_SCORREVOLI,
+    TIPI_CALCOLO_ARTICOLO,
     Anta,
+    ArticoloDettaglio,
+    ArticoloInfo,
+    CopiaArticolo,
+    DatiArticolo,
+    FiltriArticoli,
+    NuovoArticolo,
+    NuovoPrezzo,
+    PrezzoArticolo,
     AnteprimaConfigurazione,
     AperturaAnta,
     CategoriaInfo,
@@ -120,6 +130,9 @@ def _info_prodotto(p: Prodotto) -> ProdottoInfo:
         codice_esterno=p.cfg_prd_codice_esterno,
         peso_anta_max_kg=p.cfg_prd_peso_anta_max_kg,
         documento_id=p.cfg_prd_cor_doc_id,
+        descrizione_interna=p.cfg_prd_descrizione_interna,
+        nascondi_pdf=bool(p.cfg_prd_nascondi_pdf),
+        importo_compreso=bool(p.cfg_prd_importo_compreso),
     )
 
 
@@ -141,7 +154,7 @@ def _maggiorazioni(sessione: Session, cfg_prd_id: uuid.UUID) -> dict[uuid.UUID, 
     if listino is None:
         return {}
     per_valore: dict[uuid.UUID, list[prezzi.RigaPrezzo]] = {}
-    for r in repository.prezzi(sessione, listino.cfg_lis_id, cfg_prd_id):
+    for r in repository.prezzi(sessione, listino.cfg_lis_id, cfg_prd_id, _oggi()):
         if r.cfg_prz_cfg_val_id is not None:
             per_valore.setdefault(r.cfg_prz_cfg_val_id, []).append(
                 prezzi.RigaPrezzo(valore_id=r.cfg_prz_cfg_val_id, tipo=r.cfg_prz_tipo, importo=r.cfg_prz_importo,
@@ -563,7 +576,7 @@ class _Lavoro:
                     importo_consigliato=r.cfg_prz_importo_consigliato,
                     formula_quantita=r.cfg_prz_formula_quantita, minimo_quantita=r.cfg_prz_minimo_quantita,
                 )
-                for r in repository.prezzi(self._sessione, self.listino.cfg_lis_id, self.prodotto.cfg_prd_id)
+                for r in repository.prezzi(self._sessione, self.listino.cfg_lis_id, self.prodotto.cfg_prd_id, self.giorno)
             ]
         return prezzi.calcola(
             righe,
@@ -766,6 +779,8 @@ def _info(sessione: Session, c: Configurazione) -> ConfigurazionePrezzata:
         in_uso_dal=c.cfg_cnf_in_uso_dal,
         creato_il=c.cfg_cnf_creato_il,
         modificato_il=c.cfg_cnf_modificato_il,
+        nascondi_pdf=bool(p.cfg_prd_nascondi_pdf),
+        importo_compreso=bool(p.cfg_prd_importo_compreso),
     )
 
 
@@ -1207,3 +1222,264 @@ def distinta_configurazione(sessione: Session, cfg_cnf_id: uuid.UUID) -> Distint
         prezzo_consigliato=c.cfg_cnf_prezzo_consigliato,
         esito_tecnico=EsitoTecnico(c.cfg_cnf_esito_tecnico),
     )
+
+
+# =====================================================================
+# Sezione Articoli (specifica 03, Allegato R): solo l'Amministratore modifica (controllo nelle API)
+# =====================================================================
+
+
+def _info_articolo(sessione: Session, p: Prodotto, categorie: dict | None = None) -> ArticoloInfo:
+    if categorie is None:
+        categorie = {c.cfg_cat_id: c.cfg_cat_nome for c in repository.categorie_attive(sessione)}
+    return ArticoloInfo(**_info_prodotto(p).model_dump(), stato=p.cfg_prd_stato,
+                        categoria_nome=categorie.get(p.cfg_prd_cfg_cat_id))
+
+
+def elenca_articoli(sessione: Session, filtri: FiltriArticoli) -> list[ArticoloInfo]:
+    categorie = {c.cfg_cat_id: c.cfg_cat_nome for c in repository.categorie_attive(sessione)}
+    stato = filtri.stato.value if filtri.stato else None
+    return [_info_articolo(sessione, p, categorie)
+            for p in repository.cerca_articoli(sessione, filtri.categoria_id, filtri.testo, stato)]
+
+
+def _articolo_o_errore(sessione: Session, cfg_prd_id: uuid.UUID) -> Prodotto:
+    p = repository.prodotto(sessione, cfg_prd_id)
+    if p is None:
+        raise NonTrovato("Articolo non trovato")
+    return p
+
+
+def _listino_articolo(sessione: Session, cfg_prd_id: uuid.UUID):
+    return repository.listino_in_vigore(sessione, cfg_prd_id, _oggi())
+
+
+def get_articolo(sessione: Session, cfg_prd_id: uuid.UUID) -> ArticoloDettaglio | None:
+    p = repository.prodotto(sessione, cfg_prd_id)
+    if p is None:
+        return None
+    opzioni = repository.opzioni_attive(sessione, p.cfg_prd_id)
+    valori = repository.valori_attivi(sessione, [o.cfg_opz_id for o in opzioni])
+    nomi_opzione = {o.cfg_opz_id: o.cfg_opz_nome for o in opzioni}
+    per_valore = {v.cfg_val_id: (nomi_opzione[v.cfg_val_cfg_opz_id], v.cfg_val_nome) for v in valori}
+    listino = _listino_articolo(sessione, p.cfg_prd_id)
+    righe = repository.prezzi(sessione, listino.cfg_lis_id, p.cfg_prd_id, _oggi()) if listino else []
+    righe = [r for r in righe if r.cfg_prz_cfg_val_id is None or r.cfg_prz_cfg_val_id in per_valore]
+    righe.sort(key=lambda r: (r.cfg_prz_cfg_val_id is not None, per_valore.get(r.cfg_prz_cfg_val_id, ("", "")),
+                              r.cfg_prz_larghezza_fino_mm or 0, r.cfg_prz_altezza_fino_mm or 0, r.cfg_prz_larghezza_da_mm or 0))
+    dettaglio_prodotto = get_prodotto(sessione, p.cfg_prd_id)
+    return ArticoloDettaglio(
+        **_info_articolo(sessione, p).model_dump(),
+        listino_id=listino.cfg_lis_id if listino else None,
+        listino_codice=listino.cfg_lis_codice if listino else None,
+        prezzi=[
+            PrezzoArticolo(
+                id=r.cfg_prz_id, listino_id=r.cfg_prz_cfg_lis_id, listino_codice=listino.cfg_lis_codice,
+                valore_id=r.cfg_prz_cfg_val_id,
+                opzione_nome=per_valore.get(r.cfg_prz_cfg_val_id, (None, None))[0],
+                valore_nome=per_valore.get(r.cfg_prz_cfg_val_id, (None, None))[1],
+                tipo=r.cfg_prz_tipo, importo=r.cfg_prz_importo,
+                importo_consigliato=r.cfg_prz_importo_consigliato, fonte_consigliato=r.cfg_prz_fonte_consigliato,
+                minimo_mq=r.cfg_prz_minimo_mq, minimo_ml=r.cfg_prz_minimo_ml, minimo_quantita=r.cfg_prz_minimo_quantita,
+                larghezza_fino_mm=r.cfg_prz_larghezza_fino_mm, altezza_fino_mm=r.cfg_prz_altezza_fino_mm,
+                larghezza_da_mm=r.cfg_prz_larghezza_da_mm, formula_quantita=r.cfg_prz_formula_quantita,
+                valido_dal=r.cfg_prz_valido_dal,
+            )
+            for r in righe
+        ],
+        opzioni=dettaglio_prodotto.opzioni,
+    )
+
+
+def _controlla_dati(sessione: Session, dati: DatiArticolo) -> None:
+    if not any(c.cfg_cat_id == dati.categoria_id for c in repository.categorie_attive(sessione)):
+        raise ErroreConfiguratore("Gruppo non trovato")
+    for minimo, massimo in ((dati.larghezza_min_mm, dati.larghezza_max_mm), (dati.altezza_min_mm, dati.altezza_max_mm)):
+        if minimo is not None and massimo is not None and minimo > massimo:
+            raise ErroreConfiguratore("Il limite minimo di misura supera il massimo")
+
+
+def _scrivi_campi(p: Prodotto, dati: DatiArticolo) -> None:
+    p.cfg_prd_cfg_cat_id = dati.categoria_id
+    p.cfg_prd_nome = dati.nome.strip()
+    p.cfg_prd_descrizione = dati.descrizione
+    p.cfg_prd_descrizione_interna = dati.descrizione_interna
+    p.cfg_prd_unita_misura = dati.unita_misura
+    p.cfg_prd_larghezza_min_mm = dati.larghezza_min_mm
+    p.cfg_prd_larghezza_max_mm = dati.larghezza_max_mm
+    p.cfg_prd_altezza_min_mm = dati.altezza_min_mm
+    p.cfg_prd_altezza_max_mm = dati.altezza_max_mm
+    p.cfg_prd_nascondi_pdf = dati.nascondi_pdf
+    p.cfg_prd_importo_compreso = dati.importo_compreso
+
+
+def _codice_libero(sessione: Session, codice: str) -> str:
+    codice = codice.strip().upper()
+    if repository.prodotto_per_codice(sessione, codice) is not None:
+        raise ErroreConfiguratore(f"Il codice {codice} è già usato da un altro articolo")
+    return codice
+
+
+def _minimi(tipo: str, minimo: Decimal | None) -> dict:
+    return {
+        "cfg_prz_minimo_mq": minimo if tipo == "mq" else None,
+        "cfg_prz_minimo_ml": minimo if tipo == "ml_larghezza" else None,
+    }
+
+
+def crea_articolo(sessione: Session, dati: NuovoArticolo, utente_id: uuid.UUID | None = None) -> ArticoloDettaglio:
+    _controlla_dati(sessione, dati)
+    if dati.tipo_calcolo not in TIPI_CALCOLO_ARTICOLO:
+        raise ErroreConfiguratore(f"Tipo di calcolo non ammesso: {dati.tipo_calcolo}")
+    listino = repository.ultimo_listino_pubblicato(sessione, _oggi())
+    if listino is None:
+        raise ErroreConfiguratore("Nessun listino pubblicato in vigore")
+    codice = _codice_libero(sessione, dati.codice)
+    # Il codice esterno è il codice stesso: così il configuratore lo mostra con gli articoli del listino Tomellini.
+    p = Prodotto(cfg_prd_id=uuid.uuid4(), cfg_prd_codice=codice, cfg_prd_codice_esterno=codice, cfg_prd_stato="attivo",
+                 cfg_prd_creato_da=utente_id, cfg_prd_modificato_da=utente_id)
+    _scrivi_campi(p, dati)
+    sessione.add(p)
+    sessione.flush()
+    prezzo = Prezzo(cfg_prz_id=uuid.uuid4(), cfg_prz_cfg_lis_id=listino.cfg_lis_id, cfg_prz_cfg_prd_id=p.cfg_prd_id,
+                    cfg_prz_tipo=dati.tipo_calcolo, cfg_prz_importo=dati.importo, cfg_prz_valido_dal=_oggi(),
+                    cfg_prz_creato_da=utente_id, cfg_prz_modificato_da=utente_id, **_minimi(dati.tipo_calcolo, dati.minimo))
+    sessione.add(prezzo)
+    sessione.flush()
+    _audit(sessione, "prodotti", p.cfg_prd_id, AzioneAudit.CREA, None, _riga(p), utente_id)
+    _audit(sessione, "prezzi", prezzo.cfg_prz_id, AzioneAudit.CREA, None, _riga(prezzo), utente_id)
+    return get_articolo(sessione, p.cfg_prd_id)
+
+
+def modifica_articolo(sessione: Session, cfg_prd_id: uuid.UUID, dati: DatiArticolo,
+                      utente_id: uuid.UUID | None = None) -> ArticoloDettaglio:
+    p = _articolo_o_errore(sessione, cfg_prd_id)
+    _controlla_dati(sessione, dati)
+    prima = _riga(p)
+    _scrivi_campi(p, dati)
+    p.cfg_prd_modificato_da = utente_id
+    sessione.flush()
+    _audit(sessione, "prodotti", p.cfg_prd_id, AzioneAudit.MODIFICA, prima, _riga(p), utente_id)
+    return get_articolo(sessione, p.cfg_prd_id)
+
+
+def _cambia_stato(sessione: Session, cfg_prd_id: uuid.UUID, stato: str, utente_id,
+                  azione: AzioneAudit = AzioneAudit.MODIFICA) -> ArticoloDettaglio:
+    p = _articolo_o_errore(sessione, cfg_prd_id)
+    prima = _riga(p)
+    p.cfg_prd_stato = stato
+    p.cfg_prd_modificato_da = utente_id
+    sessione.flush()
+    _audit(sessione, "prodotti", p.cfg_prd_id, azione, prima, _riga(p), utente_id)
+    return get_articolo(sessione, p.cfg_prd_id)
+
+
+def archivia_articolo(sessione: Session, cfg_prd_id: uuid.UUID, utente_id: uuid.UUID | None = None) -> ArticoloDettaglio:
+    """Cancellazione logica: l'articolo non compare più nel configuratore, le configurazioni fatte restano."""
+    return _cambia_stato(sessione, cfg_prd_id, "archiviato", utente_id, AzioneAudit.ARCHIVIA)
+
+
+def ripristina_articolo(sessione: Session, cfg_prd_id: uuid.UUID, utente_id: uuid.UUID | None = None) -> ArticoloDettaglio:
+    return _cambia_stato(sessione, cfg_prd_id, "attivo", utente_id)
+
+
+def _copia_riga(oggetto, **cambi):
+    """Nuovo oggetto della stessa tabella con le stesse colonne, tranne le standard e quelle in `cambi`."""
+    valori = {
+        c.key: getattr(oggetto, c.key) for c in oggetto.__table__.columns
+        if not c.key.endswith(("_creato_il", "_modificato_il"))
+    }
+    valori.update(cambi)
+    return type(oggetto)(**valori)
+
+
+def duplica_articolo(sessione: Session, cfg_prd_id: uuid.UUID, dati: CopiaArticolo,
+                     utente_id: uuid.UUID | None = None) -> ArticoloDettaglio:
+    """Copia campi, gruppi di varianti con le varianti, regole e prezzi in vigore oggi, con un codice nuovo."""
+    originale = _articolo_o_errore(sessione, cfg_prd_id)
+    codice = _codice_libero(sessione, dati.codice)
+    nuovo_id = uuid.uuid4()
+
+    def chi(prefisso: str) -> dict:
+        return {f"{prefisso}_creato_da": utente_id, f"{prefisso}_modificato_da": utente_id}
+
+    copia = _copia_riga(originale, cfg_prd_id=nuovo_id, cfg_prd_codice=codice, cfg_prd_codice_esterno=codice,
+                        cfg_prd_nome=(dati.nome or f"{originale.cfg_prd_nome} (copia)").strip(),
+                        cfg_prd_stato="attivo", **chi("cfg_prd"))
+    sessione.add(copia)
+    sessione.flush()
+    opzioni = repository.tutte_le_opzioni(sessione, originale.cfg_prd_id)
+    nuove_opzioni = {o.cfg_opz_id: uuid.uuid4() for o in opzioni}
+    valori = repository.tutti_i_valori(sessione, list(nuove_opzioni))
+    nuovi_valori = {v.cfg_val_id: uuid.uuid4() for v in valori}
+    for o in opzioni:
+        sessione.add(_copia_riga(o, cfg_opz_id=nuove_opzioni[o.cfg_opz_id], cfg_opz_cfg_prd_id=nuovo_id,
+                                 cfg_opz_predefinito_cfg_val_id=nuovi_valori.get(o.cfg_opz_predefinito_cfg_val_id),
+                                 **chi("cfg_opz")))
+    sessione.flush()
+    for v in valori:
+        sessione.add(_copia_riga(v, cfg_val_id=nuovi_valori[v.cfg_val_id],
+                                 cfg_val_cfg_opz_id=nuove_opzioni[v.cfg_val_cfg_opz_id], **chi("cfg_val")))
+    for r in repository.tutte_le_regole(sessione, originale.cfg_prd_id):
+        # Le regole usano i codici di opzioni e valori, che nella copia restano uguali.
+        sessione.add(_copia_riga(r, cfg_reg_id=uuid.uuid4(), cfg_reg_cfg_prd_id=nuovo_id, **chi("cfg_reg")))
+    sessione.flush()
+    listino = _listino_articolo(sessione, originale.cfg_prd_id)
+    if listino is not None:
+        oggi = _oggi()
+        for r in repository.prezzi(sessione, listino.cfg_lis_id, originale.cfg_prd_id, oggi):
+            sessione.add(_copia_riga(r, cfg_prz_id=uuid.uuid4(), cfg_prz_cfg_prd_id=nuovo_id,
+                                     cfg_prz_cfg_val_id=nuovi_valori.get(r.cfg_prz_cfg_val_id) if r.cfg_prz_cfg_val_id else None,
+                                     cfg_prz_valido_dal=None, **chi("cfg_prz")))
+    sessione.flush()
+    _audit(sessione, "prodotti", nuovo_id, AzioneAudit.CREA, None,
+           {**_riga(copia), "copia_di": str(originale.cfg_prd_id)}, utente_id)
+    return get_articolo(sessione, nuovo_id)
+
+
+def nuovo_prezzo_articolo(sessione: Session, cfg_prd_id: uuid.UUID, dati: NuovoPrezzo,
+                          utente_id: uuid.UUID | None = None) -> ArticoloDettaglio:
+    """Aggiunge una riga di prezzo con la data da cui vale: il prezzo vecchio resta (Allegato R, R.4)."""
+    p = _articolo_o_errore(sessione, cfg_prd_id)
+    oggi = _oggi()
+    valido_dal = dati.valido_dal or oggi
+    if valido_dal < oggi:
+        raise ErroreConfiguratore("Un prezzo nuovo non può valere da una data passata")
+    listino = _listino_articolo(sessione, p.cfg_prd_id) or repository.ultimo_listino_pubblicato(sessione, oggi)
+    if listino is None:
+        raise ErroreConfiguratore("Nessun listino pubblicato in vigore")
+    if dati.valore_id is not None:
+        opzioni = {o.cfg_opz_id for o in repository.opzioni_attive(sessione, p.cfg_prd_id)}
+        if not any(v.cfg_val_id == dati.valore_id for v in repository.valori_attivi(sessione, list(opzioni))):
+            raise ErroreConfiguratore("La variante non appartiene a questo articolo")
+    chiave = (dati.valore_id, dati.larghezza_fino_mm, dati.altezza_fino_mm, dati.larghezza_da_mm)
+    attuale = next((r for r in repository.prezzi(sessione, listino.cfg_lis_id, p.cfg_prd_id, oggi)
+                    if repository.chiave_prezzo(r) == chiave), None)
+    ammessi = set(TIPI_CALCOLO_ARTICOLO)
+    if attuale is not None:
+        # Tabelle, formule, perimetro e maggiorazioni: si cambia solo l'importo.
+        ammessi = ammessi | {attuale.cfg_prz_tipo} if attuale.cfg_prz_tipo in TIPI_CALCOLO_ARTICOLO else {attuale.cfg_prz_tipo}
+    if dati.tipo not in ammessi:
+        raise ErroreConfiguratore(f"Tipo di calcolo non ammesso per questa riga: {dati.tipo}")
+    riga = Prezzo(
+        cfg_prz_id=uuid.uuid4(), cfg_prz_cfg_lis_id=listino.cfg_lis_id, cfg_prz_cfg_prd_id=p.cfg_prd_id,
+        cfg_prz_cfg_val_id=dati.valore_id, cfg_prz_tipo=dati.tipo, cfg_prz_importo=dati.importo,
+        cfg_prz_larghezza_fino_mm=dati.larghezza_fino_mm, cfg_prz_altezza_fino_mm=dati.altezza_fino_mm,
+        cfg_prz_larghezza_da_mm=dati.larghezza_da_mm,
+        cfg_prz_importo_consigliato=dati.importo_consigliato, cfg_prz_fonte_consigliato=dati.fonte_consigliato,
+        cfg_prz_valido_dal=valido_dal, cfg_prz_creato_da=utente_id, cfg_prz_modificato_da=utente_id,
+        **_minimi(dati.tipo, dati.minimo),
+    )
+    if attuale is not None and dati.tipo == attuale.cfg_prz_tipo:
+        # Stesso tipo: restano formula e minimi della riga, salvo un minimo nuovo.
+        riga.cfg_prz_formula_quantita = attuale.cfg_prz_formula_quantita
+        riga.cfg_prz_minimo_quantita = dati.minimo if dati.tipo == "formula" and dati.minimo is not None \
+            else attuale.cfg_prz_minimo_quantita
+        if dati.minimo is None:
+            riga.cfg_prz_minimo_mq = attuale.cfg_prz_minimo_mq
+            riga.cfg_prz_minimo_ml = attuale.cfg_prz_minimo_ml
+    sessione.add(riga)
+    sessione.flush()
+    _audit(sessione, "prezzi", riga.cfg_prz_id, AzioneAudit.CREA,
+           _riga(attuale) if attuale is not None else None, _riga(riga), utente_id)
+    return get_articolo(sessione, p.cfg_prd_id)

@@ -143,6 +143,10 @@ class ProdottoInfo(BaseModel):
     documento_id: uuid.UUID | None
     tipi: list[str] = []  # tipi di serramento: FINESTRA, PORTAFINESTRA, PORTA, FISSO (Allegato J)
     codice_esterno: str | None = None  # codice nel programma preventivi Tomellini (Allegato P)
+    # Sezione Articoli (Allegato R): descrizione per l'ufficio e bandierine proposte alla riga del preventivo.
+    descrizione_interna: str | None = None
+    nascondi_pdf: bool = False
+    importo_compreso: bool = False
 
 
 class ProdottoDettaglio(ProdottoInfo):
@@ -311,6 +315,9 @@ class ConfigurazionePrezzata(BaseModel):
     in_uso_dal: datetime | None
     creato_il: datetime
     modificato_il: datetime
+    # Allegato R: valori proposti per la riga del preventivo, dall'articolo.
+    nascondi_pdf: bool = False
+    importo_compreso: bool = False
 
 
 class DistintaConfigurazione(BaseModel):
@@ -349,3 +356,101 @@ class FiltriConfigurazioni(BaseModel):
 
 class Validazione(BaseModel):
     nota: str = Field(min_length=1)
+
+
+# ---------- Sezione Articoli (Allegato R) ----------
+
+TIPI_CALCOLO_ARTICOLO = ("pezzo", "mq", "ml_larghezza", "corpo", "ore")
+UNITA_ARTICOLO = ("pz", "mq", "ml", "mm", "corpo", "ore")
+
+
+class StatoArticolo(StrEnum):
+    ATTIVO = "attivo"
+    ARCHIVIATO = "archiviato"
+
+
+class FiltriArticoli(BaseModel):
+    categoria_id: uuid.UUID | None = None
+    testo: str | None = None
+    stato: StatoArticolo | None = StatoArticolo.ATTIVO
+
+
+class ArticoloInfo(ProdottoInfo):
+    stato: str
+    categoria_nome: str | None = None
+
+
+class PrezzoArticolo(BaseModel):
+    """Una riga di prezzo in vigore oggi, della voce (valore_id vuoto) o di una variante."""
+
+    id: uuid.UUID
+    listino_id: uuid.UUID
+    listino_codice: str
+    valore_id: uuid.UUID | None
+    opzione_nome: str | None = None
+    valore_nome: str | None = None
+    tipo: str
+    importo: Decimal
+    importo_consigliato: Decimal | None
+    fonte_consigliato: str | None
+    minimo_mq: Decimal | None
+    minimo_ml: Decimal | None
+    minimo_quantita: Decimal | None
+    larghezza_fino_mm: int | None
+    altezza_fino_mm: int | None
+    larghezza_da_mm: int | None
+    formula_quantita: str | None
+    valido_dal: date | None
+
+
+class ArticoloDettaglio(ArticoloInfo):
+    listino_id: uuid.UUID | None
+    listino_codice: str | None
+    prezzi: list[PrezzoArticolo]
+    opzioni: list[OpzioneInfo]
+
+
+class DatiArticolo(BaseModel):
+    """Campi che l'Amministratore scrive nella scheda articolo. Il codice si sceglie solo alla creazione."""
+
+    categoria_id: uuid.UUID
+    nome: str = Field(min_length=1)
+    descrizione: str | None = None
+    descrizione_interna: str | None = None
+    unita_misura: str = "pz"
+    larghezza_min_mm: int | None = Field(default=None, ge=0)
+    larghezza_max_mm: int | None = Field(default=None, ge=0)
+    altezza_min_mm: int | None = Field(default=None, ge=0)
+    altezza_max_mm: int | None = Field(default=None, ge=0)
+    nascondi_pdf: bool = False
+    importo_compreso: bool = False
+
+
+class NuovoArticolo(DatiArticolo):
+    codice: str = Field(min_length=1)
+    tipo_calcolo: str = "pezzo"
+    importo: Decimal = Field(default=Decimal(0), ge=0)
+    minimo: Decimal | None = Field(default=None, ge=0)
+
+
+class CopiaArticolo(BaseModel):
+    codice: str = Field(min_length=1)
+    nome: str | None = None
+
+
+class NuovoPrezzo(BaseModel):
+    """Prezzo nuovo per la voce (valore_id vuoto) o per una variante: si aggiunge una riga, non si sovrascrive.
+
+    Per le righe a tabella o con rinforzo si indicano le misure della riga da cambiare.
+    """
+
+    valore_id: uuid.UUID | None = None
+    tipo: str
+    importo: Decimal = Field(ge=0)
+    minimo: Decimal | None = Field(default=None, ge=0)
+    importo_consigliato: Decimal | None = Field(default=None, ge=0)
+    fonte_consigliato: str | None = None
+    valido_dal: date | None = None
+    larghezza_fino_mm: int | None = None
+    altezza_fino_mm: int | None = None
+    larghezza_da_mm: int | None = None

@@ -1,7 +1,7 @@
 """Accesso al database del modulo Configuratore (PRIVATO: gli altri moduli non importano questo file)."""
 
 import uuid
-from datetime import date
+from datetime import UTC, date, datetime
 
 from sqlalchemy import delete, func, or_, select
 from sqlalchemy.orm import Session
@@ -80,9 +80,80 @@ def listino_in_vigore(sessione: Session, prodotto_id: uuid.UUID, giorno: date) -
     return sessione.scalars(q).first()
 
 
-def prezzi(sessione: Session, listino_id: uuid.UUID, prodotto_id: uuid.UUID) -> list[Prezzo]:
+def chiave_prezzo(r: Prezzo) -> tuple:
+    """Cosa identifica un prezzo: la voce o la variante e, per le tabelle e i rinforzi, le misure."""
+    return (r.cfg_prz_cfg_val_id, r.cfg_prz_larghezza_fino_mm, r.cfg_prz_altezza_fino_mm, r.cfg_prz_larghezza_da_mm)
+
+
+def prezzi(sessione: Session, listino_id: uuid.UUID, prodotto_id: uuid.UUID, giorno: date | None = None) -> list[Prezzo]:
+    """Righe di prezzo in vigore nel giorno (Allegato R): per ogni chiave vale la riga più recente.
+
+    Una riga senza data vale da inizio listino; a parità di data vince l'ultima inserita.
+    """
     q = select(Prezzo).where(Prezzo.cfg_prz_cfg_lis_id == listino_id, Prezzo.cfg_prz_cfg_prd_id == prodotto_id)
-    return list(sessione.scalars(q))
+    righe = list(sessione.scalars(q))
+    if not any(r.cfg_prz_valido_dal is not None for r in righe):
+        return righe
+    scelte: dict[tuple, Prezzo] = {}
+    for r in righe:
+        if giorno is not None and r.cfg_prz_valido_dal is not None and r.cfg_prz_valido_dal > giorno:
+            continue
+        k = chiave_prezzo(r)
+        if k not in scelte or _ordine_prezzo(r) >= _ordine_prezzo(scelte[k]):
+            scelte[k] = r
+    return list(scelte.values())
+
+
+def _ordine_prezzo(r: Prezzo) -> tuple:
+    return (r.cfg_prz_valido_dal or date.min, r.cfg_prz_creato_il or datetime.min.replace(tzinfo=UTC))
+
+
+def ultimo_listino_pubblicato(sessione: Session, giorno: date) -> Listino | None:
+    q = (
+        select(Listino)
+        .where(
+            Listino.cfg_lis_stato == "pubblicato",
+            Listino.cfg_lis_valido_dal <= giorno,
+            or_(Listino.cfg_lis_valido_al.is_(None), Listino.cfg_lis_valido_al >= giorno),
+        )
+        .order_by(Listino.cfg_lis_valido_dal.desc(), Listino.cfg_lis_codice.desc())
+    )
+    return sessione.scalars(q).first()
+
+
+def tutti_i_prezzi(sessione: Session, prodotto_id: uuid.UUID) -> list[Prezzo]:
+    return list(sessione.scalars(select(Prezzo).where(Prezzo.cfg_prz_cfg_prd_id == prodotto_id)))
+
+
+def cerca_articoli(sessione: Session, categoria_id: uuid.UUID | None, testo: str | None, stato: str | None) -> list[Prodotto]:
+    q = select(Prodotto)
+    if categoria_id:
+        q = q.where(Prodotto.cfg_prd_cfg_cat_id == categoria_id)
+    if stato:
+        q = q.where(Prodotto.cfg_prd_stato == stato)
+    if testo:
+        like = f"%{testo}%"
+        q = q.where(or_(Prodotto.cfg_prd_codice.ilike(like), Prodotto.cfg_prd_nome.ilike(like),
+                        Prodotto.cfg_prd_descrizione.ilike(like), Prodotto.cfg_prd_codice_esterno.ilike(like)))
+    return list(sessione.scalars(q.order_by(Prodotto.cfg_prd_nome)))
+
+
+def prodotto_per_codice(sessione: Session, codice: str) -> Prodotto | None:
+    return sessione.scalars(select(Prodotto).where(Prodotto.cfg_prd_codice == codice)).first()
+
+
+def tutte_le_opzioni(sessione: Session, prodotto_id: uuid.UUID) -> list[Opzione]:
+    return list(sessione.scalars(select(Opzione).where(Opzione.cfg_opz_cfg_prd_id == prodotto_id)))
+
+
+def tutti_i_valori(sessione: Session, opzioni_id: list[uuid.UUID]) -> list[Valore]:
+    if not opzioni_id:
+        return []
+    return list(sessione.scalars(select(Valore).where(Valore.cfg_val_cfg_opz_id.in_(opzioni_id))))
+
+
+def tutte_le_regole(sessione: Session, prodotto_id: uuid.UUID) -> list[Regola]:
+    return list(sessione.scalars(select(Regola).where(Regola.cfg_reg_cfg_prd_id == prodotto_id)))
 
 
 def materiali(sessione: Session, testo: str | None) -> list[Materiale]:
