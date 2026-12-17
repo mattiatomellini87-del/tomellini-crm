@@ -883,7 +883,9 @@ def voci_configurazione(sessione: Session, cfg_cnf_id: uuid.UUID) -> list[DatiRi
         raise ErrorePreventivi(f"La configurazione {cfg.codice} non ha un prezzo di listino")
     prodotto = configuratore.get_prodotto(sessione, cfg.prodotto_id)
     ordine = [o.codice for o in prodotto.opzioni] if prodotto else None
-    return stime.voci_prodotto(cfg, descrizioni.essenziale(cfg.model_dump(mode="json")) or cfg.descrizione, ordine)
+    righe = stime.voci_prodotto(cfg, descrizioni.essenziale(cfg.model_dump(mode="json")) or cfg.descrizione, ordine)
+    # Articolo da non stampare (spec 03 R.5, 17/12/2026): valore proposto per tutte le sue righe, modificabile.
+    return [r.model_copy(update={"nascondi_pdf": cfg.nascondi_pdf}) for r in righe]
 
 
 def _chiave_costi(tipo, configurazione_id, voce, codice, descrizione) -> tuple:

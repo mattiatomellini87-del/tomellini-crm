@@ -168,3 +168,10 @@ def test_compreso_non_valido(sessione, preventivo):
     ):
         with pytest.raises(ErrorePreventivi):
             service.imposta_righe(sessione, v_id, righe)
+
+
+def test_articolo_da_nascondere_proposto_nelle_righe(sessione, cfg, monkeypatch):  # noqa: F811
+    assert not any(r.nascondi_pdf for r in service.voci_configurazione(sessione, cfg.id))
+    vera = service.leggi_configurazione
+    monkeypatch.setattr(service, "leggi_configurazione", lambda s, i: vera(s, i).model_copy(update={"nascondi_pdf": True}))
+    assert all(r.nascondi_pdf for r in service.voci_configurazione(sessione, cfg.id))

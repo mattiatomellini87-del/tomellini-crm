@@ -70,6 +70,8 @@ export interface Configurazione {
   esito_tecnico: "da_controllare" | "ok" | "richiede_revisione" | "fuori_standard" | "validata_ufficio";
   stato: "bozza" | "in_uso" | "sostituita" | "archiviata";
   modificato_il: string;
+  nascondi_pdf?: boolean; // articolo (spec 03 R.5)
+  importo_compreso?: boolean;
 }
 
 export interface Invio {
