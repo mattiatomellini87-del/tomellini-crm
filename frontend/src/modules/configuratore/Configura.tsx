@@ -1069,7 +1069,8 @@ export function Configura() {
         obbligatoria={o.obbligatoria}
         aiuto={o.aiuto}
         rientrata={rientrata}
-        maggiorazione={maggiorazioneDi(o, scelte)}
+        // Nel listino Tomellini la variante ha il suo prezzo, non un sovrapprezzo: niente "+" (Allegato P.9).
+        maggiorazione={maggiorazioneDi(o, scelte)?.replace(/(^|· )\+/g, "$1")}
         onRimuovi={!rientrata && !o.obbligatoria && !disabilitato ? () => togli(o) : undefined}
       >
         <SceltaVariante opzione={o} scelte={scelte} testi={testi} setScelte={scegli} setTesti={setTesti} disabilitato={disabilitato} apri={daAprire === o.codice} chiudiDopoScelta={o.codice === "TOM_TAPPARELLE"} />
@@ -1435,7 +1436,7 @@ export function Configura() {
                         <Table.Th w="28%">Variante</Table.Th>
                         <Table.Th>Scelta</Table.Th>
                         <Table.Th ta="right" w="22%">
-                          Maggiorazione
+                          {prodotto.codice_esterno ? "Prezzo" : "Maggiorazione"}
                         </Table.Th>
                       </Table.Tr>
                     </Table.Thead>
