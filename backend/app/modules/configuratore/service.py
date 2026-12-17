@@ -32,6 +32,9 @@ from app.modules.configuratore.models import (
     RigaDistintaConfigurazione,
 )
 from app.modules.configuratore.schemas import (
+    APERTURE_CON_LATO,
+    APERTURE_FISSE,
+    APERTURE_SCORREVOLI,
     TIPI_CALCOLO_ARTICOLO,
     Anta,
     ArticoloDettaglio,
@@ -229,7 +232,21 @@ NOMI_APERTURE = {
     AperturaAnta.BATTENTE: "battente",
     AperturaAnta.RIBALTA: "a ribalta",
     AperturaAnta.ANTA_RIBALTA: "anta-ribalta",
+    AperturaAnta.FISSA_TELAIO: "fissa nel telaio",
+    AperturaAnta.BATTENTE_ESTERNA: "a spingere",
+    AperturaAnta.RIBALTA_MANIGLIA_BASSO: "a ribalta con maniglia in basso",
+    AperturaAnta.RIBALTA_MANIGLIA_DESTRA: "a ribalta con maniglia a destra",
+    AperturaAnta.RIBALTA_MANIGLIA_SINISTRA: "a ribalta con maniglia a sinistra",
+    AperturaAnta.SCORREVOLE: "scorrevole",
+    AperturaAnta.ALZANTE_SCORREVOLE: "alzante scorrevole",
+    AperturaAnta.TRASLANTE: "traslante",
+    AperturaAnta.BILICO_ORIZZONTALE: "a bilico orizzontale",
+    AperturaAnta.BILICO_VERTICALE: "a bilico verticale",
 }
+APERTURE_VASISTAS = frozenset({
+    AperturaAnta.RIBALTA, AperturaAnta.RIBALTA_MANIGLIA_BASSO, AperturaAnta.RIBALTA_MANIGLIA_DESTRA,
+    AperturaAnta.RIBALTA_MANIGLIA_SINISTRA,
+})
 SOPRALUCE_DISEGNO = {"SOPRALUCE_FISSO": "sopra_fisso", "SOPRALUCE_VASISTAS": "sopra_vasistas", "SOTTOLUCE_FISSO": "sotto_fisso"}
 
 
@@ -261,17 +278,29 @@ def _ante_risolte(dati: DatiConfigurazione) -> tuple[list[Anta], list[regole.Pro
             passo=PassoPercorso.MISURE,
         ))
     ante = []
+    altezza_ante = dati.altezza_mm - (dati.altezza_sopraluce_mm or 0)
     for i, (a, larghezza) in enumerate(zip(dati.ante, larghezze, strict=True), start=1):
         lato = a.lato
-        if a.apertura in (AperturaAnta.BATTENTE, AperturaAnta.ANTA_RIBALTA):
+        if a.apertura in APERTURE_CON_LATO:
             if lato is None:
+                cosa = "il verso di scorrimento" if a.apertura in APERTURE_SCORREVOLI else "il lato delle cerniere"
                 problemi.append(regole.Problema(
-                    gravita=Gravita.BLOCCA, messaggio=f"Anta {i}: indica il lato delle cerniere",
-                    passo=PassoPercorso.APERTURA,
+                    gravita=Gravita.BLOCCA, messaggio=f"Anta {i}: indica {cosa}", passo=PassoPercorso.APERTURA,
                 ))
         else:
             lato = None
-        ante.append(Anta(larghezza_mm=larghezza, apertura=a.apertura, lato=lato))
+        # Traversi e inglesine si disegnano soltanto (Allegato Q): un traverso fuori dall'anta non si accetta.
+        traversi = sorted(a.traversi_mm)
+        if any(t <= 0 or t >= altezza_ante for t in traversi):
+            problemi.append(regole.Problema(
+                gravita=Gravita.BLOCCA, passo=PassoPercorso.MISURE,
+                messaggio=f"Anta {i}: il traverso deve stare dentro l'anta (tra 0 e {altezza_ante:,} mm)".replace(",", "."),
+            ))
+        antipanico = a.antipanico and a.apertura in (AperturaAnta.BATTENTE, AperturaAnta.BATTENTE_ESTERNA)
+        ante.append(Anta(
+            larghezza_mm=larghezza, apertura=a.apertura, lato=lato, traversi_mm=traversi,
+            inglesine_righe=a.inglesine_righe, inglesine_colonne=a.inglesine_colonne, antipanico=antipanico,
+        ))
     return ante, problemi
 
 
@@ -301,7 +330,7 @@ VALORI_SOLO_APRIBILI = {"ACCESSORI": frozenset({"RC2"})}  # ferramenta antieffra
 def _tutto_fisso(ante: list[Anta], scelte: list[Scelta]) -> bool:
     """Vero se la finestra non ha ante apribili (tutte fisse o tipologia FISSO)."""
     if ante:
-        return all(a.apertura.value == "fissa" for a in ante)
+        return all(a.apertura in APERTURE_FISSE for a in ante)
     tipologia = next((s.valori for s in scelte if s.opzione == "TIPOLOGIA"), [])
     return list(tipologia) == ["FISSO"]
 
@@ -310,7 +339,14 @@ def _scelte_dalle_ante(scelte: list[Scelta], ante: list[Anta]) -> list[Scelta]:
     """TIPOLOGIA e APERTURA si ricavano dalle ante, così regole e listino restano quelli di prima."""
     if not ante:
         return scelte
-    aperture = [a.apertura for a in ante]
+    # Le aperture dell'Allegato Q valgono come quelle di prima per regole e listino dei prodotti CRM.
+    aperture = [
+        AperturaAnta.FISSA if a.apertura in APERTURE_FISSE
+        else AperturaAnta.RIBALTA if a.apertura in APERTURE_VASISTAS
+        else a.apertura if a.apertura == AperturaAnta.ANTA_RIBALTA
+        else AperturaAnta.BATTENTE
+        for a in ante
+    ]
     if all(x == AperturaAnta.FISSA for x in aperture):
         tipologia, apertura = "FISSO", "NESSUNA"
     elif len(ante) == 1 and aperture[0] == AperturaAnta.RIBALTA:
@@ -437,9 +473,53 @@ class _Lavoro:
                 ))
         return problemi
 
+    def _peso_ante_listino(self) -> list[regole.Problema]:
+        """Avviso sul peso di ogni anta per gli articoli del listino Tomellini (Allegato Q, Q.2)."""
+        p, d = self.prodotto, self.dati
+        if not p.cfg_prd_codice_esterno or not self.ante:
+            return []
+        materiale = regole.materiale_listino(set(self.catalogo))
+        if materiale is None:
+            return []
+        scelti = set()
+        for codice, scelta in self.scelte.items():
+            if self.catalogo[codice].tipo in (TipoOpzione.NUMERO, TipoOpzione.TESTO):
+                continue
+            scelti |= scelta if isinstance(scelta, set) else {scelta}
+        vetro_mm = max((regole.spessore_vetro_mm(v) for v in self.scelte_vetro()), default=0)
+        if not vetro_mm:
+            return []
+        nome = (p.cfg_prd_nome or "").lower()
+        porta = ("porta" in nome and "finestra" not in nome) or "ingresso" in nome
+        altezza = d.altezza_mm - (d.altezza_sopraluce_mm or 0)
+        problemi = []
+        for i, a in enumerate(self.ante, start=1):
+            if a.apertura in APERTURE_FISSE:
+                continue
+            tipo = "scorrevole" if a.apertura in APERTURE_SCORREVOLI else "porta" if porta else "battente"
+            limite = regole.limite_peso_anta(materiale, tipo, scelti)
+            peso = regole.peso_anta_stimato(a.larghezza_mm, altezza, vetro_mm, materiale)
+            if limite and peso > limite:
+                problemi.append(regole.Problema(
+                    gravita=Gravita.AVVISO, passo=PassoPercorso.MISURE,
+                    messaggio=f"Anta {i}: peso stimato {peso} kg, oltre il limite di {limite} kg del profilo "
+                              "(stima, da verificare con il fornitore)",
+                ))
+        return problemi
+
+    def scelte_vetro(self) -> list[str]:
+        """Nomi dei vetri scelti negli articoli del listino Tomellini."""
+        scelta = self.scelte.get("TOM_VETRI")
+        opzione = self.catalogo.get("TOM_VETRI")
+        if scelta is None or opzione is None:
+            return []
+        codici = sorted(scelta) if isinstance(scelta, set) else [scelta]
+        return [opzione.nomi_valori.get(c, c) for c in codici]
+
     def validazione(self) -> EsitoValidazione:
         problemi = list(self.problemi_scelte)
         problemi += self._limiti_prodotto()
+        problemi += self._peso_ante_listino()
         if not any(p.gravita == Gravita.BLOCCA for p in self.problemi_scelte):
             problemi += regole.applica_regole(self.regole, self.contesto)
         # Il limite di altezza del prodotto e una regola sulla stessa misura danno lo stesso avviso: uno basta.
@@ -551,7 +631,12 @@ class _Lavoro:
         if self.ante:
             ante = "Ante (vista interna, da sinistra): " + " · ".join(
                 f"{i}) {a.larghezza_mm:,} mm {NOMI_APERTURE[a.apertura]}".replace(",", ".")
-                + (f", cerniere a {a.lato.value}" if a.lato else "")
+                + ((f", si apre verso {a.lato.value}" if a.apertura in APERTURE_SCORREVOLI
+                    else f", cerniere a {a.lato.value}") if a.lato else "")
+                + (", maniglione antipanico" if a.antipanico else "")
+                + (f", {len(a.traversi_mm)} travers{'o' if len(a.traversi_mm) == 1 else 'i'}" if a.traversi_mm else "")
+                + (f", inglesine {max(a.inglesine_righe, 1)}×{max(a.inglesine_colonne, 1)}"
+                   if a.inglesine_righe or a.inglesine_colonne else "")
                 for i, a in enumerate(self.ante, start=1)
             )
         testo = p.cfg_prd_descrizione or p.cfg_prd_nome
@@ -582,7 +667,13 @@ def _disegna(
     colore_esterno=None, colore_cassonetto=None,
 ):
     if ante:
-        elenco = [disegno.AntaDisegno(a.larghezza_mm, a.apertura.value, a.lato.value if a.lato else None) for a in ante]
+        elenco = [
+            disegno.AntaDisegno(
+                a.larghezza_mm, a.apertura.value, a.lato.value if a.lato else None, a.traversi_mm,
+                a.inglesine_righe, a.inglesine_colonne, a.antipanico,
+            )
+            for a in ante
+        ]
     else:
         # Configurazioni senza ante (salvate prima della revisione 1): ante uguali dalla tipologia.
         n = regole.numero_ante(scelte.get("TIPOLOGIA"))

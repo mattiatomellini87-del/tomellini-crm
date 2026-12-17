@@ -81,6 +81,8 @@ class RigaPdf:
     disegno_svg: str | None = None  # finestra del Configuratore (vista interna), solo per i prodotti
     configurazione_id: str | None = None  # serramento e sue voci: stessa posizione
     voce: str | None = None  # SERRAMENTO, POSA, ... (opzione del Configuratore)
+    nascosta: bool = False  # non si stampa; il suo importo conta nel totale della posizione (17/12/2026)
+    compresa: bool = False  # importo compreso in un'altra riga: si stampa senza prezzo, "compreso"
 
 
 @dataclass
@@ -221,11 +223,11 @@ def _posizioni(righe: list[RigaPdf]) -> list[tuple[str, list[RigaPdf]]]:
 def _tabella_posizione(numero: int, righe: list[RigaPdf], stili: dict) -> Table:
     descrizione, cella, intestazione = stili["descrizione"], stili["cella"], stili["intestazione"]
     dati = [[Paragraph(t, intestazione) for t in INTESTAZIONE_TABELLA]]
-    for i, r in enumerate(righe):
+    for i, r in enumerate([r for r in righe if not r.nascosta]):
         disegno = _disegno(r.disegno_svg) if i == 0 else None
         a_pezzi = (r.unita_misura or "").strip().lower() in UNITA_A_PEZZI
-        prezzo = _euro(r.prezzo_unitario)
-        if r.sconto_percentuale:
+        prezzo = "compreso" if r.compresa else _euro(r.prezzo_unitario)
+        if r.sconto_percentuale and not r.compresa:
             prezzo += f"<br/>sconto {_numero(r.sconto_percentuale)}%"
         dati.append([
             Paragraph(f"<b>{numero}</b>", cella) if i == 0 else "",
@@ -235,11 +237,12 @@ def _tabella_posizione(numero: int, righe: list[RigaPdf], stili: dict) -> Table:
             Paragraph(_numero(r.quantita), cella),
             Paragraph(escape(r.unita_misura or ""), cella),
             Paragraph(prezzo, stili["importo"]),
-            Paragraph(_euro(r.totale), stili["importo"]),
+            Paragraph("compreso" if r.compresa else _euro(r.totale), stili["importo"]),
         ])
-    totale = sum((r.totale for r in righe if r.totale is not None), Decimal("0"))
+    # Le righe nascoste contano; le compresse sono già nella loro riga principale.
+    totale = sum((r.totale for r in righe if r.totale is not None and not r.compresa), Decimal("0"))
     dati.append(["", "", "", "", Paragraph("<b>Totale posizione</b>", cella), "", "",
-                 Paragraph(f"<b>{_euro(totale)}</b>", stili["importo"])])
+                 Paragraph(f"<b>{'compreso' if all(r.compresa for r in righe) else _euro(totale)}</b>", stili["importo"])])
     ultima = len(dati) - 1
     stile = [
         ("BACKGROUND", (0, 0), (-1, 0), GRIGIO_SCURO),
@@ -319,7 +322,7 @@ def _intestazione(dati: DatiPdf, stili: dict) -> list:
 
 def _totali(dati: DatiPdf, stili: dict) -> list:
     righe = []
-    lordo = sum((r.totale for r in dati.righe if r.totale is not None), Decimal("0"))
+    lordo = sum((r.totale for r in dati.righe if r.totale is not None and not r.compresa), Decimal("0"))
     if dati.sconto_percentuale:
         righe.append([f"Sconto {_numero(dati.sconto_percentuale)}%", _euro(lordo - dati.totale_imponibile)])
     righe.append(["Imponibile", _euro(dati.totale_imponibile)])
@@ -471,6 +474,8 @@ def genera(dati: DatiPdf) -> bytes:
     parti = _intestazione(dati, stili)
     numero = 0
     for tipo, righe in _posizioni(dati.righe):
+        if all(r.nascosta for r in righe):
+            continue
         if tipo == "sezione":
             parti.append(Paragraph(_testo(righe[0].descrizione), stili["sezione"]))
         elif tipo == "testo":

@@ -51,10 +51,31 @@ class PassoPercorso(StrEnum):
 
 
 class AperturaAnta(StrEnum):
-    FISSA = "fissa"
-    BATTENTE = "battente"
-    RIBALTA = "ribalta"
+    FISSA = "fissa"  # fisso nell'anta
+    BATTENTE = "battente"  # per le porte: a tirare (si apre verso l'interno)
+    RIBALTA = "ribalta"  # vasistas con maniglia in alto
     ANTA_RIBALTA = "anta_ribalta"
+    # Allegato Q (16/12/2026).
+    FISSA_TELAIO = "fissa_telaio"  # vetro fisso direttamente nel telaio
+    BATTENTE_ESTERNA = "battente_esterna"  # porta a spingere (si apre verso l'esterno)
+    RIBALTA_MANIGLIA_BASSO = "ribalta_maniglia_basso"
+    RIBALTA_MANIGLIA_DESTRA = "ribalta_maniglia_destra"
+    RIBALTA_MANIGLIA_SINISTRA = "ribalta_maniglia_sinistra"
+    SCORREVOLE = "scorrevole"  # scorrevole parallelo
+    ALZANTE_SCORREVOLE = "alzante_scorrevole"
+    TRASLANTE = "traslante"  # scorrevole a ribalta
+    BILICO_ORIZZONTALE = "bilico_orizzontale"
+    BILICO_VERTICALE = "bilico_verticale"
+
+
+# Aperture che non hanno parti apribili (Allegato Q).
+APERTURE_FISSE = frozenset({AperturaAnta.FISSA, AperturaAnta.FISSA_TELAIO})
+# Aperture con il lato: cerniere per battenti e porte, verso di scorrimento per le scorrevoli (Allegato Q).
+APERTURE_CON_LATO = frozenset({
+    AperturaAnta.BATTENTE, AperturaAnta.ANTA_RIBALTA, AperturaAnta.BATTENTE_ESTERNA,
+    AperturaAnta.SCORREVOLE, AperturaAnta.ALZANTE_SCORREVOLE, AperturaAnta.TRASLANTE,
+})
+APERTURE_SCORREVOLI = frozenset({AperturaAnta.SCORREVOLE, AperturaAnta.ALZANTE_SCORREVOLE, AperturaAnta.TRASLANTE})
 
 
 class LatoCerniere(StrEnum):
@@ -166,12 +187,19 @@ class Scelta(BaseModel):
 class Anta(BaseModel):
     """Un'anta della finestra, da sinistra a destra vista dall'interno.
 
-    larghezza_mm vuota = ante tutte uguali. Il lato delle cerniere serve per battente e anta-ribalta.
+    larghezza_mm vuota = ante tutte uguali. Il lato serve per battente, anta-ribalta e porte (lato delle cerniere)
+    e per le scorrevoli (lato verso cui scorre l'anta per aprirsi).
+    Allegato Q: traversi orizzontali (altezze in mm dal basso dell'anta) e inglesine (righe × colonne) solo
+    disegnati, senza prezzo; maniglione antipanico per le porte.
     """
 
     larghezza_mm: int | None = Field(default=None, gt=0)
     apertura: AperturaAnta
     lato: LatoCerniere | None = None
+    traversi_mm: list[int] = Field(default=[], max_length=4)
+    inglesine_righe: int = Field(default=0, ge=0, le=10)
+    inglesine_colonne: int = Field(default=0, ge=0, le=10)
+    antipanico: bool = False
 
 
 class DatiConfigurazione(BaseModel):
