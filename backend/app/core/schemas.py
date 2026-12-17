@@ -245,6 +245,17 @@ class ErroreModelloIA(Exception):
 FORMATI_IMMAGINE_IA = ("image/jpeg", "image/png", "image/webp")
 """Tipi di immagine accettati da ModelloIA.genera_json_da_immagine."""
 
+FORMATI_DOCUMENTI_IA = ("application/pdf",) + FORMATI_IMMAGINE_IA
+"""Tipi di documento accettati da ModelloIA.genera_json_da_documenti."""
+
+
+class DocumentoIA(BaseModel):
+    """Un documento da far leggere al modello IA (PDF anche scansionato, oppure foto)."""
+
+    contenuto: bytes
+    tipo_mime: str
+    nome: str = ""
+
 
 class ModelloIA(Protocol):
     """core.modello_ia: risposta di un modello di IA, validata contro uno schema JSON fisso."""
@@ -261,6 +272,26 @@ class ModelloIA(Protocol):
         `tipo_mime` tra FORMATI_IMMAGINE_IA, altrimenti ErroreModelloIA("formato non supportato").
         Immagine fino al limite file del Core (50 MB): chi implementa la riduce se serve
         e non la salva. Fuori schema: ErroreModelloIA."""
+        ...
+
+    def genera_json_da_documenti(
+        self, istruzioni: str, documenti: list[DocumentoIA], schema: dict
+    ) -> dict:
+        """Come genera_json, ma legge più documenti nella stessa richiesta (es. allegati di un preventivo).
+
+        Ogni `tipo_mime` tra FORMATI_DOCUMENTI_IA: PDF anche di più pagine o scansionati, e foto.
+        Formato non supportato: ErroreModelloIA("formato non supportato"). Chi implementa
+        non salva i documenti. Fuori schema: ErroreModelloIA."""
+        ...
+
+
+class AnteprimaDocumenti(Protocol):
+    """core.anteprima_documenti: pagine di un PDF come immagini."""
+
+    def pagina_come_immagine(self, contenuto_pdf: bytes, pagina: int, dpi: int = 150) -> bytes:
+        """Restituisce la pagina `pagina` (contata da 1) del PDF come immagine PNG.
+
+        PDF illeggibile o pagina inesistente: ValueError."""
         ...
 
 

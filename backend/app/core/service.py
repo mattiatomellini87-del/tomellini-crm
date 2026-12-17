@@ -35,6 +35,7 @@ from app.core.db import get_sessione, nuova_sessione
 from app.core.migrazioni import ORDINE_MODULI
 from app.core.models import Appuntamento, Audit, Documento, Evento, Utente
 from app.core.schemas import (
+    AnteprimaDocumenti,
     AppuntamentoEsterno,
     AppuntamentoInfo,
     AzioneAudit,
@@ -240,6 +241,14 @@ def registra_dati_aziendali(implementazione: DatiAziendali) -> None:
 
 def modello_ia() -> ModelloIA:
     return _servizio("modello_ia")
+
+
+def registra_anteprima_documenti(implementazione: AnteprimaDocumenti) -> None:
+    _servizi["anteprima_documenti"] = implementazione
+
+
+def anteprima_documenti() -> AnteprimaDocumenti:
+    return _servizio("anteprima_documenti")
 
 
 def dati_aziendali() -> DatiAziendali:

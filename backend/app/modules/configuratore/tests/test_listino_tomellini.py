@@ -103,3 +103,19 @@ def test_unita_di_misura_dal_listino(sessione):
     assert voce.stima and voce.importo_consigliato == Decimal("410.00")  # stima a pezzo (Allegato P.8 punto 10)
     parapetto = service.anteprima(sessione, _dati(sessione, "PARAP VETRO", larghezza=3000, altezza=1000, quantita=1))
     assert parapetto.prezzo.voci[0].importo == Decimal("2400.00")  # 800 €/m × 3 m
+
+
+def test_persiana_sulla_finestra(sessione):
+    # Allegato P.11: la persiana su una finestra chiede profilo e tinta, e il profilo porta il prezzo.
+    p = service.get_prodotto(sessione, _prodotto(sessione, "SERR 2 ANTE DK TEST").id)
+    opzioni = {o.codice: o for o in p.opzioni}
+    assert {"TOM_PROFILO_PERSIAN", "TOM_TINTA_SCURI_NEW"} <= set(opzioni)
+    assert opzioni["TOM_PROFILO_PERSIAN"].predefinito_id is None
+    persiana = {"TOM_PERSIANE_NEW": ["PERS_2_ANTE_TEST"]}
+    senza = service.valida_configurazione(sessione, _dati(sessione, "SERR 2 ANTE DK TEST", cambia=persiana))
+    assert senza.bloccante
+    con = service.anteprima(sessione, _dati(sessione, "SERR 2 ANTE DK TEST", larghezza=1200, altezza=1400, quantita=1, cambia={
+        **persiana, "TOM_PROFILO_PERSIAN": ["T34_TEST"], "TOM_TINTA_SCURI_NEW": ["LACC_RAL_SCURI"]}))
+    assert not con.validazione.bloccante
+    profilo = next(v for v in con.prezzo.voci if "T34" in v.descrizione)
+    assert profilo.importo == Decimal("900.00")  # 450 €/m² × 2 m² (minimo della voce)
