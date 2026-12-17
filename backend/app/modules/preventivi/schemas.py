@@ -158,6 +158,100 @@ class DatiRiga(BaseModel):
     # riga in cui è compreso l'importo di questa riga.
     nascondi_pdf: bool = False
     compresa_in: int | None = Field(default=None, ge=1)
+    # Preventivo da allegati (§4.8): disegno preso dall'allegato (core.documenti), se il Configuratore non disegna.
+    disegno_documento_id: uuid.UUID | None = None
+
+
+# ---------- Preventivo da allegati (§4.8, 17/12/2026) ----------
+
+FORMATI_ALLEGATI = {
+    "pdf": "application/pdf",
+    "jpg": "image/jpeg",
+    "jpeg": "image/jpeg",
+    "png": "image/png",
+    "webp": "image/webp",
+    "xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "csv": "text/csv",
+    "txt": "text/plain",
+}
+"""Allegati che si possono far leggere all'IA, per estensione."""
+
+SICUREZZA_MINIMA = 80
+"""Sotto questa sicurezza (in %) l'IA chiede conferma: propone da sola solo oltre l'80%."""
+
+
+class AllegatoCaricato(BaseModel):
+    documento_id: uuid.UUID
+    nome: str
+    tipo_mime: str
+    dimensione: int
+
+
+class RiquadroDisegno(BaseModel):
+    """Dove si trova il disegno della posizione nell'allegato: coordinate da 0 a 1, dall'angolo in alto a sinistra."""
+
+    allegato: int = Field(ge=1)  # posizione dell'allegato nell'elenco inviato, da 1
+    pagina: int = Field(default=1, ge=1)
+    x0: float = Field(ge=0, le=1)
+    y0: float = Field(ge=0, le=1)
+    x1: float = Field(ge=0, le=1)
+    y1: float = Field(ge=0, le=1)
+
+
+class VarianteProposta(BaseModel):
+    opzione: str  # codice dell'opzione del Configuratore
+    opzione_nome: str | None = None
+    valore: str | None = None  # codice del valore; vuoto per le opzioni a testo o numero
+    valore_nome: str | None = None
+    testo: str | None = None
+
+
+class PosizioneProposta(BaseModel):
+    descrizione_allegato: str | None = None  # cosa ha letto l'IA nell'allegato
+    articolo_id: uuid.UUID | None = None
+    articolo_codice: str | None = None
+    articolo_nome: str | None = None
+    unita_misura: str | None = None
+    larghezza_mm: int | None = Field(default=None, gt=0)
+    altezza_mm: int | None = Field(default=None, gt=0)
+    quantita: Decimal = Field(default=Decimal(1), gt=0)
+    locale: str | None = Field(default=None, max_length=100)
+    varianti: list[VarianteProposta] = []
+    sicurezza: int = Field(default=0, ge=0, le=100)
+    domande: list[str] = []
+    disegno: RiquadroDisegno | None = None
+    # Calcolati dal Configuratore, mai dall'IA.
+    prezzo_unitario: Decimal | None = None
+    prezzo_totale: Decimal | None = None
+    problemi: list[str] = []  # errori che impediscono l'inserimento (articolo mancante, misure, regole che bloccano)
+    avvisi: list[str] = []
+
+
+class RispostaDomanda(BaseModel):
+    domanda: str
+    risposta: str
+
+
+class RichiestaProposta(BaseModel):
+    documenti: list[uuid.UUID] = Field(min_length=1, max_length=10)
+    risposte: list[RispostaDomanda] = []
+    note: str | None = None  # indicazioni dell'ufficio per l'IA
+
+
+class PropostaAllegati(BaseModel):
+    posizioni: list[PosizioneProposta]
+    domande: list[str] = []  # domande generali, non legate a una posizione
+    note: str | None = None
+
+
+class DisegnoAllegato(BaseModel):
+    documento_id: uuid.UUID
+    immagine: str  # data URL PNG, da mostrare così com'è nel gestionale
+
+
+class RichiestaInserimento(BaseModel):
+    documenti: list[uuid.UUID] = Field(min_length=1, max_length=10)
+    posizioni: list[PosizioneProposta] = Field(min_length=1)
 
 
 class Destinatario(BaseModel):

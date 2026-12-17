@@ -1,0 +1,213 @@
+"""Preventivo da allegati (specifica 04, §4.8). Il modello IA è finto: nessuna chiamata esterna, solo dati finti."""
+
+import io
+from decimal import Decimal as D
+
+import pytest
+from PIL import Image
+from sqlalchemy import text
+
+from app.core import service as core
+from app.core.db import motore
+from app.core.schemas import Ruolo
+from app.modules.configuratore import service as configuratore
+from app.modules.configuratore.schemas import DatiConfigurazione, FiltriArticoli
+from app.modules.preventivi import allegati, service
+from app.modules.preventivi.allegati import SCHEMA_VARIANTI
+from app.modules.preventivi.schemas import (
+    NuovoPreventivo,
+    PosizioneProposta,
+    RichiestaInserimento,
+    RichiestaProposta,
+    RiquadroDisegno,
+    RispostaDomanda,
+    TipoRiga,
+)
+
+POLICARBONATO = "TOM-PAN-POLI-10-MM"  # al m², senza disegno del Configuratore
+MOTORE = "TOM-MOTORIZ-TAPPARELLE"  # a pezzo
+REI = "TOM-SERR-REI-1-ANTA"  # al m², con scelte obbligatorie
+
+
+@pytest.fixture(autouse=True)
+def pulizia_configurazioni():
+    yield
+    with motore().begin() as conn:
+        conn.execute(text(
+            "TRUNCATE configuratore.configurazioni_distinte, configuratore.configurazioni_righe, "
+            "configuratore.configurazioni CASCADE"
+        ))
+
+
+class ModelloFinto:
+    def __init__(self):
+        self.posizioni: dict = {"posizioni": [], "domande": [], "note": None}
+        self.varianti: dict = {"posizioni": []}
+        self.chiamate: list = []
+
+    def genera_json(self, istruzioni, testo, schema):
+        self.chiamate.append(("testo", istruzioni, testo))
+        return self.varianti if schema is SCHEMA_VARIANTI else self.posizioni
+
+    def genera_json_da_immagine(self, istruzioni, immagine, tipo_mime, schema):
+        raise AssertionError("non usata")
+
+    def genera_json_da_documenti(self, istruzioni, documenti, schema):
+        self.chiamate.append(("documenti", istruzioni, documenti))
+        return self.posizioni
+
+
+class AnteprimaFinta:
+    def pagina_come_immagine(self, contenuto_pdf, pagina, dpi=150):
+        return _png(400, 200)
+
+
+@pytest.fixture
+def modello(monkeypatch):
+    finto = ModelloFinto()
+    monkeypatch.setitem(core._servizi, "modello_ia", finto)
+    monkeypatch.setitem(core._servizi, "anteprima_documenti", AnteprimaFinta())
+    return finto
+
+
+def _png(larghezza=200, altezza=100) -> bytes:
+    uscita = io.BytesIO()
+    Image.new("RGB", (larghezza, altezza), "white").save(uscita, format="PNG")
+    return uscita.getvalue()
+
+
+def _posizione(codice, larghezza=None, altezza=None, quantita=1, **altro) -> dict:
+    dati = {
+        "descrizione": f"Voce {codice}", "articolo_codice": codice, "larghezza_mm": larghezza,
+        "altezza_mm": altezza, "quantita": quantita, "locale": None, "varianti": [], "sicurezza": 90,
+        "domande": [], "disegno": None,
+    }
+    return dati | altro
+
+
+def _articolo(sessione, codice):
+    return next(a for a in configuratore.elenca_articoli(sessione, FiltriArticoli(testo=codice)) if a.codice == codice)
+
+
+def _carica(sessione, versione_id, *file):
+    return [allegati.carica_allegato(sessione, versione_id, contenuto, nome) for nome, contenuto in file]
+
+
+def test_proposta_con_prezzi_dal_listino(sessione, preventivo, modello):
+    v = preventivo.versione_corrente_id
+    caricati = _carica(sessione, v, ("pianta.png", _png()), ("computo.csv", b"voce;qta\npolicarbonato;2\n"))
+    modello.posizioni = {"posizioni": [
+        _posizione(POLICARBONATO, 1000, 2000, 2, locale="Garage",
+                   disegno={"allegato": 1, "pagina": 1, "x0": 0.1, "y0": 0.1, "x1": 0.5, "y1": 0.9}),
+        _posizione(MOTORE, sicurezza=60, domande=["Quanti motori?"]),
+        _posizione("CODICE-INVENTATO"),
+    ], "domande": ["Il colore è da confermare?"], "note": None}
+    proposta = allegati.proponi(sessione, v, RichiestaProposta(documenti=[c.documento_id for c in caricati]))
+
+    tipo, istruzioni, documenti = modello.chiamate[0]
+    assert tipo == "documenti" and [d.tipo_mime for d in documenti] == ["image/png"]
+    assert "policarbonato;2" not in istruzioni and "policarbonato | 2" in istruzioni  # CSV letto come testo
+    assert POLICARBONATO in istruzioni  # catalogo passato all'IA
+
+    poli, mot, inventato = proposta.posizioni
+    atteso = configuratore.calcola_prezzo(sessione, DatiConfigurazione(
+        prodotto_id=_articolo(sessione, POLICARBONATO).id, larghezza_mm=1000, altezza_mm=2000, quantita=D(2)))
+    assert poli.prezzo_unitario == atteso.prezzo_unitario and poli.prezzo_totale == atteso.prezzo_totale
+    assert poli.locale == "Garage" and poli.disegno.allegato == 1 and not poli.problemi
+    assert mot.prezzo_unitario is not None and mot.sicurezza == 60 and mot.domande == ["Quanti motori?"]
+    assert inventato.articolo_id is None and inventato.problemi == ["Scegli l'articolo"]
+    assert any("CODICE-INVENTATO" in d for d in inventato.domande)
+    assert proposta.domande == ["Il colore è da confermare?"]
+
+
+def test_solo_file_di_testo_e_risposte_alle_domande(sessione, preventivo, modello):
+    v = preventivo.versione_corrente_id
+    caricati = _carica(sessione, v, ("richiesta.txt", b"2 lastre in policarbonato"))
+    modello.posizioni = {"posizioni": [_posizione(POLICARBONATO)], "domande": [], "note": None}
+    proposta = allegati.proponi(sessione, v, RichiestaProposta(
+        documenti=[caricati[0].documento_id],
+        risposte=[RispostaDomanda(domanda="Misure?", risposta="100 x 200 cm")],
+    ))
+    tipo, istruzioni, _ = modello.chiamate[0]
+    assert tipo == "testo" and "2 lastre in policarbonato" in istruzioni and "100 x 200 cm" in istruzioni
+    assert proposta.posizioni[0].problemi == ["Mancano le misure"]  # articolo al m² senza misure
+
+
+def test_varianti_solo_con_codici_esistenti(sessione, preventivo, modello):
+    v = preventivo.versione_corrente_id
+    caricati = _carica(sessione, v, ("foto.jpg", _png()))
+    prodotto = configuratore.get_prodotto(sessione, _articolo(sessione, REI).id)
+    obbligatorie = [o for o in prodotto.opzioni if o.obbligatoria and o.visibile and o.valori]
+    modello.posizioni = {"posizioni": [_posizione(REI, 900, 1200, varianti=["come da foto"])],
+                         "domande": [], "note": None}
+    modello.varianti = {"posizioni": [{"numero": 1, "domande": [], "scelte": [
+        {"opzione": o.codice, "valore": o.valori[-1].codice, "testo": None} for o in obbligatorie
+    ] + [{"opzione": obbligatorie[0].codice, "valore": "NON-ESISTE", "testo": None},
+         {"opzione": "OPZIONE-INVENTATA", "valore": "X", "testo": None}]}]}
+    pos = allegati.proponi(sessione, v, RichiestaProposta(documenti=[caricati[0].documento_id])).posizioni[0]
+    assert [(x.opzione, x.valore) for x in pos.varianti] == [(o.codice, o.valori[-1].codice) for o in obbligatorie]
+    assert any(obbligatorie[0].nome in d for d in pos.domande)
+    assert pos.prezzo_unitario is not None
+
+
+def test_inserisci_righe_con_disegno_dall_allegato(sessione, preventivo, modello):
+    v = preventivo.versione_corrente_id
+    caricati = _carica(sessione, v, ("pianta.png", _png()), ("tavola.pdf", b"%PDF-1.4 finto"))
+    poli = allegati.prezza_posizione(sessione, PosizioneProposta(
+        articolo_id=_articolo(sessione, POLICARBONATO).id, larghezza_mm=1000, altezza_mm=2000, quantita=D(2),
+        locale="Garage", disegno=RiquadroDisegno(allegato=2, pagina=1, x0=0.0, y0=0.0, x1=0.5, y1=0.5),
+    ))
+    mot = allegati.prezza_posizione(sessione, PosizioneProposta(articolo_id=_articolo(sessione, MOTORE).id))
+    versione = allegati.inserisci(sessione, v, RichiestaInserimento(
+        documenti=[c.documento_id for c in caricati], posizioni=[poli, mot]))
+
+    righe = versione.righe
+    assert righe[0].tipo == TipoRiga.LIBERA  # la riga che c'era resta la prima
+    prodotti = [r for r in righe if r.tipo == TipoRiga.PRODOTTO_CONFIGURATO]
+    assert len(prodotti) == 2
+    assert prodotti[0].locale == "Garage" and prodotti[0].prezzo_unitario == poli.prezzo_unitario
+    assert prodotti[0].disegno_documento_id is not None and prodotti[1].disegno_documento_id is None
+    disegno = Image.open(io.BytesIO(core.documenti.leggi(sessione, prodotti[0].disegno_documento_id)))
+    assert disegno.size == (200, 100)  # metà della pagina 400 × 200 resa dall'anteprima
+    assert service.anteprima_pdf(sessione, v).startswith(b"%PDF")
+    assert allegati.leggi_disegno(sessione, prodotti[0].disegno_documento_id).immagine.startswith("data:image/png")
+
+
+def test_non_inserisce_posizioni_con_problemi(sessione, preventivo, modello):
+    v = preventivo.versione_corrente_id
+    caricati = _carica(sessione, v, ("pianta.png", _png()))
+    with pytest.raises(service.ErrorePreventivi, match="Posizione 1: Scegli l'articolo"):
+        allegati.inserisci(sessione, v, RichiestaInserimento(
+            documenti=[caricati[0].documento_id], posizioni=[PosizioneProposta()]))
+
+
+def test_formati_e_ia_non_attiva(sessione, preventivo, monkeypatch):
+    v = preventivo.versione_corrente_id
+    with pytest.raises(service.ErrorePreventivi, match="formato"):
+        allegati.carica_allegato(sessione, v, b"MZ", "programma.exe")
+    caricati = _carica(sessione, v, ("pianta.png", _png()))
+    monkeypatch.delitem(core._servizi, "modello_ia", raising=False)
+    with pytest.raises(service.ErrorePreventivi, match="non è ancora attiva"):
+        allegati.proponi(sessione, v, RichiestaProposta(documenti=[caricati[0].documento_id]))
+
+
+def test_allegato_di_un_altro_preventivo_rifiutato(sessione, preventivo, cliente, modello):
+    altro = service.crea_preventivo(sessione, NuovoPreventivo(soggetto_id=cliente["id"]))
+    caricati = _carica(sessione, altro.versione_corrente_id, ("pianta.png", _png()))
+    with pytest.raises(service.ErrorePreventivi, match="non trovato"):
+        allegati.proponi(sessione, preventivo.versione_corrente_id,
+                         RichiestaProposta(documenti=[caricati[0].documento_id]))
+
+
+def test_api_solo_ufficio_e_amministratore(client, token_di, preventivo, sessione):
+    sessione.commit()
+    agente = token_di(client, Ruolo.AGENTE)
+    ufficio = token_di(client, Ruolo.UFFICIO)
+    url = f"/api/preventivi/versioni/{preventivo.versione_corrente_id}/allegati"
+    file = {"file": ("pianta.png", _png(), "image/png")}
+    assert client.post(url, files=file, headers=agente).status_code == 403
+    risposta = client.post(url, files=file, headers=ufficio)
+    assert risposta.status_code == 201 and risposta.json()[0]["nome"] == "pianta.png"
+    assert client.get("/api/preventivi/allegati/articoli", headers=agente).status_code == 403
+    articoli = client.get("/api/preventivi/allegati/articoli", headers=ufficio).json()
+    assert any(a["codice"] == POLICARBONATO for a in articoli)
