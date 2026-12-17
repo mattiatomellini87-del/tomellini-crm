@@ -1,4 +1,4 @@
-"""Aggiornamento mensile dei prezzi consigliati (specifica 03, Allegato P.7).
+"""Aggiornamento mensile dei prezzi consigliati (specifica 03, Allegato P.8).
 
 Ogni mese una migrazione di soli dati chiama `applica_stime` con il file della tornata
 (`migrations/dati/stime/AAAA-MM.csv`, colonne `codice_articolo;importo;fonte`, separatore `;`).

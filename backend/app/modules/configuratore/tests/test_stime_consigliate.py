@@ -1,4 +1,4 @@
-"""Aggiornamento mensile dei prezzi consigliati (specifica 03, Allegato P.7)."""
+"""Aggiornamento mensile dei prezzi consigliati (specifica 03, Allegato P.8)."""
 
 from datetime import date
 from decimal import Decimal
