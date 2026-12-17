@@ -18,12 +18,14 @@ from sqlalchemy.orm import Session
 from app.core.db import get_sessione
 from app.core.schemas import Ruolo, UtenteInfo
 from app.core.service import ErroreCore, FileTroppoGrande, richiede_ruolo
-from app.modules.configuratore.schemas import ConfigurazionePrezzata, FiltriConfigurazioni
-from app.modules.preventivi import service
+from app.modules.configuratore.schemas import ArticoloInfo, ConfigurazionePrezzata, FiltriConfigurazioni
+from app.modules.preventivi import allegati, service
 from app.modules.preventivi.schemas import (
+    AllegatoCaricato,
     DatiAccettazione,
     DatiRiga,
     DatiTestoModello,
+    DisegnoAllegato,
     DisegnoFinestra,
     FiltriPreventivi,
     MetodoFirma,
@@ -33,8 +35,12 @@ from app.modules.preventivi.schemas import (
     NuoveMisure,
     NuovoPreventivo,
     PreventivoDettaglio,
+    PosizioneProposta,
     PreventivoInfo,
+    PropostaAllegati,
+    RichiestaInserimento,
     RichiestaInvio,
+    RichiestaProposta,
     RigaInfo,
     TestoModelloInfo,
     TipoTesto,
@@ -279,3 +285,47 @@ def accettazione(
     contenuto = file.file.read() if file is not None else None
     nome = file.filename if file is not None else None
     return _senza_costi(_esegui(service.registra_accettazione, sessione, versione_id, dati, contenuto or None, nome, utente.id), utente)
+
+
+# ---------- Preventivo da allegati (§4.8, 17/12/2026): solo Amministratore e Ufficio ----------
+
+
+@router.post("/versioni/{versione_id}/allegati", response_model=list[AllegatoCaricato], status_code=status.HTTP_201_CREATED)
+def carica_allegati(
+    versione_id: uuid.UUID, sessione: Sessione, utente: Ufficio, file: Annotated[list[UploadFile], File()],
+):
+    """Carica uno o più allegati (PDF, foto, Excel, CSV, testo) in core.documenti, legati alla versione."""
+    return [
+        _esegui(allegati.carica_allegato, sessione, versione_id, f.file.read(), f.filename or "allegato", utente.id)
+        for f in file
+    ]
+
+
+@router.post("/versioni/{versione_id}/allegati/proposta", response_model=PropostaAllegati)
+def proposta_da_allegati(versione_id: uuid.UUID, dati: RichiestaProposta, sessione: Sessione, _u: Ufficio):
+    """L'IA legge gli allegati (con le risposte dell'ufficio alle sue domande) e propone le posizioni prezzate."""
+    return _esegui(allegati.proponi, sessione, versione_id, dati)
+
+
+@router.post("/allegati/prezzo", response_model=PosizioneProposta)
+def prezzo_posizione(dati: PosizioneProposta, sessione: Sessione, _u: Ufficio):
+    """Ricalcola prezzo e controlli di una posizione modificata dall'ufficio (articolo, misure, varianti)."""
+    return _esegui(allegati.prezza_posizione, sessione, dati)
+
+
+@router.get("/allegati/articoli", response_model=list[ArticoloInfo])
+def articoli_da_allegati(sessione: Sessione, _u: Ufficio):
+    """Articoli del catalogo che si possono scegliere per una posizione."""
+    return _esegui(allegati._articoli, sessione)
+
+
+@router.post("/versioni/{versione_id}/allegati/inserisci", response_model=VersioneInfo)
+def inserisci_da_allegati(versione_id: uuid.UUID, dati: RichiestaInserimento, sessione: Sessione, utente: Ufficio):
+    """"Inserisci nel preventivo": una configurazione per posizione e le sue righe in fondo al preventivo."""
+    return _esegui(allegati.inserisci, sessione, versione_id, dati, utente.id, vede_costi=_vede_costi(utente))
+
+
+@router.get("/disegni/{documento_id}", response_model=DisegnoAllegato)
+def disegno_allegato(documento_id: uuid.UUID, sessione: Sessione, _u: Operatore):
+    """Disegno di una posizione ritagliato dall'allegato (§4.8), per Riepilogo e Righe dettagliate."""
+    return _esegui(allegati.leggi_disegno, sessione, documento_id)

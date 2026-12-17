@@ -106,6 +106,7 @@ Un **preventivo** è la pratica (numero, cliente, agente). Ha una o più **versi
 | `pre_rig_nascondi_pdf` | booleano | la riga non si stampa nel PDF; il totale non cambia (17/12/2026) |
 | `pre_rig_compresa_in_pre_rig_id` | uuid | riga della stessa versione in cui è compreso l'importo (17/12/2026) |
 | `pre_rig_locale` | testo | locale della posizione nel Riepilogo, facoltativo (16/12/2026) |
+| `pre_rig_disegno_cor_doc_id` | uuid | disegno della posizione ritagliato dall'allegato (immagine in `core.documenti`), usato quando il Configuratore non disegna la posizione (§4.8, 17/12/2026) |
 | `pre_rig_voce` | testo | aggiunta 10/12/2026 (§4.2-quater): `SERRAMENTO` sulla riga del serramento, codice dell'opzione del Configuratore sulle voci separate (es. `TAPPARELLA`, `POSA`); vuota sulle righe di prima |
 | `pre_rig_costo_materiale` | numerico(12,2) | aggiunta 10/12/2026: costo del materiale per unità; tolta e rimessa in uso lo stesso giorno (vedi decisioni) |
 | `pre_rig_ore_officina` | numerico(8,2) | aggiunta 10/12/2026: ore di officina per unità; tolta e rimessa in uso lo stesso giorno (vedi decisioni) |
@@ -272,6 +273,18 @@ Il cliente può accettare in tre modi, tutti validi allo stesso modo per il CRM:
 - cantiere: nessun accesso.
 - Ogni modifica finisce in `core.audit`.
 
+### 4.8 Preventivo da allegati (17/12/2026)
+Richiesta di Mattia: "inserisco uno o più allegati e tu inserisci i prezzi dagli articoli, chiedendomi cosa inserire".
+- **Chi:** Amministratore e Ufficio, sulla versione in bozza. Pulsante "Da allegati" nel Riepilogo.
+- **Allegati:** PDF (anche scansionati e con più pagine), foto (JPG, PNG, WEBP), Excel (.xlsx), CSV e testo. Si salvano in `core.documenti`, legati alla versione, e non si cancellano mai. Excel, CSV e testo li legge il CRM e li passa all'IA come testo; PDF e foto li legge l'IA (`core.modello_ia().genera_json_da_documenti`, implementato da Integrazioni).
+- **Proposta dell'IA:** per ogni posizione: cosa ha letto, articolo del catalogo (solo codici esistenti del listino aziendale), larghezza e altezza in mm, quantità, locale, varianti, sicurezza (0-100), domande e, se c'è, dove si trova il disegno nell'allegato (allegato, pagina, riquadro). Le varianti si traducono nelle opzioni dell'articolo con una seconda richiesta all'IA, solo con i codici delle opzioni dell'articolo; quelle che non corrispondono diventano domande.
+- **Prezzi:** sempre dal listino del Configuratore (`configuratore.calcola_prezzo` e `valida_configurazione`), mai dall'IA. Scelte obbligatorie non indicate: il valore predefinito dell'articolo, segnalato come avviso; senza predefinito, la posizione non si inserisce finché non si sceglie. Articoli al m² o al metro senza misure: "Mancano le misure". Articoli a pezzo senza misure: si calcolano con 1000 × 1000 mm (il prezzo non dipende dalle misure).
+- **Domande:** l'IA propone da sola solo oltre l'80% di sicurezza; sotto, o quando manca un dato, la posizione è evidenziata con le sue domande. L'ufficio risponde e chiede una nuova proposta: le risposte vanno all'IA con gli stessi allegati.
+- **Correzioni:** ogni posizione si corregge (articolo, misure, quantità, locale, varianti da togliere) e il prezzo si ricalcola dal Configuratore; si tolgono le posizioni che non servono. Altre varianti si aggiungono dopo, con "Modifica" nel Configuratore.
+- **Inserisci nel preventivo:** per ogni posizione si crea una configurazione (`configuratore.salva_configurazione`) e si aggiungono in fondo le sue righe, come "Aggiungi prodotto" (§4.2-quater e §4.2-sexies), con il locale. Se una posizione ha errori non si inserisce nulla.
+- **Disegno dall'allegato** (Mattia): se il Configuratore non sa disegnare la posizione e l'IA ha indicato dove si trova il disegno, il CRM ritaglia quella parte dell'allegato (pagina del PDF resa come immagine da `core.anteprima_documenti()`, implementato da Integrazioni, oppure la foto), la salva in `core.documenti` e la collega alla prima riga della posizione (`pre_rig_disegno_cor_doc_id`). Si vede nel Riepilogo, nelle Righe dettagliate e nel PDF al posto del disegno del Configuratore; si copia nelle nuove versioni.
+- La proposta non si salva: nessuna tabella nuova. Senza IA attiva il CRM lo dice e non propone nulla.
+
 ## 5. Cosa NON fa questo modulo
 
 - Non calcola i prezzi dei prodotti configurati: li riceve da `configuratore.service`.
@@ -296,7 +309,8 @@ Il cliente può accettare in tre modi, tutti validi allo stesso modo per il CRM:
 - `anagrafiche.service`: `get_soggetto`, recapiti e indirizzi del cliente, lettura di un contatto della timeline per collegare l'email o il PDF di accettazione
 - `agenti.service`: `agente_del_cliente(ana_sog_id)`, facoltativo; finché il modulo Agenti è in pausa non si chiama e l'agente si sceglie a mano
 - `configuratore.service`: `salva_configurazione(dati)`, `get_configurazione(cfg_cnf_id)`, `segna_in_uso(cfg_cnf_id)`
-- `core.service`: `documenti`, `messaggi().invia_messaggio`, `firma().avvia_firma` / `firma().annulla`, `eventi`, `audit`; schemi `RichiestaMessaggio` e `RichiestaFirma` da `core.schemas`
+- `configuratore.service` per il preventivo da allegati (§4.8): `elenca_articoli`, `get_prodotto`, `calcola_prezzo`, `valida_configurazione`, `disegno_configurazione`
+- `core.service`: `modello_ia().genera_json` / `genera_json_da_documenti` e `anteprima_documenti().pagina_come_immagine` (§4.8); `documenti`, `messaggi().invia_messaggio`, `firma().avvia_firma` / `firma().annulla`, `eventi`, `audit`; schemi `RichiestaMessaggio` e `RichiestaFirma` da `core.schemas`
 
 ## 7. Eventi pubblicati e ascoltati
 
@@ -363,6 +377,7 @@ Costanti in `core.events`, pubblicati da Integrazioni per conto del Core. Preven
 - 16/12/2026 — Riepilogo delle posizioni nella scheda del preventivo sul modello del gestionale di Mattia, con colonna Locale (`pre_rig_locale`, migrazione 0007). Vedi §4.2-quinquies.
 - 17/12/2026 — Righe "nascondi nel PDF" e "importo compreso in un'altra riga" (migrazione 0008), per gli articoli del Configuratore (Mattia). Vedi §4.2-sexies.
 - 17/12/2026 — Voci delle righe nuove: le varianti del listino Tomellini (opzioni con codice `TOM_`) senza il nome del gruppo davanti (es. solo "B Box Duo 136mm…"); gli altri prodotti restano "Opzione: valore"; le righe salvate non cambiano. Nessuna miniatura per i prodotti senza disegno (persiane, porte, tende…) (Mattia).
+- 17/12/2026 — Preventivo da allegati: l'IA legge gli allegati e propone le posizioni, i prezzi vengono dal listino del Configuratore, le domande sotto l'80% di sicurezza; se il Configuratore non disegna la posizione si usa il disegno ritagliato dall'allegato (colonna `pre_rig_disegno_cor_doc_id`, migrazione 0009). Lettura dei PDF e pagine in immagine aggiunte a Core e Integrazioni (Mattia). Vedi §4.8.
 
 ## 9. Domande aperte
 

@@ -246,6 +246,7 @@ def _info_riga(r: Riga, ordini: dict) -> RigaInfo:
         nascondi_pdf=r.pre_rig_nascondi_pdf,
         compresa_in=ordini.get(r.pre_rig_compresa_in_pre_rig_id),
         compresa_in_id=r.pre_rig_compresa_in_pre_rig_id,
+        disegno_documento_id=r.pre_rig_disegno_cor_doc_id,
     )
 
 
@@ -973,6 +974,7 @@ def imposta_righe(
             pre_rig_locale=(r.locale or "").strip() or None,
             pre_rig_nascondi_pdf=r.nascondi_pdf,
             pre_rig_compresa_in_pre_rig_id=nuovi_id[r.compresa_in - 1] if r.compresa_in else None,
+            pre_rig_disegno_cor_doc_id=r.disegno_documento_id,
             pre_rig_creato_da=utente_id,
             pre_rig_modificato_da=utente_id,
         ))
@@ -1082,6 +1084,17 @@ def _disegno_per_pdf(sessione: Session, r: Riga) -> str | None:
     return configuratore.disegno_configurazione(sessione, r.pre_rig_cfg_cnf_id, "interno")
 
 
+def _disegno_allegato_pdf(sessione: Session, r: Riga) -> bytes | None:
+    """Disegno ritagliato dall'allegato (§4.8), se la riga ne ha uno e il file c'è ancora."""
+    if r.pre_rig_disegno_cor_doc_id is None:
+        return None
+    try:
+        return core.documenti.leggi(sessione, r.pre_rig_disegno_cor_doc_id)
+    except Exception:  # noqa: BLE001 - un disegno mancante non deve fermare il PDF
+        log.warning("Disegno dall'allegato %s non leggibile", r.pre_rig_disegno_cor_doc_id)
+        return None
+
+
 def _importi_pdf(righe: list[Riga]) -> dict:
     """Prezzo e totale da stampare (17/12/2026): la riga principale comprende gli importi delle righe compresse."""
     compresi: dict = {}
@@ -1125,6 +1138,7 @@ def _genera_pdf(sessione: Session, p: Preventivo, v: Versione, snapshot: dict) -
                 totale=importi[r.pre_rig_id][2],
                 iva=_etichetta_iva(r),
                 disegno_svg=_disegno_per_pdf(sessione, r),
+                disegno_png=_disegno_allegato_pdf(sessione, r),
                 configurazione_id=str(r.pre_rig_cfg_cnf_id) if r.pre_rig_cfg_cnf_id else None,
                 voce=r.pre_rig_voce,
                 nascosta=r.pre_rig_nascondi_pdf,
