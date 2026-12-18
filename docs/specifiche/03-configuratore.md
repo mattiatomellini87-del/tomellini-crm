@@ -1432,7 +1432,7 @@ Le altre voci non hanno scelte. Misure: per parapetti e recinzione la larghezza 
 
 - **Cosa**: per ogni serramento (articoli con il disegno della finestra, Allegato S) il Configuratore calcola la trasmittanza termica **Uw** in W/m²K con la formula della UNI EN ISO 10077-1: Uw = (Ag·Ug + Af·Uf + lg·ψ) / (Ag + Af). Il calcolo è in `trasmittanza.py`.
 - **Celle**: una per anta e una per il sopraluce/sottoluce. Sul perimetro del serramento si toglie il nodo "telaio" (anta apribile) o "fisso" (anta fissa, sopraluce); tra due ante metà del nodo "centrale"; tra ante e sopraluce metà del nodo "traverso"; ogni traverso dell'anta toglie un nodo "traverso" intero e divide il vetro.
-- **Dati** (migrazione 0030, solo aggiunte):
+- **Dati** (migrazione 0031, solo aggiunte):
   - `valori.cfg_val_trasmittanza` (JSONB) sulle varianti profilo (`TOM_PROFILI_NEW`, `TOM_PROFILI_PVC_NEW`, `TOM_PROFILI_ACCIAIO`): Uf e larghezza in mm dei nodi telaio, centrale, fisso, traverso; ψ per vetro doppio e triplo; fonte. Un nodo mancante prende i valori del telaio.
   - `valori.cfg_val_ug` (Numeric 4,2) sulle varianti vetro (`TOM_VETRI`).
   - `configurazioni.cfg_cnf_uw` (Numeric 4,2): Uw calcolata a ogni salvataggio; passa a Preventivi in `ConfigurazionePrezzata.uw`.

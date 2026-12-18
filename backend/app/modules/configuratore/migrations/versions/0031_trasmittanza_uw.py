@@ -1,7 +1,7 @@
 """trasmittanza termica Uw: nodi dei profili, Ug dei vetri, Uw della configurazione
 
-Revision ID: 0030
-Revises: 0029
+Revision ID: 0031
+Revises: 0030
 Create Date: 2026-12-18
 
 Specifica 03, Allegato Y (approvato da Mattia il 18/12/2026: "Ok"). Solo aggiunte:
@@ -24,8 +24,8 @@ import sqlalchemy as sa
 from alembic import op
 from sqlalchemy.dialects.postgresql import JSONB
 
-revision = '0030'
-down_revision = '0029'
+revision = '0031'
+down_revision = '0030'
 branch_labels = None
 depends_on = None
 

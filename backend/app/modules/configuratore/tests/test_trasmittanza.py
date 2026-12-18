@@ -6,7 +6,7 @@ from app.modules.configuratore import service, trasmittanza
 from app.modules.configuratore.schemas import Anta
 from app.modules.configuratore.tests.test_aperture_disegno import _tom
 
-# Nodi del C77K dal catalogo AluK (come nella migrazione 0030).
+# Nodi del C77K dal catalogo AluK (come nella migrazione 0031).
 C77K = {
     "telaio": {"uf": 1.38, "mm": 95}, "centrale": {"uf": 1.38, "mm": 152}, "fisso": {"uf": 1.29, "mm": 53},
     "traverso": {"uf": 1.37, "mm": 82}, "psi_doppio": 0.035, "psi_triplo": 0.031,
