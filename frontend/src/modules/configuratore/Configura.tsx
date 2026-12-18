@@ -75,6 +75,14 @@ const euro = (v: string | null | undefined) => {
 };
 const mm = (n: number) => new Intl.NumberFormat("it-IT").format(n);
 
+/** Persiana del listino con ante diverse sui due lati (1 anta, 1 e mezza, 3 ante): come persiane.py (Allegato W). */
+function persianaConLato(nome: string): boolean {
+  const n = nome.toUpperCase();
+  if (!n.includes("PERSIAN")) return false;
+  const numero = Number(/(\d)\s+ANT/.exec(n)?.[1] ?? 2);
+  return numero === 1 || numero === 3;
+}
+
 /** Elenco delle configurazioni salvate. */
 export function Configurazioni() {
   const naviga = useNavigate();
@@ -1136,10 +1144,31 @@ export function Configura() {
           : []),
       ];
     };
+    /** Persiana nel serramento con ante diverse per lato (Allegato W): da che parte stanno quelle in più. */
+    const righePersiana = (o: Opzione) => {
+      const scelto = o.valori.find((v) => v.codice === scelte[o.codice]?.[0]);
+      if (!scelto || !persianaConLato(scelto.nome)) return [];
+      const v = variantiDisegno[o.codice] ?? {};
+      return [
+        <RigaVariante key="persiana-lato" nome="Lato persiana" aiuto="Dove stanno le ante in più, visto dall'esterno" rientrata>
+          <SegmentedControl
+            size="xs"
+            disabled={disabilitato}
+            value={v.lato ?? "sinistra"}
+            onChange={(x) => setVariantiDisegno({ ...variantiDisegno, [o.codice]: { lato: x as Lato } })}
+            data={[
+              { value: "sinistra", label: "Sinistra" },
+              { value: "destra", label: "Destra" },
+            ]}
+          />
+        </RigaVariante>,
+      ];
+    };
     return [
       ...mostrate.flatMap((o) => [
         riga(o),
         ...(o.codice === "TOM_INFERRIATE_NEW" ? righeInferriata(o) : []),
+        ...(o.codice === "TOM_PERSIANE_NEW" ? righePersiana(o) : []),
         ...(o.codice === "TOM_PERSIANE_NEW" && conPersiana(scelte)
           ? [
               ...(profiloPersiana ? [riga(profiloPersiana, true, true)] : []),
