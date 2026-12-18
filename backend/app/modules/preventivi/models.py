@@ -106,6 +106,8 @@ class Versione(Base):
     pre_ver_promemoria_inviato_il: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # Casella "Mostra IVA nel PDF" (14/12/2026): no = solo imponibile con la nota "IVA esclusa".
     pre_ver_mostra_iva: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
+    # Casella "Mostra trasmittanza Uw nel PDF" (18/12/2026), spenta di base: Uw dal Configuratore (spec 03 All. X).
+    pre_ver_mostra_uw: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
     pre_ver_schema_iva_agevolata: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=False, server_default="false"
     )
