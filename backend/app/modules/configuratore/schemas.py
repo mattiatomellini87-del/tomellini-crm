@@ -149,6 +149,18 @@ class InferriataInfo(BaseModel):
     snodo: bool = False
 
 
+class ParapettoInfo(BaseModel):
+    """Parapetto, recinzione o cancello letto dal nome della voce (Allegato X, X.2)."""
+
+    tipo: str  # parapetto, recinzione, cancello_pedonale, cancello_carraio
+    vetro: bool = False
+    materiale: str = "ferro"  # ferro, inox
+    corrimano: str | None = None  # inox, legno, ferro; vuoto = senza corrimano
+    led: bool = False
+    inclinato: bool = False
+    altezza_mm: int  # altezza proposta
+
+
 class ProdottoInfo(BaseModel):
     id: uuid.UUID
     categoria_id: uuid.UUID
@@ -173,6 +185,8 @@ class ProdottoInfo(BaseModel):
     porta: PortaInfo | None = None
     # "inferriata" (Allegato U): fissa o apribile, con o senza doppio snodo, dal nome della voce.
     inferriata: InferriataInfo | None = None
+    # "parapetto" o "cancello" (Allegato X): parapetti, recinzione e cancelli, dal nome della voce.
+    parapetto: ParapettoInfo | None = None
     # Sezione Articoli (Allegato R): descrizione per l'ufficio e bandierine proposte alla riga del preventivo.
     descrizione_interna: str | None = None
     nascondi_pdf: bool = False

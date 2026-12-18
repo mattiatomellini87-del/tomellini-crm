@@ -1,6 +1,6 @@
 # Modulo Configuratore — Specifica
 
-> Stato: APPROVATA (06/12/2026) · Revisione 1 (percorso guidato, Allegato C): APPROVATA il 07/12/2026 · Revisioni 2-5 (Allegati D-G): APPROVATE il 07/12/2026 · Revisione 6 (Allegato H): APPROVATA il 09/12/2026 · Revisione 13 (Allegato O, schermata Dettaglio): APPROVATA il 16/12/2026 · Revisione 14 (Allegato P, listino Tomellini): APPROVATA il 16/12/2026, P.6 varianti dai gruppi APPROVATO il 16/12/2026, P.7 colore tapparella APPROVATO il 17/12/2026, P.9 colonna Prezzo APPROVATO il 17/12/2026, P.10 unità di misura APPROVATO il 17/12/2026, P.11 persiane sui serramenti APPROVATO il 17/12/2026, P.8 aggiornamento mensile delle stime APPROVATO il 17/12/2026 · Revisione 15 (Allegato Q, disegno e aperture): APPROVATA il 16/12/2026 · Revisione 16 (Allegato R, sezione Articoli): APPROVATA il 16/12/2026 · Revisione 17 (Allegato S, disegno per gruppo): APPROVATA il 17/12/2026 · Revisione 18 (Allegato T, configuratore porte): APPROVATA il 17/12/2026 · Revisione 19 (Allegato U, configuratore inferriate): APPROVATA il 17/12/2026 · Revisione 20 (Allegato V, serratura nelle porte dei serramenti): APPROVATA il 17/12/2026 · Revisione 21 (Allegato W, persiana nel disegno del serramento): APPROVATA il 18/12/2026
+> Stato: APPROVATA (06/12/2026) · Revisione 1 (percorso guidato, Allegato C): APPROVATA il 07/12/2026 · Revisioni 2-5 (Allegati D-G): APPROVATE il 07/12/2026 · Revisione 6 (Allegato H): APPROVATA il 09/12/2026 · Revisione 13 (Allegato O, schermata Dettaglio): APPROVATA il 16/12/2026 · Revisione 14 (Allegato P, listino Tomellini): APPROVATA il 16/12/2026, P.6 varianti dai gruppi APPROVATO il 16/12/2026, P.7 colore tapparella APPROVATO il 17/12/2026, P.9 colonna Prezzo APPROVATO il 17/12/2026, P.10 unità di misura APPROVATO il 17/12/2026, P.11 persiane sui serramenti APPROVATO il 17/12/2026, P.8 aggiornamento mensile delle stime APPROVATO il 17/12/2026 · Revisione 15 (Allegato Q, disegno e aperture): APPROVATA il 16/12/2026 · Revisione 16 (Allegato R, sezione Articoli): APPROVATA il 16/12/2026 · Revisione 17 (Allegato S, disegno per gruppo): APPROVATA il 17/12/2026 · Revisione 18 (Allegato T, configuratore porte): APPROVATA il 17/12/2026 · Revisione 19 (Allegato U, configuratore inferriate): APPROVATA il 17/12/2026 · Revisione 20 (Allegato V, serratura nelle porte dei serramenti): APPROVATA il 17/12/2026 · Revisione 21 (Allegato W, persiana nel disegno del serramento): APPROVATA il 18/12/2026 · Revisione 22 (Allegato X, configuratore parapetti e cancelli): APPROVATA il 18/12/2026
 > Codice modulo: `cfg` · Schema Postgres: `configuratore`
 > Regole del modulo: `backend/app/modules/configuratore/CLAUDE.md`
 > Dipende da: `core`, `anagrafiche`
@@ -1370,3 +1370,50 @@ Le misure sono quelle della voce: da sola si scrivono, come variante sono quelle
   - "Monegina interna": si disegna solo nella vista interna.
 - **Lato persiana**: se le ante sono diverse sui due lati (1 anta, 1 anta e mezza, 3 ante) nel Dettaglio compare la riga rientrata "Lato persiana" (sinistra o destra, vista dall'esterno, proposta sinistra), salvata in `cfg_cnf_varianti_disegno` come per l'inferriata (Allegato U). La descrizione aggiunge "Persiana: 2 ante a sinistra, 1 anta a destra (viste dall'esterno)".
 - Le configurazioni già salvate con una persiana la mostrano nel disegno, con il lato proposto. La persiana venduta da sola (articolo singolo) avrà il suo disegno con la famiglia persiane. Nessuna colonna e nessuna migrazione.
+
+## Allegato X — Configuratore parapetti e cancelli (Revisione 22)
+
+> Stato: APPROVATA (18/12/2026, Mattia: "1 ok 2 ok 3 ok 4 solo dritto"). Terza famiglia dell'Allegato S, S.2.
+> Decisioni: compresi cancelli e recinzione (stesso gruppo del listino); inclinati con pendenza fissa di circa 30° e lunghezza misurata lungo la pendenza (quella del corrimano); cancello carraio battente a 2 ante o scorrevole; parapetto in vetro sempre dritto, su un solo lato (niente parapetto a L).
+
+### X.1 Quali articoli
+
+Gruppo del listino **Parapetti - recinzioni - cancelli** (`TOM_PARAPE_E_RECINZ`), 13 voci, **solo articoli a sé** (nei serramenti il gruppo è archiviato, Allegato R.8; le scale tengono i parapetti come variante ma restano senza disegno):
+- parapetti in vetro 8+8: senza corrimano (profilo di protezione), con corrimano inox, con corrimano inox e LED (al metro);
+- parapetti dritti in ferro o inox h 1000 o h 700 e inclinati in ferro h 1000, con corrimano ferro, legno o inox (al metro);
+- recinzione in acciaio verniciato (al metro);
+- cancello pedonale a 2 ante e cancello carraio manuale (al m²).
+
+### X.2 Cosa si legge dal nome della voce
+
+Vetro 8+8, materiale (ferro verniciato o acciaio inox), corrimano (inox, legno, ferro o nessuno), LED, dritto o inclinato, altezza (h1000mm / h700mm), recinzione, cancello pedonale (2 ante) o carraio. Niente da scegliere per queste cose.
+
+### X.3 Disegno (vista di fronte)
+
+- **Ferro/inox "disegno semplice"**: montanti a passo di circa 1.000 mm, traverso basso e alto, bacchette verticali con luce di circa 100 mm, corrimano sopra (marrone se in legno, grigio chiaro se inox, grigio scuro se ferro).
+- **Vetro**: lastre azzurro chiaro a moduli di circa 1.000 mm, profilo di base, corrimano inox o profilo di protezione, LED come linea gialla sotto il corrimano.
+- **Inclinato**: lo stesso disegno in pendenza di circa 30°, con le bacchette sempre verticali; la larghezza scritta è la lunghezza lungo la pendenza.
+- **Recinzione**: pannelli bacchettati tra montanti a passo di circa 2.000 mm.
+- **Cancello**: telaio, bacchette e traverso; 2 ante con cerniere ai lati e serratura al centro; lo scorrevole con il binario a terra e la freccia di scorrimento.
+- Il disegno è lo stesso nella vista interna ed esterna; per i cancelli la vista interna è specchiata.
+
+### X.4 Cosa si sceglie
+
+| Voci | Scelta | Valori | Proposto |
+|---|---|---|---|
+| Parapetti inclinati | Sale verso | sinistra / destra (vista di fronte) | destra |
+| Cancello carraio | Apertura | 2 ante battenti / scorrevole verso sinistra / scorrevole verso destra | 2 ante battenti |
+
+Le altre voci non hanno scelte. Misure: per parapetti e recinzione la larghezza è la **lunghezza** (prezzo al metro) e l'altezza parte da quella del nome (1.000 o 700 mm, recinzione 1.500 mm) e serve solo al disegno; i cancelli partono da 1.500 × 1.800 mm (pedonale) e 4.000 × 1.800 mm (carraio). Il **prezzo non cambia**: resta quello della voce del listino.
+
+### X.5 Come si salva e cosa arriva al preventivo
+
+- Le scelte stanno nelle ante della configurazione (`cfg_cnf_ante`, colonna già esistente): inclinati = una sola voce con `lato` = verso in cui sale; cancelli = 2 ante battenti (cerniere a sinistra e a destra) oppure un'anta scorrevole con `lato` = verso di apertura. Gli altri parapetti non hanno ante.
+- `ProdottoInfo.tipo_disegno` = "parapetto" (parapetti e recinzione) o "cancello", con `ProdottoInfo.parapetto` (`ParapettoInfo`: tipo, vetro, materiale, corrimano, led, inclinato, altezza_mm).
+- Il disegno arriva al preventivo e al PDF come quello di finestre, porte e inferriate.
+- Nella descrizione, sotto le misure, una riga solo dove c'è una scelta: "Sale verso destra" o "Apertura: scorrevole verso sinistra" / "Apertura: 2 ante battenti".
+- **Nessuna colonna nuova e nessuna migrazione.**
+
+### X.6 File
+
+`parapetti.py` (nuovo, lettura del nome), `disegno.py` (`svg_parapetto`, `svg_cancello`), `schemas.py`, `service.py`, `tests/test_parapetti.py` (nuovo), frontend `Configura.tsx` e `api.ts`.
