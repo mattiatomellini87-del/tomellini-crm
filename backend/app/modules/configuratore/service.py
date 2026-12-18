@@ -23,7 +23,9 @@ from sqlalchemy.orm import Session
 
 from app.core.schemas import AzioneAudit
 from app.core.service import audit, eventi
-from app.modules.configuratore import disegno, events, inferriate, persiane, porte, prezzi, regole, repository
+from app.modules.configuratore import (
+    disegno, events, inferriate, persiane, porte, prezzi, regole, repository, trasmittanza,
+)
 from app.modules.configuratore.models import (
     Configurazione,
     Prezzo,
@@ -385,6 +387,9 @@ def _senza_archiviate(sessione: Session, prodotto_id: uuid.UUID, scelte: list[Sc
     return risultato
 
 
+# Gruppi del listino Tomellini con i profili, che portano i nodi per la Uw (Allegato X).
+GRUPPI_PROFILI = frozenset({"TOM_PROFILI_NEW", "TOM_PROFILI_PVC_NEW", "TOM_PROFILI_ACCIAIO"})
+
 # Un fisso non ha cerniere, maniglia, ferramenta, zanzariera né tapparella (Mattia, 14/12/2026).
 OPZIONI_SOLO_APRIBILI = frozenset({
     "CERNIERE", "MANIGLIA", "ZANZARIERA", "TAPPARELLA", "CASSONETTO", "COLORE_CASSONETTO", "POSA_MONOBLOCCO",
@@ -484,6 +489,11 @@ class _Lavoro:
             }
         self.scelte, self.problemi_scelte = regole.leggi_scelte(self.catalogo, scelte)
         self.problemi_scelte = problemi_ante + self.problemi_scelte + self._sopraluce()
+        # Allegato X: dati di trasmittanza delle varianti (nodi del profilo, Ug del vetro).
+        self.trasmittanza_valori = {
+            (o.cfg_opz_codice, v.cfg_val_codice): (v.cfg_val_trasmittanza, v.cfg_val_ug)
+            for o in opzioni for v in valori if v.cfg_val_cfg_opz_id == o.cfg_opz_id
+        }
         self.valori_hex = {
             (o.cfg_opz_codice, v.cfg_val_codice): v.cfg_val_colore_hex
             for o in opzioni for v in valori if v.cfg_val_cfg_opz_id == o.cfg_opz_id
@@ -646,6 +656,34 @@ class _Lavoro:
         codici = sorted(scelta) if isinstance(scelta, set) else [scelta]
         return [opzione.nomi_valori.get(c, c) for c in codici]
 
+    def trasmittanza(self) -> "trasmittanza.Risultato | None":
+        """Uw del serramento (Allegato X). None se l'articolo non è un serramento con profilo."""
+        if self.tipo_disegno != "finestra":
+            return None
+        scelti = []
+        for codice, scelta in self.scelte.items():
+            if self.catalogo[codice].tipo in (TipoOpzione.NUMERO, TipoOpzione.TESTO):
+                continue
+            for cod_val in (sorted(scelta) if isinstance(scelta, set) else [scelta]):
+                scelti.append((codice, cod_val))
+        profili = [k for k in scelti if k[0] in GRUPPI_PROFILI]
+        if not profili and not any(c in GRUPPI_PROFILI for c in self.catalogo):
+            return None
+        nodi = next((self.trasmittanza_valori[k][0] for k in profili
+                     if k in self.trasmittanza_valori and self.trasmittanza_valori[k][0]), None)
+        vetri = [(self.trasmittanza_valori[k][1], self.catalogo[k[0]].nomi_valori.get(k[1], ""))
+                 for k in scelti if k[0] == "TOM_VETRI" and k in self.trasmittanza_valori
+                 and self.trasmittanza_valori[k][1] is not None]
+        # Con più vetri si prende il peggiore (Ug più alta).
+        ug, nome_vetro = max(vetri, key=lambda x: x[0]) if vetri else (None, "")
+        d = self.dati
+        sopraluce = next((x.valori for x in d.scelte if x.opzione == "SOPRALUCE"), [])
+        celle = trasmittanza.celle_serramento(
+            [(a.larghezza_mm or 0, a.apertura in APERTURE_FISSE, len(a.traversi_mm)) for a in self.ante],
+            d.larghezza_mm, d.altezza_mm, d.altezza_sopraluce_mm, sopraluce_sotto="SOTTOLUCE_FISSO" in sopraluce,
+        )
+        return trasmittanza.calcola_uw(celle, nodi, ug, trasmittanza.vetro_triplo(nome_vetro))
+
     def validazione(self) -> EsitoValidazione:
         problemi = list(self.problemi_scelte)
         problemi += self._limiti_prodotto()
@@ -797,9 +835,11 @@ def calcola_prezzo(sessione: Session, dati: DatiConfigurazione, data: date | Non
 def anteprima(sessione: Session, dati: DatiConfigurazione) -> AnteprimaConfigurazione:
     """Controllo, prezzo e descrizione insieme, per la schermata che si aggiorna a ogni scelta."""
     lavoro = _Lavoro(sessione, dati)
+    uw = lavoro.trasmittanza()
     return AnteprimaConfigurazione(
         validazione=lavoro.validazione(), prezzo=lavoro.prezzo()[0], descrizione=lavoro.descrizione(),
         disegno_interno=lavoro.disegno("interno"), disegno_esterno=lavoro.disegno("esterno"),
+        uw=uw.uw if uw else None, uw_nota=uw.nota if uw else None,
     )
 
 
@@ -1033,6 +1073,7 @@ def _info(sessione: Session, c: Configurazione) -> ConfigurazionePrezzata:
         modificato_il=c.cfg_cnf_modificato_il,
         nascondi_pdf=bool(p.cfg_prd_nascondi_pdf),
         importo_compreso=bool(p.cfg_prd_importo_compreso),
+        uw=c.cfg_cnf_uw,
     )
 
 
@@ -1134,6 +1175,8 @@ def _scrivi(sessione: Session, c: Configurazione, lavoro: _Lavoro, utente_id: uu
     c.cfg_cnf_unita_misura = lavoro.prodotto.cfg_prd_unita_misura
     c.cfg_cnf_prezzo_unitario_listino = dettaglio.prezzo_unitario
     c.cfg_cnf_prezzo_totale_listino = dettaglio.prezzo_totale
+    uw = lavoro.trasmittanza()
+    c.cfg_cnf_uw = uw.uw if uw else None
     # Esito delle regole; l'agente tecnico lo completa con registra_esito_tecnico.
     c.cfg_cnf_esito_tecnico = validazione.esito.value
     c.cfg_cnf_alert = [p.model_dump(mode="json") for p in validazione.problemi]
