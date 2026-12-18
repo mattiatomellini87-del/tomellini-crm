@@ -22,7 +22,12 @@ from app.modules.configuratore.schemas import (
     CopiaArticolo,
     DatiArticolo,
     FiltriArticoli,
+    FiltriVarianti,
+    GruppoVarianti,
     NuovoArticolo,
+    NuovoPrezzoVariante,
+    VarianteDettaglio,
+    VarianteListino,
     NuovoPrezzo,
     CategoriaInfo,
     ConfigurazionePrezzata,
@@ -132,6 +137,30 @@ def ripristina_articolo(cfg_prd_id: uuid.UUID, sessione: Sessione, utente: Ammin
 def nuovo_prezzo(cfg_prd_id: uuid.UUID, dati: NuovoPrezzo, sessione: Sessione, utente: Amministratore):
     """Il prezzo vecchio resta: si aggiunge una riga con la data da cui vale."""
     return _esegui(service.nuovo_prezzo_articolo, sessione, cfg_prd_id, dati, utente.id)
+
+
+# ---------- Varianti dei serramenti nell'elenco Articoli (Allegato AC) ----------
+
+
+@router.get("/varianti/gruppi", response_model=list[GruppoVarianti])
+def gruppi_varianti(sessione: Sessione, _u: Ufficio):
+    return service.gruppi_varianti(sessione)
+
+
+@router.get("/varianti", response_model=list[VarianteListino])
+def varianti(sessione: Sessione, _u: Ufficio, filtri: Annotated[FiltriVarianti, Query()]):
+    return _esegui(service.elenca_varianti, sessione, filtri)
+
+
+@router.get("/varianti/{gruppo}/{codice}", response_model=VarianteDettaglio)
+def variante(gruppo: str, codice: str, sessione: Sessione, _u: Ufficio):
+    return _trovato(_esegui(service.get_variante, sessione, gruppo, codice), "Variante non trovata")
+
+
+@router.post("/varianti/{gruppo}/{codice}/prezzi", response_model=VarianteDettaglio, status_code=status.HTTP_201_CREATED)
+def nuovo_prezzo_variante(gruppo: str, codice: str, dati: NuovoPrezzoVariante, sessione: Sessione, utente: Amministratore):
+    """Il prezzo nuovo vale in tutti gli articoli che usano la variante; i prezzi vecchi restano."""
+    return _esegui(service.nuovo_prezzo_variante, sessione, gruppo, codice, dati, utente.id)
 
 
 # ---------- Configurazioni ----------

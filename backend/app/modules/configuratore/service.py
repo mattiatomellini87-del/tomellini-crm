@@ -80,6 +80,12 @@ from app.modules.configuratore.schemas import (
     StatoConfigurazione,
     TipoOpzione,
     ValoreInfo,
+    FiltriVarianti,
+    GruppoVarianti,
+    NuovoPrezzoVariante,
+    UsoVariante,
+    VarianteDettaglio,
+    VarianteListino,
 )
 
 MODULO = "configuratore"
@@ -277,15 +283,17 @@ def get_prodotto(sessione: Session, cfg_prd_id: uuid.UUID) -> ProdottoDettaglio 
     valori = repository.valori_attivi(sessione, [o.cfg_opz_id for o in opzioni])
     maggiorazioni = _maggiorazioni(sessione, p.cfg_prd_id)
     proposti = valori_proposti(p)
+    codici = repository.codici_categorie(sessione)
+    categoria = codici.get(p.cfg_prd_cfg_cat_id)
     return ProdottoDettaglio(
-        **_info_prodotto(p, repository.codici_categorie(sessione)).model_dump(),
+        **_info_prodotto(p, codici).model_dump(),
         opzioni=[
             OpzioneInfo(
                 id=o.cfg_opz_id,
                 codice=o.cfg_opz_codice,
                 nome=o.cfg_opz_nome,
                 tipo=TipoOpzione(o.cfg_opz_tipo),
-                obbligatoria=o.cfg_opz_obbligatoria,
+                obbligatoria=regole.opzione_obbligatoria(categoria, o.cfg_opz_codice, o.cfg_opz_obbligatoria),
                 predefinito_id=o.cfg_opz_predefinito_cfg_val_id,
                 passo=_passo(o),
                 aiuto=o.cfg_opz_aiuto,
@@ -483,10 +491,12 @@ class _Lavoro:
         opzioni = repository.opzioni_attive(sessione, p.cfg_prd_id)
         valori = repository.valori_attivi(sessione, [o.cfg_opz_id for o in opzioni])
         self.opzioni = {o.cfg_opz_codice: o for o in opzioni}
+        categoria = repository.codici_categorie(sessione).get(p.cfg_prd_cfg_cat_id)
         self.catalogo = {
             o.cfg_opz_codice: regole.OpzioneCatalogo(
                 id=o.cfg_opz_id, codice=o.cfg_opz_codice, nome=o.cfg_opz_nome, tipo=o.cfg_opz_tipo,
-                obbligatoria=o.cfg_opz_obbligatoria,
+                # Allegato AC: sui serramenti il profilo del materiale è sempre obbligatorio.
+                obbligatoria=regole.opzione_obbligatoria(categoria, o.cfg_opz_codice, o.cfg_opz_obbligatoria),
                 valori={v.cfg_val_codice: v.cfg_val_id for v in valori if v.cfg_val_cfg_opz_id == o.cfg_opz_id},
                 nomi_valori={v.cfg_val_codice: v.cfg_val_nome for v in valori if v.cfg_val_cfg_opz_id == o.cfg_opz_id},
             )
@@ -2067,7 +2077,7 @@ def duplica_articolo(sessione: Session, cfg_prd_id: uuid.UUID, dati: CopiaArtico
 
 
 def nuovo_prezzo_articolo(sessione: Session, cfg_prd_id: uuid.UUID, dati: NuovoPrezzo,
-                          utente_id: uuid.UUID | None = None) -> ArticoloDettaglio:
+                          utente_id: uuid.UUID | None = None, dettaglio: bool = True) -> ArticoloDettaglio | None:
     """Aggiunge una riga di prezzo con la data da cui vale: il prezzo vecchio resta (Allegato R, R.4)."""
     p = _articolo_o_errore(sessione, cfg_prd_id)
     oggi = _oggi()
@@ -2111,4 +2121,99 @@ def nuovo_prezzo_articolo(sessione: Session, cfg_prd_id: uuid.UUID, dati: NuovoP
     sessione.flush()
     _audit(sessione, "prezzi", riga.cfg_prz_id, AzioneAudit.CREA,
            _riga(attuale) if attuale is not None else None, _riga(riga), utente_id)
-    return get_articolo(sessione, p.cfg_prd_id)
+    return get_articolo(sessione, p.cfg_prd_id) if dettaglio else None
+
+
+# =====================================================================
+# Varianti dei serramenti nell'elenco Articoli (specifica 03, Allegato AC)
+# =====================================================================
+
+# Gruppi del listino Tomellini che esistono solo come varianti dei serramenti, mai come articoli da soli.
+GRUPPI_VARIANTI = (
+    "TOM_PROFILI_NEW", "TOM_PROFILI_PVC_NEW", "TOM_PROFI_LEGNO_NEW", "TOM_PROFILI_ACCIAIO", "TOM_PROFILO_REI",
+    "TOM_PROFILO_PERSIAN", "TOM_TINTA_NEW", "TOM_TINTA_SCURI_NEW",
+)
+
+
+def _prezzo_variante(sessione: Session, cache: dict, prodotto_id: uuid.UUID, valore_id: uuid.UUID):
+    """Riga di prezzo in vigore oggi della variante nell'articolo (senza misure), o None se è compresa."""
+    if prodotto_id not in cache:
+        listino = _listino_articolo(sessione, prodotto_id)
+        righe = repository.prezzi(sessione, listino.cfg_lis_id, prodotto_id, _oggi()) if listino else []
+        cache[prodotto_id] = {r.cfg_prz_cfg_val_id: r for r in righe if r.cfg_prz_cfg_val_id is not None
+                              and repository.chiave_prezzo(r)[1:] == (None, None, None)}
+    return cache[prodotto_id].get(valore_id)
+
+
+def _varianti(sessione: Session, gruppo: str, codice: str | None = None, testo: str | None = None) -> list[VarianteDettaglio]:
+    if gruppo not in GRUPPI_VARIANTI:
+        raise NonTrovato("Gruppo di varianti non trovato")
+    cache: dict = {}
+    per_codice: dict[str, VarianteDettaglio] = {}
+    cerca = (testo or "").strip().lower()
+    for o, v, p in repository.varianti_di_gruppi(sessione, [gruppo]):
+        if codice is not None and v.cfg_val_codice != codice:
+            continue
+        if cerca and not any(cerca in (x or "").lower() for x in (v.cfg_val_codice, v.cfg_val_nome, v.cfg_val_descrizione)):
+            continue
+        riga = _prezzo_variante(sessione, cache, p.cfg_prd_id, v.cfg_val_id)
+        x = per_codice.setdefault(v.cfg_val_codice, VarianteDettaglio(
+            gruppo_codice=gruppo, gruppo_nome=o.cfg_opz_nome, codice=v.cfg_val_codice, nome=v.cfg_val_nome,
+            descrizione=v.cfg_val_descrizione, articoli=0, usi=[]))
+        x.usi.append(UsoVariante(
+            articolo_id=p.cfg_prd_id, articolo_codice=p.cfg_prd_codice, articolo_nome=p.cfg_prd_nome,
+            tipo=riga.cfg_prz_tipo if riga else None, importo=riga.cfg_prz_importo if riga else None,
+            valido_dal=riga.cfg_prz_valido_dal if riga else None))
+    for x in per_codice.values():
+        x.articoli = len(x.usi)
+        importi = [u.importo if u.importo is not None else Decimal(0) for u in x.usi]
+        x.importo_min, x.importo_max = min(importi), max(importi)
+        tipi = {u.tipo for u in x.usi if u.tipo}
+        x.tipo = tipi.pop() if len(tipi) == 1 else None
+    return sorted(per_codice.values(), key=lambda x: x.nome.lower())
+
+
+def gruppi_varianti(sessione: Session) -> list[GruppoVarianti]:
+    """Gruppi di varianti dei serramenti presenti nel catalogo, con quante varianti hanno."""
+    nomi: dict[str, str] = {}
+    codici: dict[str, set[str]] = {}
+    for o, v, _p in repository.varianti_di_gruppi(sessione, list(GRUPPI_VARIANTI)):
+        nomi.setdefault(o.cfg_opz_codice, o.cfg_opz_nome)
+        codici.setdefault(o.cfg_opz_codice, set()).add(v.cfg_val_codice)
+    return [GruppoVarianti(codice=c, nome=nomi[c], varianti=len(codici[c])) for c in GRUPPI_VARIANTI if c in nomi]
+
+
+def elenca_varianti(sessione: Session, filtri: FiltriVarianti) -> list[VarianteListino]:
+    return [VarianteListino(**x.model_dump(exclude={"usi"})) for x in _varianti(sessione, filtri.gruppo, testo=filtri.testo)]
+
+
+def get_variante(sessione: Session, gruppo: str, codice: str) -> VarianteDettaglio | None:
+    trovate = _varianti(sessione, gruppo, codice)
+    return trovate[0] if trovate else None
+
+
+def nuovo_prezzo_variante(sessione: Session, gruppo: str, codice: str, dati: NuovoPrezzoVariante,
+                          utente_id: uuid.UUID | None = None) -> VarianteDettaglio:
+    """Scrive il prezzo nuovo della variante in tutti gli articoli che la usano (Allegato AC, AC.2).
+
+    Ogni articolo riceve una riga nuova con la data da cui vale (come R.4): i prezzi vecchi restano.
+    Tipo di calcolo, minimi e prezzo consigliato restano quelli che l'articolo ha già.
+    """
+    variante = get_variante(sessione, gruppo, codice)
+    if variante is None:
+        raise NonTrovato("Variante non trovata")
+    cache: dict = {}
+    valori = {p.cfg_prd_id: v.cfg_val_id for _o, v, p in repository.varianti_di_gruppi(sessione, [gruppo])
+              if v.cfg_val_codice == codice}
+    for uso in variante.usi:
+        valore_id = valori[uso.articolo_id]
+        attuale = _prezzo_variante(sessione, cache, uso.articolo_id, valore_id)
+        tipo = dati.tipo or (attuale.cfg_prz_tipo if attuale else None)
+        if tipo is None:
+            raise ErroreConfiguratore(f"Indica il tipo di calcolo: in {uso.articolo_nome} la variante non ha ancora un prezzo")
+        nuovo_prezzo_articolo(sessione, uso.articolo_id, NuovoPrezzo(
+            valore_id=valore_id, tipo=tipo, importo=dati.importo, valido_dal=dati.valido_dal,
+            importo_consigliato=attuale.cfg_prz_importo_consigliato if attuale else None,
+            fonte_consigliato=attuale.cfg_prz_fonte_consigliato if attuale else None,
+        ), utente_id, dettaglio=False)
+    return get_variante(sessione, gruppo, codice)
