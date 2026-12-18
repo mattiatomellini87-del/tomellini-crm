@@ -48,6 +48,7 @@ from app.modules.configuratore.schemas import (
     NuovoArticolo,
     NuovoPrezzo,
     InferriataInfo,
+    PersianaInfo,
     ZanzarieraInfo,
     ParapettoInfo,
     TapparellaInfo,
@@ -139,7 +140,11 @@ def tipo_disegno(codice_categoria: str | None, nome: str | None) -> tuple[str | 
     """("finestra", None) per i serramenti (Allegato S), ("porta", porta) per le porte (Allegato T),
     ("inferriata", inferriata) per le inferriate (Allegato U), ("parapetto" o "cancello", parapetto) per il gruppo
     parapetti, recinzioni e cancelli (Allegato X), ("tapparella", telo) per i teli delle tapparelle (Allegato Z),
-    ("zanzariera", zanzariera) per le zanzariere (Allegato Y), altrimenti (None, None): niente disegno né ante."""
+    ("zanzariera", zanzariera) per le zanzariere (Allegato Y), ("persiana", persiana) per le persiane vendute da
+    sole (Allegato AB), altrimenti (None, None): niente disegno né ante."""
+    if codice_categoria == persiane.GRUPPO_PERSIANE:
+        persiana = persiane.leggi_persiana(nome)
+        return ("persiana", persiana) if persiana else (None, None)
     if codice_categoria == zanzariere.GRUPPO_ZANZARIERE:
         zanzariera = zanzariere.leggi_zanzariera(nome)
         return ("zanzariera", zanzariera) if zanzariera else (None, None)
@@ -170,6 +175,7 @@ def _info_prodotto(p: Prodotto, codici_categorie: dict[uuid.UUID, str]) -> Prodo
     porta = forma if tipo == "porta" else None
     inferriata = forma if tipo == "inferriata" else None
     zanzariera = forma if tipo == "zanzariera" else None
+    persiana = forma if tipo == "persiana" else None
     telo = forma if tipo == "tapparella" else None
     par = forma if tipo in ("parapetto", "cancello") else None
     return ProdottoInfo(
@@ -197,6 +203,7 @@ def _info_prodotto(p: Prodotto, codici_categorie: dict[uuid.UUID, str]) -> Prodo
         porta=PortaInfo(**dataclasses.asdict(porta)) if porta else None,
         inferriata=InferriataInfo(**dataclasses.asdict(inferriata)) if inferriata else None,
         zanzariera=ZanzarieraInfo(**dataclasses.asdict(zanzariera)) if zanzariera else None,
+        persiana=PersianaInfo(**dataclasses.asdict(persiana), con_lato=persiana.con_lato) if persiana else None,
         tapparella=TapparellaInfo(**dataclasses.asdict(telo)) if telo else None,
         parapetto=ParapettoInfo(**dataclasses.asdict(par)) if par else None,
     )
@@ -497,6 +504,8 @@ class _Lavoro:
         self.inferriata = forma if self.tipo_disegno == "inferriata" else None
         # Zanzariere (Allegato Y): tipo dal nome; le orizzontali a 1 o 2 ante con il lato del cassonetto.
         self.zanzariera = forma if self.tipo_disegno == "zanzariera" else None
+        # Persiane da sole (Allegato AB): ante e tipo dal nome, un'"anta" fissa con il lato persiana.
+        self.persiana = forma if self.tipo_disegno == "persiana" else None
         # Tapparelle (Allegato Z): telo dal nome, un'"anta" fissa con il lato del comando visto dall'interno.
         self.tapparella = forma if self.tipo_disegno == "tapparella" else None
         # Parapetti, recinzione e cancelli (Allegato X): scelte solo per inclinati e cancello carraio.
@@ -510,6 +519,8 @@ class _Lavoro:
             self.ante, problemi_ante = _ante_zanzariera(self.zanzariera, dati), []
         elif self.tapparella:
             self.ante, problemi_ante = _ante_tapparella(dati), []
+        elif self.persiana:
+            self.ante, problemi_ante = _ante_persiana(self.persiana, dati), []
         elif self.parapetto:
             self.ante, problemi_ante = _ante_parapetto(self.parapetto, dati), []
         else:
@@ -593,6 +604,9 @@ class _Lavoro:
         if self.parapetto:
             return _disegna_parapetto(self.dati.larghezza_mm, self.dati.altezza_mm, self.parapetto, self.ante,
                                       lato_vista)
+        if self.persiana:
+            return _disegna_persiana(self.dati.larghezza_mm, self.dati.altezza_mm, self.persiana, self.ante,
+                                     lato_vista)
         int_ = self.scelte.get("COLORE_INTERNO")
         est = self.scelte.get("COLORE_ESTERNO") or int_
         codice = int_ if lato_vista == "interno" else est
@@ -691,6 +705,20 @@ class _Lavoro:
             v = self.dati.varianti_disegno.get(tapparelle.GRUPPO_TAPPARELLE) or VarianteDisegno()
             varianti[tapparelle.GRUPPO_TAPPARELLE] = VarianteDisegno(lato=v.lato or LatoCerniere.DESTRA)
         return varianti
+
+    def _profilo_persiana(self) -> list[regole.Problema]:
+        """Avviso, che non blocca, se il profilo è scritto per un altro tipo di persiana (Allegato AB, AB.7)."""
+        if self.persiana:
+            nome_persiana = self.prodotto.cfg_prd_nome
+        elif self.persiana_variante() is not None:
+            nome_persiana = self.nomi_scelti(persiane.GRUPPO_PERSIANE)[0]
+        else:
+            return []
+        profili = [n for n in self.nomi_scelti(persiane.GRUPPO_PROFILO) if persiane.profilo_non_adatto(nome_persiana, n)]
+        return [regole.Problema(
+            gravita=Gravita.AVVISO, opzione=persiane.GRUPPO_PROFILO,
+            messaggio=f"Profilo per persiane: \"{n}\" non corrisponde al tipo di persiana scelto",
+        ) for n in profili]
 
     def _due_teli(self) -> list[regole.Problema]:
         """Avviso se nella variante Tapparelle del serramento ci sono due teli (Allegato Z, Z.3)."""
@@ -798,6 +826,7 @@ class _Lavoro:
         problemi += self._limiti_prodotto()
         problemi += self._peso_ante_listino()
         problemi += self._due_teli()
+        problemi += self._profilo_persiana()
         if not any(p.gravita == Gravita.BLOCCA for p in self.problemi_scelte):
             problemi += regole.applica_regole(self.regole, self.contesto)
         # Il limite di altezza del prodotto e una regola sulla stessa misura danno lo stesso avviso: uno basta.
@@ -910,6 +939,8 @@ class _Lavoro:
                 righe.append("Zanzariera: " + _descrizione_zanzariera(variante.ante, variante.lato))
             riga_persiana = _descrizione_persiana(self.persiana_variante(),
                                                   self.varianti_disegno().get(persiane.GRUPPO_PERSIANE))
+            if self.persiana and self.ante:
+                riga_persiana = _descrizione_persiana(self.persiana, VarianteDisegno(lato=self.ante[0].lato))
             if riga_persiana:
                 righe.append(riga_persiana)
             if self.tapparella and self.ante and self.ante[0].lato:
@@ -1129,6 +1160,21 @@ def _inferriata_sopra(inf, variante: VarianteDisegno | None):
     if inf is None or variante is None:
         return None
     return (inf.apribile, inf.snodo, variante.ante or 1, variante.lato.value if variante.lato else None)
+
+
+def _ante_persiana(per: "persiane.Persiana", dati: DatiConfigurazione) -> list[Anta]:
+    """Persiana da sola (Allegato AB): una sola "anta" fissa; con ante diverse sui due lati porta il lato
+    dove stanno quelle in più, visto dall'esterno (proposto sinistra)."""
+    lato = None
+    if per.con_lato:
+        lato = next((a.lato for a in dati.ante if a.lato), None) or LatoCerniere.SINISTRA
+    return [Anta(larghezza_mm=dati.larghezza_mm, apertura=AperturaAnta.FISSA, lato=lato)]
+
+
+def _disegna_persiana(larghezza_mm, altezza_mm, per: "persiane.Persiana", ante: list[Anta], lato_vista):
+    lato = next((a.lato.value for a in ante if a.lato), None) if per.con_lato else None
+    sx, dx = persiane.pannelli(per, lato, lato_vista)
+    return disegno.svg_persiana(larghezza_mm, altezza_mm, sx, dx, per.tipo, per.libro, lato_vista)
 
 
 def _descrizione_persiana(per: "persiane.Persiana | None", variante: VarianteDisegno | None) -> str:
@@ -1362,6 +1408,9 @@ def disegno_configurazione(sessione: Session, cfg_cnf_id: uuid.UUID, lato: str =
         return disegno.svg_tapparella(c.cfg_cnf_larghezza_mm, c.cfg_cnf_altezza_mm, forma.passo_mm,
                                       colori.get("COLORE_TAPPARELLA"), tapparelle.motorizzata(nomi_tap), lato_cmd,
                                       lato)
+    if tipo == "persiana":
+        ante_per = [Anta(**a) for a in (c.cfg_cnf_ante or [])]
+        return _disegna_persiana(c.cfg_cnf_larghezza_mm, c.cfg_cnf_altezza_mm, forma, ante_per, lato)
     if tipo in ("parapetto", "cancello"):
         ante_par = [Anta(**a) for a in (c.cfg_cnf_ante or [])]
         return _disegna_parapetto(c.cfg_cnf_larghezza_mm, c.cfg_cnf_altezza_mm, forma, ante_par, lato)

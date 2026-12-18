@@ -154,6 +154,16 @@ class ZanzarieraInfo(BaseModel):
     motorizzata: bool = False
 
 
+class PersianaInfo(BaseModel):
+    """Persiana venduta da sola (Allegato AB), letta dal nome della voce come nel serramento (Allegato W)."""
+    principale: int  # ante dal lato principale (quello scelto con "Lato persiana")
+    altro: int
+    tipo: str  # "ANTONE", "LAMELLE_FISSE", "LAMELLE_ORIENTABILI"
+    interna: bool = False
+    libro: bool = False
+    con_lato: bool = False  # ante diverse sui due lati: si sceglie il lato persiana
+
+
 class TapparellaInfo(BaseModel):
     tipo: str  # "pvc", "alluminio", "blindata", "acciaio" (Allegato Z)
     passo_mm: int
@@ -197,6 +207,8 @@ class ProdottoInfo(BaseModel):
     inferriata: InferriataInfo | None = None
     # "zanzariera" (Allegato Y): verticale, orizzontale o fissa, motorizzata o no, dal nome della voce.
     zanzariera: ZanzarieraInfo | None = None
+    # "persiana" (Allegato AB): persiana venduta da sola, ante e tipo dal nome della voce.
+    persiana: PersianaInfo | None = None
     # "tapparella" (Allegato Z): solo i teli del gruppo Tapparelle; guide, kit e motori sono senza disegno.
     tapparella: TapparellaInfo | None = None
     # "parapetto" o "cancello" (Allegato X): parapetti, recinzione e cancelli, dal nome della voce.

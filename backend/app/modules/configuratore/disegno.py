@@ -1151,3 +1151,77 @@ def svg_zanzariera(larghezza_mm: int, altezza_mm: int, tipo: str, motorizzata: b
         f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{vista}" role="img" aria-label="{titolo}">'
         f"<title>{titolo}</title>{''.join(parti)}</svg>"
     )
+
+
+# =====================================================================
+# Persiana da sola (specifica 03, Allegato AB): chiusa, con le ante lette dal nome della voce (persiane.py).
+# =====================================================================
+
+COLORE_PERSIANA = "#B9C4B1"  # verde-grigio chiaro: la tinta da campionario non cambia il disegno
+TELAIO_PERSIANA_MM = 30
+CARDINE_MM = 40
+
+
+def svg_persiana(larghezza_mm: int, altezza_mm: int, sinistra: int, destra: int, tipo: str | None,
+                 libro: bool = False, lato_vista: str = "esterno") -> str:
+    """Persiana da sola chiusa (Allegato AB). sinistra/destra = pannelli per lato già nella vista (persiane.pannelli).
+
+    Ogni pannello è un'anta disegnata come nel serramento (doghe o lamelle, `_anta_scuro`); a libro i pannelli
+    dello stesso lato si piegano (linea tratteggiata), cardini sui lati esterni, spagnoletta dove si chiude.
+    """
+    w, h = float(larghezza_mm), float(altezza_mm)
+    spessore = max(w, h) / 220
+    margine = max(w, h) * 0.04
+    linea = "#2B2B2B"
+    parti: list[str] = []
+
+    def rett(x, y, ww, hh, riempi, extra=""):
+        parti.append(f'<rect x="{x:.1f}" y="{y:.1f}" width="{max(ww, 0):.1f}" height="{max(hh, 0):.1f}" '
+                     f'fill="{riempi}" stroke="{linea}" stroke-width="{spessore * 0.7:.2f}" {extra}/>')
+
+    def riga(x1, y1, x2, y2, colore_riga=None, fine=0.5, extra=""):
+        parti.append(f'<line x1="{x1:.1f}" y1="{y1:.1f}" x2="{x2:.1f}" y2="{y2:.1f}" stroke="{colore_riga or linea}" '
+                     f'stroke-width="{spessore * fine:.2f}" {extra}/>')
+
+    t = TELAIO_PERSIANA_MM
+    rett(-t, -t, w + 2 * t, h + 2 * t, ALLUMINIO)  # telaio lungo il perimetro
+    totale = max(sinistra + destra, 1)
+    largo = w / totale
+    for k in range(totale):
+        _anta_scuro(rett, riga, largo * k, largo, h, COLORE_PERSIANA, tipo)
+    # Separazioni tra i pannelli: piega a libro tratteggiata, altrimenti battuta tra due ante.
+    tratteggio = f'stroke-dasharray="{spessore * 4:.1f} {spessore * 3:.1f}"'
+    for k in range(1, totale):
+        x = largo * k
+        stesso_lato = k < sinistra or k > sinistra
+        if libro and stesso_lato:
+            riga(x, 0, x, h, NERO, 1.2, tratteggio)
+        else:
+            riga(x, 0, x, h, NERO, 1.6)
+    # Cardini sui lati esterni, a 15% e 85% dell'altezza.
+    for x, n in ((0.0, sinistra), (w - CARDINE_MM / 2, destra)):
+        if n:
+            for y in (h * 0.15, h * 0.85):
+                rett(x - CARDINE_MM / 4, y - CARDINE_MM / 2, CARDINE_MM / 2, CARDINE_MM, NERO)
+    # Spagnoletta: dove si incontrano le ante, o sul lato opposto ai cardini se le ante sono da un lato solo.
+    xs = largo * sinistra if sinistra and destra else (w - CARDINE_MM if sinistra else CARDINE_MM)
+    rett(xs - CARDINE_MM / 4, h * 0.2, CARDINE_MM / 2, h * 0.6, ALLUMINIO)
+    rett(xs - CARDINE_MM * 0.6, h * 0.5 - CARDINE_MM, CARDINE_MM * 1.2, CARDINE_MM * 0.5, NERO)
+    quota = margine * 0.6 + t
+    testo = max(w, h) * 0.035
+    parti.append(
+        f'<text x="{w / 2:.1f}" y="{h + quota + testo:.1f}" font-size="{testo:.1f}" '
+        f'text-anchor="middle" fill="{GRIGIO}" font-family="sans-serif">{larghezza_mm} mm</text>'
+    )
+    xq = w + quota
+    parti.append(
+        f'<text x="{xq:.1f}" y="{h / 2:.1f}" font-size="{testo:.1f}" text-anchor="middle" fill="{GRIGIO}" '
+        f'font-family="sans-serif" transform="rotate(90 {xq:.1f} {h / 2:.1f})">{altezza_mm} mm</text>'
+    )
+    titolo = escape(f"Persiana {larghezza_mm} × {altezza_mm} mm, vista {lato_vista}")
+    m = margine + t
+    vista = f"{-m:.1f} {-m:.1f} {w + 2.5 * m:.1f} {h + 2.5 * m:.1f}"
+    return (
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{vista}" role="img" aria-label="{titolo}">'
+        f"<title>{titolo}</title>{''.join(parti)}</svg>"
+    )

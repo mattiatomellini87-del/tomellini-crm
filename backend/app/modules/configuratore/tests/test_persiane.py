@@ -13,10 +13,10 @@ def test_lettura_del_nome():
     assert leggi("Persiana finestra a 1 anta A LAMELLE") == P(1, 0, "LAMELLE_FISSE")
     assert leggi("Persiana finestra a 2 ante A LAMELLE APRIBILI E BUGNE") == P(1, 1, "LAMELLE_ORIENTABILI")
     assert leggi("Persiana porta finestra 3 ante ANTONE") == P(2, 1, "ANTONE")
-    assert leggi("Persiana porta finestra a 3 ante LIBRO") == P(2, 1, "ANTONE")
-    assert leggi("Persiana porta finestra a 4 ante LIBRO") == P(2, 2, "ANTONE")
-    assert leggi("Persiana finestra 2 ante LIBRO") == P(2, 2, "ANTONE")
-    assert leggi("Persiana porta finestra 1 anta e MEZZA LIBRO") == P(2, 0, "ANTONE")
+    assert leggi("Persiana porta finestra a 3 ante LIBRO") == P(2, 1, "ANTONE", libro=True)
+    assert leggi("Persiana porta finestra a 4 ante LIBRO") == P(2, 2, "ANTONE", libro=True)
+    assert leggi("Persiana finestra 2 ante LIBRO") == P(2, 2, "ANTONE", libro=True)
+    assert leggi("Persiana porta finestra 1 anta e MEZZA LIBRO") == P(2, 0, "ANTONE", libro=True)
     assert leggi("Persiana finestra a 1 anta MONEGINA INTERNA") == P(1, 0, "ANTONE", interna=True)
     assert leggi("OLD non usare") is None and leggi(None) is None
     assert P(2, 1, "ANTONE").con_lato and not P(1, 1, "ANTONE").con_lato

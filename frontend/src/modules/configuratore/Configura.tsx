@@ -847,7 +847,9 @@ export function Configura() {
   const tapparella = prodotto?.tapparella ?? null;
   // Parapetti, recinzione e cancelli (Allegato X): si sceglie solo "sale verso" (inclinati) o l'apertura (carraio).
   const parapetto = prodotto?.parapetto ?? null;
-  const formaPropria = !!porta || !!inferriata || !!parapetto || !!tapparella || !!zanzariera;
+  // Persiana da sola (Allegato AB): si sceglie solo il lato persiana, se le ante sono diverse sui due lati.
+  const persiana = prodotto?.persiana ?? null;
+  const formaPropria = !!porta || !!inferriata || !!parapetto || !!tapparella || !!zanzariera || !!persiana;
   const carraio = parapetto?.tipo === "cancello_carraio";
   const cancello = carraio || parapetto?.tipo === "cancello_pedonale";
 
@@ -890,6 +892,8 @@ export function Configura() {
             : [{ larghezza_mm: null, apertura: "fissa" as AperturaAnta, lato: null }]
           : prodotto.tapparella
             ? [{ larghezza_mm: null, apertura: "fissa" as AperturaAnta, lato: "destra" as Lato }]
+          : prodotto.persiana
+            ? [{ larghezza_mm: null, apertura: "fissa" as AperturaAnta, lato: prodotto.persiana.con_lato ? ("sinistra" as Lato) : null }]
         : prodotto.codice_esterno
           ? anteDaNome(prodotto.nome)
           : anteDaTipologia(s.TIPOLOGIA?.[0], s.APERTURA?.[0]);
@@ -906,6 +910,11 @@ export function Configura() {
       if (prodotto.porta) {
         setLarghezza(prodotto.porta.ante === 2 ? 1400 : 900);
         setAltezza(2100);
+      }
+      // Persiane da sole (Allegato AB): 1000 × 1400, le porte finestre 1000 × 2200.
+      if (prodotto.persiana) {
+        setLarghezza(1000);
+        setAltezza(/porta\s*finestra/i.test(prodotto.nome) ? 2200 : 1400);
       }
       // Parapetti (Allegato X): altezza dal nome; cancelli 1500 × 1800 (pedonale) o 4000 × 1800 (carraio).
       if (prodotto.parapetto) {
@@ -1102,7 +1111,9 @@ export function Configura() {
       .filter((o) => !COLORE_TAPP.includes(o.codice) && !CASELLE.includes(o.codice))
       .filter((o) => !(conFigliPersiana && SOTTO_PERSIANA.includes(o.codice)))
       .sort(ordinate);
-    const usata = (o: Opzione) => o.obbligatoria || aggiunti.includes(o.codice) || (scelte[o.codice] ?? []).length > 0 || !!testi[o.codice];
+    // Persiana da sola (Allegato AB): il profilo porta il prezzo ed è obbligatorio.
+    const obbligatoriaQui = (o: Opzione) => o.obbligatoria || (!!persiana && o.codice === "TOM_PROFILO_PERSIAN");
+    const usata = (o: Opzione) => obbligatoriaQui(o) || aggiunti.includes(o.codice) || (scelte[o.codice] ?? []).length > 0 || !!testi[o.codice];
     const mostrate = tutte.filter(usata);
     const libere = tutte.filter((o) => !usata(o));
     const conTapp = (x: Scelte) => (x.TOM_TAPPARELLE ?? []).length > 0;
@@ -1146,7 +1157,7 @@ export function Configura() {
         rientrata={rientrata}
         // Nel listino Tomellini la variante ha il suo prezzo, non un sovrapprezzo: niente "+" (Allegato P.9).
         maggiorazione={maggiorazioneDi(o, scelte)?.replace(/(^|· )\+/g, "$1")}
-        onRimuovi={!rientrata && !o.obbligatoria && !disabilitato ? () => togli(o) : undefined}
+        onRimuovi={!rientrata && !obbligatoria && !disabilitato ? () => togli(o) : undefined}
       >
         <SceltaVariante opzione={o} scelte={scelte} testi={testi} setScelte={scegli} setTesti={setTesti} disabilitato={disabilitato} apri={daAprire === o.codice} chiudiDopoScelta={o.codice === "TOM_TAPPARELLE"} />
       </RigaVariante>
@@ -1276,7 +1287,7 @@ export function Configura() {
     };
     return [
       ...mostrate.flatMap((o) => [
-        riga(o),
+        riga(o, false, obbligatoriaQui(o)),
         ...(o.codice === "TOM_INFERRIATE_NEW" ? righeInferriata(o) : []),
         ...(o.codice === "TOM_ZANZARIERE_NEW" ? righeZanzariera(o) : []),
         ...(o.codice === "TOM_PERSIANE_NEW" ? righePersiana(o) : []),
@@ -1762,6 +1773,20 @@ export function Configura() {
                             disabled={disabilitato}
                             value={ante[0].lato ?? "sinistra"}
                             onChange={(v) => aggiornaAnta(0, { lato: v as Lato })}
+                            data={[
+                              { value: "sinistra", label: "Sinistra" },
+                              { value: "destra", label: "Destra" },
+                            ]}
+                          />
+                        </RigaVariante>
+                      )}
+                      {persiana?.con_lato && (
+                        <RigaVariante key="persiana-lato" nome="Lato persiana" aiuto="Dove stanno le ante in più, visto dall'esterno">
+                          <SegmentedControl
+                            size="xs"
+                            disabled={disabilitato}
+                            value={ante[0]?.lato ?? "sinistra"}
+                            onChange={(v) => setAnte([{ larghezza_mm: null, apertura: "fissa", lato: v as Lato }])}
                             data={[
                               { value: "sinistra", label: "Sinistra" },
                               { value: "destra", label: "Destra" },
