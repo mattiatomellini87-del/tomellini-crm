@@ -18,4 +18,9 @@ def pulizia():
     core._servizi.clear()
     core._servizi.update(servizi)
     with motore().begin() as conn:
-        conn.execute(text("TRUNCATE integrazioni.richieste_ia"))
+        conn.execute(
+            text(
+                "TRUNCATE integrazioni.richieste_ia, integrazioni.ricezioni, integrazioni.invii, "
+                "anagrafiche.contatti_documenti, anagrafiche.contatti, core.documenti, core.eventi, core.audit CASCADE"
+            )
+        )
