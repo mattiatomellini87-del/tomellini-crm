@@ -19,6 +19,7 @@ export const MENU: VoceMenu[] = [
   { etichetta: "Cantieri", percorso: "/cantieri", ruoli: ["amministratore", "ufficio", "cantiere"] },
   { etichetta: "Proposte IA", percorso: "/proposte-ia", ruoli: ["amministratore", "ufficio"] },
   { etichetta: "Utenti", percorso: "/utenti", ruoli: ["amministratore"] },
+  { etichetta: "WhatsApp", percorso: "/whatsapp", ruoli: ["amministratore"] },
 ];
 
 export const vociPerRuolo = (ruolo: Ruolo) => MENU.filter((v) => v.ruoli.includes(ruolo));

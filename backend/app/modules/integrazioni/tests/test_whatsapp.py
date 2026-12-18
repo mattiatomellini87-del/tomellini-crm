@@ -313,3 +313,59 @@ def test_attese_crescenti():
 def test_errore_whatsapp_da_riprovare():
     assert ErroreWhatsApp("x").da_riprovare
     assert not ErroreWhatsApp("x", da_riprovare=False).da_riprovare
+
+
+# --- pagina "Collega WhatsApp" ---
+
+
+def test_completa_collegamento_non_salva_il_token():
+    from app.modules.integrazioni.whatsapp import completa_collegamento
+
+    richieste: list[httpx.Request] = []
+
+    def meta(r: httpx.Request) -> httpx.Response:
+        richieste.append(r)
+        if r.url.path.endswith("/oauth/access_token"):
+            return httpx.Response(200, json={"access_token": "token-temporaneo"})
+        return httpx.Response(200, json={"success": True})
+
+    esito = completa_collegamento("app", "segreto", "codice", "222", "111", http=httpx.Client(transport=httpx.MockTransport(meta)))
+    assert esito.iscrizione and esito.sincronizzazione_contatti and esito.errori == []
+    percorsi = [r.url.path for r in richieste]
+    assert percorsi[1].endswith("/222/subscribed_apps") and percorsi[2].endswith("/111/smb_app_data")
+    assert richieste[1].headers["Authorization"] == "Bearer token-temporaneo"
+    assert json.loads(richieste[2].content)["sync_type"] == "smb_app_state_sync"
+
+
+def test_codice_rifiutato():
+    from app.modules.integrazioni.whatsapp import completa_collegamento
+
+    meta = httpx.MockTransport(lambda r: httpx.Response(400, json={"error": {"message": "codice scaduto"}}))
+    with pytest.raises(ErroreWhatsApp, match="non ha accettato"):
+        completa_collegamento("app", "segreto", "codice", "222", "111", http=httpx.Client(transport=meta))
+
+
+def test_pagina_solo_amministratore(api, monkeypatch):
+    from app.core.schemas import NuovoUtente, Ruolo
+
+    monkeypatch.setenv("INT_WA_APP_ID", "123")
+    monkeypatch.setenv("INT_WA_CONFIG_ID", "456")
+    s = nuova_sessione()
+    try:
+        for ruolo, email in ((Ruolo.AMMINISTRATORE, "admin@prova.it"), (Ruolo.UFFICIO, "ufficio@prova.it")):
+            core.crea_utente(s, NuovoUtente(email=email, password="password-di-prova", nome="P", cognome="T", ruolo=ruolo))
+        s.commit()
+    finally:
+        s.close()
+
+    def token(email):
+        r = api.post("/api/core/login", json={"email": email, "password": "password-di-prova"})
+        return {"Authorization": f"Bearer {r.json()['access_token']}"}
+
+    assert api.get("/api/integrazioni/whatsapp/collegamento", headers=token("ufficio@prova.it")).status_code == 403
+    r = api.get("/api/integrazioni/whatsapp/collegamento", headers=token("admin@prova.it"))
+    assert r.status_code == 200
+    assert r.json() | {} == {
+        "app_id": "123", "config_id": "456", "versione_api": "v23.0", "pronto_per_collegare": True,
+        "attivo": True, "numero_id": "111",
+    }
