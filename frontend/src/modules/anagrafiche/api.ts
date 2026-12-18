@@ -173,7 +173,7 @@ export interface FiltriTimeline extends Parametri {
   piu_recenti_prima: boolean;
 }
 
-// Permessi (specifica 01 §10 e backend): tutti leggono; scrivono Amministratore, Ufficio e Agente;
+// Permessi (specifica 01 §10 e backend): Amministratore, Ufficio e Agente leggono tutto, Cantiere solo la scheda ridotta; scrivono Amministratore, Ufficio e Agente;
 // l'import da Excel è solo per Amministratore e Ufficio.
 export const puoModificare = (r: Ruolo) => r === "amministratore" || r === "ufficio" || r === "agente";
 export const puoImportare = (r: Ruolo) => r === "amministratore" || r === "ufficio";
@@ -215,6 +215,43 @@ export const documentiSoggetto = (soggettoId: string) => chiamaApi<Documento[]>(
 export const caricaDocumento = (soggettoId: string, file: File) =>
   inviaFile<Documento>(`${B}/soggetti/${soggettoId}/documenti`, file);
 export const importaExcel = (file: File) => inviaFile<RisultatoImport>(`${B}/importa-excel`, file);
+
+// Scheda ridotta del ruolo Cantiere (spec 01 §10): nome, indirizzi, telefoni, referenti e foto.
+export interface SoggettoCantiere {
+  id: string;
+  tipo: TipoSoggetto;
+  denominazione: string;
+  ragione_sociale: string | null;
+  nome: string | null;
+  cognome: string | null;
+}
+export interface IndirizzoCantiere extends Indirizzo {
+  lat: string | null;
+  lng: string | null;
+}
+export interface TelefonoCantiere {
+  id: string;
+  tipo: TipoRecapito;
+  valore: string;
+  referente_id: string | null;
+  principale: boolean;
+}
+export interface ReferenteCantiere {
+  id: string;
+  nome: string | null;
+  cognome: string | null;
+  ruolo: string | null;
+}
+export interface SoggettoCantiereDettaglio extends SoggettoCantiere {
+  indirizzi: IndirizzoCantiere[];
+  telefoni: TelefonoCantiere[];
+  referenti: ReferenteCantiere[];
+}
+export const vedeSoloSchedaRidotta = (r: Ruolo) => r === "cantiere";
+export const cercaSoggettiCantiere = (filtri: { testo?: string; limite: number; salta: number }) =>
+  chiamaApi<SoggettoCantiere[]>(`${B}/cantiere/soggetti`, { parametri: filtri });
+export const leggiSoggettoCantiere = (id: string) => chiamaApi<SoggettoCantiereDettaglio>(`${B}/cantiere/soggetti/${id}`);
+export const fotoSoggetto = (id: string) => chiamaApi<Documento[]>(`${B}/cantiere/soggetti/${id}/foto`);
 
 // Dal Core: utenti per operatori e partecipanti agli appuntamenti.
 export const elencoUtenti = () => chiamaApi<Utente[]>("/api/core/utenti");

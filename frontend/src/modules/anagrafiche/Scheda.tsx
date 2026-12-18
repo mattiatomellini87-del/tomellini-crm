@@ -3,6 +3,7 @@ import { Alert, Anchor, Badge, Button, Grid, Group, Modal, Paper, Select, Stack,
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useParams } from "react-router-dom";
 import { useUtente } from "../../core/autenticazione";
+import { SchedaCantiere } from "./Cantiere";
 import { formattaDataOra } from "../../core/formati";
 import { avvisaErrore, avvisaOk } from "../../core/notifiche";
 import {
@@ -15,6 +16,7 @@ import {
   ripristinaSoggetto,
   type SoggettoDettaglio,
   type StatoValidazione,
+  vedeSoloSchedaRidotta,
 } from "./api";
 import { Documenti } from "./Documenti";
 import { RUOLI, TIPI, VALIDAZIONE, vuotoANull } from "./etichette";
@@ -138,6 +140,11 @@ function Validazione({ s, modificabile }: { s: SoggettoDettaglio; modificabile: 
 
 /** Scheda del soggetto (spec 01 §4). */
 export function Scheda() {
+  const utente = useUtente();
+  return vedeSoloSchedaRidotta(utente.ruolo) ? <SchedaCantiere /> : <SchedaCompleto />;
+}
+
+function SchedaCompleto() {
   const { id = "" } = useParams();
   const utente = useUtente();
   const qc = useQueryClient();
