@@ -149,6 +149,11 @@ class InferriataInfo(BaseModel):
     snodo: bool = False
 
 
+class ZanzarieraInfo(BaseModel):
+    tipo: str  # "verticale", "orizzontale" o "fissa" (Allegato Y)
+    motorizzata: bool = False
+
+
 class TapparellaInfo(BaseModel):
     tipo: str  # "pvc", "alluminio", "blindata", "acciaio" (Allegato Z)
     passo_mm: int
@@ -190,6 +195,8 @@ class ProdottoInfo(BaseModel):
     porta: PortaInfo | None = None
     # "inferriata" (Allegato U): fissa o apribile, con o senza doppio snodo, dal nome della voce.
     inferriata: InferriataInfo | None = None
+    # "zanzariera" (Allegato Y): verticale, orizzontale o fissa, motorizzata o no, dal nome della voce.
+    zanzariera: ZanzarieraInfo | None = None
     # "tapparella" (Allegato Z): solo i teli del gruppo Tapparelle; guide, kit e motori sono senza disegno.
     tapparella: TapparellaInfo | None = None
     # "parapetto" o "cancello" (Allegato X): parapetti, recinzione e cancelli, dal nome della voce.
@@ -260,6 +267,8 @@ class VarianteDisegno(BaseModel):
 
     Inferriata: ante 1 o 2 (vuoto = proposta dalla larghezza); lato = cerniere con 1 anta, viste dall'esterno.
     Persiana: solo lato = dove stanno le ante in più (1 anta, 3 ante, ...), visto dall'esterno.
+    Zanzariera orizzontale (Allegato Y): ante 1 o 2 (vuoto = proposta dalla larghezza); lato = cassonetto con
+    1 anta, visto dall'esterno.
     Tapparella (Allegato Z): solo lato = lato del comando (cinghia o motore), visto dall'interno.
     """
 

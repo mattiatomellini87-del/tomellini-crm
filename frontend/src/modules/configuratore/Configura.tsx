@@ -840,11 +840,14 @@ export function Configura() {
   const porta = prodotto?.porta ?? null;
   // Inferriata da sola (Allegato U): si scelgono solo ante e cerniere; porte e inferriate hanno un disegno proprio.
   const inferriata = prodotto?.inferriata ?? null;
+  // Zanzariera da sola (Allegato Y): solo le orizzontali hanno ante (1 o 2) e lato del cassonetto.
+  const zanzariera = prodotto?.zanzariera ?? null;
+  const zanzarieraOrizzontale = zanzariera?.tipo === "orizzontale";
   // Tapparella da sola (Allegato Z): si sceglie solo il lato del comando, visto dall'interno.
   const tapparella = prodotto?.tapparella ?? null;
   // Parapetti, recinzione e cancelli (Allegato X): si sceglie solo "sale verso" (inclinati) o l'apertura (carraio).
   const parapetto = prodotto?.parapetto ?? null;
-  const formaPropria = !!porta || !!inferriata || !!parapetto || !!tapparella;
+  const formaPropria = !!porta || !!inferriata || !!parapetto || !!tapparella || !!zanzariera;
   const carraio = parapetto?.tipo === "cancello_carraio";
   const cancello = carraio || parapetto?.tipo === "cancello_pedonale";
 
@@ -880,6 +883,10 @@ export function Configura() {
                 { larghezza_mm: null, apertura: "battente" as AperturaAnta, lato: "sinistra" as Lato },
                 { larghezza_mm: null, apertura: "battente" as AperturaAnta, lato: "destra" as Lato },
               ]
+            : [{ larghezza_mm: null, apertura: "fissa" as AperturaAnta, lato: null }]
+        : prodotto.zanzariera
+          ? prodotto.zanzariera.tipo === "orizzontale"
+            ? [{ larghezza_mm: null, apertura: "scorrevole" as AperturaAnta, lato: "sinistra" as Lato }]
             : [{ larghezza_mm: null, apertura: "fissa" as AperturaAnta, lato: null }]
           : prodotto.tapparella
             ? [{ larghezza_mm: null, apertura: "fissa" as AperturaAnta, lato: "destra" as Lato }]
@@ -1175,6 +1182,45 @@ export function Configura() {
           : []),
       ];
     };
+    /** Zanzariera orizzontale scelta nel serramento (Allegato Y): ante e lato del cassonetto, righe rientrate. */
+    const righeZanzariera = (o: Opzione) => {
+      const scelto = o.valori.find((v) => (scelte[o.codice] ?? []).includes(v.codice));
+      if (!scelto || !/orizzont/i.test(scelto.nome)) return [];
+      const v = variantiDisegno[o.codice] ?? {};
+      const nAnte = v.ante ?? (Number(larghezza) > 1600 ? 2 : 1);
+      const cambia = (modifica: VarianteDisegno) =>
+        setVariantiDisegno({ ...variantiDisegno, [o.codice]: { ante: nAnte, lato: v.lato ?? null, ...modifica } });
+      return [
+        <RigaVariante key="zanzariera-ante" nome="Ante zanzariera" rientrata>
+          <SegmentedControl
+            size="xs"
+            disabled={disabilitato}
+            value={String(nAnte)}
+            onChange={(x) => cambia({ ante: Number(x) })}
+            data={[
+              { value: "1", label: "1 anta" },
+              { value: "2", label: "2 ante, chiusura al centro" },
+            ]}
+          />
+        </RigaVariante>,
+        ...(nAnte === 1
+          ? [
+              <RigaVariante key="zanzariera-lato" nome="Cassonetto zanzariera" aiuto="Visto dall'esterno" rientrata>
+                <SegmentedControl
+                  size="xs"
+                  disabled={disabilitato}
+                  value={v.lato ?? "sinistra"}
+                  onChange={(x) => cambia({ lato: x as Lato })}
+                  data={[
+                    { value: "sinistra", label: "Sinistra" },
+                    { value: "destra", label: "Destra" },
+                  ]}
+                />
+              </RigaVariante>,
+            ]
+          : []),
+      ];
+    };
     /** Tapparella nel serramento (Allegato Z): con un telo scelto, il lato del comando in una riga rientrata. */
     const righeTapparella = (o: Opzione) => {
       if (!conDisegno || formaPropria) return [];
@@ -1220,6 +1266,7 @@ export function Configura() {
       ...mostrate.flatMap((o) => [
         riga(o),
         ...(o.codice === "TOM_INFERRIATE_NEW" ? righeInferriata(o) : []),
+        ...(o.codice === "TOM_ZANZARIERE_NEW" ? righeZanzariera(o) : []),
         ...(o.codice === "TOM_PERSIANE_NEW" ? righePersiana(o) : []),
         ...(o.codice === "TOM_PERSIANE_NEW" && conPersiana(scelte)
           ? [
@@ -1651,6 +1698,43 @@ export function Configura() {
                       )}
                       {inferriata?.apribile && ante.length === 1 && (
                         <RigaVariante key="inferriata-lato" nome="Cerniere" aiuto="Viste dall'esterno">
+                          <SegmentedControl
+                            size="xs"
+                            disabled={disabilitato}
+                            value={ante[0].lato ?? "sinistra"}
+                            onChange={(v) => aggiornaAnta(0, { lato: v as Lato })}
+                            data={[
+                              { value: "sinistra", label: "Sinistra" },
+                              { value: "destra", label: "Destra" },
+                            ]}
+                          />
+                        </RigaVariante>
+                      )}
+                      {zanzarieraOrizzontale && (
+                        <RigaVariante key="zanzariera-ante" nome="Ante">
+                          <SegmentedControl
+                            size="xs"
+                            disabled={disabilitato}
+                            value={String(ante.length)}
+                            onChange={(v) =>
+                              setAnte(
+                                v === "2"
+                                  ? [
+                                      { larghezza_mm: null, apertura: "scorrevole", lato: "sinistra" },
+                                      { larghezza_mm: null, apertura: "scorrevole", lato: "destra" },
+                                    ]
+                                  : [{ larghezza_mm: null, apertura: "scorrevole", lato: ante[0]?.lato ?? "sinistra" }],
+                              )
+                            }
+                            data={[
+                              { value: "1", label: "1 anta" },
+                              { value: "2", label: "2 ante, chiusura al centro" },
+                            ]}
+                          />
+                        </RigaVariante>
+                      )}
+                      {zanzarieraOrizzontale && ante.length === 1 && (
+                        <RigaVariante key="zanzariera-lato" nome="Cassonetto" aiuto="Visto dall'esterno">
                           <SegmentedControl
                             size="xs"
                             disabled={disabilitato}
