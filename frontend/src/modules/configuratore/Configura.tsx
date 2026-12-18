@@ -5,6 +5,7 @@ import {
   Badge,
   Button,
   Card,
+  Checkbox,
   CloseButton,
   Divider,
   ColorSwatch,
@@ -53,6 +54,7 @@ import {
   urlDisegno,
   validaFuoriStandard,
   type Anta,
+  type ParapettoInfo,
   type PortaInfo,
   type VarianteDisegno,
   type AperturaAnta,
@@ -255,6 +257,17 @@ function antePorta(porta: PortaInfo): Anta[] {
       { larghezza_mm: null, apertura, lato: "destra", semifissa: apertura === "battente" },
     ];
   return [{ larghezza_mm: null, apertura, lato: "sinistra" }];
+}
+
+/** Ante iniziali di parapetti e cancelli (Allegato X): inclinato = verso in cui sale, cancello = 2 ante battenti. */
+function anteParapetto(p: ParapettoInfo): Anta[] {
+  if (p.inclinato) return [{ larghezza_mm: null, apertura: "fissa", lato: "destra" }];
+  if (p.tipo === "cancello_carraio" || p.tipo === "cancello_pedonale")
+    return [
+      { larghezza_mm: null, apertura: "battente", lato: "sinistra" },
+      { larghezza_mm: null, apertura: "battente", lato: "destra" },
+    ];
+  return [];
 }
 
 /** Scelte di apertura di un'anta della porta (Allegato T, T.3), vista dal lato da cui si tira. */
@@ -830,7 +843,11 @@ export function Configura() {
   // Zanzariera da sola (Allegato Y): solo le orizzontali hanno ante (1 o 2) e lato del cassonetto.
   const zanzariera = prodotto?.zanzariera ?? null;
   const zanzarieraOrizzontale = zanzariera?.tipo === "orizzontale";
-  const formaPropria = !!porta || !!inferriata || !!zanzariera;
+  // Parapetti, recinzione e cancelli (Allegato X): si sceglie solo "sale verso" (inclinati) o l'apertura (carraio).
+  const parapetto = prodotto?.parapetto ?? null;
+  const formaPropria = !!porta || !!inferriata || !!parapetto || !!zanzariera;
+  const carraio = parapetto?.tipo === "cancello_carraio";
+  const cancello = carraio || parapetto?.tipo === "cancello_pedonale";
 
   // Riempie la schermata: valori predefiniti per una nuova, valori salvati per una esistente.
   useEffect(() => {
@@ -854,7 +871,9 @@ export function Configura() {
     } else {
       const s = sceltePredefinite(prodotto);
       setVariantiDisegno({});
-      const anteIniziali = prodotto.porta
+      const anteIniziali = prodotto.parapetto
+        ? anteParapetto(prodotto.parapetto)
+        : prodotto.porta
         ? antePorta(prodotto.porta)
         : prodotto.inferriata
           ? prodotto.inferriata.apribile
@@ -883,6 +902,12 @@ export function Configura() {
       if (prodotto.porta) {
         setLarghezza(prodotto.porta.ante === 2 ? 1400 : 900);
         setAltezza(2100);
+      }
+      // Parapetti (Allegato X): altezza dal nome; cancelli 1500 × 1800 (pedonale) o 4000 × 1800 (carraio).
+      if (prodotto.parapetto) {
+        if (prodotto.parapetto.tipo === "cancello_carraio") setLarghezza(4000);
+        else if (prodotto.parapetto.tipo === "cancello_pedonale") setLarghezza(1500);
+        setAltezza(prodotto.parapetto.altezza_mm);
       }
     }
     setPronto(true);
@@ -1053,10 +1078,12 @@ export function Configura() {
     const COLORE_TAPP = ["COLORE_TAPPARELLA", "COLORE_TAPPARELLA_RAL"];
     // Profilo e tinta della persiana (Allegato P.11): su un serramento stanno sotto la persiana, non tra i gruppi.
     const SOTTO_PERSIANA = ["TOM_PROFILO_PERSIAN", "TOM_TINTA_SCURI_NEW"];
+    // Trasporto e smaltimento (Allegato P.12): due caselle in fondo, non gruppi da aggiungere.
+    const CASELLE = ["TOM_TRASPORTO", "TOM_SMALTIMENTO"];
     const conFigliPersiana = opzioni.has("TOM_PERSIANE_NEW");
     const tutte = ["prodotto", "misure", "apertura", "colori", "vetri_accessori"]
       .flatMap((p) => opzioniDelPasso(p))
-      .filter((o) => !COLORE_TAPP.includes(o.codice))
+      .filter((o) => !COLORE_TAPP.includes(o.codice) && !CASELLE.includes(o.codice))
       .filter((o) => !(conFigliPersiana && SOTTO_PERSIANA.includes(o.codice)))
       .sort(alfabetico);
     const usata = (o: Opzione) => o.obbligatoria || aggiunti.includes(o.codice) || (scelte[o.codice] ?? []).length > 0 || !!testi[o.codice];
@@ -1226,6 +1253,24 @@ export function Configura() {
           ? [riga(colore, true), ...(ral && scelte.COLORE_TAPPARELLA?.[0] === "ALTRO" ? [riga(ral, true)] : [])]
           : []),
       ]),
+      ...CASELLE.flatMap((codice) => {
+        const o = opzioni.get(codice);
+        const valore = o?.valori[0];
+        if (!o || !valore) return [];
+        const spuntata = (scelte[codice] ?? []).includes(valore.codice);
+        return [
+          <RigaVariante key={o.id} nome={o.nome} maggiorazione={spuntata ? maggiorazioneDi(o, scelte)?.replace(/(^|· )\+/g, "$1") : null}>
+            <Checkbox
+              size="sm"
+              aria-label={o.nome}
+              label={spuntata ? "Compreso" : "Non compreso"}
+              disabled={disabilitato}
+              checked={spuntata}
+              onChange={(e) => scegli({ ...scelte, [codice]: e.currentTarget.checked ? [valore.codice] : [] })}
+            />
+          </RigaVariante>,
+        ];
+      }),
       libere.length > 0 && !disabilitato ? (
         <RigaVariante key="aggiungi-gruppo" nome="Aggiungi variante">
           <Select
@@ -1398,7 +1443,7 @@ export function Configura() {
                   <Group grow align="flex-start" gap="xs">
                     <NumberInput
                       size="xs"
-                      label="Larghezza mm"
+                      label={parapetto && !cancello ? "Lunghezza mm" : "Larghezza mm"}
                       description={prodotto.larghezza_max_mm ? `max ${mm(prodotto.larghezza_max_mm)}` : "\u00a0"}
                       min={1}
                       disabled={disabilitato}
@@ -1544,7 +1589,47 @@ export function Configura() {
                     <Table.Tbody>
                       {!prodotto.codice_esterno && righe("prodotto")}
                       {!prodotto.codice_esterno && righe("misure")}
-                      {conDisegno && sezione("Apertura")}
+                      {conDisegno && (!parapetto || parapetto.inclinato || carraio) && sezione("Apertura")}
+                      {parapetto?.inclinato && (
+                        <RigaVariante key="parapetto-sale" nome="Sale verso" aiuto="Vista di fronte">
+                          <SegmentedControl
+                            size="xs"
+                            disabled={disabilitato}
+                            value={ante[0]?.lato ?? "destra"}
+                            onChange={(v) => setAnte([{ larghezza_mm: null, apertura: "fissa", lato: v as Lato }])}
+                            data={[
+                              { value: "sinistra", label: "Sinistra" },
+                              { value: "destra", label: "Destra" },
+                            ]}
+                          />
+                        </RigaVariante>
+                      )}
+                      {carraio && (
+                        <RigaVariante key="cancello-apertura" nome="Apertura" aiuto="Vista dall'esterno">
+                          <Select
+                            size="xs"
+                            aria-label="Apertura del cancello"
+                            data={[
+                              { value: "battente|", label: "2 ante battenti" },
+                              { value: "scorrevole|sinistra", label: "Scorrevole verso sinistra" },
+                              { value: "scorrevole|destra", label: "Scorrevole verso destra" },
+                            ]}
+                            value={ante.length === 1 && ante[0].apertura === "scorrevole" ? `scorrevole|${ante[0].lato ?? "destra"}` : "battente|"}
+                            disabled={disabilitato}
+                            allowDeselect={false}
+                            onChange={(v) => {
+                              if (!v) return;
+                              const [apertura, lato] = v.split("|");
+                              setAnte(
+                                apertura === "scorrevole"
+                                  ? [{ larghezza_mm: null, apertura: "scorrevole", lato: lato as Lato }]
+                                  : anteParapetto(parapetto!),
+                              );
+                            }}
+                            comboboxProps={{ withinPortal: true }}
+                          />
+                        </RigaVariante>
+                      )}
                       {conDisegno && !formaPropria && ante.map((a, i) => (
                         <RigaVariante key={`anta-${i}`} nome={`Anta ${i + 1}`} aiuto="Vista dall'interno, da sinistra">
                           <Select
