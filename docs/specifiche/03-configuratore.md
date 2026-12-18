@@ -1,6 +1,6 @@
 # Modulo Configuratore — Specifica
 
-> Stato: APPROVATA (06/12/2026) · Revisione 1 (percorso guidato, Allegato C): APPROVATA il 07/12/2026 · Revisioni 2-5 (Allegati D-G): APPROVATE il 07/12/2026 · Revisione 6 (Allegato H): APPROVATA il 09/12/2026 · Revisione 13 (Allegato O, schermata Dettaglio): APPROVATA il 16/12/2026 · Revisione 14 (Allegato P, listino Tomellini): APPROVATA il 16/12/2026, P.6 varianti dai gruppi APPROVATO il 16/12/2026, P.7 colore tapparella APPROVATO il 17/12/2026, P.9 colonna Prezzo APPROVATO il 17/12/2026, P.10 unità di misura APPROVATO il 17/12/2026, P.11 persiane sui serramenti APPROVATO il 17/12/2026, P.8 aggiornamento mensile delle stime APPROVATO il 17/12/2026 · Revisione 15 (Allegato Q, disegno e aperture): APPROVATA il 16/12/2026 · Revisione 16 (Allegato R, sezione Articoli): APPROVATA il 16/12/2026 · Revisione 17 (Allegato S, disegno per gruppo): APPROVATA il 17/12/2026 · Revisione 18 (Allegato T, configuratore porte): APPROVATA il 17/12/2026 · Revisione 19 (Allegato U, configuratore inferriate): APPROVATA il 17/12/2026 · Revisione 20 (Allegato V, serratura nelle porte dei serramenti): APPROVATA il 17/12/2026
+> Stato: APPROVATA (06/12/2026) · Revisione 1 (percorso guidato, Allegato C): APPROVATA il 07/12/2026 · Revisioni 2-5 (Allegati D-G): APPROVATE il 07/12/2026 · Revisione 6 (Allegato H): APPROVATA il 09/12/2026 · Revisione 13 (Allegato O, schermata Dettaglio): APPROVATA il 16/12/2026 · Revisione 14 (Allegato P, listino Tomellini): APPROVATA il 16/12/2026, P.6 varianti dai gruppi APPROVATO il 16/12/2026, P.7 colore tapparella APPROVATO il 17/12/2026, P.9 colonna Prezzo APPROVATO il 17/12/2026, P.10 unità di misura APPROVATO il 17/12/2026, P.11 persiane sui serramenti APPROVATO il 17/12/2026, P.8 aggiornamento mensile delle stime APPROVATO il 17/12/2026 · Revisione 15 (Allegato Q, disegno e aperture): APPROVATA il 16/12/2026 · Revisione 16 (Allegato R, sezione Articoli): APPROVATA il 16/12/2026 · Revisione 17 (Allegato S, disegno per gruppo): APPROVATA il 17/12/2026 · Revisione 18 (Allegato T, configuratore porte): APPROVATA il 17/12/2026 · Revisione 19 (Allegato U, configuratore inferriate): APPROVATA il 17/12/2026 · Revisione 20 (Allegato V, serratura nelle porte dei serramenti): APPROVATA il 17/12/2026 · Revisione 21 (Allegato W, persiana nel disegno del serramento): APPROVATA il 18/12/2026
 > Codice modulo: `cfg` · Schema Postgres: `configuratore`
 > Regole del modulo: `backend/app/modules/configuratore/CLAUDE.md`
 > Dipende da: `core`, `anagrafiche`
@@ -1358,3 +1358,15 @@ Le misure sono quelle della voce: da sola si scrivono, come variante sono quelle
   Anche le porte in legno hanno questa serratura a 3 punti. Restano escluse le porte interne, REI e multiuso, i portoncini blindati (che hanno già la serratura) e le porte finestre.
 - **Funzionamento**: in ogni configurazione nuova di queste porte la serratura è **già scelta** negli Accessori ferramenta e **si può togliere** come ogni altro accessorio. Il configuratore non la rimette da solo e le configurazioni già salvate non cambiano. `OpzioneInfo.valori_proposti` (campo calcolato) indica i valori già scelti. Nessuna colonna e nessuna migrazione.
 
+## Allegato W — Persiana nel disegno del serramento (Revisione 21)
+
+> Stato: APPROVATA (18/12/2026). Mattia: "non vedo la modifica al disegno se inserisco la persiana", poi "Sì, procedi" sulla proposta.
+
+- **Cosa**: la persiana scelta nel gruppo "Persiane" (`TOM_PERSIANE_NEW`) di un serramento si disegna con le ante aperte ai lati della finestra, nel colore esterno, come lo scuro dell'Allegato H. Prima si disegnava solo con la vecchia scelta "Scuro" dei prodotti CRM.
+- **Dal nome della voce** (`persiane.py`):
+  - Ante: 1 anta tutta da un lato; 2 ante una per lato; 3 ante due da un lato e una dall'altro.
+  - A libro ogni anta si piega in due: 1 anta (anche "e mezza") = 2 pannelli da un lato; 2 ante = 2 per lato; 3 ante = 2 + 1; 4 ante = 2 per lato.
+  - Tipo: "lamelle apribili" = lamelle orientabili, "lamelle" = lamelle fisse; antone, doghe, bugnata e monegina = a doghe.
+  - "Monegina interna": si disegna solo nella vista interna.
+- **Lato persiana**: se le ante sono diverse sui due lati (1 anta, 1 anta e mezza, 3 ante) nel Dettaglio compare la riga rientrata "Lato persiana" (sinistra o destra, vista dall'esterno, proposta sinistra), salvata in `cfg_cnf_varianti_disegno` come per l'inferriata (Allegato U). La descrizione aggiunge "Persiana: 2 ante a sinistra, 1 anta a destra (viste dall'esterno)".
+- Le configurazioni già salvate con una persiana la mostrano nel disegno, con il lato proposto. La persiana venduta da sola (articolo singolo) avrà il suo disegno con la famiglia persiane. Nessuna colonna e nessuna migrazione.

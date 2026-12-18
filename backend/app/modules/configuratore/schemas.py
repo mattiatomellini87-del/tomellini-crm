@@ -235,9 +235,10 @@ class Anta(BaseModel):
 
 
 class VarianteDisegno(BaseModel):
-    """Scelte di disegno di una variante del serramento (Allegato U): per ora l'inferriata.
+    """Scelte di disegno di una variante del serramento (Allegati U e W), per codice dell'opzione.
 
-    ante: 1 o 2 (vuoto = proposta dalla larghezza); lato: cerniere con 1 anta, viste dall'esterno.
+    Inferriata: ante 1 o 2 (vuoto = proposta dalla larghezza); lato = cerniere con 1 anta, viste dall'esterno.
+    Persiana: solo lato = dove stanno le ante in più (1 anta, 3 ante, ...), visto dall'esterno.
     """
 
     ante: int | None = Field(default=None, ge=1, le=2)
