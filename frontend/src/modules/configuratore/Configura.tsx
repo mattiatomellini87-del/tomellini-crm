@@ -1084,9 +1084,21 @@ export function Configura() {
     );
   };
 
-  /** Listino Tomellini (Allegato P.6): gruppi obbligatori e già scelti in ordine alfabetico, poi "Selezionare..." per aggiungerne. */
+  /** Listino Tomellini (Allegato P.6): gruppi obbligatori e già scelti (profili, vetri, pannelli, colore, poi alfabetico), poi "Selezionare..." per aggiungerne. */
   const righeTomellini = () => {
     const alfabetico = (a: Opzione, b: Opzione) => a.nome.localeCompare(b.nome, "it");
+    // Ordine delle righe (P.6, Mattia 18/12): profili, vetri, pannelli, colore, poi gli altri gruppi in ordine alfabetico.
+    const PRIMI = [
+      ["TOM_PROFILI_NEW", "TOM_PROFI_LEGNO_NEW", "TOM_PROFILI_PVC_NEW", "TOM_PROFILI_ACCIAIO", "TOM_PROFILO_REI", "TOM_PROFILO_PERSIAN"],
+      ["TOM_VETRI"],
+      ["TOM_PANNELLI_NEW"],
+      ["TOM_TINTA_NEW", "TOM_TINTA_SCURI_NEW"],
+    ];
+    const posto = (o: Opzione) => {
+      const i = PRIMI.findIndex((g) => g.includes(o.codice));
+      return i < 0 ? PRIMI.length : i;
+    };
+    const ordinate = (a: Opzione, b: Opzione) => posto(a) - posto(b) || alfabetico(a, b);
     // Il colore della tapparella (Allegato P.7) non è un gruppo: sta sotto la tapparella.
     const COLORE_TAPP = ["COLORE_TAPPARELLA", "COLORE_TAPPARELLA_RAL"];
     // Profilo e tinta della persiana (Allegato P.11): su un serramento stanno sotto la persiana, non tra i gruppi.
@@ -1098,7 +1110,7 @@ export function Configura() {
       .flatMap((p) => opzioniDelPasso(p))
       .filter((o) => !COLORE_TAPP.includes(o.codice) && !CASELLE.includes(o.codice))
       .filter((o) => !(conFigliPersiana && SOTTO_PERSIANA.includes(o.codice)))
-      .sort(alfabetico);
+      .sort(ordinate);
     // Persiana da sola (Allegato AB): il profilo porta il prezzo ed è obbligatorio.
     const obbligatoriaQui = (o: Opzione) => o.obbligatoria || (!!persiana && o.codice === "TOM_PROFILO_PERSIAN");
     const usata = (o: Opzione) => obbligatoriaQui(o) || aggiunti.includes(o.codice) || (scelte[o.codice] ?? []).length > 0 || !!testi[o.codice];
