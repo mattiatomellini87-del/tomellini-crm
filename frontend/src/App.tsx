@@ -15,6 +15,7 @@ import { Elenco as ElencoPreventivi } from "./modules/preventivi/Elenco";
 import { Scheda as SchedaPreventivo } from "./modules/preventivi/Scheda";
 import { TestiModello } from "./modules/preventivi/TestiModello";
 import { Calendario } from "./modules/core/Calendario";
+import { CollegaWhatsApp } from "./modules/integrazioni/CollegaWhatsApp";
 import { Utenti } from "./modules/core/Utenti";
 
 // Collega le pagine dei moduli al menu. Le schermate dei moduli si aggiungono qui,
@@ -35,6 +36,7 @@ export function App() {
       <Route element={<Struttura />}>
         <Route path="/calendario" element={<Calendario />} />
         <Route path="/utenti" element={<Utenti />} />
+        <Route path="/whatsapp" element={<CollegaWhatsApp />} />
         <Route path="/anagrafiche" element={<ElencoAnagrafiche />} />
         <Route path="/anagrafiche/da-abbinare" element={<DaAbbinare />} />
         <Route path="/anagrafiche/importa" element={<ImportaAnagrafiche />} />

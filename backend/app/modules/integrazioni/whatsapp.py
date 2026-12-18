@@ -156,3 +156,64 @@ class ClientWhatsApp:
             raise ErroreWhatsApp("Meta non ha dato l'indirizzo del file")
         r = self._richiesta("GET", url)
         return r.content, info.get("mime_type") or r.headers.get("content-type", "application/octet-stream")
+
+
+# ---------------------------------------------------------------------------
+# Collegamento del numero dell'app (coexistence) dalla pagina "Collega WhatsApp"
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class EsitoCollegamento:
+    waba_id: str
+    numero_id: str
+    iscrizione: bool
+    sincronizzazione_contatti: bool
+    errori: list[str]
+
+
+def completa_collegamento(
+    app_id: str,
+    app_secret: str,
+    codice: str,
+    waba_id: str,
+    numero_id: str,
+    versione_api: str = VERSIONE_API_PREDEFINITA,
+    http: httpx.Client | None = None,
+) -> EsitoCollegamento:
+    """Dopo la procedura di Meta: scambia il codice con un token (solo in memoria, mai salvato),
+    iscrive l'app ai messaggi dell'account WhatsApp e avvia la sincronizzazione dei contatti dell'app,
+    che Meta chiede entro 24 ore dal collegamento. Lo storico delle chat non si importa (decisione 21)."""
+    http = http or httpx.Client(timeout=TIMEOUT_SECONDI)
+    base = f"{URL_GRAPH}/{versione_api}"
+    try:
+        r = http.get(
+            f"{base}/oauth/access_token",
+            params={"client_id": app_id, "client_secret": app_secret, "code": codice},
+        )
+    except httpx.HTTPError as e:
+        raise ErroreWhatsApp(f"Meta non risponde: {type(e).__name__}") from e
+    token = r.json().get("access_token") if r.status_code == 200 else None
+    if not token:
+        raise ErroreWhatsApp("Meta non ha accettato il codice del collegamento: riprova la procedura", False)
+    client = ClientWhatsApp(
+        ConfigurazioneWhatsApp(token=token, numero_id=numero_id, app_secret="", verify_token="", versione_api=versione_api),
+        http,
+    )
+    errori: list[str] = []
+    iscrizione = sincronizzazione = False
+    try:
+        client._richiesta("POST", f"{base}/{waba_id}/subscribed_apps")
+        iscrizione = True
+    except ErroreWhatsApp as e:
+        errori.append(f"iscrizione ai messaggi: {e}")
+    try:
+        client._richiesta(
+            "POST",
+            f"{base}/{numero_id}/smb_app_data",
+            json={"messaging_product": "whatsapp", "sync_type": "smb_app_state_sync"},
+        )
+        sincronizzazione = True
+    except ErroreWhatsApp as e:
+        errori.append(f"sincronizzazione dei contatti: {e}")
+    return EsitoCollegamento(waba_id, numero_id, iscrizione, sincronizzazione, errori)

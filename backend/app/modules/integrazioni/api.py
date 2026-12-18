@@ -4,14 +4,27 @@ L'indirizzo del webhook di Meta non ha login: ogni chiamata si verifica con la f
 """
 
 import json
+import os
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from fastapi.responses import PlainTextResponse
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.core.db import get_sessione
+from app.core.schemas import UtenteInfo
+from app.core.service import richiede_ruolo
 from app.modules.integrazioni import coda
-from app.modules.integrazioni.whatsapp import ConfigurazioneWhatsApp, firma_valida
+from app.modules.integrazioni.whatsapp import (
+    VERSIONE_API_PREDEFINITA,
+    ConfigurazioneWhatsApp,
+    ErroreWhatsApp,
+    completa_collegamento,
+    firma_valida,
+)
+
+Amministratore = Annotated[UtenteInfo, Depends(richiede_ruolo())]
 
 router = APIRouter(prefix="/api/integrazioni", tags=["integrazioni"])
 
@@ -49,3 +62,63 @@ async def ricevi_webhook(request: Request, sessione: Session = Depends(get_sessi
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Contenuto non valido") from e
     nuovi = coda.salva_webhook(sessione, dati if isinstance(dati, dict) else {})
     return {"ricevuti": nuovi}
+
+
+# ---------------------------------------------------------------------------
+# Pagina "Collega WhatsApp" (solo Amministratore, specifica 07 §4.3)
+# ---------------------------------------------------------------------------
+
+
+class StatoCollegamento(BaseModel):
+    app_id: str | None
+    config_id: str | None
+    versione_api: str
+    pronto_per_collegare: bool  # ci sono app, configurazione e app secret su Railway
+    attivo: bool  # ci sono token e id del numero su Railway
+    numero_id: str | None
+
+
+class DatiCollegamento(BaseModel):
+    codice: str = Field(min_length=1)
+    waba_id: str = Field(min_length=1, pattern=r"^[0-9]+$")
+    numero_id: str = Field(min_length=1, pattern=r"^[0-9]+$")
+
+
+class EsitoCollegamentoInfo(BaseModel):
+    waba_id: str
+    numero_id: str
+    iscrizione: bool
+    sincronizzazione_contatti: bool
+    errori: list[str]
+
+
+def _versione_api() -> str:
+    return os.environ.get("INT_WA_VERSIONE_API") or VERSIONE_API_PREDEFINITA
+
+
+@router.get("/whatsapp/collegamento", response_model=StatoCollegamento)
+def stato_collegamento(_utente: Amministratore) -> StatoCollegamento:
+    app_id = os.environ.get("INT_WA_APP_ID") or None
+    config_id = os.environ.get("INT_WA_CONFIG_ID") or None
+    config = ConfigurazioneWhatsApp.da_ambiente()
+    return StatoCollegamento(
+        app_id=app_id,
+        config_id=config_id,
+        versione_api=_versione_api(),
+        pronto_per_collegare=bool(app_id and config_id and os.environ.get("INT_WA_APP_SECRET")),
+        attivo=config is not None,
+        numero_id=config.numero_id if config else None,
+    )
+
+
+@router.post("/whatsapp/collegamento", response_model=EsitoCollegamentoInfo)
+def collega(dati: DatiCollegamento, _utente: Amministratore) -> EsitoCollegamentoInfo:
+    app_id = os.environ.get("INT_WA_APP_ID")
+    app_secret = os.environ.get("INT_WA_APP_SECRET")
+    if not app_id or not app_secret:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "Mancano INT_WA_APP_ID o INT_WA_APP_SECRET su Railway")
+    try:
+        esito = completa_collegamento(app_id, app_secret, dati.codice, dati.waba_id, dati.numero_id, _versione_api())
+    except ErroreWhatsApp as e:
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, str(e)) from e
+    return EsitoCollegamentoInfo(**esito.__dict__)

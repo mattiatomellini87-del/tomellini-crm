@@ -172,6 +172,7 @@ Una riga per ogni chiamata al modello IA. **Non si salvano** il testo inviato n�
   - **promemoria scadenza**: 3 giorni prima della scadenza del preventivo, con il link di firma (chiesto da Preventivi);
   - **codice di firma**: categoria "autenticazione", vedi 4.6.
 - **Collegamento del numero (18/12/2026).** Il numero già usato sull'app WhatsApp Business (versione 2.24.17 o successiva) si collega all'API Cloud con la procedura "coexistence" di Meta. Servono: portfolio business Meta verificato, app WhatsApp Business aggiornata, metodo di pagamento sull'account WhatsApp. Se Meta non permette il collegamento senza intermediari, si sceglie tra un fornitore ufficiale (es. 360dialog) e un numero nuovo solo per il CRM: lo decide il titolare.
+- **Pagina "Collega WhatsApp"** (solo Amministratore, 18/12/2026): avvia la procedura di Meta ("Embedded Signup", variante per i numeri dell'app) con l'app Meta di Tomellini, di cui il titolare è amministratore. Alla fine il CRM scambia il codice di Meta con un token usato solo in quel momento e mai salvato, iscrive l'app ai messaggi dell'account WhatsApp e avvia la sincronizzazione dei contatti dell'app, che Meta chiede entro 24 ore. La pagina mostra l'id del numero da copiare in `INT_WA_NUMERO_ID`; il token permanente (utente di sistema Meta) si mette a mano in `INT_WA_TOKEN`.
 - **Limiti della coexistence:** l'app va aperta almeno ogni 13 giorni; WhatsApp per Windows si scollega; messaggi effimeri, visualizzazione singola e posizione in tempo reale non sono supportati; le liste broadcast diventano di sola lettura. Lo storico delle chat precedenti non si importa.
 - **Messaggi scritti dall'app:** arrivano al CRM come "echi" (campo webhook `smb_message_echoes`) e si registrano nella timeline come "in uscita". Meta li consegna "al meglio": la timeline non è garantita completa per i messaggi scritti dall'app.
 - **Invio dal CRM:** testo libero solo dentro la finestra di 24 ore; fuori finestra serve un modello approvato (`modello_meta` + `parametri_modello` di `RichiestaMessaggio`). Gli allegati (`cor_doc_id`) partono come documenti: con un modello, il primo allegato va nell'intestazione del modello; senza modello, ogni allegato è un messaggio a sé dopo il testo.
@@ -227,7 +228,7 @@ Il link scade alla data passata dal modulo che chiede la firma: per Preventivi �
 ### 4.8 Variabili d'ambiente (Railway)
 Nomi indicativi, i valori non vanno mai nel repository:
 - `INT_YEASTAR_URL`, `INT_YEASTAR_UTENTE`, `INT_YEASTAR_PASSWORD`, `INT_YEASTAR_TOKEN_WEBHOOK`
-- `INT_WA_TOKEN` (token permanente di un utente di sistema Meta), `INT_WA_NUMERO_ID`, `INT_WA_APP_SECRET`, `INT_WA_VERIFY_TOKEN`, facoltativo `INT_WA_VERSIONE_API` (versione della Graph API). WhatsApp si attiva solo se ci sono token e numero.
+- `INT_WA_TOKEN` (token permanente di un utente di sistema Meta), `INT_WA_NUMERO_ID`, `INT_WA_APP_SECRET`, `INT_WA_VERIFY_TOKEN`, facoltativo `INT_WA_VERSIONE_API` (versione della Graph API); per la pagina "Collega WhatsApp" `INT_WA_APP_ID` e `INT_WA_CONFIG_ID` (id dell'app Meta e della configurazione di collegamento). WhatsApp si attiva solo se ci sono token e numero.
 - `INT_EMAIL_IMAP_HOST`, `INT_EMAIL_SMTP_HOST` (server Aruba), `INT_EMAIL_UTENTE`, `INT_EMAIL_PASSWORD`
 - `INT_FIRMA_URL_PUBBLICO`
 - `INT_IA_CHIAVE`, `INT_IA_MODELLO`
@@ -344,6 +345,7 @@ Il 17/12/2026:
 
 Il 18/12/2026:
 21. WhatsApp: si collega lo stesso numero dell'app con la coexistence di Meta, senza intermediari se Meta lo permette (altrimenti decide il titolare tra fornitore e numero nuovo). Prima implementazione: tabelle `ricezioni` e `invii`, indirizzo webhook con firma, coda con tentativi, messaggi in entrata ed echi dell'app nella timeline di Anagrafiche, file ricevuti in `core.documenti`, `core.messaggi` per WhatsApp. L'email resta da implementare: chiederla dà l'errore "canale non ancora attivo". Firma con codice, email e pannello di controllo nei passi successivi.
+22. (18/12/2026) Collegamento del numero dell'app: si prova senza intermediari, con un'app Meta di Tomellini e la pagina "Collega WhatsApp" del gestionale. Se Meta non lo permette, il titolare sceglie tra un fornitore ufficiale e un numero nuovo.
 
 ## 9. Domande aperte
 
