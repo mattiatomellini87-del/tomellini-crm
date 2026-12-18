@@ -216,3 +216,8 @@ def aggiungi_giorni_lavorativi(inizio: date, giorni: int) -> date:
         if lavorativo(giorno):
             contati += 1
     return giorno
+
+
+def scadenza_validita(data_preventivo: date, giorni: int) -> date:
+    """Validità del preventivo: `giorni` giorni di calendario dalla data del preventivo (decisione 18/12/2026)."""
+    return data_preventivo + timedelta(days=giorni)

@@ -223,7 +223,7 @@ qualsiasi stato non firmato ──▶ archiviato (cancellazione logica)
 - Una versione inviata non si modifica più. "Modifica" crea la versione successiva copiando le righe.
 - Quando si invia una nuova versione, una richiesta di firma ancora aperta sulla precedente viene annullata.
 - Un preventivo firmato non si modifica e non si archivia.
-- Validità standard: **30 giorni lavorativi** dalla data di emissione (esclusi sabati, domeniche, festività nazionali e Pasquetta), modificabile sulla singola versione (decisione 07/12/2026).
+- Validità standard: **30 giorni di calendario dalla data del preventivo** (data di emissione all'invio), modificabile sulla singola versione; in "Testi e condizioni" la data calcolata si vede già in bozza e, se non la si cambia, all'invio si calcola dalla data di emissione (decisione 18/12/2026, sostituisce i 30 giorni lavorativi del 07/12/2026).
 - Ogni notte un controllo segna come scadute le versioni oltre `pre_ver_valida_fino`.
 - **Promemoria al cliente:** 3 giorni prima della scadenza, se la versione è inviata e non ancora firmata o rifiutata, il cliente riceve un promemoria sugli stessi canali dell'invio (WhatsApp ed email) con il link per firmare. Si manda una sola volta (`pre_ver_promemoria_inviato_il`) e resta nello storico degli invii come `promemoria_scadenza`.
 
@@ -381,6 +381,8 @@ Costanti in `core.events`, pubblicati da Integrazioni per conto del Core. Preven
 - 17/12/2026 — Voci delle righe nuove: le varianti del listino Tomellini (opzioni con codice `TOM_`) senza il nome del gruppo davanti (es. solo "B Box Duo 136mm…"); gli altri prodotti restano "Opzione: valore"; le righe salvate non cambiano. Nessuna miniatura per i prodotti senza disegno (persiane, porte, tende…) (Mattia).
 - 17/12/2026 — Preventivo da allegati: l'IA legge gli allegati e propone le posizioni, i prezzi vengono dal listino del Configuratore, le domande sotto l'80% di sicurezza; se il Configuratore non disegna la posizione si usa il disegno ritagliato dall'allegato (colonna `pre_rig_disegno_cor_doc_id`, migrazione 0009). Lettura dei PDF e pagine in immagine aggiunte a Core e Integrazioni (Mattia). Vedi §4.8.
 - 18/12/2026 — Casella "Mostra trasmittanza Uw nel PDF", spenta di base (Mattia), colonna `pre_ver_mostra_uw` (migrazione 0010). La Uw la calcola il Configuratore. Vedi §4.4.
+- 18/12/2026 — Validità di 30 giorni di calendario dalla data del preventivo (sostituisce i 30 giorni lavorativi del 07/12/2026); la data calcolata si vede già in "Testi e condizioni". Righe dettagliate compatte come nel gestionale di Mattia: per ogni prodotto disegno piccolo e tabella fitta delle voci, testo completo sotto; tolto il riquadro "Totali" a destra della scheda (Mattia).
+- 18/12/2026 — Cambio del cliente di un preventivo ("Cambia cliente" nella scheda), solo finché il preventivo è in bozza: referente e indirizzo del lavoro del cliente precedente si svuotano (o si scelgono quelli del nuovo cliente); righe, prezzi e testi restano. Dopo l'invio il cliente resta quello del PDF (Mattia).
 
 ## 9. Domande aperte
 

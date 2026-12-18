@@ -13,7 +13,7 @@ from enum import StrEnum
 from pydantic import BaseModel, Field
 
 SCONTO_MASSIMO = Decimal("20")  # percentuale massima rispetto al prezzo del Configuratore
-VALIDITA_GIORNI = 30  # giorni LAVORATIVI dalla data di invio (decisione 07/12/2026)
+VALIDITA_GIORNI = 30  # giorni di calendario dalla data del preventivo (decisione 18/12/2026)
 GIORNI_PROMEMORIA = 3
 
 
@@ -110,6 +110,8 @@ class ModificaPreventivo(BaseModel):
     """Solo i campi presenti vengono cambiati."""
 
     numero: str | None = Field(default=None, max_length=40)  # solo finché il preventivo è in bozza
+    # Cambio cliente (18/12/2026): solo in bozza; referente e indirizzo del cliente vecchio si svuotano.
+    soggetto_id: uuid.UUID | None = None
 
     referente_id: uuid.UUID | None = None
     indirizzo_id: uuid.UUID | None = None

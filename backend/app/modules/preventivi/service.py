@@ -604,12 +604,24 @@ def modifica_preventivo(
             if p.pre_pre_stato != StatoPreventivo.BOZZA:
                 raise ErrorePreventivi("Il numero si cambia solo finché il preventivo è in bozza")
             cambi["numero"] = _numero_manuale(sessione, nuovo, p.pre_pre_id)
+    nuovo_cliente = cambi.get("soggetto_id")
+    if nuovo_cliente is None:
+        cambi.pop("soggetto_id", None)
+    elif nuovo_cliente == p.pre_pre_ana_sog_id:
+        cambi.pop("soggetto_id")
+    else:
+        # Cambio cliente (decisione 18/12/2026): solo finché il preventivo non è mai stato inviato.
+        if p.pre_pre_stato != StatoPreventivo.BOZZA:
+            raise ErrorePreventivi("Il cliente si cambia solo finché il preventivo è in bozza")
+        cambi.setdefault("referente_id", None)
+        cambi.setdefault("indirizzo_id", None)
     _controlla_cliente(
-        sessione, p.pre_pre_ana_sog_id, cambi.get("referente_id"), cambi.get("indirizzo_id")
+        sessione, cambi.get("soggetto_id", p.pre_pre_ana_sog_id), cambi.get("referente_id"), cambi.get("indirizzo_id")
     )
     prima = _valori(p)
     colonne = {
         "numero": "pre_pre_numero",
+        "soggetto_id": "pre_pre_ana_sog_id",
         "referente_id": "pre_pre_ana_ref_id",
         "indirizzo_id": "pre_pre_ana_ind_id",
         "agente_id": "pre_pre_age_age_id",
@@ -1143,7 +1155,7 @@ def _genera_pdf(sessione: Session, p: Preventivo, v: Versione, snapshot: dict) -
         numero=p.pre_pre_numero,
         revisione=v.pre_ver_numero,
         data_emissione=v.pre_ver_data_emissione or _oggi(),
-        valida_fino=v.pre_ver_valida_fino or calcoli.aggiungi_giorni_lavorativi(_oggi(), VALIDITA_GIORNI),
+        valida_fino=v.pre_ver_valida_fino or calcoli.scadenza_validita(v.pre_ver_data_emissione or _oggi(), VALIDITA_GIORNI),
         oggetto=p.pre_pre_oggetto,
         cliente=snapshot,
         testo_introduttivo=v.pre_ver_testo_introduttivo,
@@ -1212,7 +1224,7 @@ def _blocca(sessione: Session, p: Preventivo, v: Versione, utente_id) -> None:
     oggi = _oggi()
     v.pre_ver_data_emissione = oggi
     if v.pre_ver_valida_fino is None:
-        v.pre_ver_valida_fino = calcoli.aggiungi_giorni_lavorativi(oggi, VALIDITA_GIORNI)
+        v.pre_ver_valida_fino = calcoli.scadenza_validita(oggi, VALIDITA_GIORNI)
     v.pre_ver_cliente_snapshot = _snapshot_cliente(sessione, p)
     contenuto = _genera_pdf(sessione, p, v, v.pre_ver_cliente_snapshot)
     v.pre_ver_cor_doc_id = core.documenti.salva(

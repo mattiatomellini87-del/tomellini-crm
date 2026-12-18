@@ -196,7 +196,7 @@ export const elencoPreventivi = (f: FiltriPreventivi) => chiamaApi<Preventivo[]>
 export const leggiPreventivo = (id: string) => chiamaApi<PreventivoDettaglio>(`${B}/${id}`);
 export const creaPreventivo = (d: { numero?: string | null; soggetto_id: string; referente_id: string | null; indirizzo_id: string | null; oggetto: string | null; note_interne: string | null }) =>
   chiamaApi<PreventivoDettaglio>(B, { corpo: d });
-export const modificaPreventivo = (id: string, d: { numero?: string | null; referente_id?: string | null; indirizzo_id?: string | null; oggetto?: string | null; note_interne?: string | null }) =>
+export const modificaPreventivo = (id: string, d: { numero?: string | null; soggetto_id?: string; referente_id?: string | null; indirizzo_id?: string | null; oggetto?: string | null; note_interne?: string | null }) =>
   chiamaApi<PreventivoDettaglio>(`${B}/${id}`, { metodo: "PATCH", corpo: d });
 export const archiviaPreventivo = (id: string) => chiamaApi<PreventivoDettaglio>(`${B}/${id}/archivia`, { metodo: "POST" });
 export const mettiInArchivio = (id: string) => chiamaApi<PreventivoDettaglio>(`${B}/${id}/metti-in-archivio`, { metodo: "POST" });
