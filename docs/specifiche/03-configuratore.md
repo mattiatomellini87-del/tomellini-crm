@@ -1370,3 +1370,14 @@ Le misure sono quelle della voce: da sola si scrivono, come variante sono quelle
   - "Monegina interna": si disegna solo nella vista interna.
 - **Lato persiana**: se le ante sono diverse sui due lati (1 anta, 1 anta e mezza, 3 ante) nel Dettaglio compare la riga rientrata "Lato persiana" (sinistra o destra, vista dall'esterno, proposta sinistra), salvata in `cfg_cnf_varianti_disegno` come per l'inferriata (Allegato U). La descrizione aggiunge "Persiana: 2 ante a sinistra, 1 anta a destra (viste dall'esterno)".
 - Le configurazioni già salvate con una persiana la mostrano nel disegno, con il lato proposto. La persiana venduta da sola (articolo singolo) avrà il suo disegno con la famiglia persiane. Nessuna colonna e nessuna migrazione.
+
+## Allegato Z — Configuratore tapparelle (Revisione 25)
+
+> Stato: APPROVATA (18/12/2026). Mattia: "E anche le tapparelle", poi "tapparelle ok destra" sulla proposta.
+
+- **Dove**: gruppo "Tapparelle in alluminio e pvc" (`TOM_TAPPARELLE`). Si disegnano solo i **teli** (voci il cui nome inizia con "Tapparella": PVC, alluminio coibentato, blindata SECURE 2 e 3, ELEPHANT acciaio). Guide, kit e motori venduti da soli restano senza disegno.
+- **Dal nome della voce** (`tapparelle.py`): tipo del telo e passo delle stecche, solo per il disegno (PVC e alluminio 55 mm, blindata 40 mm, acciaio 80 mm). Motorizzata se tra le varianti scelte c'è un motore o un kit di motorizzazione.
+- **Tapparella da sola**: cassonetto sopra, guide ai lati, telo tutto abbassato a stecche con il terminale, nel colore scelto in "Colore tapparella" (Allegato P.7; senza scelta grigio chiaro). Motore = simbolo "M" nel cassonetto; altrimenti cinghia con avvolgitore sul lato del comando, solo nella vista interna. L'altezza disegnata è quella inserita: i 150 mm in più del listino servono solo al prezzo.
+- **Nel serramento**: scelto un telo nella variante Tapparelle, la finestra ha il cassonetto (come la vecchia scelta "Tapparella", senza guide: Mattia 14/12/2026); nella **vista esterna** il telo è abbassato di un terzo dell'altezza; nella vista interna si vede la cinghia (o il motore nel cassonetto). Con due teli si disegna il primo e compare un **avviso** che non blocca.
+- **Lato comando**: sinistra o destra, **visto dall'interno**, proposto **destra** (Mattia, 18/12/2026). Da sola si salva nell'unica "anta" fissa di `cfg_cnf_ante`; nel serramento in `cfg_cnf_varianti_disegno["TOM_TAPPARELLE"]`. Nel Dettaglio una riga "Lato comando" (da sola) o rientrata sotto la variante Tapparelle. La descrizione aggiunge "Comando a destra (vista interna)" o "Tapparella: comando a destra (vista interna)".
+- `ProdottoInfo.tipo_disegno = "tapparella"` e `ProdottoInfo.tapparella` (tipo, passo). Il prezzo non cambia. Le configurazioni già salvate con un telo lo mostrano nel disegno, con il comando a destra. Nessuna colonna e nessuna migrazione.
