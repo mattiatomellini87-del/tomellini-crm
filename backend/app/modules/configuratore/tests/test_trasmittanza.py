@@ -1,4 +1,4 @@
-"""Trasmittanza termica Uw dei serramenti (specifica 03, Allegato X)."""
+"""Trasmittanza termica Uw dei serramenti (specifica 03, Allegato Y)."""
 
 from decimal import Decimal
 

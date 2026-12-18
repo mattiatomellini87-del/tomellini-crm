@@ -139,7 +139,7 @@ class Valore(Base):
     cfg_val_colore_hex: Mapped[str | None] = mapped_column(Text)
     cfg_val_descrizione: Mapped[str | None] = mapped_column(Text)
     cfg_val_codice_esterno: Mapped[str | None] = mapped_column(Text)  # Allegato P
-    # Allegato X (trasmittanza Uw): nodi del profilo (Uf, larghezza, ψ) e Ug del vetro.
+    # Allegato Y (trasmittanza Uw): nodi del profilo (Uf, larghezza, ψ) e Ug del vetro.
     cfg_val_trasmittanza: Mapped[dict | None] = mapped_column(JSONB)
     cfg_val_ug: Mapped[Decimal | None] = mapped_column(Numeric(4, 2))
     cfg_val_creato_il: Mapped[datetime] = _creato_il()
@@ -288,7 +288,7 @@ class Configurazione(Base):
     cfg_cnf_altezza_sopraluce_mm: Mapped[int | None] = mapped_column(Integer)
     # Allegato U: scelte di disegno delle varianti (es. inferriata nel serramento).
     cfg_cnf_varianti_disegno: Mapped[dict | None] = mapped_column(JSONB)
-    cfg_cnf_uw: Mapped[Decimal | None] = mapped_column(Numeric(4, 2))  # Allegato X, W/m²K
+    cfg_cnf_uw: Mapped[Decimal | None] = mapped_column(Numeric(4, 2))  # Allegato Y, W/m²K
     cfg_cnf_creato_il: Mapped[datetime] = _creato_il()
     cfg_cnf_modificato_il: Mapped[datetime] = _modificato_il()
     cfg_cnf_creato_da: Mapped[uuid.UUID | None] = _utente()

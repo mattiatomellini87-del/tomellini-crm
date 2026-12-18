@@ -53,6 +53,7 @@ import {
   urlDisegno,
   validaFuoriStandard,
   type Anta,
+  type ParapettoInfo,
   type PortaInfo,
   type VarianteDisegno,
   type AperturaAnta,
@@ -255,6 +256,17 @@ function antePorta(porta: PortaInfo): Anta[] {
       { larghezza_mm: null, apertura, lato: "destra", semifissa: apertura === "battente" },
     ];
   return [{ larghezza_mm: null, apertura, lato: "sinistra" }];
+}
+
+/** Ante iniziali di parapetti e cancelli (Allegato X): inclinato = verso in cui sale, cancello = 2 ante battenti. */
+function anteParapetto(p: ParapettoInfo): Anta[] {
+  if (p.inclinato) return [{ larghezza_mm: null, apertura: "fissa", lato: "destra" }];
+  if (p.tipo === "cancello_carraio" || p.tipo === "cancello_pedonale")
+    return [
+      { larghezza_mm: null, apertura: "battente", lato: "sinistra" },
+      { larghezza_mm: null, apertura: "battente", lato: "destra" },
+    ];
+  return [];
 }
 
 /** Scelte di apertura di un'anta della porta (Allegato T, T.3), vista dal lato da cui si tira. */
@@ -827,7 +839,11 @@ export function Configura() {
   const porta = prodotto?.porta ?? null;
   // Inferriata da sola (Allegato U): si scelgono solo ante e cerniere; porte e inferriate hanno un disegno proprio.
   const inferriata = prodotto?.inferriata ?? null;
-  const formaPropria = !!porta || !!inferriata;
+  // Parapetti, recinzione e cancelli (Allegato X): si sceglie solo "sale verso" (inclinati) o l'apertura (carraio).
+  const parapetto = prodotto?.parapetto ?? null;
+  const formaPropria = !!porta || !!inferriata || !!parapetto;
+  const carraio = parapetto?.tipo === "cancello_carraio";
+  const cancello = carraio || parapetto?.tipo === "cancello_pedonale";
 
   // Riempie la schermata: valori predefiniti per una nuova, valori salvati per una esistente.
   useEffect(() => {
@@ -851,7 +867,9 @@ export function Configura() {
     } else {
       const s = sceltePredefinite(prodotto);
       setVariantiDisegno({});
-      const anteIniziali = prodotto.porta
+      const anteIniziali = prodotto.parapetto
+        ? anteParapetto(prodotto.parapetto)
+        : prodotto.porta
         ? antePorta(prodotto.porta)
         : prodotto.inferriata
           ? prodotto.inferriata.apribile
@@ -876,6 +894,12 @@ export function Configura() {
       if (prodotto.porta) {
         setLarghezza(prodotto.porta.ante === 2 ? 1400 : 900);
         setAltezza(2100);
+      }
+      // Parapetti (Allegato X): altezza dal nome; cancelli 1500 × 1800 (pedonale) o 4000 × 1800 (carraio).
+      if (prodotto.parapetto) {
+        if (prodotto.parapetto.tipo === "cancello_carraio") setLarghezza(4000);
+        else if (prodotto.parapetto.tipo === "cancello_pedonale") setLarghezza(1500);
+        setAltezza(prodotto.parapetto.altezza_mm);
       }
     }
     setPronto(true);
@@ -1351,7 +1375,7 @@ export function Configura() {
                   <Group grow align="flex-start" gap="xs">
                     <NumberInput
                       size="xs"
-                      label="Larghezza mm"
+                      label={parapetto && !cancello ? "Lunghezza mm" : "Larghezza mm"}
                       description={prodotto.larghezza_max_mm ? `max ${mm(prodotto.larghezza_max_mm)}` : "\u00a0"}
                       min={1}
                       disabled={disabilitato}
@@ -1465,7 +1489,7 @@ export function Configura() {
                     Clicca un'anta per cambiarne l'apertura.
                   </Text>
                 )}
-                {/* Trasmittanza termica Uw (Allegato X). */}
+                {/* Trasmittanza termica Uw (Allegato Y). */}
                 {calcolo.uw ? (
                   <Text size="sm" ta="center" mt={4}>
                     Trasmittanza Uw <b>{Number(calcolo.uw).toLocaleString("it-IT", { minimumFractionDigits: 2 })} W/m²K</b>
@@ -1507,7 +1531,47 @@ export function Configura() {
                     <Table.Tbody>
                       {!prodotto.codice_esterno && righe("prodotto")}
                       {!prodotto.codice_esterno && righe("misure")}
-                      {conDisegno && sezione("Apertura")}
+                      {conDisegno && (!parapetto || parapetto.inclinato || carraio) && sezione("Apertura")}
+                      {parapetto?.inclinato && (
+                        <RigaVariante key="parapetto-sale" nome="Sale verso" aiuto="Vista di fronte">
+                          <SegmentedControl
+                            size="xs"
+                            disabled={disabilitato}
+                            value={ante[0]?.lato ?? "destra"}
+                            onChange={(v) => setAnte([{ larghezza_mm: null, apertura: "fissa", lato: v as Lato }])}
+                            data={[
+                              { value: "sinistra", label: "Sinistra" },
+                              { value: "destra", label: "Destra" },
+                            ]}
+                          />
+                        </RigaVariante>
+                      )}
+                      {carraio && (
+                        <RigaVariante key="cancello-apertura" nome="Apertura" aiuto="Vista dall'esterno">
+                          <Select
+                            size="xs"
+                            aria-label="Apertura del cancello"
+                            data={[
+                              { value: "battente|", label: "2 ante battenti" },
+                              { value: "scorrevole|sinistra", label: "Scorrevole verso sinistra" },
+                              { value: "scorrevole|destra", label: "Scorrevole verso destra" },
+                            ]}
+                            value={ante.length === 1 && ante[0].apertura === "scorrevole" ? `scorrevole|${ante[0].lato ?? "destra"}` : "battente|"}
+                            disabled={disabilitato}
+                            allowDeselect={false}
+                            onChange={(v) => {
+                              if (!v) return;
+                              const [apertura, lato] = v.split("|");
+                              setAnte(
+                                apertura === "scorrevole"
+                                  ? [{ larghezza_mm: null, apertura: "scorrevole", lato: lato as Lato }]
+                                  : anteParapetto(parapetto!),
+                              );
+                            }}
+                            comboboxProps={{ withinPortal: true }}
+                          />
+                        </RigaVariante>
+                      )}
                       {conDisegno && !formaPropria && ante.map((a, i) => (
                         <RigaVariante key={`anta-${i}`} nome={`Anta ${i + 1}`} aiuto="Vista dall'interno, da sinistra">
                           <Select

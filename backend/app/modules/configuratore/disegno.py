@@ -12,6 +12,7 @@ sopra la finestra con le stecche e guide ai lati; zanzariera = cassonetto sottil
 
 import dataclasses
 import math
+import re
 import uuid
 from dataclasses import dataclass, field
 from xml.sax.saxutils import escape
@@ -732,3 +733,181 @@ def svg_inferriata(larghezza_mm: int, altezza_mm: int, apribile: bool, snodo: bo
         f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{vista}" role="img" aria-label="{titolo}">'
         f"<title>{titolo}</title>{''.join(parti)}</svg>"
     )
+
+
+# =====================================================================
+# Parapetti, recinzioni e cancelli (specifica 03, Allegato X): vista di fronte, "disegno semplice" del listino.
+# =====================================================================
+
+COLORI_PARAPETTO = {"ferro": FERRO, "inox": "#B8BEC4", "legno": "#8B5A2B"}
+VETRO_PARAPETTO = "#BFE3F2"
+LED = "#FFD400"
+PENDENZA_GRADI = 30  # parapetti inclinati: pendenza fissa di una scala normale (Allegato X, X.3)
+PASSO_MONTANTI_MM = 1000
+PASSO_MONTANTI_RECINZIONE_MM = 2000
+MODULO_VETRO_MM = 1000
+LUCE_BACCHETTE_MM = 100
+BACCHETTA_MM = 14
+MONTANTE_MM = 50
+CORRIMANO_MM = 50
+
+
+def _linea(parti: list[str], x1, y1, x2, y2, colore: str, larghezza: float, extra: str = "") -> None:
+    parti.append(f'<line x1="{x1:.1f}" y1="{y1:.1f}" x2="{x2:.1f}" y2="{y2:.1f}" stroke="{colore}" '
+                 f'stroke-width="{larghezza:.1f}"{extra}/>')
+
+
+def _quote_e_svg(parti: list[str], w: float, h: float, testo_l: str, testo_h: str, titolo: str) -> str:
+    margine = max(w, h) * 0.04
+    quota = margine * 0.6
+    testo = max(w, h) * 0.035
+    parti.append(
+        f'<text x="{w / 2:.1f}" y="{h + quota + testo:.1f}" font-size="{testo:.1f}" '
+        f'text-anchor="middle" fill="{GRIGIO}" font-family="sans-serif">{testo_l}</text>'
+    )
+    xq = w + quota
+    parti.append(
+        f'<text x="{xq:.1f}" y="{h / 2:.1f}" font-size="{testo:.1f}" text-anchor="middle" fill="{GRIGIO}" '
+        f'font-family="sans-serif" transform="rotate(90 {xq:.1f} {h / 2:.1f})">{testo_h}</text>'
+    )
+    titolo = escape(titolo)
+    vista = f"{-margine:.1f} {-margine:.1f} {w + 2.5 * margine:.1f} {h + 2.5 * margine:.1f}"
+    return (
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{vista}" role="img" aria-label="{titolo}">'
+        f"<title>{titolo}</title>{''.join(parti)}</svg>"
+    )
+
+
+def svg_parapetto(lunghezza_mm: int, altezza_mm: int, parapetto, sale_verso: str | None = None) -> str:
+    """Parapetto o recinzione (Allegato X). `parapetto` è un parapetti.Parapetto; per gli inclinati la lunghezza è
+    misurata lungo la pendenza e `sale_verso` (sinistra/destra) dice da che parte sale. Uguale dalle due viste."""
+    inclinato = parapetto.inclinato
+    angolo = math.radians(PENDENZA_GRADI) if inclinato else 0.0
+    w = lunghezza_mm * math.cos(angolo)
+    salita = lunghezza_mm * math.sin(angolo)
+    destra = (sale_verso or "destra") == "destra"
+
+    def pavimento(x: float) -> float:
+        """Quota del pavimento (o della linea dei gradini) alla distanza x da sinistra."""
+        if not inclinato:
+            return altezza_mm
+        return altezza_mm + salita * ((1 - x / w) if destra else (x / w))
+
+    h_tot = altezza_mm + salita
+    parti: list[str] = []
+    # Pavimento o linea della scala.
+    _linea(parti, -w * 0.03, pavimento(-w * 0.03) if inclinato else altezza_mm, w * 1.03,
+           pavimento(w * 1.03) if inclinato else altezza_mm, GRIGIO, max(w, h_tot) / 300)
+    corrimano = COLORI_PARAPETTO.get(parapetto.corrimano or "", None)
+    struttura = COLORI_PARAPETTO.get(parapetto.materiale, FERRO)
+
+    if parapetto.vetro:
+        base = 100
+        moduli = max(round(lunghezza_mm / MODULO_VETRO_MM), 1)
+        fuga = 20
+        passo = w / moduli
+        for k in range(moduli):
+            x0, x1 = k * passo + fuga / 2, (k + 1) * passo - fuga / 2
+            y_top = altezza_mm * 0.04
+            parti.append(f'<rect x="{x0:.1f}" y="{y_top:.1f}" width="{x1 - x0:.1f}" '
+                         f'height="{altezza_mm - base - y_top:.1f}" fill="{VETRO_PARAPETTO}" fill-opacity="0.7" '
+                         f'stroke="#7FB8CF" stroke-width="{max(w, h_tot) / 400:.1f}"/>')
+        parti.append(f'<rect x="0" y="{altezza_mm - base:.1f}" width="{w:.1f}" height="{base}" fill="{GRIGIO}"/>')
+        if corrimano:
+            _linea(parti, 0, CORRIMANO_MM / 2, w, CORRIMANO_MM / 2, corrimano, CORRIMANO_MM,
+                   ' stroke-linecap="round"')
+            if parapetto.led:
+                _linea(parti, 0, CORRIMANO_MM + 12, w, CORRIMANO_MM + 12, LED, 18)
+        else:
+            _linea(parti, 0, altezza_mm * 0.04, w, altezza_mm * 0.04, GRIGIO, 20)
+        return _quote_e_svg(parti, w, h_tot, f"{lunghezza_mm} mm", f"{altezza_mm} mm",
+                            f"Parapetto in vetro {lunghezza_mm} × {altezza_mm} mm")
+
+    recinzione = parapetto.tipo == "recinzione"
+    passo_montanti = PASSO_MONTANTI_RECINZIONE_MM if recinzione else PASSO_MONTANTI_MM
+    campate = max(round(lunghezza_mm / passo_montanti), 1)
+    alto = CORRIMANO_MM * 1.5  # traverso alto, sotto il corrimano
+    basso = 100  # traverso basso, sopra il pavimento
+
+    def cima(x: float) -> float:
+        return pavimento(x) - altezza_mm
+
+    # Bacchette verticali a luce di circa 100 mm.
+    passo = LUCE_BACCHETTE_MM + BACCHETTA_MM
+    bacchette = max(int(w / passo), 1)
+    for b in range(1, bacchette):
+        x = b * w / bacchette
+        _linea(parti, x, cima(x) + alto, x, pavimento(x) - basso, struttura, BACCHETTA_MM)
+    # Traversi alto e basso.
+    _linea(parti, 0, cima(0) + alto, w, cima(w) + alto, struttura, 30)
+    _linea(parti, 0, pavimento(0) - basso, w, pavimento(w) - basso, struttura, 30)
+    # Montanti.
+    for k in range(campate + 1):
+        x = min(max(k * w / campate, MONTANTE_MM / 2), w - MONTANTE_MM / 2)
+        _linea(parti, x, cima(x) + (0 if recinzione else CORRIMANO_MM / 2), x, pavimento(x), struttura, MONTANTE_MM)
+    if corrimano and not recinzione:
+        _linea(parti, 0, cima(0) + CORRIMANO_MM / 2, w, cima(w) + CORRIMANO_MM / 2, corrimano, CORRIMANO_MM,
+               ' stroke-linecap="round"')
+    nome = "Recinzione" if recinzione else ("Parapetto inclinato" if inclinato else "Parapetto")
+    return _quote_e_svg(parti, w, h_tot, f"{lunghezza_mm} mm", f"{altezza_mm} mm",
+                        f"{nome} {lunghezza_mm} × {altezza_mm} mm")
+
+
+def svg_cancello(larghezza_mm: int, altezza_mm: int, scorrevole: bool, lato: str | None,
+                 lato_vista: str = "esterno") -> str:
+    """Cancello (Allegato X): 2 ante battenti con cerniere ai lati, oppure scorrevole con binario a terra.
+    lato = verso di apertura dello scorrevole visto dall'esterno; dall'interno è specchiato."""
+    if lato_vista == "interno":
+        lato = {"sinistra": "destra", "destra": "sinistra"}.get(lato or "")
+    spessore = max(larghezza_mm, altezza_mm) / 220
+    parti: list[str] = []
+    w, h = larghezza_mm, altezza_mm
+    piede = 60  # luce da terra
+
+    def anta(x0: float, lw: float) -> None:
+        y0, y1 = 0, h - piede
+        for x1, ya, x2, yb in ((x0, y0, x0 + lw, y0), (x0, y1, x0 + lw, y1), (x0, y0, x0, y1),
+                               (x0 + lw, y0, x0 + lw, y1)):
+            _linea(parti, x1, ya, x2, yb, FERRO, PIATTO_MM)
+        _linea(parti, x0, (y0 + y1) * 0.75, x0 + lw, (y0 + y1) * 0.75, FERRO, PIATTO_MM)
+        bacchette = max(int(lw / (LUCE_BACCHETTE_MM + BACCHETTA_MM)), 1)
+        for b in range(1, bacchette):
+            x = x0 + b * lw / bacchette
+            _linea(parti, x, y0, x, y1, FERRO, BACCHETTA_MM * 1.2)
+
+    if scorrevole:
+        anta(0, w)
+        verso = -1 if lato == "sinistra" else 1
+        # Binario a terra, che prosegue dal lato verso cui si apre.
+        x_fine = w + w * 0.9 if verso > 0 else -w * 0.9
+        _linea(parti, min(0, x_fine), h - piede / 3, max(w, x_fine), h - piede / 3, GRIGIO, piede / 2,
+               ' stroke-dasharray="60 30"')
+        _freccia_scorrevole(parti, AntaDisegno(0, "scorrevole", lato or "destra"), 0, h * 0.15, w, h * 0.4,
+                            spessore)
+        xs = w - PIATTO_MM * 3 if verso < 0 else PIATTO_MM * 2
+        parti.append(f'<rect x="{xs:.1f}" y="{h / 2 - PIATTO_MM * 2:.1f}" width="{PIATTO_MM:.1f}" '
+                     f'height="{PIATTO_MM * 4:.1f}" fill="{NERO}"/>')
+    else:
+        anta(0, w / 2)
+        anta(w / 2, w / 2)
+        for xc in (-PIATTO_MM * 0.4, w - PIATTO_MM * 0.6):
+            for frazione in (0.15, 0.8):
+                parti.append(f'<rect x="{xc:.1f}" y="{h * frazione:.1f}" width="{PIATTO_MM:.1f}" '
+                             f'height="{PIATTO_MM * 2.5:.1f}" fill="{NERO}"/>')
+        parti.append(f'<rect x="{w / 2 - PIATTO_MM * 0.6:.1f}" y="{h / 2 - PIATTO_MM * 2:.1f}" '
+                     f'width="{PIATTO_MM * 1.2:.1f}" height="{PIATTO_MM * 4:.1f}" fill="{NERO}"/>')
+    if scorrevole:
+        x_a, x_b = (-w * 0.93, w * 1.03) if lato == "sinistra" else (-w * 0.03, w * 1.93)
+    else:
+        x_a, x_b = -w * 0.03, w * 1.03
+    _linea(parti, x_a, h, x_b, h, GRIGIO, max(w, h) / 300)
+    svg_ = _quote_e_svg(parti, w, h, f"{larghezza_mm} mm", f"{altezza_mm} mm",
+                        f"Cancello {larghezza_mm} × {altezza_mm} mm, vista {lato_vista}")
+    if scorrevole:
+        # Il binario esce dal riquadro del cancello: si allarga il viewBox verso il lato di apertura.
+        margine = max(w, h) * 0.04
+        x0 = -margine - (w * 0.95 if lato == "sinistra" else 0)
+        larghezza_vista = w + 2.5 * margine + w * 0.95
+        svg_ = re.sub(r'viewBox="[^"]+"', f'viewBox="{x0:.1f} {-margine:.1f} {larghezza_vista:.1f} '
+                      f'{h + 2.5 * margine:.1f}"', svg_, count=1)
+    return svg_

@@ -1,4 +1,4 @@
-"""Trasmittanza termica Uw del serramento (specifica 03, Allegato X, 18/12/2026).
+"""Trasmittanza termica Uw del serramento (specifica 03, Allegato Y, 18/12/2026).
 
 Formula della norma UNI EN ISO 10077-1:
 

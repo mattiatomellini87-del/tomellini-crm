@@ -24,7 +24,7 @@ from sqlalchemy.orm import Session
 from app.core.schemas import AzioneAudit
 from app.core.service import audit, eventi
 from app.modules.configuratore import (
-    disegno, events, inferriate, persiane, porte, prezzi, regole, repository, trasmittanza,
+    disegno, events, inferriate, parapetti, persiane, porte, prezzi, regole, repository, trasmittanza,
 )
 from app.modules.configuratore.models import (
     Configurazione,
@@ -47,6 +47,7 @@ from app.modules.configuratore.schemas import (
     NuovoArticolo,
     NuovoPrezzo,
     InferriataInfo,
+    ParapettoInfo,
     LatoCerniere,
     PortaInfo,
     VarianteDisegno,
@@ -133,7 +134,13 @@ def ha_disegno_finestra(codice_categoria: str | None) -> bool:
 
 def tipo_disegno(codice_categoria: str | None, nome: str | None) -> tuple[str | None, object]:
     """("finestra", None) per i serramenti (Allegato S), ("porta", porta) per le porte (Allegato T),
-    ("inferriata", inferriata) per le inferriate (Allegato U), altrimenti (None, None): niente disegno né ante."""
+    ("inferriata", inferriata) per le inferriate (Allegato U), ("parapetto" o "cancello", parapetto) per il gruppo
+    parapetti, recinzioni e cancelli (Allegato X), altrimenti (None, None): niente disegno né ante."""
+    if codice_categoria == parapetti.GRUPPO_PARAPETTI:
+        par = parapetti.leggi_parapetto(nome)
+        if par is None:
+            return (None, None)
+        return ("cancello" if par.cancello else "parapetto", par)
     if codice_categoria == inferriate.GRUPPO_INFERRIATE:
         inferriata = inferriate.leggi_inferriata(nome)
         return ("inferriata", inferriata) if inferriata else (None, None)
@@ -152,6 +159,7 @@ def _info_prodotto(p: Prodotto, codici_categorie: dict[uuid.UUID, str]) -> Prodo
     tipo, forma = tipo_disegno(codici_categorie.get(p.cfg_prd_cfg_cat_id), p.cfg_prd_nome)
     porta = forma if tipo == "porta" else None
     inferriata = forma if tipo == "inferriata" else None
+    par = forma if tipo in ("parapetto", "cancello") else None
     return ProdottoInfo(
         id=p.cfg_prd_id,
         categoria_id=p.cfg_prd_cfg_cat_id,
@@ -176,6 +184,7 @@ def _info_prodotto(p: Prodotto, codici_categorie: dict[uuid.UUID, str]) -> Prodo
         tipo_disegno=tipo,
         porta=PortaInfo(**dataclasses.asdict(porta)) if porta else None,
         inferriata=InferriataInfo(**dataclasses.asdict(inferriata)) if inferriata else None,
+        parapetto=ParapettoInfo(**dataclasses.asdict(par)) if par else None,
     )
 
 
@@ -387,7 +396,7 @@ def _senza_archiviate(sessione: Session, prodotto_id: uuid.UUID, scelte: list[Sc
     return risultato
 
 
-# Gruppi del listino Tomellini con i profili, che portano i nodi per la Uw (Allegato X).
+# Gruppi del listino Tomellini con i profili, che portano i nodi per la Uw (Allegato Y).
 GRUPPI_PROFILI = frozenset({"TOM_PROFILI_NEW", "TOM_PROFILI_PVC_NEW", "TOM_PROFILI_ACCIAIO"})
 
 # Un fisso non ha cerniere, maniglia, ferramenta, zanzariera né tapparella (Mattia, 14/12/2026).
@@ -466,11 +475,15 @@ class _Lavoro:
         self.tipo_disegno, forma = _tipo_disegno_prodotto(sessione, p)
         self.porta = forma if self.tipo_disegno == "porta" else None
         self.inferriata = forma if self.tipo_disegno == "inferriata" else None
+        # Parapetti, recinzione e cancelli (Allegato X): scelte solo per inclinati e cancello carraio.
+        self.parapetto = forma if self.tipo_disegno in ("parapetto", "cancello") else None
         self.con_disegno = self.tipo_disegno is not None
         if self.porta:
             self.ante, problemi_ante = _ante_porta(self.porta, dati), []
         elif self.inferriata:
             self.ante, problemi_ante = _ante_inferriata(self.inferriata, dati), []
+        elif self.parapetto:
+            self.ante, problemi_ante = _ante_parapetto(self.parapetto, dati), []
         else:
             self.ante, problemi_ante = _ante_risolte(dati) if self.con_disegno else ([], [])
         scelte = _scelte_dalle_ante(_senza_archiviate(sessione, p.cfg_prd_id, dati.scelte), self.ante)
@@ -489,7 +502,7 @@ class _Lavoro:
             }
         self.scelte, self.problemi_scelte = regole.leggi_scelte(self.catalogo, scelte)
         self.problemi_scelte = problemi_ante + self.problemi_scelte + self._sopraluce()
-        # Allegato X: dati di trasmittanza delle varianti (nodi del profilo, Ug del vetro).
+        # Allegato Y: dati di trasmittanza delle varianti (nodi del profilo, Ug del vetro).
         self.trasmittanza_valori = {
             (o.cfg_opz_codice, v.cfg_val_codice): (v.cfg_val_trasmittanza, v.cfg_val_ug)
             for o in opzioni for v in valori if v.cfg_val_cfg_opz_id == o.cfg_opz_id
@@ -539,6 +552,9 @@ class _Lavoro:
         if self.inferriata:
             return _disegna_inferriata(self.dati.larghezza_mm, self.dati.altezza_mm, self.inferriata, self.ante,
                                        lato_vista)
+        if self.parapetto:
+            return _disegna_parapetto(self.dati.larghezza_mm, self.dati.altezza_mm, self.parapetto, self.ante,
+                                      lato_vista)
         int_ = self.scelte.get("COLORE_INTERNO")
         est = self.scelte.get("COLORE_ESTERNO") or int_
         codice = int_ if lato_vista == "interno" else est
@@ -657,7 +673,7 @@ class _Lavoro:
         return [opzione.nomi_valori.get(c, c) for c in codici]
 
     def trasmittanza(self) -> "trasmittanza.Risultato | None":
-        """Uw del serramento (Allegato X). None se l'articolo non è un serramento con profilo."""
+        """Uw del serramento (Allegato Y). None se l'articolo non è un serramento con profilo."""
         if self.tipo_disegno != "finestra":
             return None
         scelti = []
@@ -787,6 +803,8 @@ class _Lavoro:
                 righe.append(_descrizione_ante_porta(self.ante))  # verso della porta (Allegato T, T.4)
             if self.inferriata and self.inferriata.apribile:
                 righe.append(_descrizione_inferriata(len(self.ante), self.ante[0].lato if len(self.ante) == 1 else None))
+            if self.parapetto:
+                righe.append(_descrizione_parapetto(self.parapetto, self.ante))
             variante = self.varianti_disegno().get(inferriate.GRUPPO_INFERRIATE)
             if variante and self.inferriata_variante().apribile:
                 righe.append("Inferriata: " + _descrizione_inferriata(variante.ante, variante.lato).removeprefix("Ante: "))
@@ -914,6 +932,43 @@ def _disegna_inferriata(larghezza_mm, altezza_mm, inf: "inferriate.Inferriata", 
     lato = ante[0].lato.value if len(ante) == 1 and ante[0].lato else None
     return disegno.svg_inferriata(larghezza_mm, altezza_mm, inf.apribile, inf.snodo, len(ante) or 1, lato,
                                   lato_vista)
+
+
+def _ante_parapetto(par: "parapetti.Parapetto", dati: DatiConfigurazione) -> list[Anta]:
+    """Scelte dei parapetti (Allegato X, X.5) nelle ante: inclinato = una voce con il lato verso cui sale;
+    cancello pedonale = 2 ante battenti; carraio = 2 ante battenti oppure 1 scorrevole con il verso di apertura.
+    Gli altri parapetti e la recinzione non hanno ante."""
+    inviata = dati.ante[0] if dati.ante else None
+    if par.inclinato:
+        lato = (inviata.lato if inviata else None) or LatoCerniere.DESTRA
+        return [Anta(larghezza_mm=dati.larghezza_mm, apertura=AperturaAnta.FISSA, lato=lato)]
+    if not par.cancello:
+        return []
+    if par.tipo == parapetti.CANCELLO_CARRAIO and inviata and inviata.apertura == AperturaAnta.SCORREVOLE:
+        return [Anta(larghezza_mm=dati.larghezza_mm, apertura=AperturaAnta.SCORREVOLE,
+                     lato=inviata.lato or LatoCerniere.DESTRA)]
+    base, resto = divmod(dati.larghezza_mm, 2)
+    return [Anta(larghezza_mm=base + resto, apertura=AperturaAnta.BATTENTE, lato=LatoCerniere.SINISTRA),
+            Anta(larghezza_mm=base, apertura=AperturaAnta.BATTENTE, lato=LatoCerniere.DESTRA)]
+
+
+def _descrizione_parapetto(par: "parapetti.Parapetto", ante: list[Anta]) -> str:
+    if par.inclinato and ante:
+        return f"Sale verso {ante[0].lato.value}"
+    if par.tipo == parapetti.CANCELLO_CARRAIO and ante:
+        if ante[0].apertura == AperturaAnta.SCORREVOLE:
+            return f"Apertura: scorrevole verso {ante[0].lato.value}"
+        return "Apertura: 2 ante battenti"
+    return ""
+
+
+def _disegna_parapetto(larghezza_mm, altezza_mm, par: "parapetti.Parapetto", ante: list[Anta], lato_vista):
+    if par.cancello:
+        scorrevole = bool(ante) and ante[0].apertura == AperturaAnta.SCORREVOLE
+        lato = ante[0].lato.value if scorrevole and ante[0].lato else None
+        return disegno.svg_cancello(larghezza_mm, altezza_mm, scorrevole, lato, lato_vista)
+    sale = ante[0].lato.value if par.inclinato and ante and ante[0].lato else None
+    return disegno.svg_parapetto(larghezza_mm, altezza_mm, par, sale)
 
 
 def _inferriata_sopra(inf, variante: VarianteDisegno | None):
@@ -1120,6 +1175,9 @@ def disegno_configurazione(sessione: Session, cfg_cnf_id: uuid.UUID, lato: str =
     if tipo == "inferriata":
         ante_inf = [Anta(**a) for a in (c.cfg_cnf_ante or [])]
         return _disegna_inferriata(c.cfg_cnf_larghezza_mm, c.cfg_cnf_altezza_mm, forma, ante_inf, lato)
+    if tipo in ("parapetto", "cancello"):
+        ante_par = [Anta(**a) for a in (c.cfg_cnf_ante or [])]
+        return _disegna_parapetto(c.cfg_cnf_larghezza_mm, c.cfg_cnf_altezza_mm, forma, ante_par, lato)
     variante = (c.cfg_cnf_varianti_disegno or {}).get(inferriate.GRUPPO_INFERRIATE)
     inf = inferriate.leggi_inferriata(nomi.get(inferriate.GRUPPO_INFERRIATE)) if variante else None
     esterno = colori.get("COLORE_ESTERNO") or colori.get("COLORE_INTERNO")
