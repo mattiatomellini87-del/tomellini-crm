@@ -255,8 +255,9 @@ PORTE_SERRAMENTI = frozenset({
 })
 
 
-# Allegato P.12 (Mattia, 18/12/2026): trasporto e smaltimento già spuntati su serramenti e persiane, si possono togliere.
-TRASPORTO_SMALTIMENTO = {"TOM_TRASPORTO": ["TRASPORTO"], "TOM_SMALTIMENTO": ["SMALTIMENTO"]}
+# Allegato P.12 (Mattia, 18/12/2026): trasporto già spuntato su serramenti e persiane, si può togliere.
+# Lo smaltimento parte non spuntato ("intanto lo smaltimento tienilo fuori", 18/12/2026): si spunta a mano.
+TRASPORTO_SMALTIMENTO = {"TOM_TRASPORTO": ["TRASPORTO"]}
 
 
 def valori_proposti(p: Prodotto) -> dict[str, list[str]]:
