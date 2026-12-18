@@ -104,10 +104,23 @@ export interface Prodotto {
   /** Disegno della finestra, ante e aperture: solo per i gruppi dei serramenti (Allegato S). */
   con_disegno?: boolean;
   /** "finestra", "porta" (Allegato T) o null. */
-  tipo_disegno?: "finestra" | "porta" | "inferriata" | null;
+  tipo_disegno?: "finestra" | "porta" | "inferriata" | "parapetto" | "cancello" | null;
   porta?: PortaInfo | null;
   /** Inferriata (Allegato U): fissa o apribile, con o senza doppio snodo. */
   inferriata?: { apribile: boolean; snodo: boolean } | null;
+  /** Parapetti, recinzione e cancelli (Allegato W): com'è fatto, letto dal nome della voce. */
+  parapetto?: ParapettoInfo | null;
+}
+
+/** Parapetto, recinzione o cancello letto dal nome della voce (Allegato W). */
+export interface ParapettoInfo {
+  tipo: "parapetto" | "recinzione" | "cancello_pedonale" | "cancello_carraio";
+  vetro: boolean;
+  materiale: string;
+  corrimano: string | null;
+  led: boolean;
+  inclinato: boolean;
+  altezza_mm: number;
 }
 
 /** Porta letta dal nome della voce (Allegato T): numero di ante e tipo non si scelgono. */
