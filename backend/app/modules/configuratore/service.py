@@ -25,7 +25,7 @@ from app.core.schemas import AzioneAudit
 from app.core.service import audit, eventi
 from app.modules.configuratore import (
     disegno, events, inferriate, parapetti, persiane, porte, prezzi, regole, repository, tapparelle,
-    trasmittanza,
+    trasmittanza, zanzariere,
 )
 from app.modules.configuratore.models import (
     Configurazione,
@@ -48,6 +48,7 @@ from app.modules.configuratore.schemas import (
     NuovoArticolo,
     NuovoPrezzo,
     InferriataInfo,
+    ZanzarieraInfo,
     ParapettoInfo,
     TapparellaInfo,
     LatoCerniere,
@@ -138,7 +139,10 @@ def tipo_disegno(codice_categoria: str | None, nome: str | None) -> tuple[str | 
     """("finestra", None) per i serramenti (Allegato S), ("porta", porta) per le porte (Allegato T),
     ("inferriata", inferriata) per le inferriate (Allegato U), ("parapetto" o "cancello", parapetto) per il gruppo
     parapetti, recinzioni e cancelli (Allegato X), ("tapparella", telo) per i teli delle tapparelle (Allegato Z),
-    altrimenti (None, None): niente disegno né ante."""
+    ("zanzariera", zanzariera) per le zanzariere (Allegato Y), altrimenti (None, None): niente disegno né ante."""
+    if codice_categoria == zanzariere.GRUPPO_ZANZARIERE:
+        zanzariera = zanzariere.leggi_zanzariera(nome)
+        return ("zanzariera", zanzariera) if zanzariera else (None, None)
     if codice_categoria == tapparelle.GRUPPO_TAPPARELLE:
         telo = tapparelle.leggi_tapparella(nome)
         return ("tapparella", telo) if telo else (None, None)
@@ -165,6 +169,7 @@ def _info_prodotto(p: Prodotto, codici_categorie: dict[uuid.UUID, str]) -> Prodo
     tipo, forma = tipo_disegno(codici_categorie.get(p.cfg_prd_cfg_cat_id), p.cfg_prd_nome)
     porta = forma if tipo == "porta" else None
     inferriata = forma if tipo == "inferriata" else None
+    zanzariera = forma if tipo == "zanzariera" else None
     telo = forma if tipo == "tapparella" else None
     par = forma if tipo in ("parapetto", "cancello") else None
     return ProdottoInfo(
@@ -191,6 +196,7 @@ def _info_prodotto(p: Prodotto, codici_categorie: dict[uuid.UUID, str]) -> Prodo
         tipo_disegno=tipo,
         porta=PortaInfo(**dataclasses.asdict(porta)) if porta else None,
         inferriata=InferriataInfo(**dataclasses.asdict(inferriata)) if inferriata else None,
+        zanzariera=ZanzarieraInfo(**dataclasses.asdict(zanzariera)) if zanzariera else None,
         tapparella=TapparellaInfo(**dataclasses.asdict(telo)) if telo else None,
         parapetto=ParapettoInfo(**dataclasses.asdict(par)) if par else None,
     )
@@ -410,7 +416,7 @@ def _senza_archiviate(sessione: Session, prodotto_id: uuid.UUID, scelte: list[Sc
     return risultato
 
 
-# Gruppi del listino Tomellini con i profili, che portano i nodi per la Uw (Allegato Y).
+# Gruppi del listino Tomellini con i profili, che portano i nodi per la Uw (Allegato AA).
 GRUPPI_PROFILI = frozenset({"TOM_PROFILI_NEW", "TOM_PROFILI_PVC_NEW", "TOM_PROFILI_ACCIAIO"})
 
 # Un fisso non ha cerniere, maniglia, ferramenta, zanzariera né tapparella (Mattia, 14/12/2026).
@@ -489,6 +495,8 @@ class _Lavoro:
         self.tipo_disegno, forma = _tipo_disegno_prodotto(sessione, p)
         self.porta = forma if self.tipo_disegno == "porta" else None
         self.inferriata = forma if self.tipo_disegno == "inferriata" else None
+        # Zanzariere (Allegato Y): tipo dal nome; le orizzontali a 1 o 2 ante con il lato del cassonetto.
+        self.zanzariera = forma if self.tipo_disegno == "zanzariera" else None
         # Tapparelle (Allegato Z): telo dal nome, un'"anta" fissa con il lato del comando visto dall'interno.
         self.tapparella = forma if self.tipo_disegno == "tapparella" else None
         # Parapetti, recinzione e cancelli (Allegato X): scelte solo per inclinati e cancello carraio.
@@ -498,6 +506,8 @@ class _Lavoro:
             self.ante, problemi_ante = _ante_porta(self.porta, dati), []
         elif self.inferriata:
             self.ante, problemi_ante = _ante_inferriata(self.inferriata, dati), []
+        elif self.zanzariera:
+            self.ante, problemi_ante = _ante_zanzariera(self.zanzariera, dati), []
         elif self.tapparella:
             self.ante, problemi_ante = _ante_tapparella(dati), []
         elif self.parapetto:
@@ -520,7 +530,7 @@ class _Lavoro:
             }
         self.scelte, self.problemi_scelte = regole.leggi_scelte(self.catalogo, scelte)
         self.problemi_scelte = problemi_ante + self.problemi_scelte + self._sopraluce()
-        # Allegato Y: dati di trasmittanza delle varianti (nodi del profilo, Ug del vetro).
+        # Allegato AA: dati di trasmittanza delle varianti (nodi del profilo, Ug del vetro).
         self.trasmittanza_valori = {
             (o.cfg_opz_codice, v.cfg_val_codice): (v.cfg_val_trasmittanza, v.cfg_val_ug)
             for o in opzioni for v in valori if v.cfg_val_cfg_opz_id == o.cfg_opz_id
@@ -577,6 +587,9 @@ class _Lavoro:
                 tapparelle.motorizzata(self.nomi_scelti(tapparelle.GRUPPO_TAPPARELLE)),
                 self.ante[0].lato.value if self.ante and self.ante[0].lato else None, lato_vista,
             )
+        if self.zanzariera:
+            return _disegna_zanzariera(self.dati.larghezza_mm, self.dati.altezza_mm, self.zanzariera, self.ante,
+                                       lato_vista)
         if self.parapetto:
             return _disegna_parapetto(self.dati.larghezza_mm, self.dati.altezza_mm, self.parapetto, self.ante,
                                       lato_vista)
@@ -590,7 +603,9 @@ class _Lavoro:
                         self.dati.altezza_sopraluce_mm, lato_vista, esterno, cassonetto,
                         _inferriata_sopra(self.inferriata_variante(), self.varianti_disegno().get(
                             inferriate.GRUPPO_INFERRIATE)), self._persiana_disegno(),
-                        self._tapparella_disegno(colore_telo))
+                        self._tapparella_disegno(colore_telo),
+                        zanzariera=_zanzariera_sopra(self.zanzariera_variante(), self.varianti_disegno().get(
+                            zanzariere.GRUPPO_ZANZARIERE)))
 
     def inferriata_variante(self) -> "inferriate.Inferriata | None":
         """Inferriata scelta come variante del serramento (Allegato U), dal nome del valore scelto."""
@@ -611,6 +626,18 @@ class _Lavoro:
         if not codice or opzione is None:
             return None
         return persiane.leggi_persiana(opzione.nomi_valori.get(codice), len(self.ante) or 2)
+
+    def zanzariera_variante(self) -> "zanzariere.Zanzariera | None":
+        """Zanzariera scelta come variante del serramento (Allegato Y): la prima scelta, dal nome del valore."""
+        if self.tipo_disegno != "finestra":
+            return None
+        opzione = self.catalogo.get(zanzariere.GRUPPO_ZANZARIERE)
+        scelte = self.scelte.get(zanzariere.GRUPPO_ZANZARIERE)
+        if opzione is None or not scelte:
+            return None
+        primo = scelte if isinstance(scelte, str) else next(
+            (c for c in opzione.valori if c in _scelte_multiple(scelte)), None)
+        return zanzariere.leggi_zanzariera(opzione.nomi_valori.get(primo)) if primo else None
 
     def _persiana_disegno(self):
         per = self.persiana_variante()
@@ -654,6 +681,12 @@ class _Lavoro:
         if per is not None and per.con_lato:
             v = self.dati.varianti_disegno.get(persiane.GRUPPO_PERSIANE) or VarianteDisegno()
             varianti[persiane.GRUPPO_PERSIANE] = VarianteDisegno(lato=v.lato or LatoCerniere.SINISTRA)
+        zan = self.zanzariera_variante()
+        if zan is not None and zan.con_ante:
+            v = self.dati.varianti_disegno.get(zanzariere.GRUPPO_ZANZARIERE) or VarianteDisegno()
+            ante = v.ante or zanzariere.ante_proposte(self.dati.larghezza_mm)
+            lato = (v.lato or LatoCerniere.SINISTRA) if ante == 1 else None
+            varianti[zanzariere.GRUPPO_ZANZARIERE] = VarianteDisegno(ante=ante, lato=lato)
         if self.tapparella_variante() is not None:
             v = self.dati.varianti_disegno.get(tapparelle.GRUPPO_TAPPARELLE) or VarianteDisegno()
             varianti[tapparelle.GRUPPO_TAPPARELLE] = VarianteDisegno(lato=v.lato or LatoCerniere.DESTRA)
@@ -733,7 +766,7 @@ class _Lavoro:
         return [opzione.nomi_valori.get(c, c) for c in codici]
 
     def trasmittanza(self) -> "trasmittanza.Risultato | None":
-        """Uw del serramento (Allegato Y). None se l'articolo non è un serramento con profilo."""
+        """Uw del serramento (Allegato AA). None se l'articolo non è un serramento con profilo."""
         if self.tipo_disegno != "finestra":
             return None
         scelti = []
@@ -869,6 +902,12 @@ class _Lavoro:
             variante = self.varianti_disegno().get(inferriate.GRUPPO_INFERRIATE)
             if variante and self.inferriata_variante().apribile:
                 righe.append("Inferriata: " + _descrizione_inferriata(variante.ante, variante.lato).removeprefix("Ante: "))
+            if self.zanzariera and self.zanzariera.con_ante:
+                righe.append("Apertura: " + _descrizione_zanzariera(
+                    len(self.ante), self.ante[0].lato if len(self.ante) == 1 else None))
+            variante = self.varianti_disegno().get(zanzariere.GRUPPO_ZANZARIERE)
+            if variante:
+                righe.append("Zanzariera: " + _descrizione_zanzariera(variante.ante, variante.lato))
             riga_persiana = _descrizione_persiana(self.persiana_variante(),
                                                   self.varianti_disegno().get(persiane.GRUPPO_PERSIANE))
             if riga_persiana:
@@ -1012,6 +1051,42 @@ def _disegna_inferriata(larghezza_mm, altezza_mm, inf: "inferriate.Inferriata", 
                                   lato_vista)
 
 
+def _ante_zanzariera(zan: "zanzariere.Zanzariera", dati: DatiConfigurazione) -> list[Anta]:
+    """Ante della zanzariera da sola (Allegato Y): verticali e fissa una sola parte; orizzontali 1 o 2 ante
+    (proposta dalla larghezza), con 1 anta il lato del cassonetto visto dall'esterno."""
+    if not zan.con_ante:
+        return [Anta(larghezza_mm=dati.larghezza_mm, apertura=AperturaAnta.FISSA)]
+    n = len(dati.ante) if len(dati.ante) in (1, 2) else zanzariere.ante_proposte(dati.larghezza_mm)
+    if n == 1:
+        lato = (dati.ante[0].lato if dati.ante else None) or LatoCerniere.SINISTRA
+        return [Anta(larghezza_mm=dati.larghezza_mm, apertura=AperturaAnta.SCORREVOLE, lato=lato)]
+    base, resto = divmod(dati.larghezza_mm, 2)
+    return [Anta(larghezza_mm=base + resto, apertura=AperturaAnta.SCORREVOLE, lato=LatoCerniere.SINISTRA),
+            Anta(larghezza_mm=base, apertura=AperturaAnta.SCORREVOLE, lato=LatoCerniere.DESTRA)]
+
+
+def _descrizione_zanzariera(ante: int | None, lato) -> str:
+    if ante == 2:
+        return "2 ante, chiusura al centro"
+    return "1 anta" + (f", cassonetto a {getattr(lato, 'value', lato)} (vista esterna)" if lato else "")
+
+
+def _disegna_zanzariera(larghezza_mm, altezza_mm, zan: "zanzariere.Zanzariera", ante: list[Anta], lato_vista):
+    lato = ante[0].lato.value if len(ante) == 1 and ante[0].lato else None
+    n = len(ante) if zan.con_ante and len(ante) in (1, 2) else 1
+    return disegno.svg_zanzariera(larghezza_mm, altezza_mm, zan.tipo, zan.motorizzata, n, lato, lato_vista)
+
+
+def _zanzariera_sopra(zan, variante: VarianteDisegno | None):
+    """Parametro `zanzariera` di _disegna: (zanzariera, ante, lato del cassonetto visto dall'esterno)."""
+    if zan is None:
+        return None
+    if not zan.con_ante:
+        return zan, 1, None
+    v = variante or VarianteDisegno()
+    return zan, v.ante or 1, v.lato.value if v.lato else None
+
+
 def _ante_parapetto(par: "parapetti.Parapetto", dati: DatiConfigurazione) -> list[Anta]:
     """Scelte dei parapetti (Allegato X, X.5) nelle ante: inclinato = una voce con il lato verso cui sale;
     cancello pedonale = 2 ante battenti; carraio = 2 ante battenti oppure 1 scorrevole con il verso di apertura.
@@ -1086,11 +1161,13 @@ def _descrizione_ante_porta(ante: list[Anta]) -> str:
 
 def _disegna(
     larghezza_mm, altezza_mm, ante: list[Anta], scelte: dict, colore, altezza_sopraluce_mm, lato_vista,
-    colore_esterno=None, colore_cassonetto=None, inferriata=None, persiana=None, tapparella=None,
+    colore_esterno=None, colore_cassonetto=None, inferriata=None, persiana=None, tapparella=None, zanzariera=None,
 ):
     """persiana: (persiane.Persiana, lato principale visto dall'esterno) della variante Persiane (Allegato W).
     tapparella: (tapparelle.Tapparella, motorizzata, lato del comando visto dall'interno, colore del telo) della
-    variante Tapparelle (Allegato Z)."""
+    variante Tapparelle (Allegato Z).
+    zanzariera: (zanzariere.Zanzariera, ante, lato del cassonetto visto dall'esterno) della variante Zanzariere
+    (Allegato Y)."""
     if ante:
         elenco = _ante_disegno(ante)
     else:
@@ -1122,6 +1199,14 @@ def _disegna(
         veneziana="VENEZIANA_25" in _scelte_multiple(scelte.get("ACCESSORI")),
         monoblocco=_scelta_unica(scelte.get("CASSONETTO")) == "MONOBLOCCO",
     )
+    if zanzariera is not None:
+        zan, ante_zan, lato_zan = zanzariera
+        if lato_vista == "interno" and lato_zan:
+            lato_zan = "destra" if lato_zan == "sinistra" else "sinistra"
+        complementi.zanzariera = zan.tipo
+        complementi.zanzariera_ante = ante_zan
+        complementi.zanzariera_lato = lato_zan
+        complementi.zanzariera_motorizzata = zan.motorizzata
     if persiana is not None:
         per, lato_per = persiana
         if not (per.interna and lato_vista == "esterno"):  # la monegina interna non si vede da fuori
@@ -1268,6 +1353,9 @@ def disegno_configurazione(sessione: Session, cfg_cnf_id: uuid.UUID, lato: str =
     if tipo == "inferriata":
         ante_inf = [Anta(**a) for a in (c.cfg_cnf_ante or [])]
         return _disegna_inferriata(c.cfg_cnf_larghezza_mm, c.cfg_cnf_altezza_mm, forma, ante_inf, lato)
+    if tipo == "zanzariera":
+        ante_zan = [Anta(**a) for a in (c.cfg_cnf_ante or [])]
+        return _disegna_zanzariera(c.cfg_cnf_larghezza_mm, c.cfg_cnf_altezza_mm, forma, ante_zan, lato)
     nomi_tap = tutti_nomi.get(tapparelle.GRUPPO_TAPPARELLE, [])
     if tipo == "tapparella":
         lato_cmd = next((a.get("lato") for a in (c.cfg_cnf_ante or []) if a.get("lato")), None)
@@ -1285,10 +1373,15 @@ def disegno_configurazione(sessione: Session, cfg_cnf_id: uuid.UUID, lato: str =
     # Persiana (Allegato W): si disegna anche nelle configurazioni salvate prima, con il lato proposto.
     per = persiane.leggi_persiana(nomi.get(persiane.GRUPPO_PERSIANE), len(ante) or 2)
     lato_per = ((c.cfg_cnf_varianti_disegno or {}).get(persiane.GRUPPO_PERSIANE) or {}).get("lato")
+    # Zanzariera (Allegato Y): si disegna anche nelle configurazioni salvate prima, con le scelte proposte.
+    zan = zanzariere.leggi_zanzariera(nomi.get(zanzariere.GRUPPO_ZANZARIERE))
+    var_zan = (c.cfg_cnf_varianti_disegno or {}).get(zanzariere.GRUPPO_ZANZARIERE)
+    var_zan = VarianteDisegno(**var_zan) if var_zan else None
     return _disegna(c.cfg_cnf_larghezza_mm, c.cfg_cnf_altezza_mm, ante, scelte, colore,
                     c.cfg_cnf_altezza_sopraluce_mm, lato, esterno, colori.get("COLORE_CASSONETTO"),
                     _inferriata_sopra(inf, VarianteDisegno(**variante) if variante else None),
-                    (per, lato_per) if per else None, _tapparella_salvata(c, nomi_tap, colori.get("COLORE_TAPPARELLA")))
+                    (per, lato_per) if per else None, _tapparella_salvata(c, nomi_tap, colori.get("COLORE_TAPPARELLA")),
+                    zanzariera=_zanzariera_sopra(zan, var_zan))
 
 
 def _tapparella_salvata(c, nomi_tap: list[str], colore_telo: str | None):

@@ -4,7 +4,7 @@ Revision ID: 0031
 Revises: 0030
 Create Date: 2026-12-18
 
-Specifica 03, Allegato Y (approvato da Mattia il 18/12/2026: "Ok"). Solo aggiunte:
+Specifica 03, Allegato AA (approvato da Mattia il 18/12/2026: "Ok"). Solo aggiunte:
 - valori.cfg_val_trasmittanza (JSONB): nodi della variante profilo (Uf e larghezza in mm di telaio, centrale,
   fisso e traverso), ψ della canalina per vetro doppio e triplo, fonte dei dati;
 - valori.cfg_val_ug (Numeric 4,2): Ug del vetro in W/m²K;

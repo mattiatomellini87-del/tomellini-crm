@@ -1,6 +1,6 @@
 # Modulo Configuratore — Specifica
 
-> Stato: APPROVATA (06/12/2026) · Revisione 1 (percorso guidato, Allegato C): APPROVATA il 07/12/2026 · Revisioni 2-5 (Allegati D-G): APPROVATE il 07/12/2026 · Revisione 6 (Allegato H): APPROVATA il 09/12/2026 · Revisione 13 (Allegato O, schermata Dettaglio): APPROVATA il 16/12/2026 · Revisione 14 (Allegato P, listino Tomellini): APPROVATA il 16/12/2026, P.6 varianti dai gruppi APPROVATO il 16/12/2026, P.7 colore tapparella APPROVATO il 17/12/2026, P.9 colonna Prezzo APPROVATO il 17/12/2026, P.10 unità di misura APPROVATO il 17/12/2026, P.11 persiane sui serramenti APPROVATO il 17/12/2026, P.8 aggiornamento mensile delle stime APPROVATO il 17/12/2026 · Revisione 15 (Allegato Q, disegno e aperture): APPROVATA il 16/12/2026 · Revisione 16 (Allegato R, sezione Articoli): APPROVATA il 16/12/2026 · Revisione 17 (Allegato S, disegno per gruppo): APPROVATA il 17/12/2026 · Revisione 18 (Allegato T, configuratore porte): APPROVATA il 17/12/2026 · Revisione 19 (Allegato U, configuratore inferriate): APPROVATA il 17/12/2026 · Revisione 20 (Allegato V, serratura nelle porte dei serramenti): APPROVATA il 17/12/2026 · Revisione 21 (Allegato W, persiana nel disegno del serramento): APPROVATA il 18/12/2026 · Revisione 22 (Allegato X, configuratore parapetti e cancelli): APPROVATA il 18/12/2026 · Revisione 23 (Allegato Z, configuratore tapparelle): APPROVATA il 18/12/2026 · Revisione 24 (Allegato Y, trasmittanza Uw): APPROVATA il 18/12/2026
+> Stato: APPROVATA (06/12/2026) · Revisione 1 (percorso guidato, Allegato C): APPROVATA il 07/12/2026 · Revisioni 2-5 (Allegati D-G): APPROVATE il 07/12/2026 · Revisione 6 (Allegato H): APPROVATA il 09/12/2026 · Revisione 13 (Allegato O, schermata Dettaglio): APPROVATA il 16/12/2026 · Revisione 14 (Allegato P, listino Tomellini): APPROVATA il 16/12/2026, P.6 varianti dai gruppi APPROVATO il 16/12/2026, P.7 colore tapparella APPROVATO il 17/12/2026, P.9 colonna Prezzo APPROVATO il 17/12/2026, P.10 unità di misura APPROVATO il 17/12/2026, P.11 persiane sui serramenti APPROVATO il 17/12/2026, P.8 aggiornamento mensile delle stime APPROVATO il 17/12/2026 · Revisione 15 (Allegato Q, disegno e aperture): APPROVATA il 16/12/2026 · Revisione 16 (Allegato R, sezione Articoli): APPROVATA il 16/12/2026 · Revisione 17 (Allegato S, disegno per gruppo): APPROVATA il 17/12/2026 · Revisione 18 (Allegato T, configuratore porte): APPROVATA il 17/12/2026 · Revisione 19 (Allegato U, configuratore inferriate): APPROVATA il 17/12/2026 · Revisione 20 (Allegato V, serratura nelle porte dei serramenti): APPROVATA il 17/12/2026 · Revisione 21 (Allegato W, persiana nel disegno del serramento): APPROVATA il 18/12/2026 · Revisione 22 (Allegato X, configuratore parapetti e cancelli): APPROVATA il 18/12/2026 · Revisione 23 (Allegato Z, configuratore tapparelle): APPROVATA il 18/12/2026 · Revisione 24 (Allegato Y, configuratore zanzariere): APPROVATA il 18/12/2026 · Revisione 25 (Allegato AA, trasmittanza Uw): APPROVATA il 18/12/2026
 > Codice modulo: `cfg` · Schema Postgres: `configuratore`
 > Regole del modulo: `backend/app/modules/configuratore/CLAUDE.md`
 > Dipende da: `core`, `anagrafiche`
@@ -1426,6 +1426,47 @@ Le altre voci non hanno scelte. Misure: per parapetti e recinzione la larghezza 
 
 `parapetti.py` (nuovo, lettura del nome), `disegno.py` (`svg_parapetto`, `svg_cancello`), `schemas.py`, `service.py`, `tests/test_parapetti.py` (nuovo), frontend `Configura.tsx` e `api.ts`.
 
+## Allegato Y — Configuratore zanzariere (Revisione 24)
+
+> Stato: APPROVATA (18/12/2026). Mattia: "Facciamo le zanzariere", poi sulle domande "1 ok 2 esterno 3 fai come vuoi". Famiglia "Tapparelle, zanzariere, tende" dell'Allegato S, S.2 (le tapparelle hanno il loro allegato).
+
+### Y.1 Quali articoli
+
+Gruppo del listino **Zanzariere** (`TOM_ZANZARIERE_NEW`), 7 voci al m² con il loro minimo: verticale apribile (120 €/m², min 1,5), verticale ECOBONUS (150, min 1,5), orizzontale apribile (170, min 1,8), orizzontale ECOBONUS (200, min 1,8), verticale motorizzata (200, min 2), verticale motorizzata grandi dimensioni (200, min 3), fissa (50, min 1,5).
+
+- **Articolo da solo**: si disegna solo la zanzariera.
+- **Variante di un serramento**: il gruppo "Zanzariere" è tra le varianti dei serramenti del listino. Scelto, la zanzariera compare nel disegno della finestra (prima si disegnava solo la vecchia scelta Neoscenica dei prodotti CRM). Se se ne scelgono più d'una, si disegna la prima.
+
+### Y.2 Dal nome della voce (`zanzariere.py`)
+
+| Nel nome | Nel disegno |
+|---|---|
+| VERTICALE | cassonetto in alto, guide ai lati, barra maniglia in basso, freccia verso il basso |
+| ORIZZONTALE | cassonetto di lato, guide sopra e sotto, barra maniglia dall'altra parte, freccia orizzontale |
+| MOTORIZZATA | cassonetto da 100 mm invece di 50 e simbolo "M" del motore |
+| FISSA | solo telaio con la rete |
+| ECOBONUS | come la voce normale (cambia solo il prezzo) |
+
+Rete grigia a trama fine su tutta la luce, colore neutro ("colore da campionario" non cambia il disegno). Sopra la finestra: rete sul vetro e cassonetto in alto o di lato, come i complementi dell'Allegato H, in **entrambe le viste**.
+
+### Y.3 Cosa si sceglie
+
+| Voci | Scelta | Valori | Proposto |
+|---|---|---|---|
+| Orizzontali | Ante | 1 anta / 2 ante con chiusura al centro (un cassonetto per lato) | 2 ante oltre 1.600 mm di larghezza, altrimenti 1 |
+| Orizzontali a 1 anta | Lato cassonetto | sinistra / destra, **vista dall'esterno** | sinistra |
+| Verticali, motorizzate, fissa | nessuna | — | — |
+
+Il **prezzo non cambia**: resta quello al m² del listino con il minimo della voce.
+
+### Y.4 Come si salva
+
+Nessuna colonna e nessuna migrazione.
+- Da sola: in `cfg_cnf_ante` (orizzontali: 1 o 2 ante "scorrevole", lato = cassonetto visto dall'esterno; le altre una parte fissa).
+- Variante: in `cfg_cnf_varianti_disegno["TOM_ZANZARIERE_NEW"]` (`ante`, `lato`), come l'inferriata (Allegato U).
+- Descrizione: "Apertura: 1 anta, cassonetto a destra (vista esterna)" (da sola) o "Zanzariera: 2 ante, chiusura al centro" (variante), solo per le orizzontali. `ProdottoInfo.tipo_disegno = "zanzariera"` e `ProdottoInfo.zanzariera` (tipo, motorizzata).
+- Le configurazioni già salvate con una zanzariera la mostrano nel disegno, con le scelte proposte.
+
 ## Allegato Z — Configuratore tapparelle (Revisione 23)
 
 > Stato: APPROVATA (18/12/2026). Mattia: "E anche le tapparelle", poi "tapparelle ok destra" sulla proposta.
@@ -1437,7 +1478,7 @@ Le altre voci non hanno scelte. Misure: per parapetti e recinzione la larghezza 
 - **Lato comando**: sinistra o destra, **visto dall'interno**, proposto **destra** (Mattia, 18/12/2026). Da sola si salva nell'unica "anta" fissa di `cfg_cnf_ante`; nel serramento in `cfg_cnf_varianti_disegno["TOM_TAPPARELLE"]`. Nel Dettaglio una riga "Lato comando" (da sola) o rientrata sotto la variante Tapparelle. La descrizione aggiunge "Comando a destra (vista interna)" o "Tapparella: comando a destra (vista interna)".
 - `ProdottoInfo.tipo_disegno = "tapparella"` e `ProdottoInfo.tapparella` (tipo, passo). Il prezzo non cambia. Le configurazioni già salvate con un telo lo mostrano nel disegno, con il comando a destra. Nessuna colonna e nessuna migrazione.
 
-## Allegato Y — Trasmittanza termica Uw (Revisione 24)
+## Allegato AA — Trasmittanza termica Uw (Revisione 25)
 
 > Stato: APPROVATA (18/12/2026). Mattia: "Ok facciamo la trasmittanza ma inserisci un flag per farla vedere a preventivo oppure no", poi "Ok" sulla proposta e "Mettilo disattivato di base" sul flag.
 
