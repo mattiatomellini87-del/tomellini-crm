@@ -46,6 +46,14 @@ class Complementi:
     zanzariera_ante: int = 1
     zanzariera_lato: str | None = None
     zanzariera_motorizzata: bool = False
+    # Tapparella del listino (Allegato Z): colore del telo abbassato di un terzo (solo vista esterna, altrimenti
+    # None), passo delle stecche, motore nel cassonetto o cinghia (solo vista interna) sul lato del comando
+    # nella vista disegnata.
+    tapparella_telo: str | None = None
+    tapparella_passo: int = 55
+    tapparella_motore: bool = False
+    tapparella_cinghia: bool = False
+    tapparella_lato: str | None = None
 
 
 @dataclass
@@ -453,6 +461,20 @@ def _complementi(
         rett(x0, -sopra, x1 - x0, CASSONETTO_TAPPARELLA_MM, colore_cas)
         sporge_sx = sinistra + sporgenza
         sporge_dx = destra + sporgenza
+        # Tapparella del listino (Allegato Z): telo abbassato di un terzo davanti alla finestra, guide escluse
+        # (Mattia, 14/12/2026), e comando sul lato scelto.
+        if c.tapparella_telo:
+            _telo(parti, 0, 0, larghezza, altezza / 3, c.tapparella_telo, c.tapparella_passo, spessore)
+        lato_cmd = c.tapparella_lato or "destra"
+        if c.tapparella_motore:
+            _motore(parti, x0, x1, -sopra, lato_cmd, spessore)
+        if c.tapparella_cinghia:
+            xc = -CINGHIA_FUORI_MM if lato_cmd == "sinistra" else larghezza + CINGHIA_FUORI_MM
+            _cinghia(parti, xc, -sopra + CASSONETTO_TAPPARELLA_MM, altezza, spessore)
+            if lato_cmd == "sinistra":
+                sporge_sx = max(sporge_sx, CINGHIA_FUORI_MM + AVVOLGITORE_MM)
+            else:
+                sporge_dx = max(sporge_dx, CINGHIA_FUORI_MM + AVVOLGITORE_MM)
     # Scuro: ante aperte ai lati. 1 anta dal lato delle cerniere, 2 ante una per lato, a libro due ante per lato
     # piegate una accanto all'altra. Antone a doghe verticali, lamelle a righe orizzontali (14/12/2026).
     if c.scuro:
@@ -741,6 +763,101 @@ def svg_inferriata(larghezza_mm: int, altezza_mm: int, apribile: bool, snodo: bo
     )
     titolo = escape(f"Inferriata {larghezza_mm} × {altezza_mm} mm, vista {lato_vista}")
     vista = f"{-margine:.1f} {-margine:.1f} {larghezza_mm + 2.5 * margine:.1f} {altezza_mm + 2.5 * margine:.1f}"
+    return (
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{vista}" role="img" aria-label="{titolo}">'
+        f"<title>{titolo}</title>{''.join(parti)}</svg>"
+    )
+
+
+# ---------- Tapparelle (Allegato Z) ----------
+
+CINGHIA_FUORI_MM = 60  # la cinghia scende accanto alla finestra, sul muro
+AVVOLGITORE_MM = 50
+CASSONETTO_DA_SOLO = "#E4E1DA"
+GUIDE_TAPPARELLA = "#B8B8B8"
+
+
+def _telo(parti: list[str], x0: float, y0: float, w: float, h: float, colore: str, passo: int,
+          spessore: float) -> None:
+    """Telo a stecche orizzontali con il terminale in basso più spesso."""
+    if w <= 0 or h <= 0:
+        return
+    linea = "#E8E8E8" if _scuro(colore) else "#555555"
+    terminale = min(passo * 1.2, h / 3)
+    parti.append(f'<rect x="{x0:.1f}" y="{y0:.1f}" width="{w:.1f}" height="{h:.1f}" fill="{colore}" '
+                 f'stroke="{linea}" stroke-width="{spessore * 0.6:.2f}"/>')
+    y = y0 + passo
+    while y < y0 + h - terminale:
+        parti.append(f'<line x1="{x0:.1f}" y1="{y:.1f}" x2="{x0 + w:.1f}" y2="{y:.1f}" stroke="{linea}" '
+                     f'stroke-width="{spessore * 0.35:.2f}"/>')
+        y += passo
+    parti.append(f'<rect x="{x0:.1f}" y="{y0 + h - terminale:.1f}" width="{w:.1f}" height="{terminale:.1f}" '
+                 f'fill="{linea}" fill-opacity="0.55"/>')
+
+
+def _motore(parti: list[str], x0: float, x1: float, y_cassonetto: float, lato: str, spessore: float) -> None:
+    """Simbolo del motore nel cassonetto, dal lato del comando."""
+    h = CASSONETTO_TAPPARELLA_MM * 0.5
+    w = h * 1.6
+    x = x0 + CASSONETTO_TAPPARELLA_MM * 0.3 if lato == "sinistra" else x1 - CASSONETTO_TAPPARELLA_MM * 0.3 - w
+    y = y_cassonetto + (CASSONETTO_TAPPARELLA_MM - h) / 2
+    parti.append(f'<rect x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="{h:.1f}" rx="{h * 0.2:.1f}" fill="{NERO}"/>')
+    parti.append(f'<text x="{x + w / 2:.1f}" y="{y + h / 2:.1f}" font-size="{h * 0.7:.1f}" text-anchor="middle" '
+                 f'dominant-baseline="middle" fill="#FFFFFF" font-family="sans-serif">M</text>')
+
+
+def _cinghia(parti: list[str], x: float, y0: float, altezza: float, spessore: float) -> None:
+    """Cinghia che scende dal cassonetto fino all'avvolgitore, a circa metà altezza."""
+    y1 = altezza * 0.55
+    parti.append(f'<line x1="{x:.1f}" y1="{y0:.1f}" x2="{x:.1f}" y2="{y1:.1f}" stroke="{NERO}" '
+                 f'stroke-width="{spessore * 0.8:.2f}"/>')
+    parti.append(f'<rect x="{x - AVVOLGITORE_MM / 2:.1f}" y="{y1:.1f}" width="{AVVOLGITORE_MM:.1f}" '
+                 f'height="{AVVOLGITORE_MM * 3:.1f}" rx="{AVVOLGITORE_MM * 0.2:.1f}" fill="{NERO}"/>')
+
+
+def svg_tapparella(larghezza_mm: int, altezza_mm: int, passo_mm: int, colore_telo: str | None, motore: bool,
+                   lato_comando: str | None, lato_vista: str = "esterno") -> str:
+    """Tapparella da sola (Allegato Z): cassonetto, guide, telo tutto abbassato, motore o cinghia.
+
+    lato_comando è visto dall'interno; dall'esterno il disegno è specchiato e la cinghia non si vede."""
+    lato = lato_comando or "destra"
+    if lato_vista == "esterno":
+        lato = "sinistra" if lato == "destra" else "destra"
+    spessore = max(larghezza_mm, altezza_mm) / 220
+    margine = max(larghezza_mm, altezza_mm) * 0.04
+    parti: list[str] = []
+    cas = CASSONETTO_TAPPARELLA_MM
+    parti.append(f'<rect x="0" y="{-cas}" width="{larghezza_mm}" height="{cas}" fill="{CASSONETTO_DA_SOLO}" '
+                 f'stroke="#2B2B2B" stroke-width="{spessore:.2f}"/>')
+    for x in (0, larghezza_mm - GUIDA_MM):
+        parti.append(f'<rect x="{x}" y="0" width="{GUIDA_MM}" height="{altezza_mm}" fill="{GUIDE_TAPPARELLA}" '
+                     f'stroke="#2B2B2B" stroke-width="{spessore * 0.6:.2f}"/>')
+    _telo(parti, GUIDA_MM, 0, larghezza_mm - 2 * GUIDA_MM, altezza_mm,
+          colore_telo or "#D5D5D5", passo_mm, spessore)
+    sinistra = destra = 0.0
+    if motore:
+        _motore(parti, 0, larghezza_mm, -cas, lato, spessore)
+    elif lato_vista == "interno":
+        xc = -CINGHIA_FUORI_MM if lato == "sinistra" else larghezza_mm + CINGHIA_FUORI_MM
+        _cinghia(parti, xc, 0, altezza_mm, spessore)
+        if lato == "sinistra":
+            sinistra = CINGHIA_FUORI_MM + AVVOLGITORE_MM
+        else:
+            destra = CINGHIA_FUORI_MM + AVVOLGITORE_MM
+    quota = margine * 0.6
+    testo = max(larghezza_mm, altezza_mm) * 0.035
+    parti.append(
+        f'<text x="{larghezza_mm / 2:.1f}" y="{altezza_mm + quota + testo:.1f}" font-size="{testo:.1f}" '
+        f'text-anchor="middle" fill="{GRIGIO}" font-family="sans-serif">{larghezza_mm} mm</text>'
+    )
+    xq = larghezza_mm + destra + quota
+    parti.append(
+        f'<text x="{xq:.1f}" y="{altezza_mm / 2:.1f}" font-size="{testo:.1f}" text-anchor="middle" fill="{GRIGIO}" '
+        f'font-family="sans-serif" transform="rotate(90 {xq:.1f} {altezza_mm / 2:.1f})">{altezza_mm} mm</text>'
+    )
+    titolo = escape(f"Tapparella {larghezza_mm} × {altezza_mm} mm, vista {lato_vista}")
+    vista = (f"{-margine - sinistra:.1f} {-margine - cas:.1f} {larghezza_mm + sinistra + destra + 2.5 * margine:.1f} "
+             f"{altezza_mm + cas + 2.5 * margine:.1f}")
     return (
         f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{vista}" role="img" aria-label="{titolo}">'
         f"<title>{titolo}</title>{''.join(parti)}</svg>"

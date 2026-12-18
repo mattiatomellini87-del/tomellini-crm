@@ -104,10 +104,12 @@ export interface Prodotto {
   /** Disegno della finestra, ante e aperture: solo per i gruppi dei serramenti (Allegato S). */
   con_disegno?: boolean;
   /** "finestra", "porta" (Allegato T) o null. */
-  tipo_disegno?: "finestra" | "porta" | "inferriata" | "parapetto" | "cancello" | "zanzariera" | null;
+  tipo_disegno?: "finestra" | "porta" | "inferriata" | "parapetto" | "cancello" | "tapparella" | "zanzariera" | null;
   porta?: PortaInfo | null;
   /** Inferriata (Allegato U): fissa o apribile, con o senza doppio snodo. */
   inferriata?: { apribile: boolean; snodo: boolean } | null;
+  /** Telo della tapparella (Allegato Z); le voci accessorie del gruppo non hanno disegno. */
+  tapparella?: { tipo: string; passo_mm: number } | null;
   /** Parapetti, recinzione e cancelli (Allegato X): com'è fatto, letto dal nome della voce. */
   parapetto?: ParapettoInfo | null;
   /** Zanzariera (Allegato Y): verticale, orizzontale o fissa; solo le orizzontali hanno ante e lato cassonetto. */
