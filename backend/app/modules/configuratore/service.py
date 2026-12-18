@@ -23,7 +23,7 @@ from sqlalchemy.orm import Session
 
 from app.core.schemas import AzioneAudit
 from app.core.service import audit, eventi
-from app.modules.configuratore import disegno, events, inferriate, parapetti, porte, prezzi, regole, repository
+from app.modules.configuratore import disegno, events, inferriate, parapetti, persiane, porte, prezzi, regole, repository
 from app.modules.configuratore.models import (
     Configurazione,
     Prezzo,
@@ -133,7 +133,7 @@ def ha_disegno_finestra(codice_categoria: str | None) -> bool:
 def tipo_disegno(codice_categoria: str | None, nome: str | None) -> tuple[str | None, object]:
     """("finestra", None) per i serramenti (Allegato S), ("porta", porta) per le porte (Allegato T),
     ("inferriata", inferriata) per le inferriate (Allegato U), ("parapetto" o "cancello", parapetto) per il gruppo
-    parapetti, recinzioni e cancelli (Allegato W), altrimenti (None, None): niente disegno né ante."""
+    parapetti, recinzioni e cancelli (Allegato X), altrimenti (None, None): niente disegno né ante."""
     if codice_categoria == parapetti.GRUPPO_PARAPETTI:
         par = parapetti.leggi_parapetto(nome)
         if par is None:
@@ -470,7 +470,7 @@ class _Lavoro:
         self.tipo_disegno, forma = _tipo_disegno_prodotto(sessione, p)
         self.porta = forma if self.tipo_disegno == "porta" else None
         self.inferriata = forma if self.tipo_disegno == "inferriata" else None
-        # Parapetti, recinzione e cancelli (Allegato W): scelte solo per inclinati e cancello carraio.
+        # Parapetti, recinzione e cancelli (Allegato X): scelte solo per inclinati e cancello carraio.
         self.parapetto = forma if self.tipo_disegno in ("parapetto", "cancello") else None
         self.con_disegno = self.tipo_disegno is not None
         if self.porta:
@@ -554,7 +554,7 @@ class _Lavoro:
         return _disegna(self.dati.larghezza_mm, self.dati.altezza_mm, self.ante, self.scelte, colore,
                         self.dati.altezza_sopraluce_mm, lato_vista, esterno, cassonetto,
                         _inferriata_sopra(self.inferriata_variante(), self.varianti_disegno().get(
-                            inferriate.GRUPPO_INFERRIATE)))
+                            inferriate.GRUPPO_INFERRIATE)), self._persiana_disegno())
 
     def inferriata_variante(self) -> "inferriate.Inferriata | None":
         """Inferriata scelta come variante del serramento (Allegato U), dal nome del valore scelto."""
@@ -566,15 +566,37 @@ class _Lavoro:
             return None
         return inferriate.leggi_inferriata(opzione.nomi_valori.get(codice))
 
+    def persiana_variante(self) -> "persiane.Persiana | None":
+        """Persiana scelta come variante del serramento (Allegato W), dal nome del valore scelto."""
+        if self.tipo_disegno != "finestra":
+            return None
+        codice = _scelta_unica(self.scelte.get(persiane.GRUPPO_PERSIANE))
+        opzione = self.catalogo.get(persiane.GRUPPO_PERSIANE)
+        if not codice or opzione is None:
+            return None
+        return persiane.leggi_persiana(opzione.nomi_valori.get(codice), len(self.ante) or 2)
+
+    def _persiana_disegno(self):
+        per = self.persiana_variante()
+        if per is None:
+            return None
+        v = self.varianti_disegno().get(persiane.GRUPPO_PERSIANE)
+        return per, v.lato.value if v and v.lato else None
+
     def varianti_disegno(self) -> dict[str, VarianteDisegno]:
-        """Scelte di disegno delle varianti, completate con le proposte (Allegato U, U.3)."""
+        """Scelte di disegno delle varianti, completate con le proposte (Allegati U, U.3 e W)."""
+        varianti: dict[str, VarianteDisegno] = {}
         inf = self.inferriata_variante()
-        if inf is None:
-            return {}
-        v = self.dati.varianti_disegno.get(inferriate.GRUPPO_INFERRIATE) or VarianteDisegno()
-        ante = (v.ante or inferriate.ante_proposte(self.dati.larghezza_mm)) if inf.apribile else 1
-        lato = (v.lato or LatoCerniere.SINISTRA) if inf.apribile and ante == 1 else None
-        return {inferriate.GRUPPO_INFERRIATE: VarianteDisegno(ante=ante, lato=lato)}
+        if inf is not None:
+            v = self.dati.varianti_disegno.get(inferriate.GRUPPO_INFERRIATE) or VarianteDisegno()
+            ante = (v.ante or inferriate.ante_proposte(self.dati.larghezza_mm)) if inf.apribile else 1
+            lato = (v.lato or LatoCerniere.SINISTRA) if inf.apribile and ante == 1 else None
+            varianti[inferriate.GRUPPO_INFERRIATE] = VarianteDisegno(ante=ante, lato=lato)
+        per = self.persiana_variante()
+        if per is not None and per.con_lato:
+            v = self.dati.varianti_disegno.get(persiane.GRUPPO_PERSIANE) or VarianteDisegno()
+            varianti[persiane.GRUPPO_PERSIANE] = VarianteDisegno(lato=v.lato or LatoCerniere.SINISTRA)
+        return varianti
 
     # ---- controllo ----
 
@@ -748,6 +770,10 @@ class _Lavoro:
             variante = self.varianti_disegno().get(inferriate.GRUPPO_INFERRIATE)
             if variante and self.inferriata_variante().apribile:
                 righe.append("Inferriata: " + _descrizione_inferriata(variante.ante, variante.lato).removeprefix("Ante: "))
+            riga_persiana = _descrizione_persiana(self.persiana_variante(),
+                                                  self.varianti_disegno().get(persiane.GRUPPO_PERSIANE))
+            if riga_persiana:
+                righe.append(riga_persiana)
             for opzione, cod, testo in self.righe_scelte():
                 righe.append(self.testi_valori.get((opzione.codice, cod), testo) if cod else f"{opzione.nome}: {testo}")
             return "\n".join(r for r in righe if r)
@@ -869,7 +895,7 @@ def _disegna_inferriata(larghezza_mm, altezza_mm, inf: "inferriate.Inferriata", 
 
 
 def _ante_parapetto(par: "parapetti.Parapetto", dati: DatiConfigurazione) -> list[Anta]:
-    """Scelte dei parapetti (Allegato W, W.5) nelle ante: inclinato = una voce con il lato verso cui sale;
+    """Scelte dei parapetti (Allegato X, X.5) nelle ante: inclinato = una voce con il lato verso cui sale;
     cancello pedonale = 2 ante battenti; carraio = 2 ante battenti oppure 1 scorrevole con il verso di apertura.
     Gli altri parapetti e la recinzione non hanno ante."""
     inviata = dati.ante[0] if dati.ante else None
@@ -912,6 +938,19 @@ def _inferriata_sopra(inf, variante: VarianteDisegno | None):
     return (inf.apribile, inf.snodo, variante.ante or 1, variante.lato.value if variante.lato else None)
 
 
+def _descrizione_persiana(per: "persiane.Persiana | None", variante: VarianteDisegno | None) -> str:
+    """"Persiana: 2 ante a sinistra, 1 a destra (viste dall'esterno)" solo se le ante sono diverse per lato."""
+    if per is None or not per.con_lato:
+        return ""
+    sx, dx = persiane.pannelli(per, variante.lato.value if variante and variante.lato else None, "esterno")
+
+    def ante(n: int) -> str:
+        return "1 anta" if n == 1 else f"{n} ante"
+
+    parti = [f"{ante(n)} a {lato}" for n, lato in ((sx, "sinistra"), (dx, "destra")) if n]
+    return "Persiana: " + ", ".join(parti) + " (viste dall'esterno)"
+
+
 def _descrizione_ante_porta(ante: list[Anta]) -> str:
     """"Apertura: a tirare, cerniere a sinistra" (vista dal lato da cui si tira, Allegato T)."""
     parti = []
@@ -929,8 +968,9 @@ def _descrizione_ante_porta(ante: list[Anta]) -> str:
 
 def _disegna(
     larghezza_mm, altezza_mm, ante: list[Anta], scelte: dict, colore, altezza_sopraluce_mm, lato_vista,
-    colore_esterno=None, colore_cassonetto=None, inferriata=None,
+    colore_esterno=None, colore_cassonetto=None, inferriata=None, persiana=None,
 ):
+    """persiana: (persiane.Persiana, lato principale visto dall'esterno) della variante Persiane (Allegato W)."""
     if ante:
         elenco = _ante_disegno(ante)
     else:
@@ -962,6 +1002,12 @@ def _disegna(
         veneziana="VENEZIANA_25" in _scelte_multiple(scelte.get("ACCESSORI")),
         monoblocco=_scelta_unica(scelte.get("CASSONETTO")) == "MONOBLOCCO",
     )
+    if persiana is not None:
+        per, lato_per = persiana
+        if not (per.interna and lato_vista == "esterno"):  # la monegina interna non si vede da fuori
+            complementi.scuro = True
+            complementi.scuro_tipo = per.tipo
+            complementi.scuro_pannelli = persiane.pannelli(per, lato_per, lato_vista)
     return disegno.svg(larghezza_mm, altezza_mm, elenco, colore, sopraluce, altezza_luce, lato_vista,
                        float(freccia) if freccia else None, trapezio, complementi, colore_esterno, inferriata)
 
@@ -1096,9 +1142,13 @@ def disegno_configurazione(sessione: Session, cfg_cnf_id: uuid.UUID, lato: str =
     esterno = colori.get("COLORE_ESTERNO") or colori.get("COLORE_INTERNO")
     colore = colori.get("COLORE_INTERNO") if lato == "interno" else esterno
     ante = [Anta(**a) for a in (c.cfg_cnf_ante or [])]
+    # Persiana (Allegato W): si disegna anche nelle configurazioni salvate prima, con il lato proposto.
+    per = persiane.leggi_persiana(nomi.get(persiane.GRUPPO_PERSIANE), len(ante) or 2)
+    lato_per = ((c.cfg_cnf_varianti_disegno or {}).get(persiane.GRUPPO_PERSIANE) or {}).get("lato")
     return _disegna(c.cfg_cnf_larghezza_mm, c.cfg_cnf_altezza_mm, ante, scelte, colore,
                     c.cfg_cnf_altezza_sopraluce_mm, lato, esterno, colori.get("COLORE_CASSONETTO"),
-                    _inferriata_sopra(inf, VarianteDisegno(**variante) if variante else None))
+                    _inferriata_sopra(inf, VarianteDisegno(**variante) if variante else None),
+                    (per, lato_per) if per else None)
 
 
 def get_configurazione(sessione: Session, cfg_cnf_id: uuid.UUID) -> ConfigurazionePrezzata | None:

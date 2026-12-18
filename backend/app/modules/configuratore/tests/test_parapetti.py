@@ -1,4 +1,4 @@
-"""Configuratore parapetti, recinzione e cancelli (specifica 03, Allegato W)."""
+"""Configuratore parapetti, recinzione e cancelli (specifica 03, Allegato X)."""
 
 import json
 from pathlib import Path

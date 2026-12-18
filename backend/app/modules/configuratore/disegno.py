@@ -39,6 +39,7 @@ class Complementi:
     scuro_tipo: str | None = None  # "ANTONE", "LAMELLE_FISSE", "LAMELLE_ORIENTABILI"; None = antone
     monoblocco: bool = False  # cassonetto del monoblocco Alpac (Allegato L): grigio intonaco, non sporge
     veneziana: bool = False  # tenda alla veneziana interna (Allegato K): lamelle sul vetro, solo vista interna
+    scuro_pannelli: tuple[int, int] | None = None  # persiana del listino (Allegato W): ante a sinistra e a destra
 
 
 @dataclass
@@ -443,24 +444,27 @@ def _complementi(
     # Scuro: ante aperte ai lati. 1 anta dal lato delle cerniere, 2 ante una per lato, a libro due ante per lato
     # piegate una accanto all'altra. Antone a doghe verticali, lamelle a righe orizzontali (14/12/2026).
     if c.scuro:
-        if c.scuro_ante == "ANTE_1" or (c.scuro_ante is None and len(ante) == 1):
-            lati = [(ante[0].lato if len(ante) == 1 else None) or "sinistra"]
+        if c.scuro_pannelli:
+            # Persiana del listino (Allegato W): ante per lato lette dal nome, tutte larghe uguali.
+            per_lato = {"sinistra": c.scuro_pannelli[0], "destra": c.scuro_pannelli[1]}
         else:
-            lati = ["sinistra", "destra"]
-        pannelli = 2 if c.scuro_ante == "LIBRO" else 1
-        larghezza_lato = larghezza / len(lati)
-        larghezza_pannello = larghezza_lato / pannelli
-        for lato in lati:
+            if c.scuro_ante == "ANTE_1" or (c.scuro_ante is None and len(ante) == 1):
+                lati = [(ante[0].lato if len(ante) == 1 else None) or "sinistra"]
+            else:
+                lati = ["sinistra", "destra"]
+            per_lato = {lato: 2 if c.scuro_ante == "LIBRO" else 1 for lato in lati}
+        totale = sum(per_lato.values()) or 1
+        larghezza_pannello = larghezza / totale
+        for lato, pannelli in per_lato.items():
             for k in range(pannelli):
                 if lato == "sinistra":
                     x = -sinistra - DISTACCO_MM - larghezza_pannello * (k + 1)
                 else:
                     x = larghezza + destra + DISTACCO_MM + larghezza_pannello * k
                 _anta_scuro(rett, riga, x, larghezza_pannello, altezza, colore, c.scuro_tipo)
-        if "sinistra" in lati:
-            sinistra += DISTACCO_MM + larghezza_lato
-        if "destra" in lati:
-            destra += DISTACCO_MM + larghezza_lato
+        occupato = {lato: DISTACCO_MM + larghezza_pannello * n for lato, n in per_lato.items() if n}
+        sinistra += occupato.get("sinistra", 0.0)
+        destra += occupato.get("destra", 0.0)
     return max(sinistra, sporge_sx), max(destra, sporge_dx), sopra
 
 
@@ -732,13 +736,13 @@ def svg_inferriata(larghezza_mm: int, altezza_mm: int, apribile: bool, snodo: bo
 
 
 # =====================================================================
-# Parapetti, recinzioni e cancelli (specifica 03, Allegato W): vista di fronte, "disegno semplice" del listino.
+# Parapetti, recinzioni e cancelli (specifica 03, Allegato X): vista di fronte, "disegno semplice" del listino.
 # =====================================================================
 
 COLORI_PARAPETTO = {"ferro": FERRO, "inox": "#B8BEC4", "legno": "#8B5A2B"}
 VETRO_PARAPETTO = "#BFE3F2"
 LED = "#FFD400"
-PENDENZA_GRADI = 30  # parapetti inclinati: pendenza fissa di una scala normale (Allegato W, W.3)
+PENDENZA_GRADI = 30  # parapetti inclinati: pendenza fissa di una scala normale (Allegato X, X.3)
 PASSO_MONTANTI_MM = 1000
 PASSO_MONTANTI_RECINZIONE_MM = 2000
 MODULO_VETRO_MM = 1000
@@ -775,7 +779,7 @@ def _quote_e_svg(parti: list[str], w: float, h: float, testo_l: str, testo_h: st
 
 
 def svg_parapetto(lunghezza_mm: int, altezza_mm: int, parapetto, sale_verso: str | None = None) -> str:
-    """Parapetto o recinzione (Allegato W). `parapetto` è un parapetti.Parapetto; per gli inclinati la lunghezza è
+    """Parapetto o recinzione (Allegato X). `parapetto` è un parapetti.Parapetto; per gli inclinati la lunghezza è
     misurata lungo la pendenza e `sale_verso` (sinistra/destra) dice da che parte sale. Uguale dalle due viste."""
     inclinato = parapetto.inclinato
     angolo = math.radians(PENDENZA_GRADI) if inclinato else 0.0
@@ -851,7 +855,7 @@ def svg_parapetto(lunghezza_mm: int, altezza_mm: int, parapetto, sale_verso: str
 
 def svg_cancello(larghezza_mm: int, altezza_mm: int, scorrevole: bool, lato: str | None,
                  lato_vista: str = "esterno") -> str:
-    """Cancello (Allegato W): 2 ante battenti con cerniere ai lati, oppure scorrevole con binario a terra.
+    """Cancello (Allegato X): 2 ante battenti con cerniere ai lati, oppure scorrevole con binario a terra.
     lato = verso di apertura dello scorrevole visto dall'esterno; dall'interno è specchiato."""
     if lato_vista == "interno":
         lato = {"sinistra": "destra", "destra": "sinistra"}.get(lato or "")

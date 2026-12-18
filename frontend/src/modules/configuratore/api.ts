@@ -108,11 +108,11 @@ export interface Prodotto {
   porta?: PortaInfo | null;
   /** Inferriata (Allegato U): fissa o apribile, con o senza doppio snodo. */
   inferriata?: { apribile: boolean; snodo: boolean } | null;
-  /** Parapetti, recinzione e cancelli (Allegato W): com'è fatto, letto dal nome della voce. */
+  /** Parapetti, recinzione e cancelli (Allegato X): com'è fatto, letto dal nome della voce. */
   parapetto?: ParapettoInfo | null;
 }
 
-/** Parapetto, recinzione o cancello letto dal nome della voce (Allegato W). */
+/** Parapetto, recinzione o cancello letto dal nome della voce (Allegato X). */
 export interface ParapettoInfo {
   tipo: "parapetto" | "recinzione" | "cancello_pedonale" | "cancello_carraio";
   vetro: boolean;

@@ -1,4 +1,4 @@
-"""Parapetti, recinzioni e cancelli del listino Tomellini (specifica 03, Allegato W): com'è fatto si legge dal
+"""Parapetti, recinzioni e cancelli del listino Tomellini (specifica 03, Allegato X): com'è fatto si legge dal
 nome della voce.
 
 Funzioni pure, senza database. Esempi di voci: "PARAPETTO VETRO 8+8 CON CORRIMANO ACCIAIO INOX E LED",
@@ -23,7 +23,7 @@ LEGNO = "legno"
 
 ALTEZZA_PARAPETTO_MM = 1000
 ALTEZZA_RECINZIONE_MM = 1500
-# Misure proposte per un cancello nuovo (Allegato W, W.4): larghezza × altezza.
+# Misure proposte per un cancello nuovo (Allegato X, X.4): larghezza × altezza.
 MISURE_CANCELLO_MM = {CANCELLO_PEDONALE: (1500, 1800), CANCELLO_CARRAIO: (4000, 1800)}
 
 

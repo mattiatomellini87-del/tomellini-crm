@@ -76,6 +76,14 @@ const euro = (v: string | null | undefined) => {
 };
 const mm = (n: number) => new Intl.NumberFormat("it-IT").format(n);
 
+/** Persiana del listino con ante diverse sui due lati (1 anta, 1 e mezza, 3 ante): come persiane.py (Allegato W). */
+function persianaConLato(nome: string): boolean {
+  const n = nome.toUpperCase();
+  if (!n.includes("PERSIAN")) return false;
+  const numero = Number(/(\d)\s+ANT/.exec(n)?.[1] ?? 2);
+  return numero === 1 || numero === 3;
+}
+
 /** Elenco delle configurazioni salvate. */
 export function Configurazioni() {
   const naviga = useNavigate();
@@ -250,7 +258,7 @@ function antePorta(porta: PortaInfo): Anta[] {
   return [{ larghezza_mm: null, apertura, lato: "sinistra" }];
 }
 
-/** Ante iniziali di parapetti e cancelli (Allegato W): inclinato = verso in cui sale, cancello = 2 ante battenti. */
+/** Ante iniziali di parapetti e cancelli (Allegato X): inclinato = verso in cui sale, cancello = 2 ante battenti. */
 function anteParapetto(p: ParapettoInfo): Anta[] {
   if (p.inclinato) return [{ larghezza_mm: null, apertura: "fissa", lato: "destra" }];
   if (p.tipo === "cancello_carraio" || p.tipo === "cancello_pedonale")
@@ -831,7 +839,7 @@ export function Configura() {
   const porta = prodotto?.porta ?? null;
   // Inferriata da sola (Allegato U): si scelgono solo ante e cerniere; porte e inferriate hanno un disegno proprio.
   const inferriata = prodotto?.inferriata ?? null;
-  // Parapetti, recinzione e cancelli (Allegato W): si sceglie solo "sale verso" (inclinati) o l'apertura (carraio).
+  // Parapetti, recinzione e cancelli (Allegato X): si sceglie solo "sale verso" (inclinati) o l'apertura (carraio).
   const parapetto = prodotto?.parapetto ?? null;
   const formaPropria = !!porta || !!inferriata || !!parapetto;
   const carraio = parapetto?.tipo === "cancello_carraio";
@@ -887,7 +895,7 @@ export function Configura() {
         setLarghezza(prodotto.porta.ante === 2 ? 1400 : 900);
         setAltezza(2100);
       }
-      // Parapetti (Allegato W): altezza dal nome; cancelli 1500 × 1800 (pedonale) o 4000 × 1800 (carraio).
+      // Parapetti (Allegato X): altezza dal nome; cancelli 1500 × 1800 (pedonale) o 4000 × 1800 (carraio).
       if (prodotto.parapetto) {
         if (prodotto.parapetto.tipo === "cancello_carraio") setLarghezza(4000);
         else if (prodotto.parapetto.tipo === "cancello_pedonale") setLarghezza(1500);
@@ -1160,10 +1168,31 @@ export function Configura() {
           : []),
       ];
     };
+    /** Persiana nel serramento con ante diverse per lato (Allegato W): da che parte stanno quelle in più. */
+    const righePersiana = (o: Opzione) => {
+      const scelto = o.valori.find((v) => v.codice === scelte[o.codice]?.[0]);
+      if (!scelto || !persianaConLato(scelto.nome)) return [];
+      const v = variantiDisegno[o.codice] ?? {};
+      return [
+        <RigaVariante key="persiana-lato" nome="Lato persiana" aiuto="Dove stanno le ante in più, visto dall'esterno" rientrata>
+          <SegmentedControl
+            size="xs"
+            disabled={disabilitato}
+            value={v.lato ?? "sinistra"}
+            onChange={(x) => setVariantiDisegno({ ...variantiDisegno, [o.codice]: { lato: x as Lato } })}
+            data={[
+              { value: "sinistra", label: "Sinistra" },
+              { value: "destra", label: "Destra" },
+            ]}
+          />
+        </RigaVariante>,
+      ];
+    };
     return [
       ...mostrate.flatMap((o) => [
         riga(o),
         ...(o.codice === "TOM_INFERRIATE_NEW" ? righeInferriata(o) : []),
+        ...(o.codice === "TOM_PERSIANE_NEW" ? righePersiana(o) : []),
         ...(o.codice === "TOM_PERSIANE_NEW" && conPersiana(scelte)
           ? [
               ...(profiloPersiana ? [riga(profiloPersiana, true, true)] : []),
