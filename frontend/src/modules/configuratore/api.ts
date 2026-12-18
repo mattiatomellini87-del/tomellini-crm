@@ -104,10 +104,12 @@ export interface Prodotto {
   /** Disegno della finestra, ante e aperture: solo per i gruppi dei serramenti (Allegato S). */
   con_disegno?: boolean;
   /** "finestra", "porta" (Allegato T) o null. */
-  tipo_disegno?: "finestra" | "porta" | "inferriata" | null;
+  tipo_disegno?: "finestra" | "porta" | "inferriata" | "zanzariera" | null;
   porta?: PortaInfo | null;
   /** Inferriata (Allegato U): fissa o apribile, con o senza doppio snodo. */
   inferriata?: { apribile: boolean; snodo: boolean } | null;
+  /** Zanzariera (Allegato Y): verticale, orizzontale o fissa; solo le orizzontali hanno ante e lato cassonetto. */
+  zanzariera?: { tipo: "verticale" | "orizzontale" | "fissa"; motorizzata: boolean } | null;
 }
 
 /** Porta letta dal nome della voce (Allegato T): numero di ante e tipo non si scelgono. */

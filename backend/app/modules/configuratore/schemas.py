@@ -149,6 +149,11 @@ class InferriataInfo(BaseModel):
     snodo: bool = False
 
 
+class ZanzarieraInfo(BaseModel):
+    tipo: str  # "verticale", "orizzontale" o "fissa" (Allegato Y)
+    motorizzata: bool = False
+
+
 class ProdottoInfo(BaseModel):
     id: uuid.UUID
     categoria_id: uuid.UUID
@@ -173,6 +178,8 @@ class ProdottoInfo(BaseModel):
     porta: PortaInfo | None = None
     # "inferriata" (Allegato U): fissa o apribile, con o senza doppio snodo, dal nome della voce.
     inferriata: InferriataInfo | None = None
+    # "zanzariera" (Allegato Y): verticale, orizzontale o fissa, motorizzata o no, dal nome della voce.
+    zanzariera: ZanzarieraInfo | None = None
     # Sezione Articoli (Allegato R): descrizione per l'ufficio e bandierine proposte alla riga del preventivo.
     descrizione_interna: str | None = None
     nascondi_pdf: bool = False
@@ -239,6 +246,8 @@ class VarianteDisegno(BaseModel):
 
     Inferriata: ante 1 o 2 (vuoto = proposta dalla larghezza); lato = cerniere con 1 anta, viste dall'esterno.
     Persiana: solo lato = dove stanno le ante in più (1 anta, 3 ante, ...), visto dall'esterno.
+    Zanzariera orizzontale (Allegato Y): ante 1 o 2 (vuoto = proposta dalla larghezza); lato = cassonetto con
+    1 anta, visto dall'esterno.
     """
 
     ante: int | None = Field(default=None, ge=1, le=2)

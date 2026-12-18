@@ -25,6 +25,7 @@ CASSONETTO_TAPPARELLA_MM = 250
 SPORGENZA_CASSONETTO_MM = 150  # il cassonetto esce di 15 cm a destra e a sinistra (Mattia, 14/12/2026)
 GUIDA_MM = 35
 CASSONETTO_ZANZARIERA_MM = 70
+CASSONETTO_ZANZARIERA_MOTORE_MM = 110  # zanzariera motorizzata (Allegato Y)
 DISTACCO_MM = 30
 
 
@@ -39,6 +40,11 @@ class Complementi:
     monoblocco: bool = False  # cassonetto del monoblocco Alpac (Allegato L): grigio intonaco, non sporge
     veneziana: bool = False  # tenda alla veneziana interna (Allegato K): lamelle sul vetro, solo vista interna
     scuro_pannelli: tuple[int, int] | None = None  # persiana del listino (Allegato W): ante a sinistra e a destra
+    # Zanzariera del listino (Allegato Y): anche "fissa" (solo rete); orizzontale a 1 o 2 ante con il lato del
+    # cassonetto nella vista che si disegna (1 anta); motorizzata = cassonetto più alto.
+    zanzariera_ante: int = 1
+    zanzariera_lato: str | None = None
+    zanzariera_motorizzata: bool = False
 
 
 @dataclass
@@ -421,12 +427,18 @@ def _complementi(
                 f'<rect x="{TELAIO_MM:.1f}" y="{y_rete:.1f}" width="{larghezza - 2 * TELAIO_MM:.1f}" '
                 f'height="{altezza - TELAIO_MM - y_rete:.1f}" fill="url(#rete)" opacity="0.8"/>'
             )
+        cas = CASSONETTO_ZANZARIERA_MOTORE_MM if c.zanzariera_motorizzata else CASSONETTO_ZANZARIERA_MM
         if c.zanzariera == "orizzontale":
-            sinistra += CASSONETTO_ZANZARIERA_MM
-            rett(-sinistra, 0, CASSONETTO_ZANZARIERA_MM, altezza, colore)
-        else:
-            sopra += CASSONETTO_ZANZARIERA_MM
-            rett(0, -sopra, larghezza, CASSONETTO_ZANZARIERA_MM, colore)
+            # Allegato Y: 2 ante = un cassonetto per lato; 1 anta = cassonetto sul lato scelto (prima: sinistra).
+            if c.zanzariera_ante == 2 or c.zanzariera_lato != "destra":
+                sinistra += cas
+                rett(-sinistra, 0, cas, altezza, colore)
+            if c.zanzariera_ante == 2 or c.zanzariera_lato == "destra":
+                destra += cas
+                rett(larghezza + destra - cas, 0, cas, altezza, colore)
+        elif c.zanzariera != "fissa":  # la fissa è solo un telaio con la rete
+            sopra += cas
+            rett(0, -sopra, larghezza, cas, colore)
     # Tapparella: cassonetto sopra, con le stecche, che esce di 15 cm per lato; niente guide verticali
     # (Mattia, 14/12/2026). Colore del cassonetto scelto, altrimenti come il serramento.
     sporge_sx = sporge_dx = 0.0
@@ -728,6 +740,117 @@ def svg_inferriata(larghezza_mm: int, altezza_mm: int, apribile: bool, snodo: bo
     )
     titolo = escape(f"Inferriata {larghezza_mm} × {altezza_mm} mm, vista {lato_vista}")
     vista = f"{-margine:.1f} {-margine:.1f} {larghezza_mm + 2.5 * margine:.1f} {altezza_mm + 2.5 * margine:.1f}"
+    return (
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{vista}" role="img" aria-label="{titolo}">'
+        f"<title>{titolo}</title>{''.join(parti)}</svg>"
+    )
+
+
+# =====================================================================
+# Zanzariere (specifica 03, Allegato Y): da sola; sopra la finestra si disegna con i complementi.
+# =====================================================================
+
+ALLUMINIO = "#C9CDD1"  # "colore da campionario": il disegno resta neutro
+TELAIO_ZANZARIERA_MM = 25
+CASSONETTO_ZAN_MM = 50  # squadrato 50 mm (100 mm le motorizzate), dalla descrizione del listino
+CASSONETTO_ZAN_MOTORE_MM = 100
+BARRA_ZANZARIERA_MM = 40
+
+
+def svg_zanzariera(larghezza_mm: int, altezza_mm: int, tipo: str, motorizzata: bool = False, ante: int = 1,
+                   lato: str | None = None, lato_vista: str = "esterno") -> str:
+    """Zanzariera da sola (Allegato Y). tipo: "verticale", "orizzontale" o "fissa".
+
+    Verticale: cassonetto in alto, guide ai lati, barra maniglia in basso, freccia verso il basso.
+    Orizzontale: cassonetto sul lato (lato = visto dall'esterno; 2 ante = un cassonetto per lato e chiusura al
+    centro), guide sopra e sotto, barra maniglia dall'altra parte. Fissa: telaio e rete. Dall'interno è specchiata.
+    """
+    if lato_vista == "interno":
+        lato = {"sinistra": "destra", "destra": "sinistra"}.get(lato or "sinistra")
+    w, h = float(larghezza_mm), float(altezza_mm)
+    spessore = max(w, h) / 220
+    margine = max(w, h) * 0.04
+    linea = "#2B2B2B"
+    parti: list[str] = []
+
+    def rett(x, y, ww, hh, riempi=ALLUMINIO):
+        parti.append(f'<rect x="{x:.1f}" y="{y:.1f}" width="{max(ww, 0):.1f}" height="{max(hh, 0):.1f}" '
+                     f'fill="{riempi}" stroke="{linea}" stroke-width="{spessore * 0.7:.2f}"/>')
+
+    def freccia(x1, y1, x2, y2):
+        lunghezza = math.hypot(x2 - x1, y2 - y1) or 1
+        ux, uy = (x2 - x1) / lunghezza, (y2 - y1) / lunghezza
+        punta = max(w, h) * 0.03
+        parti.append(f'<line x1="{x1:.1f}" y1="{y1:.1f}" x2="{x2 - ux * punta:.1f}" y2="{y2 - uy * punta:.1f}" '
+                     f'stroke="{NERO}" stroke-width="{spessore * 0.9:.2f}"/>')
+        bx, by = x2 - ux * punta * 1.6, y2 - uy * punta * 1.6
+        parti.append(f'<path d="M{x2:.1f} {y2:.1f} L{bx - uy * punta:.1f} {by + ux * punta:.1f} '
+                     f'L{bx + uy * punta:.1f} {by - ux * punta:.1f} Z" fill="{NERO}"/>')
+
+    def motore(cx, cy, r):
+        parti.append(f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="{r:.1f}" fill="#FFFFFF" stroke="{NERO}" '
+                     f'stroke-width="{spessore * 0.6:.2f}"/>')
+        parti.append(f'<text x="{cx:.1f}" y="{cy:.1f}" font-size="{r * 1.3:.1f}" text-anchor="middle" '
+                     f'dominant-baseline="central" fill="{NERO}" font-family="sans-serif">M</text>')
+
+    # Rete su tutta la luce.
+    passo = max(w, h) / 60
+    parti.append(
+        f'<defs><pattern id="rete-zanzariera" width="{passo:.1f}" height="{passo:.1f}" patternUnits="userSpaceOnUse">'
+        f'<path d="M0 0 L{passo:.1f} 0 M0 0 L0 {passo:.1f}" stroke="{GRIGIO}" stroke-width="{spessore * 0.5:.2f}"/>'
+        f'</pattern></defs>'
+    )
+    parti.append(f'<rect x="0" y="0" width="{w:.1f}" height="{h:.1f}" fill="url(#rete-zanzariera)" '
+                 f'stroke="{linea}" stroke-width="{spessore * 0.7:.2f}"/>')
+    t = TELAIO_ZANZARIERA_MM
+    cas = CASSONETTO_ZAN_MOTORE_MM if motorizzata else CASSONETTO_ZAN_MM
+    if tipo == "orizzontale":
+        rett(0, 0, w, t)  # guida sopra
+        rett(0, h - t, w, t)  # guida sotto
+        if ante == 2:
+            rett(0, 0, cas, h)
+            rett(w - cas, 0, cas, h)
+            rett(w / 2 - BARRA_ZANZARIERA_MM, t, BARRA_ZANZARIERA_MM, h - 2 * t)
+            rett(w / 2, t, BARRA_ZANZARIERA_MM, h - 2 * t)
+            freccia(cas * 1.5, h / 2, w / 2 - BARRA_ZANZARIERA_MM * 2, h / 2)
+            freccia(w - cas * 1.5, h / 2, w / 2 + BARRA_ZANZARIERA_MM * 3, h / 2)
+        elif (lato or "sinistra") == "sinistra":
+            rett(0, 0, cas, h)
+            rett(w - t - BARRA_ZANZARIERA_MM, t, BARRA_ZANZARIERA_MM, h - 2 * t)
+            rett(w - t, 0, t, h)
+            freccia(cas * 1.5, h / 2, w - t - BARRA_ZANZARIERA_MM * 2, h / 2)
+        else:
+            rett(w - cas, 0, cas, h)
+            rett(t, t, BARRA_ZANZARIERA_MM, h - 2 * t)
+            rett(0, 0, t, h)
+            freccia(w - cas * 1.5, h / 2, t + BARRA_ZANZARIERA_MM * 2, h / 2)
+    elif tipo == "verticale":
+        rett(0, 0, t, h)  # guide ai lati
+        rett(w - t, 0, t, h)
+        rett(0, 0, w, cas)  # cassonetto in alto
+        rett(t, h - t - BARRA_ZANZARIERA_MM, w - 2 * t, BARRA_ZANZARIERA_MM)  # barra maniglia
+        rett(0, h - t, w, t)
+        freccia(w / 2, cas * 1.5 + h * 0.05, w / 2, h - t - BARRA_ZANZARIERA_MM * 2)
+        if motorizzata:
+            motore(w - t - cas * 0.6, cas / 2, cas * 0.35)
+    else:  # fissa: telaio perimetrale
+        rett(0, 0, w, t)
+        rett(0, h - t, w, t)
+        rett(0, 0, t, h)
+        rett(w - t, 0, t, h)
+    quota = margine * 0.6
+    testo = max(w, h) * 0.035
+    parti.append(
+        f'<text x="{w / 2:.1f}" y="{h + quota + testo:.1f}" font-size="{testo:.1f}" '
+        f'text-anchor="middle" fill="{GRIGIO}" font-family="sans-serif">{larghezza_mm} mm</text>'
+    )
+    xq = w + quota
+    parti.append(
+        f'<text x="{xq:.1f}" y="{h / 2:.1f}" font-size="{testo:.1f}" text-anchor="middle" fill="{GRIGIO}" '
+        f'font-family="sans-serif" transform="rotate(90 {xq:.1f} {h / 2:.1f})">{altezza_mm} mm</text>'
+    )
+    titolo = escape(f"Zanzariera {larghezza_mm} × {altezza_mm} mm, vista {lato_vista}")
+    vista = f"{-margine:.1f} {-margine:.1f} {w + 2.5 * margine:.1f} {h + 2.5 * margine:.1f}"
     return (
         f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{vista}" role="img" aria-label="{titolo}">'
         f"<title>{titolo}</title>{''.join(parti)}</svg>"
