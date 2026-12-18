@@ -33,9 +33,14 @@ from app.modules.configuratore.schemas import DettaglioPrezzo, VocePrezzo
 
 CENTESIMO = Decimal("0.01")
 OPZIONE_SERVIZI = "POSA"
-OPZIONI_COMPLEMENTI = frozenset({"ZANZARIERA", "TAPPARELLA", "CASSONETTO", "SCURO", "ANTE_SCURO", "TIPO_SCURO", "POSA_MONOBLOCCO"})
+# Trasporto e smaltimento dei serramenti e delle persiane (Allegato P.12, Mattia 18/12/2026): voci a sé, contate come
+# i complementi (superficie vera senza minimo, niente percentuali della finestra), senza nota "stima da internet".
+OPZIONI_TRASPORTO_SMALTIMENTO = frozenset({"TOM_TRASPORTO", "TOM_SMALTIMENTO"})
+OPZIONI_COMPLEMENTI = frozenset({
+    "ZANZARIERA", "TAPPARELLA", "CASSONETTO", "SCURO", "ANTE_SCURO", "TIPO_SCURO", "POSA_MONOBLOCCO",
+}) | OPZIONI_TRASPORTO_SMALTIMENTO
 VALORI_COMPLEMENTI = frozenset({("ACCESSORI", "VENEZIANA_25")})
-SENZA_NOTA = frozenset({"TAPPARELLA", "ACCESSORI"})
+SENZA_NOTA = frozenset({"TAPPARELLA", "ACCESSORI"}) | OPZIONI_TRASPORTO_SMALTIMENTO
 NOTA_COMPLEMENTI = "stima da internet"
 
 
