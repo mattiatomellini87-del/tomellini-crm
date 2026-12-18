@@ -146,7 +146,7 @@ Una riga per ogni chiamata al modello IA. **Non si salvano** il testo inviato n�
 
 ### 4.1 Regole comuni
 - **Prima si salva, poi si elabora.** Ogni dato in arrivo viene prima scritto in `integrazioni.ricezioni` e il servizio esterno riceve subito la conferma. L'elaborazione (riconoscere il soggetto, salvare allegati, chiamare Anagrafiche) avviene dopo, in una coda.
-- **Tentativi.** Se un passaggio fallisce, si riprova con attese crescenti (1 min, 5 min, 30 min, 2 ore, poi ogni 6 ore) fino a 10 tentativi. Dopo l'ultimo l'elemento resta in stato "errore" e compare nel pannello di controllo, da dove si può riprovare a mano. Nulla viene cancellato.
+- **Tentativi.** Se un passaggio fallisce, si riprova con attese crescenti (1 min, 5 min, 30 min, 2 ore, poi ogni 6 ore) fino a 10 tentativi. La coda si controlla a ogni nuovo arrivo o invio e comunque ogni ora (lavori a orario del Core): un tentativo parte al primo controllo dopo la sua ora. Dopo l'ultimo l'elemento resta in stato "errore" e compare nel pannello di controllo, da dove si può riprovare a mano. Nulla viene cancellato.
 - **Niente doppioni.** L'id esterno è unico per canale; anche `registra_contatto` di Anagrafiche è idempotente sull'id esterno.
 - **Dove gira la coda.** Il lavoro in coda gira dentro il servizio backend, non in un servizio separato: su Railway il volume `/data` è collegato a un solo servizio e gli allegati si salvano tramite `core.documenti`. La coda usa PostgreSQL (nessun servizio aggiuntivo).
 - **File oltre 50 MB.** Un allegato più grande del limite non viene salvato: il contatto si registra comunque con la nota "allegato troppo grande", il nome e la dimensione del file.
@@ -171,6 +171,12 @@ Una riga per ogni chiamata al modello IA. **Non si salvano** il testo inviato n�
   - **invio preventivo**: link di firma e PDF del preventivo in allegato (chiesto da Preventivi);
   - **promemoria scadenza**: 3 giorni prima della scadenza del preventivo, con il link di firma (chiesto da Preventivi);
   - **codice di firma**: categoria "autenticazione", vedi 4.6.
+- **Collegamento del numero (18/12/2026).** Il numero già usato sull'app WhatsApp Business (versione 2.24.17 o successiva) si collega all'API Cloud con la procedura "coexistence" di Meta. Servono: portfolio business Meta verificato, app WhatsApp Business aggiornata, metodo di pagamento sull'account WhatsApp. Se Meta non permette il collegamento senza intermediari, si sceglie tra un fornitore ufficiale (es. 360dialog) e un numero nuovo solo per il CRM: lo decide il titolare.
+- **Limiti della coexistence:** l'app va aperta almeno ogni 13 giorni; WhatsApp per Windows si scollega; messaggi effimeri, visualizzazione singola e posizione in tempo reale non sono supportati; le liste broadcast diventano di sola lettura. Lo storico delle chat precedenti non si importa.
+- **Messaggi scritti dall'app:** arrivano al CRM come "echi" (campo webhook `smb_message_echoes`) e si registrano nella timeline come "in uscita". Meta li consegna "al meglio": la timeline non è garantita completa per i messaggi scritti dall'app.
+- **Invio dal CRM:** testo libero solo dentro la finestra di 24 ore; fuori finestra serve un modello approvato (`modello_meta` + `parametri_modello` di `RichiestaMessaggio`). Gli allegati (`cor_doc_id`) partono come documenti: con un modello, il primo allegato va nell'intestazione del modello; senza modello, ogni allegato è un messaggio a sé dopo il testo.
+- **Costi (indicativi, listino Meta):** gratis le risposte entro 24 ore e i messaggi scritti a mano dall'app; circa 0,025 € per i modelli di servizio e di autenticazione e circa 0,066 € per quelli promozionali, solo se inviati fuori finestra.
+- **Indirizzo per Meta (webhook):** `https://<indirizzo del CRM>/api/integrazioni/whatsapp/webhook`. La verifica iniziale usa `INT_WA_VERIFY_TOKEN`; ogni chiamata deve avere la firma `X-Hub-Signature-256` calcolata con `INT_WA_APP_SECRET`, altrimenti si rifiuta.
 
 ### 4.4 Email (casella condivisa)
 - Una sola casella: `commerciale@tomellini.com`, su **posta Aruba** (non Microsoft 365).
@@ -221,7 +227,7 @@ Il link scade alla data passata dal modulo che chiede la firma: per Preventivi �
 ### 4.8 Variabili d'ambiente (Railway)
 Nomi indicativi, i valori non vanno mai nel repository:
 - `INT_YEASTAR_URL`, `INT_YEASTAR_UTENTE`, `INT_YEASTAR_PASSWORD`, `INT_YEASTAR_TOKEN_WEBHOOK`
-- `INT_WA_TOKEN`, `INT_WA_NUMERO_ID`, `INT_WA_APP_SECRET`, `INT_WA_VERIFY_TOKEN`
+- `INT_WA_TOKEN` (token permanente di un utente di sistema Meta), `INT_WA_NUMERO_ID`, `INT_WA_APP_SECRET`, `INT_WA_VERIFY_TOKEN`, facoltativo `INT_WA_VERSIONE_API` (versione della Graph API). WhatsApp si attiva solo se ci sono token e numero.
 - `INT_EMAIL_IMAP_HOST`, `INT_EMAIL_SMTP_HOST` (server Aruba), `INT_EMAIL_UTENTE`, `INT_EMAIL_PASSWORD`
 - `INT_FIRMA_URL_PUBBLICO`
 - `INT_IA_CHIAVE`, `INT_IA_MODELLO`
@@ -335,6 +341,9 @@ Il 04/12/2026:
 
 Il 17/12/2026:
 20. Lettura di disegni e documenti, chiesta da Preventivi: `genera_json_da_documenti` (PDF anche scansionati o di più pagine, più immagini, fino a circa 32 MB e 600 pagine per chiamata) e `core.anteprima_documenti().pagina_come_immagine` (pagina di PDF → PNG con pypdfium2). `int_ria_tipo_dato` vale anche "documenti". Se il servizio non risponde si riprova subito 2 volte, poi l'errore torna al modulo che chiede. Se il modello rifiuta, interviene il modello di riserva di Anthropic. Prima implementazione del modulo: tabella `integrazioni.richieste_ia` e collegamento a Claude, attivo solo se c'è `INT_IA_CHIAVE`.
+
+Il 18/12/2026:
+21. WhatsApp: si collega lo stesso numero dell'app con la coexistence di Meta, senza intermediari se Meta lo permette (altrimenti decide il titolare tra fornitore e numero nuovo). Prima implementazione: tabelle `ricezioni` e `invii`, indirizzo webhook con firma, coda con tentativi, messaggi in entrata ed echi dell'app nella timeline di Anagrafiche, file ricevuti in `core.documenti`, `core.messaggi` per WhatsApp. L'email resta da implementare: chiederla dà l'errore "canale non ancora attivo". Firma con codice, email e pannello di controllo nei passi successivi.
 
 ## 9. Domande aperte
 
