@@ -223,11 +223,17 @@ PORTE_SERRAMENTI = frozenset({
 })
 
 
+# Allegato P.12 (Mattia, 18/12/2026): trasporto e smaltimento già spuntati su serramenti e persiane, si possono togliere.
+TRASPORTO_SMALTIMENTO = {"TOM_TRASPORTO": ["TRASPORTO"], "TOM_SMALTIMENTO": ["SMALTIMENTO"]}
+
+
 def valori_proposti(p: Prodotto) -> dict[str, list[str]]:
-    """Valori già scelti nelle configurazioni nuove dell'articolo, per codice dell'opzione (Allegato V)."""
+    """Valori già scelti nelle configurazioni nuove dell'articolo, per codice dell'opzione (Allegati V e P.12).
+    Le opzioni che l'articolo non ha si ignorano."""
+    proposti = dict(TRASPORTO_SMALTIMENTO)
     if p.cfg_prd_codice_esterno in PORTE_SERRAMENTI:
-        return {OPZIONE_ACCESSORI_FERRAMENTA: [SERRATURA_PORTE]}
-    return {}
+        proposti[OPZIONE_ACCESSORI_FERRAMENTA] = [SERRATURA_PORTE]
+    return proposti
 
 
 def get_prodotto(sessione: Session, cfg_prd_id: uuid.UUID) -> ProdottoDettaglio | None:
@@ -757,6 +763,8 @@ class _Lavoro:
             if riga_persiana:
                 righe.append(riga_persiana)
             for opzione, cod, testo in self.righe_scelte():
+                if opzione.codice in prezzi.OPZIONI_TRASPORTO_SMALTIMENTO:
+                    continue  # voci a sé nel preventivo, non nel testo dell'articolo (Allegato P.12)
                 righe.append(self.testi_valori.get((opzione.codice, cod), testo) if cod else f"{opzione.nome}: {testo}")
             return "\n".join(r for r in righe if r)
         parti: dict[str, list[str]] = {}
