@@ -1126,6 +1126,14 @@ Nuovo listino **`LIS-TOM-2026`** in vigore dal 16/12/2026, con i prezzi del file
 - Migrazione `0029_persiane_sulle_finestre` (solo inserimenti): a ogni articolo con il gruppo Persiane si aggiungono le opzioni TOM_PROFILO_PERSIAN e TOM_TINTA_SCURI_NEW con gli stessi articoli, prezzi e stime delle persiane vendute da sole; **nessun valore proposto, il profilo si sceglie ogni volta** (Mattia). Una regola che blocca: con una persiana scelta, profilo e tinta sono obbligatori.
 - Nel Dettaglio, su un serramento, profilo e tinta sono righe rientrate sotto la persiana: scelta la persiana si apre il menu del profilo, scelto il profilo compare e si apre la tinta. Togliendo la persiana si tolgono anche profilo e tinta. Sulle persiane vendute da sole restano gruppi normali.
 
+### P.12 Trasporto e smaltimento (18/12/2026, Mattia)
+- Richiesta di Mattia: "Trasporto metti 10€ a serramento di base, smaltimento 10 euro a mq di base, crea flag selezionabile per tutti i serramenti e persiane", poi "Ok facciamo 25€ al mq lo smaltimento" e "Segna trasporto e smaltimento come voce".
+- Su tutti gli articoli dei gruppi serramenti (alluminio, PVC, legno, acciaio, REI) e persiane ci sono due opzioni facoltative con un solo valore: **Trasporto** (`TOM_TRASPORTO`, **10 € a pezzo**) e **Smaltimento** (`TOM_SMALTIMENTO`, **25 €/m²** sulla superficie vera L × H, **senza minimo**). Si moltiplicano per la quantità come le altre voci.
+- Nel Dettaglio articolo sono due **caselle** in fondo alla tabella delle varianti, sempre visibili. Nelle configurazioni nuove sono **già spuntate** e si possono togliere (come la serratura dell'Allegato V).
+- Non ricevono le maggiorazioni in percentuale della finestra e non hanno la nota "stima da internet". Non si ripetono nel testo dell'articolo: nel preventivo arrivano come **voci a sé** della posizione ("Trasporto", "Smaltimento").
+- Prezzi nel listino `LIS-TOM-2026`, validi dal 18/12/2026, senza stima (consigliato "= listino"). Le configurazioni già salvate non cambiano.
+- Migrazione `0030_trasporto_smaltimento`: solo inserimenti (opzioni, valori, prezzi). Nessuna colonna e nessuna tabella nuova.
+
 ## Allegato Q — Disegno e aperture (Revisione 15)
 
 > Stato: **APPROVATA** (16/12/2026, Mattia: "Sì, procedi" sulla proposta rivista). Origine: tappa 1 "Disegno e aperture" del nuovo preventivatore: si prendono le funzioni dei software per serramentisti, senza marchio, grafica o testi di altri programmi.

@@ -5,6 +5,7 @@ import {
   Badge,
   Button,
   Card,
+  Checkbox,
   CloseButton,
   Divider,
   ColorSwatch,
@@ -1070,10 +1071,12 @@ export function Configura() {
     const COLORE_TAPP = ["COLORE_TAPPARELLA", "COLORE_TAPPARELLA_RAL"];
     // Profilo e tinta della persiana (Allegato P.11): su un serramento stanno sotto la persiana, non tra i gruppi.
     const SOTTO_PERSIANA = ["TOM_PROFILO_PERSIAN", "TOM_TINTA_SCURI_NEW"];
+    // Trasporto e smaltimento (Allegato P.12): due caselle in fondo, non gruppi da aggiungere.
+    const CASELLE = ["TOM_TRASPORTO", "TOM_SMALTIMENTO"];
     const conFigliPersiana = opzioni.has("TOM_PERSIANE_NEW");
     const tutte = ["prodotto", "misure", "apertura", "colori", "vetri_accessori"]
       .flatMap((p) => opzioniDelPasso(p))
-      .filter((o) => !COLORE_TAPP.includes(o.codice))
+      .filter((o) => !COLORE_TAPP.includes(o.codice) && !CASELLE.includes(o.codice))
       .filter((o) => !(conFigliPersiana && SOTTO_PERSIANA.includes(o.codice)))
       .sort(alfabetico);
     const usata = (o: Opzione) => o.obbligatoria || aggiunti.includes(o.codice) || (scelte[o.codice] ?? []).length > 0 || !!testi[o.codice];
@@ -1203,6 +1206,24 @@ export function Configura() {
           ? [riga(colore, true), ...(ral && scelte.COLORE_TAPPARELLA?.[0] === "ALTRO" ? [riga(ral, true)] : [])]
           : []),
       ]),
+      ...CASELLE.flatMap((codice) => {
+        const o = opzioni.get(codice);
+        const valore = o?.valori[0];
+        if (!o || !valore) return [];
+        const spuntata = (scelte[codice] ?? []).includes(valore.codice);
+        return [
+          <RigaVariante key={o.id} nome={o.nome} maggiorazione={spuntata ? maggiorazioneDi(o, scelte)?.replace(/(^|· )\+/g, "$1") : null}>
+            <Checkbox
+              size="sm"
+              aria-label={o.nome}
+              label={spuntata ? "Compreso" : "Non compreso"}
+              disabled={disabilitato}
+              checked={spuntata}
+              onChange={(e) => scegli({ ...scelte, [codice]: e.currentTarget.checked ? [valore.codice] : [] })}
+            />
+          </RigaVariante>,
+        ];
+      }),
       libere.length > 0 && !disabilitato ? (
         <RigaVariante key="aggiungi-gruppo" nome="Aggiungi variante">
           <Select
