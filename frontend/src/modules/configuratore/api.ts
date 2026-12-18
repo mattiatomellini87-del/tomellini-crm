@@ -104,7 +104,7 @@ export interface Prodotto {
   /** Disegno della finestra, ante e aperture: solo per i gruppi dei serramenti (Allegato S). */
   con_disegno?: boolean;
   /** "finestra", "porta" (Allegato T) o null. */
-  tipo_disegno?: "finestra" | "porta" | "inferriata" | "parapetto" | "cancello" | "tapparella" | "zanzariera" | null;
+  tipo_disegno?: "finestra" | "porta" | "inferriata" | "parapetto" | "cancello" | "tapparella" | "zanzariera" | "persiana" | null;
   porta?: PortaInfo | null;
   /** Inferriata (Allegato U): fissa o apribile, con o senza doppio snodo. */
   inferriata?: { apribile: boolean; snodo: boolean } | null;
@@ -114,6 +114,8 @@ export interface Prodotto {
   parapetto?: ParapettoInfo | null;
   /** Zanzariera (Allegato Y): verticale, orizzontale o fissa; solo le orizzontali hanno ante e lato cassonetto. */
   zanzariera?: { tipo: "verticale" | "orizzontale" | "fissa"; motorizzata: boolean } | null;
+  /** Persiana venduta da sola (Allegato AB): ante e tipo dal nome; con_lato = si sceglie il lato persiana. */
+  persiana?: { principale: number; altro: number; tipo: string; interna: boolean; libro: boolean; con_lato: boolean } | null;
 }
 
 /** Parapetto, recinzione o cancello letto dal nome della voce (Allegato X). */

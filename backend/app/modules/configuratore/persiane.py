@@ -7,7 +7,8 @@ Funzioni pure, senza database: com'è fatta la persiana si legge dal nome della 
 import re
 from dataclasses import dataclass
 
-GRUPPO_PERSIANE = "TOM_PERSIANE_NEW"  # codice dell'opzione "Persiane" nei serramenti
+GRUPPO_PERSIANE = "TOM_PERSIANE_NEW"  # codice dell'opzione "Persiane" nei serramenti e del gruppo del listino
+GRUPPO_PROFILO = "TOM_PROFILO_PERSIAN"  # "Profilo per persiane" (Allegato P.11)
 
 
 @dataclass(frozen=True)
@@ -16,6 +17,7 @@ class Persiana:
     altro: int  # ante disegnate dall'altro lato
     tipo: str  # "ANTONE", "LAMELLE_FISSE", "LAMELLE_ORIENTABILI" (come disegno.Complementi.scuro_tipo)
     interna: bool = False  # monegina interna: si vede solo dall'interno
+    libro: bool = False  # ante a libro: ogni anta si piega in due pannelli (Allegato AB)
 
     @property
     def con_lato(self) -> bool:
@@ -43,7 +45,7 @@ def leggi_persiana(nome: str | None, ante_finestra: int = 2) -> Persiana | None:
         tipo = "LAMELLE_ORIENTABILI" if "APRIBIL" in n or "ORIENTABIL" in n else "LAMELLE_FISSE"
     else:
         tipo = "ANTONE"  # antone, doghe, bugnata, monegina
-    return Persiana(principale=principale, altro=altro, tipo=tipo, interna="INTERN" in n)
+    return Persiana(principale=principale, altro=altro, tipo=tipo, interna="INTERN" in n, libro="LIBRO" in n)
 
 
 def pannelli(persiana: Persiana, lato_esterno: str | None, lato_vista: str) -> tuple[int, int]:
@@ -54,3 +56,48 @@ def pannelli(persiana: Persiana, lato_esterno: str | None, lato_vista: str) -> t
     if lato == "sinistra":
         return persiana.principale, persiana.altro
     return persiana.altro, persiana.principale
+
+
+# Profili "SOLO PERSIANE ...": a quale tipo di persiana vanno (Allegato AB, AB.7 domanda 3: solo avviso).
+# L'ordine conta: "A LAMELLE APRIBILI E BUGNA" prima di "A LAMELLE APRIBILI", "A LAMELLE" prima di "LAMELLE FISSE".
+_SOLO_PER = (
+    ("AD ANTONE AD ARCO", "antone"),
+    ("A LAMELLE APRIBILI E BUGNA", "lamelle_apribili"),
+    ("A LAMELLE APRIBILI", "lamelle_apribili"),
+    ("A LAMELLE FISSE", "lamelle_fisse"),
+    ("AD ANTONE", "antone"),
+    ("A LIBRO", "libro"),
+    ("BUGNATE", "bugnata"),
+)
+
+
+def tipo_persiana(nome: str | None) -> str | None:
+    """Tipo della persiana per il controllo del profilo: libro, lamelle_apribili, lamelle_fisse, bugnata, antone."""
+    n = (nome or "").upper()
+    if "PERSIAN" not in n:
+        return None
+    if "LIBRO" in n:
+        return "libro"
+    if "LAMELLE" in n:
+        return "lamelle_apribili" if "APRIBIL" in n or "ORIENTABIL" in n else "lamelle_fisse"
+    if "BUGNAT" in n:
+        return "bugnata"
+    return "antone"  # antone, doghe, monegina
+
+
+def profilo_per(nome_profilo: str | None) -> str | None:
+    """Tipo di persiana a cui va il profilo ("SOLO PERSIANE A LIBRO" -> "libro"); None se va bene per tutte."""
+    n = (nome_profilo or "").upper()
+    if "SOLO PERSIANE" not in n:
+        return None
+    resto = n.split("SOLO PERSIANE", 1)[1]
+    for testo, tipo in _SOLO_PER:
+        if testo in resto:
+            return tipo
+    return None
+
+
+def profilo_non_adatto(nome_persiana: str | None, nome_profilo: str | None) -> bool:
+    """Vero se il profilo è scritto per un altro tipo di persiana (es. profilo "SOLO A LIBRO" su un antone)."""
+    tipo, per = tipo_persiana(nome_persiana), profilo_per(nome_profilo)
+    return bool(tipo and per and tipo != per)
