@@ -71,6 +71,7 @@ Un **preventivo** è la pratica (numero, cliente, agente). Ha una o più **versi
 | `pre_ver_condizioni` | testo | tempi, garanzia, note finali |
 | `pre_ver_pagamento` | testo | condizioni di pagamento (es. acconto alla firma) |
 | `pre_ver_sconto_percentuale` | numerico | sconto sul totale, facoltativo |
+| `pre_ver_mostra_uw` | booleano | trasmittanza Uw delle posizioni nel PDF, di base no (18/12/2026) |
 | `pre_ver_mostra_iva` | booleano | nel PDF anche IVA e totale IVA compresa; senza, solo imponibile con la nota "IVA esclusa" (14/12/2026) |
 | `pre_ver_schema_iva_agevolata` | booleano | IVA calcolata con lo schema dei beni significativi sul totale e schema nel PDF (14/12/2026) |
 | `pre_ver_quota_manodopera` | numerico(5,2) | quota di manodopera dello schema, % dell'imponibile, di partenza 20 (14/12/2026) |
@@ -233,6 +234,7 @@ qualsiasi stato non firmato ──▶ archiviato (cancellazione logica)
 - Layout aziendale Tomellini (decisione 14/12/2026, dal modello di Mattia): intestazione con logo, dati dell'azienda e certificazione SOA; "Spett." cliente con indirizzo, telefono ed email; data, numero (revisione solo dalla 2), cantiere, oggetto, pagamento e introduzione. Righe raggruppate in posizioni (prodotto con le sue voci, nell'ordine delle opzioni del Configuratore, e disegno), colonne Pos., disegno, Descrizione, Pz, Qtà, U.m., Prezzo, Totale, con "Totale posizione". Totali: sconto, imponibile e, con `pre_ver_mostra_iva`, IVA per aliquota e totale. Poi note ("IVA esclusa" se l'IVA non si mostra, IVA agevolata, immagini illustrative, validità, sopralluogo), firma dell'azienda e numero di pagina "Pagina x / y".
 - Il PDF di una versione bloccata non si rigenera.
 - Il PDF firmato (o il file di accettazione del cliente) è un documento nuovo, salvato con `riferimento_id` = la versione; il collegamento sta in `pre_fir_cor_doc_id`. Non sostituisce mai il PDF originale (`pre_ver_cor_doc_id`).
+- **Trasmittanza Uw** (18/12/2026): casella "Mostra trasmittanza Uw nel PDF" sulla versione (`pre_ver_mostra_uw`, migrazione 0010), spenta di base e copiata nelle nuove versioni. Accesa, sotto la descrizione di ogni posizione con la Uw calcolata dal Configuratore (spec 03, Allegato X; letta dalla copia della configurazione nella riga) si stampa "Trasmittanza termica Uw 1,19 W/m²K (UNI EN ISO 10077-1)". Le posizioni senza Uw non stampano nulla. Nessuna colonna per il valore.
 
 ### 4.5 Invio
 - Dalla scheda: "Invia" → scelta del canale (email, WhatsApp o entrambi) e del recapito tra quelli del cliente.
@@ -378,6 +380,7 @@ Costanti in `core.events`, pubblicati da Integrazioni per conto del Core. Preven
 - 17/12/2026 — Righe "nascondi nel PDF" e "importo compreso in un'altra riga" (migrazione 0008), per gli articoli del Configuratore (Mattia). Vedi §4.2-sexies.
 - 17/12/2026 — Voci delle righe nuove: le varianti del listino Tomellini (opzioni con codice `TOM_`) senza il nome del gruppo davanti (es. solo "B Box Duo 136mm…"); gli altri prodotti restano "Opzione: valore"; le righe salvate non cambiano. Nessuna miniatura per i prodotti senza disegno (persiane, porte, tende…) (Mattia).
 - 17/12/2026 — Preventivo da allegati: l'IA legge gli allegati e propone le posizioni, i prezzi vengono dal listino del Configuratore, le domande sotto l'80% di sicurezza; se il Configuratore non disegna la posizione si usa il disegno ritagliato dall'allegato (colonna `pre_rig_disegno_cor_doc_id`, migrazione 0009). Lettura dei PDF e pagine in immagine aggiunte a Core e Integrazioni (Mattia). Vedi §4.8.
+- 18/12/2026 — Casella "Mostra trasmittanza Uw nel PDF", spenta di base (Mattia), colonna `pre_ver_mostra_uw` (migrazione 0010). La Uw la calcola il Configuratore. Vedi §4.4.
 
 ## 9. Domande aperte
 
