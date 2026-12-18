@@ -44,7 +44,7 @@ import {
   type TipoTesto,
   type Versione,
 } from "./api";
-import { descriviIndirizzo, useCliente } from "./clienti";
+import { descriviIndirizzo, useCliente, useRicercaClienti } from "./clienti";
 import { CANALI_INVIO, METODI_FIRMA, STATI_INVIO, STATI_PREVENTIVO, STATI_VERSIONE, numero, vuotoANull } from "./etichette";
 import { Invio } from "./Invio";
 import { Righe } from "./Righe";
@@ -299,6 +299,77 @@ function Condizioni({ versione, modificabile }: { versione: Versione; modificabi
   );
 }
 
+/** Cambio del cliente, solo in bozza (decisione 18/12/2026): stessa ricerca di "Nuovo preventivo"; referente e
+ *  indirizzo del lavoro si scelgono tra quelli del nuovo cliente (vuoti se non si scelgono). */
+function CambiaCliente({ preventivoId, attuale, chiudi }: { preventivoId: string; attuale: string; chiudi: () => void }) {
+  const qc = useQueryClient();
+  const ricerca = useRicercaClienti();
+  const [clienteId, setClienteId] = useState<string | null>(null);
+  const [indirizzoId, setIndirizzoId] = useState<string | null>(null);
+  const [referenteId, setReferenteId] = useState<string | null>(null);
+  const { data: cliente } = useCliente(clienteId);
+  const salva = useMutation({
+    mutationFn: () => modificaPreventivo(preventivoId, { soggetto_id: clienteId!, indirizzo_id: indirizzoId, referente_id: referenteId }),
+    onSuccess: () => {
+      avvisaOk("Cliente cambiato");
+      qc.invalidateQueries({ queryKey: ["preventivi"] });
+      chiudi();
+    },
+    onError: avvisaErrore,
+  });
+  return (
+    <Stack>
+      <Select
+        label="Nuovo cliente"
+        required
+        placeholder="Scrivi almeno 2 lettere"
+        searchable
+        searchValue={ricerca.testo}
+        onSearchChange={ricerca.setTesto}
+        filter={({ options }) => options}
+        data={ricerca.risultati.filter((c) => c.id !== attuale).map((c) => ({ value: c.id, label: c.denominazione || "(senza nome)" }))}
+        value={clienteId}
+        onChange={(v) => {
+          setClienteId(v);
+          setIndirizzoId(null);
+          setReferenteId(null);
+        }}
+        nothingFoundMessage={ricerca.cercaAttiva ? "Nessun cliente trovato" : undefined}
+      />
+      {cliente && (
+        <Select
+          label="Indirizzo del lavoro"
+          clearable
+          placeholder={cliente.indirizzi.length ? "Scegli" : "Il cliente non ha indirizzi"}
+          data={cliente.indirizzi.map((i) => ({ value: i.id, label: descriviIndirizzo(i) || i.tipo }))}
+          value={indirizzoId}
+          onChange={setIndirizzoId}
+        />
+      )}
+      {cliente && cliente.referenti.length > 0 && (
+        <Select
+          label="Referente"
+          clearable
+          data={cliente.referenti.map((r) => ({ value: r.id, label: `${r.nome ?? ""} ${r.cognome ?? ""}`.trim() || "(senza nome)" }))}
+          value={referenteId}
+          onChange={setReferenteId}
+        />
+      )}
+      <Text size="xs" c="dimmed">
+        Righe, prezzi e testi restano come sono. Referente e indirizzo del cliente precedente vengono tolti.
+      </Text>
+      <Group justify="flex-end">
+        <Button variant="default" onClick={chiudi}>
+          Annulla
+        </Button>
+        <Button disabled={!clienteId} loading={salva.isPending} onClick={() => salva.mutate()}>
+          Cambia cliente
+        </Button>
+      </Group>
+    </Stack>
+  );
+}
+
 /** Righe in due schede: Riepilogo delle posizioni (di partenza, 16/12/2026) e Righe dettagliate (prezzi, voci,
  *  costi). Le due restano montate: il ritorno dal Configuratore lo gestiscono le Righe dettagliate.
  *  "display-none" e non "activity" (Mantine 9): una scheda nascosta con Activity non esegue i suoi effetti
@@ -386,6 +457,7 @@ export function Scheda() {
   const [accettazione, setAccettazione] = useState(false);
   const [confermaArchivia, setConfermaArchivia] = useState(false);
   const [nuovoNumero, setNuovoNumero] = useState<string | null>(null);
+  const [cambiaCliente, setCambiaCliente] = useState(false);
 
   const { data: p, error } = useQuery({ queryKey: ["preventivi", "preventivo", id], queryFn: () => leggiPreventivo(id) });
   const { data: cliente } = useCliente(p?.soggetto_id);
@@ -479,6 +551,11 @@ export function Scheda() {
               "…"
             )}
             {referente && ` · ${`${referente.nome ?? ""} ${referente.cognome ?? ""}`.trim()}`}
+            {lavora && aperto && p.stato === "bozza" && (
+              <Button size="compact-xs" variant="subtle" ml="xs" onClick={() => setCambiaCliente(true)}>
+                Cambia cliente
+              </Button>
+            )}
           </Text>
           {indirizzo && (
             <Text size="sm" c="dimmed">
@@ -605,6 +682,9 @@ export function Scheda() {
       )}
 
       {v && cliente && invio && <Invio versione={v} cliente={cliente} aperto={invio} onChiudi={() => setInvio(false)} />}
+      <Modal opened={cambiaCliente} onClose={() => setCambiaCliente(false)} title="Cambia cliente">
+        {cambiaCliente && <CambiaCliente preventivoId={p.id} attuale={p.soggetto_id} chiudi={() => setCambiaCliente(false)} />}
+      </Modal>
       {v && accettazione && <Accettazione versione={v} soggettoId={p.soggetto_id} aperto={accettazione} onChiudi={() => setAccettazione(false)} />}
 
       <Modal opened={nuovoNumero !== null} onClose={() => setNuovoNumero(null)} title="Cambia numero del preventivo">

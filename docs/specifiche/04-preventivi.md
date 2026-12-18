@@ -382,6 +382,7 @@ Costanti in `core.events`, pubblicati da Integrazioni per conto del Core. Preven
 - 17/12/2026 — Preventivo da allegati: l'IA legge gli allegati e propone le posizioni, i prezzi vengono dal listino del Configuratore, le domande sotto l'80% di sicurezza; se il Configuratore non disegna la posizione si usa il disegno ritagliato dall'allegato (colonna `pre_rig_disegno_cor_doc_id`, migrazione 0009). Lettura dei PDF e pagine in immagine aggiunte a Core e Integrazioni (Mattia). Vedi §4.8.
 - 18/12/2026 — Casella "Mostra trasmittanza Uw nel PDF", spenta di base (Mattia), colonna `pre_ver_mostra_uw` (migrazione 0010). La Uw la calcola il Configuratore. Vedi §4.4.
 - 18/12/2026 — Validità di 30 giorni di calendario dalla data del preventivo (sostituisce i 30 giorni lavorativi del 07/12/2026); la data calcolata si vede già in "Testi e condizioni". Righe dettagliate compatte come nel gestionale di Mattia: per ogni prodotto disegno piccolo e tabella fitta delle voci, testo completo sotto; tolto il riquadro "Totali" a destra della scheda (Mattia).
+- 18/12/2026 — Cambio del cliente di un preventivo ("Cambia cliente" nella scheda), solo finché il preventivo è in bozza: referente e indirizzo del lavoro del cliente precedente si svuotano (o si scelgono quelli del nuovo cliente); righe, prezzi e testi restano. Dopo l'invio il cliente resta quello del PDF (Mattia).
 
 ## 9. Domande aperte
 

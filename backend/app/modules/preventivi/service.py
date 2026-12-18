@@ -604,12 +604,24 @@ def modifica_preventivo(
             if p.pre_pre_stato != StatoPreventivo.BOZZA:
                 raise ErrorePreventivi("Il numero si cambia solo finché il preventivo è in bozza")
             cambi["numero"] = _numero_manuale(sessione, nuovo, p.pre_pre_id)
+    nuovo_cliente = cambi.get("soggetto_id")
+    if nuovo_cliente is None:
+        cambi.pop("soggetto_id", None)
+    elif nuovo_cliente == p.pre_pre_ana_sog_id:
+        cambi.pop("soggetto_id")
+    else:
+        # Cambio cliente (decisione 18/12/2026): solo finché il preventivo non è mai stato inviato.
+        if p.pre_pre_stato != StatoPreventivo.BOZZA:
+            raise ErrorePreventivi("Il cliente si cambia solo finché il preventivo è in bozza")
+        cambi.setdefault("referente_id", None)
+        cambi.setdefault("indirizzo_id", None)
     _controlla_cliente(
-        sessione, p.pre_pre_ana_sog_id, cambi.get("referente_id"), cambi.get("indirizzo_id")
+        sessione, cambi.get("soggetto_id", p.pre_pre_ana_sog_id), cambi.get("referente_id"), cambi.get("indirizzo_id")
     )
     prima = _valori(p)
     colonne = {
         "numero": "pre_pre_numero",
+        "soggetto_id": "pre_pre_ana_sog_id",
         "referente_id": "pre_pre_ana_ref_id",
         "indirizzo_id": "pre_pre_ana_ind_id",
         "agente_id": "pre_pre_age_age_id",

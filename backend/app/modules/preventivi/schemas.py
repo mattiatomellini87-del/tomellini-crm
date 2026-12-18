@@ -110,6 +110,8 @@ class ModificaPreventivo(BaseModel):
     """Solo i campi presenti vengono cambiati."""
 
     numero: str | None = Field(default=None, max_length=40)  # solo finché il preventivo è in bozza
+    # Cambio cliente (18/12/2026): solo in bozza; referente e indirizzo del cliente vecchio si svuotano.
+    soggetto_id: uuid.UUID | None = None
 
     referente_id: uuid.UUID | None = None
     indirizzo_id: uuid.UUID | None = None
