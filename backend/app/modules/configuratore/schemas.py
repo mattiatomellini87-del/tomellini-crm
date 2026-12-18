@@ -548,3 +548,60 @@ class NuovoPrezzo(BaseModel):
     larghezza_fino_mm: int | None = None
     altezza_fino_mm: int | None = None
     larghezza_da_mm: int | None = None
+
+
+# ---------- Varianti dei serramenti nell'elenco Articoli (Allegato AC) ----------
+
+
+class GruppoVarianti(BaseModel):
+    """Gruppo che nel listino Tomellini esiste solo come variante dei serramenti (profili, tinte)."""
+
+    codice: str
+    nome: str
+    varianti: int
+
+
+class FiltriVarianti(BaseModel):
+    gruppo: str
+    testo: str | None = None
+
+
+class VarianteListino(BaseModel):
+    """Una variante (es. un profilo) con il prezzo in vigore negli articoli che la usano.
+
+    Se gli articoli hanno prezzi diversi, importo_min e importo_max sono diversi.
+    """
+
+    gruppo_codice: str
+    gruppo_nome: str
+    codice: str
+    nome: str
+    descrizione: str | None = None
+    articoli: int
+    tipo: str | None = None
+    importo_min: Decimal | None = None
+    importo_max: Decimal | None = None
+
+
+class UsoVariante(BaseModel):
+    articolo_id: uuid.UUID
+    articolo_codice: str
+    articolo_nome: str
+    tipo: str | None = None
+    importo: Decimal | None = None
+    valido_dal: date | None = None
+
+
+class VarianteDettaglio(VarianteListino):
+    usi: list[UsoVariante]
+
+
+class NuovoPrezzoVariante(BaseModel):
+    """Prezzo nuovo per una variante in tutti gli articoli che la usano; i prezzi vecchi restano.
+
+    tipo vuoto: ogni articolo tiene il tipo di calcolo che ha già.
+    """
+
+    tipo: str | None = None
+    importo: Decimal = Field(ge=0)
+    valido_dal: date | None = None

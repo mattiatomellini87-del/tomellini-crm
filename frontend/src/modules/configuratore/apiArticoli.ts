@@ -124,3 +124,49 @@ export const archiviaArticolo = (id: string) => chiamaApi<ArticoloDettaglio>(`${
 export const ripristinaArticolo = (id: string) => chiamaApi<ArticoloDettaglio>(`${BASE}/${id}/ripristina`, { metodo: "POST" });
 export const nuovoPrezzo = (id: string, dati: NuovoPrezzo) =>
   chiamaApi<ArticoloDettaglio>(`${BASE}/${id}/prezzi`, { metodo: "POST", corpo: dati });
+
+// ---------- Varianti dei serramenti nell'elenco Articoli (Allegato AC) ----------
+
+/** Gruppo che nel listino esiste solo come variante dei serramenti (profili, tinte). */
+export interface GruppoVarianti {
+  codice: string;
+  nome: string;
+  varianti: number;
+}
+
+/** Variante con il prezzo in vigore negli articoli che la usano: min e max diversi se i prezzi non sono uguali. */
+export interface VarianteListino {
+  gruppo_codice: string;
+  gruppo_nome: string;
+  codice: string;
+  nome: string;
+  descrizione: string | null;
+  articoli: number;
+  tipo: string | null;
+  importo_min: string | null;
+  importo_max: string | null;
+}
+
+export interface UsoVariante {
+  articolo_id: string;
+  articolo_codice: string;
+  articolo_nome: string;
+  tipo: string | null;
+  importo: string | null;
+  valido_dal: string | null;
+}
+
+export interface VarianteDettaglio extends VarianteListino {
+  usi: UsoVariante[];
+}
+
+const VARIANTI = "/api/configuratore/varianti";
+const percorsoVariante = (gruppo: string, codice: string) => `${VARIANTI}/${encodeURIComponent(gruppo)}/${encodeURIComponent(codice)}`;
+
+export const elencoGruppiVarianti = () => chiamaApi<GruppoVarianti[]>(`${VARIANTI}/gruppi`);
+export const elencoVarianti = (gruppo: string, testo?: string) =>
+  chiamaApi<VarianteListino[]>(VARIANTI, { parametri: { gruppo, testo } });
+export const leggiVariante = (gruppo: string, codice: string) => chiamaApi<VarianteDettaglio>(percorsoVariante(gruppo, codice));
+/** Prezzo nuovo in tutti gli articoli che usano la variante; tipo null = ognuno tiene il suo. */
+export const nuovoPrezzoVariante = (gruppo: string, codice: string, dati: { tipo: string | null; importo: string; valido_dal: string | null }) =>
+  chiamaApi<VarianteDettaglio>(`${percorsoVariante(gruppo, codice)}/prezzi`, { metodo: "POST", corpo: dati });

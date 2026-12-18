@@ -268,3 +268,16 @@ def opzioni_per_id(sessione: Session, ids) -> list[Opzione]:
 def valori_per_id(sessione: Session, ids) -> list[Valore]:
     ids = list(ids)
     return list(sessione.scalars(select(Valore).where(Valore.cfg_val_id.in_(ids)))) if ids else []
+
+
+def varianti_di_gruppi(sessione: Session, codici_opzione: list[str]) -> list[tuple[Opzione, Valore, Prodotto]]:
+    """Varianti attive dei gruppi indicati negli articoli attivi, con l'articolo che le usa (Allegato AC)."""
+    q = (
+        select(Opzione, Valore, Prodotto)
+        .join(Valore, Valore.cfg_val_cfg_opz_id == Opzione.cfg_opz_id)
+        .join(Prodotto, Prodotto.cfg_prd_id == Opzione.cfg_opz_cfg_prd_id)
+        .where(Opzione.cfg_opz_codice.in_(codici_opzione), Opzione.cfg_opz_stato == "attiva",
+               Valore.cfg_val_stato == "attivo", Prodotto.cfg_prd_stato == "attivo")
+        .order_by(Valore.cfg_val_nome, Prodotto.cfg_prd_nome)
+    )
+    return [tuple(r) for r in sessione.execute(q)]

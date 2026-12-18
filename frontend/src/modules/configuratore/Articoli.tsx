@@ -34,7 +34,11 @@ import {
   creaArticolo,
   duplicaArticolo,
   elencoArticoli,
+  elencoGruppiVarianti,
+  elencoVarianti,
   leggiArticolo,
+  leggiVariante,
+  nuovoPrezzoVariante,
   modificaArticolo,
   nomeTipo,
   nomeUnita,
@@ -44,6 +48,7 @@ import {
   type ArticoloDettaglio,
   type DatiArticolo,
   type PrezzoArticolo,
+  type VarianteListino,
 } from "./apiArticoli";
 
 const MAX_RIGHE_PREZZI = 200;
@@ -61,20 +66,177 @@ function useGruppi() {
   return categorie.map((c) => ({ value: c.id, label: c.nome }));
 }
 
+// Allegato AC: profili e tinte esistono solo come varianti dei serramenti. Nel menu Gruppo hanno una parte
+// propria; il valore scelto porta il prefisso "varianti:" per distinguerlo dai gruppi di articoli.
+const PREFISSO_VARIANTI = "varianti:";
+
+function useGruppiConVarianti() {
+  const gruppi = useGruppi();
+  const { data: varianti = [] } = useQuery({ queryKey: ["configuratore", "varianti", "gruppi"], queryFn: elencoGruppiVarianti });
+  if (!varianti.length) return gruppi;
+  return [
+    { group: "Gruppi di articoli", items: gruppi },
+    { group: "Varianti dei serramenti", items: varianti.map((g) => ({ value: PREFISSO_VARIANTI + g.codice, label: g.nome })) },
+  ];
+}
+
+const importoVariante = (v: VarianteListino) => {
+  if (v.importo_min === null) return "—";
+  return v.importo_min === v.importo_max ? euro(v.importo_min) : `da ${euro(v.importo_min)} a ${euro(v.importo_max)}`;
+};
+
+/** Varianti di un gruppo (es. Profili alluminio) con prezzo e numero di articoli che le usano (Allegato AC). */
+function ElencoVarianti({ gruppo, testo, amministratore }: { gruppo: string; testo: string; amministratore: boolean }) {
+  const [aperta, setAperta] = useState<VarianteListino | null>(null);
+  const { data: varianti = [], isFetching } = useQuery({
+    queryKey: ["configuratore", "varianti", gruppo, testo],
+    queryFn: () => elencoVarianti(gruppo, testo || undefined),
+    placeholderData: keepPreviousData,
+  });
+  return (
+    <>
+      <Text size="sm" c="dimmed" mb="xs">
+        {isFetching ? "Ricerca…" : `${varianti.length} varianti`}. Sono varianti dei serramenti: si scelgono nel dettaglio
+        dell'articolo e il prezzo si somma a quello della voce.
+      </Text>
+      <Table highlightOnHover striped>
+        <Table.Thead>
+          <Table.Tr>
+            <Table.Th>Codice</Table.Th>
+            <Table.Th>Nome</Table.Th>
+            <Table.Th>Prezzo nostro</Table.Th>
+            <Table.Th>Calcolo</Table.Th>
+            <Table.Th>Usata in</Table.Th>
+          </Table.Tr>
+        </Table.Thead>
+        <Table.Tbody>
+          {varianti.map((v) => (
+            <Table.Tr key={v.codice} style={{ cursor: "pointer" }} onClick={() => setAperta(v)}>
+              <Table.Td>{v.codice}</Table.Td>
+              <Table.Td>{v.nome}</Table.Td>
+              <Table.Td>{importoVariante(v)}</Table.Td>
+              <Table.Td>{v.tipo ? nomeTipo(v.tipo) : "—"}</Table.Td>
+              <Table.Td>{v.articoli === 1 ? "1 articolo" : `${v.articoli} articoli`}</Table.Td>
+            </Table.Tr>
+          ))}
+        </Table.Tbody>
+      </Table>
+      {aperta && <SchedaVariante gruppo={gruppo} codice={aperta.codice} amministratore={amministratore} chiudi={() => setAperta(null)} />}
+    </>
+  );
+}
+
+/** Scheda di una variante: descrizione, articoli che la usano e, per l'Amministratore, il prezzo nuovo per tutti. */
+function SchedaVariante({ gruppo, codice, amministratore, chiudi }: {
+  gruppo: string;
+  codice: string;
+  amministratore: boolean;
+  chiudi: () => void;
+}) {
+  const qc = useQueryClient();
+  const naviga = useNavigate();
+  const { data: variante } = useQuery({
+    queryKey: ["configuratore", "variante", gruppo, codice],
+    queryFn: () => leggiVariante(gruppo, codice),
+  });
+  const [tipo, setTipo] = useState<string | null>(null);
+  const [importo, setImporto] = useState<string | number>("");
+  const [dal, setDal] = useState<string | null>(null);
+  const salva = useMutation({
+    mutationFn: () => nuovoPrezzoVariante(gruppo, codice, { tipo, importo: String(importo || 0), valido_dal: dal }),
+    onSuccess: (v) => {
+      qc.setQueryData(["configuratore", "variante", gruppo, codice], v);
+      qc.invalidateQueries({ queryKey: ["configuratore", "varianti", gruppo] });
+      qc.invalidateQueries({ queryKey: ["configuratore", "articolo"] });
+      qc.invalidateQueries({ queryKey: ["configuratore", "prodotto"] });
+      const dove = v.articoli === 1 ? "1 articolo" : `${v.articoli} articoli`;
+      avvisaOk(`Prezzo salvato in ${dove}: vale ${dal ? `dal ${formattaData(dal)}` : "da oggi"}`);
+      setImporto("");
+      setDal(null);
+    },
+    onError: avvisaErrore,
+  });
+  return (
+    <Modal opened onClose={chiudi} title={variante?.nome ?? "Variante"} size="xl">
+      {variante && (
+        <Stack>
+          <Group gap="xs">
+            <Badge variant="light">{variante.gruppo_nome}</Badge>
+            <Text size="sm" c="dimmed">
+              Codice {variante.codice}
+            </Text>
+          </Group>
+          {variante.descrizione && (
+            <Text size="sm" style={{ whiteSpace: "pre-line" }}>
+              {variante.descrizione}
+            </Text>
+          )}
+          <Text fw={600}>Articoli che la usano</Text>
+          <Table striped highlightOnHover>
+            <Table.Thead>
+              <Table.Tr>
+                <Table.Th>Articolo</Table.Th>
+                <Table.Th>Prezzo nostro</Table.Th>
+                <Table.Th>Calcolo</Table.Th>
+                <Table.Th>Vale dal</Table.Th>
+              </Table.Tr>
+            </Table.Thead>
+            <Table.Tbody>
+              {variante.usi.map((u) => (
+                <Table.Tr key={u.articolo_id} style={{ cursor: "pointer" }} onClick={() => naviga(`/configuratore/articoli/${u.articolo_id}`)}>
+                  <Table.Td>{u.articolo_nome}</Table.Td>
+                  <Table.Td>{u.importo === null ? "Compresa" : euro(u.importo)}</Table.Td>
+                  <Table.Td>{u.tipo ? nomeTipo(u.tipo) : "—"}</Table.Td>
+                  <Table.Td>{u.valido_dal ? formattaData(u.valido_dal) : "Inizio listino"}</Table.Td>
+                </Table.Tr>
+              ))}
+            </Table.Tbody>
+          </Table>
+          {amministratore && (
+            <Paper withBorder p="sm">
+              <Text fw={600} mb="xs">
+                Cambia prezzo in tutti gli articoli
+              </Text>
+              <SimpleGrid cols={3}>
+                <Select label="Tipo di calcolo" placeholder="Come oggi in ogni articolo" data={TIPI_CALCOLO} value={tipo}
+                  onChange={setTipo} clearable />
+                <NumberInput label="Prezzo nostro" suffix=" €" min={0} decimalScale={2} decimalSeparator="," thousandSeparator="."
+                  value={importo} onChange={setImporto} />
+                <DateInput label="Vale dal" description="Vuoto = da oggi" valueFormat="DD/MM/YYYY" clearable minDate={new Date()}
+                  value={dal} onChange={setDal} />
+              </SimpleGrid>
+              <Text size="sm" c="dimmed" mt="xs">
+                I prezzi di oggi restano nello storico; le configurazioni già salvate tengono il loro prezzo.
+              </Text>
+              <Group justify="flex-end" mt="xs">
+                <Button onClick={() => salva.mutate()} loading={salva.isPending} disabled={importo === ""}>
+                  Salva prezzo
+                </Button>
+              </Group>
+            </Paper>
+          )}
+        </Stack>
+      )}
+    </Modal>
+  );
+}
+
 /** Elenco degli articoli per gruppo, con ricerca e filtro attivi / archiviati. */
 export function Articoli() {
   const naviga = useNavigate();
   const amministratore = useAmministratore();
-  const gruppi = useGruppi();
+  const gruppi = useGruppiConVarianti();
   const [testo, setTesto] = useState("");
   const [cerca] = useDebouncedValue(testo, 300);
   const [gruppo, setGruppo] = useState<string | null>(null);
   const [stato, setStato] = useState<string | null>("attivo");
+  const gruppoVarianti = gruppo?.startsWith(PREFISSO_VARIANTI) ? gruppo.slice(PREFISSO_VARIANTI.length) : null;
   const filtri = { testo: cerca.trim() || undefined, categoria_id: gruppo, stato: stato as "attivo" | "archiviato" | null };
   const { data: articoli = [], isFetching } = useQuery({
     queryKey: ["configuratore", "articoli", filtri],
     queryFn: () => elencoArticoli(filtri),
     placeholderData: keepPreviousData,
+    enabled: !gruppoVarianti,
   });
 
   return (
@@ -95,23 +257,28 @@ export function Articoli() {
       <Group mb="md" align="flex-end">
         <TextInput label="Cerca" placeholder="Codice o descrizione" value={testo} onChange={(e) => setTesto(e.currentTarget.value)} w={280} />
         <Select label="Gruppo" placeholder="Tutti" data={gruppi} value={gruppo} onChange={setGruppo} clearable searchable w={260} />
-        <Select
-          label="Stato"
-          data={[
-            { value: "attivo", label: "Attivi" },
-            { value: "archiviato", label: "Archiviati" },
-          ]}
-          value={stato}
-          onChange={setStato}
-          placeholder="Tutti"
-          clearable
-          w={160}
-        />
-        <Text size="sm" c="dimmed">
-          {isFetching ? "Ricerca…" : `${articoli.length} articoli`}
-        </Text>
+        {!gruppoVarianti && (
+          <>
+            <Select
+              label="Stato"
+              data={[
+                { value: "attivo", label: "Attivi" },
+                { value: "archiviato", label: "Archiviati" },
+              ]}
+              value={stato}
+              onChange={setStato}
+              placeholder="Tutti"
+              clearable
+              w={160}
+            />
+            <Text size="sm" c="dimmed">
+              {isFetching ? "Ricerca…" : `${articoli.length} articoli`}
+            </Text>
+          </>
+        )}
       </Group>
-      <Table highlightOnHover striped>
+      {gruppoVarianti && <ElencoVarianti gruppo={gruppoVarianti} testo={cerca.trim()} amministratore={amministratore} />}
+      {!gruppoVarianti && <Table highlightOnHover striped>
         <Table.Thead>
           <Table.Tr>
             <Table.Th>Codice</Table.Th>
@@ -138,7 +305,7 @@ export function Articoli() {
             </Table.Tr>
           ))}
         </Table.Tbody>
-      </Table>
+      </Table>}
     </>
   );
 }

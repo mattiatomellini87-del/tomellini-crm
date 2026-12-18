@@ -205,6 +205,22 @@ PROFILI_MATERIALE = (
     ("TOM_PROFILI_NEW", "alluminio"),
     ("TOM_PROFI_LEGNO_NEW", "legno"),
 )
+# Profilo obbligatorio sui serramenti (Allegato AC, AC.3, Mattia 18/12/2026): gruppo di articoli → gruppo del
+# profilo del suo materiale. Sull'acciaio i profili legno (rivestimento) restano facoltativi.
+PROFILO_OBBLIGATORIO = {
+    "TOM_SERRAMENTI": "TOM_PROFILI_NEW",
+    "TOM_SERRAMENTI_PVC": "TOM_PROFILI_PVC_NEW",
+    "TOM_SERRAMENT_LEGNO": "TOM_PROFI_LEGNO_NEW",
+    "TOM_SERRAMENT_ACCIA": "TOM_PROFILI_ACCIAIO",
+    "TOM_SERR_REI": "TOM_PROFILO_REI",
+}
+
+
+def opzione_obbligatoria(codice_categoria: str | None, codice_opzione: str, obbligatoria: bool) -> bool:
+    """Obbligatoria dal catalogo, oppure profilo del materiale di un serramento (Allegato AC, AC.3)."""
+    return obbligatoria or PROFILO_OBBLIGATORIO.get(codice_categoria or "") == codice_opzione
+
+
 # Limiti in kg per tipo di anta. Fonti: C77K (Allegato A, kit peso compreso), Secco EBE (Serramenti News 2015
 # e scheda EBE 65); PVC, legno e scorrevoli in alluminio sono STIME (portata della ferramenta standard).
 LIMITI_PESO_ANTA = {
