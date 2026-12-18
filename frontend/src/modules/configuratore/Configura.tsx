@@ -840,9 +840,11 @@ export function Configura() {
   const porta = prodotto?.porta ?? null;
   // Inferriata da sola (Allegato U): si scelgono solo ante e cerniere; porte e inferriate hanno un disegno proprio.
   const inferriata = prodotto?.inferriata ?? null;
+  // Tapparella da sola (Allegato Z): si sceglie solo il lato del comando, visto dall'interno.
+  const tapparella = prodotto?.tapparella ?? null;
   // Parapetti, recinzione e cancelli (Allegato X): si sceglie solo "sale verso" (inclinati) o l'apertura (carraio).
   const parapetto = prodotto?.parapetto ?? null;
-  const formaPropria = !!porta || !!inferriata || !!parapetto;
+  const formaPropria = !!porta || !!inferriata || !!parapetto || !!tapparella;
   const carraio = parapetto?.tipo === "cancello_carraio";
   const cancello = carraio || parapetto?.tipo === "cancello_pedonale";
 
@@ -879,6 +881,8 @@ export function Configura() {
                 { larghezza_mm: null, apertura: "battente" as AperturaAnta, lato: "destra" as Lato },
               ]
             : [{ larghezza_mm: null, apertura: "fissa" as AperturaAnta, lato: null }]
+          : prodotto.tapparella
+            ? [{ larghezza_mm: null, apertura: "fissa" as AperturaAnta, lato: "destra" as Lato }]
         : prodotto.codice_esterno
           ? anteDaNome(prodotto.nome)
           : anteDaTipologia(s.TIPOLOGIA?.[0], s.APERTURA?.[0]);
@@ -1171,6 +1175,27 @@ export function Configura() {
           : []),
       ];
     };
+    /** Tapparella nel serramento (Allegato Z): con un telo scelto, il lato del comando in una riga rientrata. */
+    const righeTapparella = (o: Opzione) => {
+      if (!conDisegno || formaPropria) return [];
+      const teli = o.valori.filter((v) => (scelte[o.codice] ?? []).includes(v.codice) && /^\s*tapparella/i.test(v.nome));
+      if (!teli.length) return [];
+      const v = variantiDisegno[o.codice] ?? {};
+      return [
+        <RigaVariante key="tapparella-lato" nome="Lato comando" aiuto="Cinghia o motore, visto dall'interno" rientrata>
+          <SegmentedControl
+            size="xs"
+            disabled={disabilitato}
+            value={v.lato ?? "destra"}
+            onChange={(x) => setVariantiDisegno({ ...variantiDisegno, [o.codice]: { lato: x as Lato } })}
+            data={[
+              { value: "sinistra", label: "Sinistra" },
+              { value: "destra", label: "Destra" },
+            ]}
+          />
+        </RigaVariante>,
+      ];
+    };
     /** Persiana nel serramento con ante diverse per lato (Allegato W): da che parte stanno quelle in più. */
     const righePersiana = (o: Opzione) => {
       const scelto = o.valori.find((v) => v.codice === scelte[o.codice]?.[0]);
@@ -1205,6 +1230,7 @@ export function Configura() {
         ...(o.codice === "TOM_TAPPARELLE" && conTapp(scelte) && colore
           ? [riga(colore, true), ...(ral && scelte.COLORE_TAPPARELLA?.[0] === "ALTRO" ? [riga(ral, true)] : [])]
           : []),
+        ...(o.codice === "TOM_TAPPARELLE" ? righeTapparella(o) : []),
       ]),
       ...CASELLE.flatMap((codice) => {
         const o = opzioni.get(codice);
@@ -1630,6 +1656,20 @@ export function Configura() {
                             disabled={disabilitato}
                             value={ante[0].lato ?? "sinistra"}
                             onChange={(v) => aggiornaAnta(0, { lato: v as Lato })}
+                            data={[
+                              { value: "sinistra", label: "Sinistra" },
+                              { value: "destra", label: "Destra" },
+                            ]}
+                          />
+                        </RigaVariante>
+                      )}
+                      {tapparella && (
+                        <RigaVariante key="tapparella-lato" nome="Lato comando" aiuto="Cinghia o motore, visto dall'interno">
+                          <SegmentedControl
+                            size="xs"
+                            disabled={disabilitato}
+                            value={ante[0]?.lato ?? "destra"}
+                            onChange={(v) => setAnte([{ larghezza_mm: null, apertura: "fissa", lato: v as Lato }])}
                             data={[
                               { value: "sinistra", label: "Sinistra" },
                               { value: "destra", label: "Destra" },
