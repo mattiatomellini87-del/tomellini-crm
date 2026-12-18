@@ -212,6 +212,26 @@ def _testo_pdf(r: Riga) -> str | None:
     return breve.replace(" · ", "\n") if breve else r.pre_rig_descrizione
 
 
+def testo_uw(snapshot: dict | None) -> str | None:
+    """Riga della trasmittanza per il PDF (§4.4, 18/12/2026), dalla copia della configurazione; None se manca."""
+    valore = (snapshot or {}).get("uw")
+    if valore in (None, ""):
+        return None
+    try:
+        uw = Decimal(str(valore)).quantize(Decimal("0.01"))
+    except ArithmeticError:
+        return None
+    return f"Trasmittanza termica Uw {str(uw).replace('.', ',')} W/m²K (UNI EN ISO 10077-1)"
+
+
+def _testo_pdf_con_uw(r: Riga, mostra_uw: bool) -> str | None:
+    testo = _testo_pdf(r)
+    if not mostra_uw or r.pre_rig_tipo != TipoRiga.PRODOTTO_CONFIGURATO:
+        return testo
+    uw = testo_uw(r.pre_rig_configurazione_snapshot)
+    return f"{testo}\n{uw}" if uw and testo else (uw or testo)
+
+
 def _info_righe(righe: list[Riga]) -> list[RigaInfo]:
     ordini = {r.pre_rig_id: r.pre_rig_ordine for r in righe}
     return [_info_riga(r, ordini) for r in righe]
@@ -306,6 +326,7 @@ def _info_versione(sessione: Session, v: Versione, completa: bool = True) -> Ver
         bloccata_il=v.pre_ver_bloccata_il,
         promemoria_inviato_il=v.pre_ver_promemoria_inviato_il,
         mostra_iva=v.pre_ver_mostra_iva,
+        mostra_uw=v.pre_ver_mostra_uw,
         schema_iva_agevolata=v.pre_ver_schema_iva_agevolata,
         quota_manodopera=v.pre_ver_quota_manodopera,
         righe=_info_righe(repository.righe_di(sessione, v.pre_ver_id)) if completa else [],
@@ -636,6 +657,7 @@ def nuova_versione(sessione: Session, preventivo_id: uuid.UUID, utente_id: uuid.
     nuova.pre_ver_pagamento = vecchia.pre_ver_pagamento
     nuova.pre_ver_sconto_percentuale = vecchia.pre_ver_sconto_percentuale
     nuova.pre_ver_mostra_iva = vecchia.pre_ver_mostra_iva
+    nuova.pre_ver_mostra_uw = vecchia.pre_ver_mostra_uw
     nuova.pre_ver_schema_iva_agevolata = vecchia.pre_ver_schema_iva_agevolata
     nuova.pre_ver_quota_manodopera = vecchia.pre_ver_quota_manodopera
     vecchie = repository.righe_di(sessione, vecchia.pre_ver_id)
@@ -997,7 +1019,7 @@ def modifica_versione(
     _controlla_modificabile(p)
     _controlla_bozza(v)
     cambi = dati.model_dump(exclude_unset=True)
-    for campo in ("mostra_iva", "schema_iva_agevolata", "quota_manodopera"):
+    for campo in ("mostra_iva", "mostra_uw", "schema_iva_agevolata", "quota_manodopera"):
         if campo in cambi and cambi[campo] is None:
             del cambi[campo]
     if "sconto_percentuale" in cambi:
@@ -1015,6 +1037,7 @@ def modifica_versione(
         "sconto_percentuale": "pre_ver_sconto_percentuale",
         "valida_fino": "pre_ver_valida_fino",
         "mostra_iva": "pre_ver_mostra_iva",
+        "mostra_uw": "pre_ver_mostra_uw",
         "schema_iva_agevolata": "pre_ver_schema_iva_agevolata",
         "quota_manodopera": "pre_ver_quota_manodopera",
     }
@@ -1130,7 +1153,7 @@ def _genera_pdf(sessione: Session, p: Preventivo, v: Versione, snapshot: dict) -
             pdf.RigaPdf(
                 tipo=r.pre_rig_tipo,
                 codice=r.pre_rig_codice,
-                descrizione=_testo_pdf(r),
+                descrizione=_testo_pdf_con_uw(r, v.pre_ver_mostra_uw),
                 unita_misura=r.pre_rig_unita_misura,
                 quantita=r.pre_rig_quantita,
                 prezzo_unitario=importi[r.pre_rig_id][0],

@@ -147,7 +147,7 @@ function Condizioni({ versione, modificabile }: { versione: Versione; modificabi
   });
 
   const mostraIva = useMutation({
-    mutationFn: (d: { mostra_iva?: boolean; schema_iva_agevolata?: boolean; quota_manodopera?: number }) =>
+    mutationFn: (d: { mostra_iva?: boolean; mostra_uw?: boolean; schema_iva_agevolata?: boolean; quota_manodopera?: number }) =>
       modificaVersione(versione.id, d),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["preventivi"] }),
     onError: avvisaErrore,
@@ -239,6 +239,13 @@ function Condizioni({ versione, modificabile }: { versione: Versione; modificabi
           checked={versione.mostra_iva}
           disabled={!modificabile || mostraIva.isPending}
           onChange={(e) => mostraIva.mutate({ mostra_iva: e.currentTarget.checked })}
+        />
+        <Checkbox
+          label="Mostra trasmittanza Uw nel PDF"
+          description="Sotto ogni posizione che ha la Uw calcolata dal Configuratore."
+          checked={versione.mostra_uw}
+          disabled={!modificabile || mostraIva.isPending}
+          onChange={(e) => mostraIva.mutate({ mostra_uw: e.currentTarget.checked })}
         />
         <Group align="flex-end">
           <Checkbox

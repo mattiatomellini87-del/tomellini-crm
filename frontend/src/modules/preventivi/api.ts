@@ -111,6 +111,7 @@ export interface Versione {
   pagamento: string | null;
   sconto_percentuale: string | null;
   mostra_iva: boolean;
+  mostra_uw: boolean; // trasmittanza Uw nel PDF (spec 04 §4.4, 18/12/2026)
   schema_iva_agevolata: boolean;
   quota_manodopera: string;
   totale_imponibile: string;
@@ -206,7 +207,7 @@ export const nuovaVariante = (id: string) => chiamaApi<PreventivoDettaglio>(`${B
 export const leggiVersione = (id: string) => chiamaApi<Versione>(`${B}/versioni/${id}`);
 export const modificaVersione = (
   id: string,
-  d: { testo_introduttivo?: string | null; condizioni?: string | null; pagamento?: string | null; sconto_percentuale?: Importo | null; valida_fino?: string | null; mostra_iva?: boolean; schema_iva_agevolata?: boolean; quota_manodopera?: Importo },
+  d: { testo_introduttivo?: string | null; condizioni?: string | null; pagamento?: string | null; sconto_percentuale?: Importo | null; valida_fino?: string | null; mostra_iva?: boolean; mostra_uw?: boolean; schema_iva_agevolata?: boolean; quota_manodopera?: Importo },
 ) => chiamaApi<Versione>(`${B}/versioni/${id}`, { metodo: "PATCH", corpo: d });
 export const salvaRighe = (id: string, righe: DatiRiga[]) => {
   const posizioni = new Map<string, number>();
