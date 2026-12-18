@@ -1583,6 +1583,16 @@ export function Configura() {
                     Clicca un'anta per cambiarne l'apertura.
                   </Text>
                 )}
+                {/* Trasmittanza termica Uw (Allegato AA). */}
+                {calcolo.uw ? (
+                  <Text size="sm" ta="center" mt={4}>
+                    Trasmittanza Uw <b>{Number(calcolo.uw).toLocaleString("it-IT", { minimumFractionDigits: 2 })} W/m²K</b>
+                  </Text>
+                ) : calcolo.uw_nota ? (
+                  <Text size="xs" c="dimmed" ta="center" mt={4}>
+                    {calcolo.uw_nota}
+                  </Text>
+                ) : null}
               </>
             ) : (
               <Text c="dimmed" size="sm">

@@ -335,6 +335,9 @@ class AnteprimaConfigurazione(BaseModel):
     # Disegno SVG della finestra vista dall'interno e dall'esterno.
     disegno_interno: str
     disegno_esterno: str
+    # Allegato AA: trasmittanza termica Uw (W/m²K) dei serramenti, o il motivo per cui non si calcola.
+    uw: Decimal | None = None
+    uw_nota: str | None = None
 
 
 class OpzioneScelta(BaseModel):
@@ -395,6 +398,8 @@ class ConfigurazionePrezzata(BaseModel):
     # Allegato R: valori proposti per la riga del preventivo, dall'articolo.
     nascondi_pdf: bool = False
     importo_compreso: bool = False
+    # Allegato AA: trasmittanza termica Uw in W/m²K (UNI EN ISO 10077-1); vuota se non calcolabile.
+    uw: Decimal | None = None
 
 
 class DistintaConfigurazione(BaseModel):

@@ -210,6 +210,8 @@ export interface Anteprima {
   descrizione: string;
   disegno_interno: string;
   disegno_esterno: string;
+  uw?: string | null;
+  uw_nota?: string | null;
 }
 
 export interface OpzioneScelta {
@@ -254,6 +256,7 @@ export interface Configurazione {
   in_uso_dal: string | null;
   creato_il: string;
   modificato_il: string;
+  uw?: string | null;
 }
 
 export interface FiltriConfigurazioni extends Parametri {
