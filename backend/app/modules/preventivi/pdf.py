@@ -418,7 +418,7 @@ def _note(dati: DatiPdf, stili: dict) -> list:
         "fiscali, nonché eventuale documentazione attestante il diritto all'applicazione aliquota IVA agevolata.",
         "Le immagini hanno solo scopo illustrativo.",
         f"Il preventivo è valido fino al {_data(dati.valida_fino)}." if dati.valida_fino
-        else "Il preventivo ha durata 30 giorni lavorativi dalla data di intestazione.",
+        else "Il preventivo ha durata 30 giorni dalla data di intestazione.",
         "Ci riserviamo la facoltà di eventuale modifica al preventivo dopo sopralluogo.",
         "In attesa di vostro cortese riscontro, inviamo distinti saluti.",
     ]

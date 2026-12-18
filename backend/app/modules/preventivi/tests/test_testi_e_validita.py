@@ -23,6 +23,11 @@ def test_giorni_lavorativi():
     assert calcoli.aggiungi_giorni_lavorativi(date(2026, 12, 11), 1) == date(2026, 12, 14)
 
 
+def test_validita_30_giorni_dalla_data_del_preventivo():
+    # Decisione 18/12/2026: giorni di calendario, festività e fine settimana compresi.
+    assert calcoli.scadenza_validita(date(2026, 12, 18), 30) == date(2027, 1, 17)
+
+
 def test_testi_predefiniti_nella_nuova_versione(sessione, cliente):
     p = service.crea_preventivo(sessione, NuovoPreventivo(soggetto_id=cliente["id"]))
     v = p.versione_corrente
@@ -35,10 +40,11 @@ def test_testi_predefiniti_nella_nuova_versione(sessione, cliente):
     assert "50% anticipo, saldo a fine lavori" in nomi
 
 
-def test_validita_all_invio_in_giorni_lavorativi(sessione, preventivo, monkeypatch):
+def test_validita_all_invio_30_giorni_dalla_data_del_preventivo(sessione, preventivo, monkeypatch):
     monkeypatch.setattr(service, "_oggi", lambda: date(2026, 12, 7))
     v = service.invia(sessione, preventivo.versione_corrente_id, RichiestaInvio(destinatari=[Destinatario(canale=CanaleInvio.A_MANO)]))
-    assert v.valida_fino == date(2027, 1, 22)
+    assert v.data_emissione == date(2026, 12, 7)
+    assert v.valida_fino == date(2027, 1, 6)
 
 
 def test_pdf_con_condizioni_in_allegato(sessione, preventivo):

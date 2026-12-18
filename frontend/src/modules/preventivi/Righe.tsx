@@ -43,7 +43,7 @@ import {
   type Versione,
 } from "./api";
 import { MiniaturaAllegato } from "./DaAllegati";
-import { REGIMI_IVA, TIPI_RIGA, numero, opzioni } from "./etichette";
+import { REGIMI_IVA, numero, opzioni } from "./etichette";
 
 const nuovaRiga = (tipo: DatiRiga["tipo"]): DatiRiga => ({
   tipo,
@@ -343,6 +343,8 @@ export const datiDi = (r: DatiRiga & { descrizione_essenziale?: string | null; c
 });
 
 const num = (v: string | number) => (v === "" ? null : Number(v));
+// Campi nelle celle della tabella compatta: poco margine interno (18/12/2026).
+const CELLA = { paddingInline: 4 };
 
 /** Righe della versione (spec 04 §4.2, 4.2-bis, 4.2-ter). Modificabili solo in bozza; i totali li calcola il backend. */
 export function Righe({ versione, modificabile }: { versione: Versione; modificabile: boolean }) {
@@ -515,6 +517,243 @@ export function Righe({ versione, modificabile }: { versione: Versione; modifica
     return [r.codice, c && `v${c.versione}`, misure(c)].filter(Boolean).join(" · ");
   };
 
+  // Blocchi da mostrare (18/12/2026): prodotto con le voci che lo seguono, voci libere consecutive, titoli, testi.
+  type Blocco = { tipo: "prodotto" | "voci" | "sezione" | "testo"; righe: number[] };
+  const blocchi: Blocco[] = [];
+  righe.forEach((r, i) => {
+    const ultimo = blocchi[blocchi.length - 1];
+    const capo = ultimo ? righe[ultimo.righe[0]] : undefined;
+    if (r.tipo === "sezione" || r.tipo === "testo") blocchi.push({ tipo: r.tipo, righe: [i] });
+    else if (r.tipo === "prodotto_configurato") blocchi.push({ tipo: "prodotto", righe: [i] });
+    else if (r.tipo === "voce_prodotto" && ultimo?.tipo === "prodotto" && capo?.configurazione_id === r.configurazione_id) ultimo.righe.push(i);
+    else if (ultimo?.tipo === "voci") ultimo.righe.push(i);
+    else blocchi.push({ tipo: "voci", righe: [i] });
+  });
+  const azioniRiga = (i: number) => (
+    <Group gap={0} wrap="nowrap" justify="flex-end">
+      <ActionIcon size="sm" variant="subtle" color="gray" aria-label="Su" title="Su" disabled={i === 0} onClick={() => sposta(i, -1)}>
+        ▲
+      </ActionIcon>
+      <ActionIcon size="sm" variant="subtle" color="gray" aria-label="Giù" title="Giù" disabled={i === righe.length - 1} onClick={() => sposta(i, 1)}>
+        ▼
+      </ActionIcon>
+      <ActionIcon
+        size="sm"
+        variant="subtle"
+        aria-label="Duplica"
+        title="Duplica"
+        loading={duplicaProdotto.isPending && duplicaProdotto.variables === i}
+        onClick={() => duplica(i)}
+      >
+        ⧉
+      </ActionIcon>
+      <ActionIcon size="sm" variant="subtle" color="red" aria-label="Elimina" title="Elimina" disabled={salva.isPending} onClick={() => setDaEliminare(i)}>
+        ✕
+      </ActionIcon>
+    </Group>
+  );
+  const importoRiga = (r: DatiRiga) => {
+    const q = numero(r.quantita);
+    const p = numero(r.prezzo_unitario);
+    if (q === null || p === null) return "";
+    return formattaEuro(Math.round(q * p * (1 - (numero(r.sconto_percentuale) ?? 0) / 100) * 100) / 100);
+  };
+  const rigaTabella = (i: number) => {
+    const r = righe[i];
+    const prodotto = r.tipo === "prodotto_configurato";
+    return (
+      <Table.Tr key={i} bg={prodotto ? "blue.0" : undefined}>
+        <Table.Td>
+          <TextInput size="xs" styles={{ input: CELLA }} aria-label="Codice" value={r.codice ?? ""} onChange={(e) => cambia(i, { codice: e.currentTarget.value || null })} />
+        </Table.Td>
+        <Table.Td>
+          {prodotto ? (
+            <Text size="xs" fw={600} truncate title={r.descrizione ?? ""}>
+              {(r.descrizione ?? "").split("\n")[0] || "Prodotto"}
+              {numero(r.prezzo_listino) !== null && (
+                <Text span size="xs" c="dimmed" fw={400}>
+                  {" "}
+                  · listino {formattaEuro(numero(r.prezzo_listino)!)}
+                </Text>
+              )}
+            </Text>
+          ) : (
+            <Textarea
+              size="xs"
+              styles={{ input: CELLA }}
+              aria-label="Descrizione"
+              autosize
+              minRows={1}
+              maxRows={4}
+              value={r.descrizione ?? ""}
+              onChange={(e) => cambia(i, { descrizione: e.currentTarget.value })}
+            />
+          )}
+        </Table.Td>
+        <Table.Td>
+          <NumberInput
+            size="xs"
+            aria-label="Quantità"
+            hideControls
+            min={0}
+            decimalSeparator=","
+            styles={{ input: { ...CELLA, textAlign: "right" } }}
+            value={r.quantita ?? ""}
+            onChange={(v) => cambia(i, { quantita: num(v) })}
+          />
+        </Table.Td>
+        <Table.Td>
+          <TextInput size="xs" styles={{ input: CELLA }} aria-label="U.m." value={r.unita_misura ?? ""} onChange={(e) => cambia(i, { unita_misura: e.currentTarget.value || null })} />
+        </Table.Td>
+        <Table.Td>
+          <NumberInput
+            size="xs"
+            aria-label="Prezzo unitario"
+            hideControls
+            min={0}
+            decimalScale={2}
+            fixedDecimalScale
+            decimalSeparator=","
+            thousandSeparator="."
+            suffix=" €"
+            styles={{ input: { ...CELLA, textAlign: "right" } }}
+            title={numero(r.prezzo_listino) !== null ? `Listino ${formattaEuro(numero(r.prezzo_listino)!)}` : undefined}
+            value={r.prezzo_unitario ?? ""}
+            onChange={(v) => cambia(i, { prezzo_unitario: num(v) })}
+          />
+        </Table.Td>
+        <Table.Td>
+          <NumberInput
+            size="xs"
+            aria-label="Sconto %"
+            hideControls
+            min={0}
+            max={100}
+            decimalSeparator=","
+            styles={{ input: { ...CELLA, textAlign: "right" } }}
+            value={r.sconto_percentuale ?? ""}
+            onChange={(v) => cambia(i, { sconto_percentuale: num(v) })}
+          />
+        </Table.Td>
+        <Table.Td>
+          <Select
+            size="xs"
+            aria-label="IVA"
+            styles={{ input: CELLA }}
+            rightSectionWidth={14}
+            withCheckIcon={false}
+            allowDeselect={false}
+            data={opzioni(REGIMI_IVA).map((o) => ({ ...o, label: o.label.split(" ")[0] }))}
+            value={r.regime_iva}
+            onChange={(v) =>
+              cambia(i, {
+                regime_iva: v as RegimeIva,
+                bene_significativo: v === "mista_10_22",
+                valore_bene_significativo: v === "mista_10_22" ? r.valore_bene_significativo : null,
+              })
+            }
+          />
+          {r.regime_iva === "mista_10_22" && (
+            <NumberInput
+              size="xs"
+              mt={2}
+              styles={{ input: CELLA }}
+              aria-label="Valore del bene significativo"
+              placeholder="Valore bene"
+              title="Valore del bene significativo"
+              hideControls
+              min={0}
+              decimalScale={2}
+              decimalSeparator=","
+              thousandSeparator="."
+              suffix=" €"
+              value={r.valore_bene_significativo ?? ""}
+              onChange={(v) => cambia(i, { valore_bene_significativo: num(v), bene_significativo: true })}
+            />
+          )}
+        </Table.Td>
+        <Table.Td ta="right" fw={prodotto ? 600 : undefined}>
+          {importoRiga(r)}
+        </Table.Td>
+        <Table.Td ta="center">
+          <Checkbox
+            size="xs"
+            aria-label="Nascondi nel PDF"
+            title="Nascondi nel PDF"
+            style={{ display: "inline-block" }}
+            checked={!!r.nascondi_pdf}
+            onChange={(e) => cambia(i, { nascondi_pdf: e.currentTarget.checked })}
+          />
+        </Table.Td>
+        <Table.Td>
+          <Select
+            size="xs"
+            aria-label="Importo compreso in"
+            styles={{ input: CELLA }}
+            rightSectionWidth={18}
+            placeholder="—"
+            clearable
+            data={righe
+              .map((x, j) => ({ x, j }))
+              .filter(({ x, j }) => j !== i && x.chiave && !x.compresa_chiave && x.tipo !== "sezione" && x.tipo !== "testo")
+              .map(({ x, j }) => ({ value: x.chiave!, label: `${j + 1}. ${(x.descrizione ?? "").split("\n")[0].slice(0, 40)}` }))}
+            value={r.compresa_chiave ?? null}
+            onChange={(v) => cambia(i, { compresa_chiave: v })}
+          />
+        </Table.Td>
+        {costi && (
+          <>
+            <Table.Td>
+              <NumberInput
+                size="xs"
+                aria-label="Costo materiale"
+                hideControls
+                min={0}
+                decimalScale={2}
+                decimalSeparator=","
+                thousandSeparator="."
+                suffix=" €"
+                styles={{ input: { ...CELLA, textAlign: "right", fontStyle: r.costi_stimati ? "italic" : undefined } }}
+                title={r.costi_stimati ? "Stima automatica: correggila con i dati veri" : undefined}
+                value={r.costo_materiale ?? ""}
+                onChange={(v) => cambia(i, { costo_materiale: num(v), costi_stimati: false })}
+              />
+            </Table.Td>
+            <Table.Td>
+              <NumberInput
+                size="xs"
+                aria-label="Ore officina"
+                hideControls
+                min={0}
+                decimalScale={2}
+                decimalSeparator=","
+                styles={{ input: { ...CELLA, textAlign: "right", fontStyle: r.costi_stimati ? "italic" : undefined } }}
+                title={r.costi_stimati ? "Stima automatica: correggila con i dati veri" : undefined}
+                value={r.ore_officina ?? ""}
+                onChange={(v) => cambia(i, { ore_officina: num(v), costi_stimati: false })}
+              />
+            </Table.Td>
+            <Table.Td>
+              <NumberInput
+                size="xs"
+                aria-label="Ore cantiere"
+                hideControls
+                min={0}
+                decimalScale={2}
+                decimalSeparator=","
+                styles={{ input: { ...CELLA, textAlign: "right", fontStyle: r.costi_stimati ? "italic" : undefined } }}
+                title={r.costi_stimati ? "Stima automatica: correggila con i dati veri" : undefined}
+                value={r.ore_montaggio ?? ""}
+                onChange={(v) => cambia(i, { ore_montaggio: num(v), costi_stimati: false })}
+              />
+            </Table.Td>
+          </>
+        )}
+        <Table.Td>{azioniRiga(i)}</Table.Td>
+      </Table.Tr>
+    );
+  };
+
   if (!modificabile) {
     return (
       <Paper withBorder p="md">
@@ -614,232 +853,145 @@ export function Righe({ versione, modificabile }: { versione: Versione; modifica
         </Group>
       </Group>
 
-      <Stack gap="xs">
+      {/* Righe compatte come nel gestionale di Mattia (18/12/2026): per ogni prodotto disegno piccolo a sinistra e
+          tabella fitta delle voci, testo completo sotto; voci libere in tabella, titoli e testi su una riga. */}
+      <Stack gap={6}>
         {!righe.length && (
           <Text size="sm" c="dimmed">
             Nessuna riga. Aggiungi un prodotto dal Configuratore, una voce, un titolo o un testo.
           </Text>
         )}
-        {righe.map((r, i) => (
-          <Paper key={i} withBorder p="xs" ml={r.tipo === "voce_prodotto" ? "xl" : undefined} bg={r.tipo === "sezione" ? "gray.0" : undefined}>
-            <Group align="flex-start" gap="xs" wrap="nowrap">
-              <Stack gap={0}>
-                <ActionIcon size="sm" variant="subtle" color="gray" aria-label="Su" disabled={i === 0} onClick={() => sposta(i, -1)}>
-                  ▲
-                </ActionIcon>
-                <ActionIcon size="sm" variant="subtle" color="gray" aria-label="Giù" disabled={i === righe.length - 1} onClick={() => sposta(i, 1)}>
-                  ▼
-                </ActionIcon>
-              </Stack>
-              {r.tipo === "prodotto_configurato" && r.configurazione_id && (
-                <AnteprimaFinestra configurazioneId={r.configurazione_id} titolo={r.codice ?? "Finestra"} disegnoAllegato={r.disegno_documento_id} />
-              )}
-              <Stack gap={4} style={{ flex: 1 }}>
-                {r.tipo === "prodotto_configurato" ? (
-                  <Group gap="xs">
-                    <Text size="xs" c="dimmed">
-                      Prodotto configurato · {datiProdotto(r)}
-                      {numero(r.prezzo_listino) !== null && ` · listino ${formattaEuro(numero(r.prezzo_listino)!)}`}
-                    </Text>
-                    {r.configurazione_id && configurazioni[r.configurazione_id]?.esito_tecnico === "fuori_standard" && (
-                      <Badge size="xs" color="orange" title="Prima dell'invio serve la validazione dell'Amministratore">
-                        fuori standard
-                      </Badge>
-                    )}
-                  </Group>
-                ) : r.tipo === "voce_prodotto" ? (
-                  <Text size="xs" c="dimmed">
-                    Voce di {r.codice}
-                    {numero(r.prezzo_listino) !== null && ` · listino ${formattaEuro(numero(r.prezzo_listino)!)}`}
-                  </Text>
+        {blocchi.map((b) => {
+          const i0 = b.righe[0];
+          const r0 = righe[i0];
+          if (b.tipo === "sezione" || b.tipo === "testo")
+            return (
+              <Group key={i0} gap={4} wrap="nowrap" align="flex-start" bg={b.tipo === "sezione" ? "gray.1" : undefined} p={2}>
+                <Text size="xs" c="dimmed" w={40} pt={4}>
+                  {b.tipo === "sezione" ? "Titolo" : "Testo"}
+                </Text>
+                {b.tipo === "sezione" ? (
+                  <TextInput
+                    size="xs"
+                    aria-label="Titolo"
+                    style={{ flex: 1 }}
+                    styles={{ input: { fontWeight: 700 } }}
+                    value={r0.descrizione ?? ""}
+                    onChange={(e) => cambia(i0, { descrizione: e.currentTarget.value })}
+                  />
                 ) : (
-                  <Text size="xs" c="dimmed">
-                    {TIPI_RIGA[r.tipo as keyof typeof TIPI_RIGA] ?? r.tipo}
+                  <Textarea
+                    size="xs"
+                    aria-label="Testo"
+                    autosize
+                    minRows={1}
+                    style={{ flex: 1 }}
+                    value={r0.descrizione ?? ""}
+                    onChange={(e) => cambia(i0, { descrizione: e.currentTarget.value })}
+                  />
+                )}
+                {azioniRiga(i0)}
+              </Group>
+            );
+          const tabella = (
+            <Table.ScrollContainer minWidth={costi ? 1150 : 950} type="native">
+              <Table withTableBorder withColumnBorders verticalSpacing={2} horizontalSpacing={4} fz="xs" style={{ tableLayout: "fixed" }}>
+                <Table.Thead bg="gray.0">
+                  <Table.Tr>
+                    <Table.Th w={96}>Codice</Table.Th>
+                    <Table.Th>Descrizione</Table.Th>
+                    <Table.Th w={52} ta="right">
+                      Qtà
+                    </Table.Th>
+                    <Table.Th w={40}>U.m.</Table.Th>
+                    <Table.Th w={92} ta="right">
+                      Prezzo
+                    </Table.Th>
+                    <Table.Th w={48} ta="right">
+                      Sc. %
+                    </Table.Th>
+                    <Table.Th w={68}>IVA</Table.Th>
+                    <Table.Th w={84} ta="right">
+                      Importo
+                    </Table.Th>
+                    <Table.Th w={36} ta="center" title="Nascondi nel PDF">
+                      No PDF
+                    </Table.Th>
+                    <Table.Th w={110}>Compreso in</Table.Th>
+                    {costi && (
+                      <>
+                        <Table.Th w={80} ta="right" title="Costo materiale per unità">
+                          Materiale
+                        </Table.Th>
+                        <Table.Th w={48} ta="right" title="Ore officina per unità">
+                          Ore off.
+                        </Table.Th>
+                        <Table.Th w={48} ta="right" title="Ore cantiere per unità">
+                          Ore cant.
+                        </Table.Th>
+                      </>
+                    )}
+                    <Table.Th w={92} />
+                  </Table.Tr>
+                </Table.Thead>
+                <Table.Tbody>{b.righe.map((i) => rigaTabella(i))}</Table.Tbody>
+              </Table>
+            </Table.ScrollContainer>
+          );
+          if (b.tipo === "voci") return <div key={i0}>{tabella}</div>;
+          // Prodotto del Configuratore con le sue voci.
+          const completo = r0.configurazione_id ? configurazioni[r0.configurazione_id]?.descrizione : undefined;
+          const testo = (
+            <Textarea
+              size="xs"
+              aria-label="Descrizione del prodotto"
+              autosize
+              minRows={2}
+              styles={{ input: { background: "var(--mantine-color-gray-0)" } }}
+              value={r0.descrizione ?? ""}
+              onChange={(e) => cambia(i0, { descrizione: e.currentTarget.value })}
+            />
+          );
+          return (
+            <Paper key={i0} withBorder p={6}>
+              <Group align="flex-start" gap="xs" wrap="nowrap">
+                <Stack gap={2} w={96} align="center" style={{ flexShrink: 0 }}>
+                  {r0.configurazione_id && (
+                    <AnteprimaFinestra configurazioneId={r0.configurazione_id} titolo={r0.codice ?? "Finestra"} disegnoAllegato={r0.disegno_documento_id} />
+                  )}
+                  <Text size="xs" c="dimmed" ta="center">
+                    {datiProdotto(r0)}
                   </Text>
-                )}
-                {r.tipo === "sezione" ? (
-                  <TextInput aria-label="Titolo" value={r.descrizione ?? ""} onChange={(e) => cambia(i, { descrizione: e.currentTarget.value })} />
-                ) : (
-                  (() => {
-                    const testo = (
-                      <Textarea
-                        aria-label="Descrizione"
-                        autosize
-                        minRows={1}
-                        value={r.descrizione ?? ""}
-                        onChange={(e) => cambia(i, { descrizione: e.currentTarget.value })}
-                      />
-                    );
-                    const completo = r.configurazione_id ? configurazioni[r.configurazione_id]?.descrizione : undefined;
-                    return r.tipo === "prodotto_configurato" && completo ? (
-                      <TestoCompleto testo={completo} usa={() => cambia(i, { descrizione: completo })}>
-                        {testo}
-                      </TestoCompleto>
-                    ) : (
-                      testo
-                    );
-                  })()
-                )}
-                {(r.tipo === "libera" || r.tipo === "prodotto_configurato" || r.tipo === "voce_prodotto") && (
-                  <Group gap="xs" align="flex-end">
-                    <TextInput
-                      label="Codice"
-                      w={140}
-                      value={r.codice ?? ""}
-                      onChange={(e) => cambia(i, { codice: e.currentTarget.value || null })}
-                    />
-                    <NumberInput
-                      label="Quantità"
-                      w={90}
-                      min={0}
-                      decimalSeparator=","
-                      value={r.quantita ?? ""}
-                      onChange={(v) => cambia(i, { quantita: num(v) })}
-                    />
-                    <TextInput
-                      label="U.m."
-                      w={60}
-                      value={r.unita_misura ?? ""}
-                      onChange={(e) => cambia(i, { unita_misura: e.currentTarget.value || null })}
-                    />
-                    <NumberInput
-                      label="Prezzo unitario"
-                      w={130}
-                      min={0}
-                      decimalScale={2}
-                      decimalSeparator=","
-                      thousandSeparator="."
-                      prefix="€ "
-                      value={r.prezzo_unitario ?? ""}
-                      onChange={(v) => cambia(i, { prezzo_unitario: num(v) })}
-                    />
-                    <NumberInput
-                      label="Sconto %"
-                      w={90}
-                      min={0}
-                      max={100}
-                      decimalSeparator=","
-                      value={r.sconto_percentuale ?? ""}
-                      onChange={(v) => cambia(i, { sconto_percentuale: num(v) })}
-                    />
-                    <Select
-                      label="IVA"
-                      w={240}
-                      allowDeselect={false}
-                      data={opzioni(REGIMI_IVA)}
-                      value={r.regime_iva}
-                      onChange={(v) =>
-                        cambia(i, {
-                          regime_iva: v as RegimeIva,
-                          bene_significativo: v === "mista_10_22",
-                          valore_bene_significativo: v === "mista_10_22" ? r.valore_bene_significativo : null,
-                        })
-                      }
-                    />
-                    {r.regime_iva === "mista_10_22" && (
-                      <NumberInput
-                        label="Valore del bene"
-                        w={140}
-                        min={0}
-                        decimalScale={2}
-                        decimalSeparator=","
-                        thousandSeparator="."
-                        prefix="€ "
-                        value={r.valore_bene_significativo ?? ""}
-                        onChange={(v) => cambia(i, { valore_bene_significativo: num(v), bene_significativo: true })}
-                      />
-                    )}
-                    {r.regime_iva === "mista_10_22" && <Checkbox label="Bene significativo" checked readOnly />}
-                  </Group>
-                )}
-                {r.tipo !== "sezione" && r.tipo !== "testo" && (
-                  <Group gap="md" align="flex-end">
-                    <Checkbox
-                      label="Nascondi nel PDF"
-                      checked={!!r.nascondi_pdf}
-                      onChange={(e) => cambia(i, { nascondi_pdf: e.currentTarget.checked })}
-                    />
-                    <Select
-                      size="xs"
-                      w={280}
-                      placeholder="Importo compreso in…"
-                      clearable
-                      data={righe
-                        .map((x, j) => ({ x, j }))
-                        .filter(({ x, j }) => j !== i && x.chiave && !x.compresa_chiave && x.tipo !== "sezione" && x.tipo !== "testo")
-                        .map(({ x, j }) => ({ value: x.chiave!, label: `Compreso in: ${j + 1}. ${(x.descrizione ?? "").split("\n")[0].slice(0, 40)}` }))}
-                      value={r.compresa_chiave ?? null}
-                      onChange={(v) => cambia(i, { compresa_chiave: v })}
-                    />
-                  </Group>
-                )}
-                {costi && (r.tipo === "libera" || r.tipo === "prodotto_configurato" || r.tipo === "voce_prodotto") && (
-                  <Stack gap={4}>
-                    <Group gap="xs" align="flex-end">
-                      <NumberInput
-                        label="Costo materiale"
-                        w={130}
-                        min={0}
-                        decimalScale={2}
-                        decimalSeparator=","
-                        thousandSeparator="."
-                        prefix="€ "
-                        value={r.costo_materiale ?? ""}
-                        onChange={(v) => cambia(i, { costo_materiale: num(v), costi_stimati: false })}
-                      />
-                      <NumberInput
-                        label="Ore officina"
-                        w={100}
-                        min={0}
-                        decimalScale={2}
-                        decimalSeparator=","
-                        value={r.ore_officina ?? ""}
-                        onChange={(v) => cambia(i, { ore_officina: num(v), costi_stimati: false })}
-                      />
-                      <NumberInput
-                        label="Ore cantiere"
-                        w={110}
-                        min={0}
-                        decimalScale={2}
-                        decimalSeparator=","
-                        value={r.ore_montaggio ?? ""}
-                        onChange={(v) => cambia(i, { ore_montaggio: num(v), costi_stimati: false })}
-                      />
-                    </Group>
-                    {r.costi_stimati && (
-                      <Badge size="xs" variant="light" color="gray" title="Costo e ore sono la stima automatica: correggili con i dati veri">
-                        stima
-                      </Badge>
-                    )}
-                  </Stack>
-                )}
-              </Stack>
-              <Stack gap={4} align="center">
-                <Button size="compact-xs" variant="light" color="red" disabled={salva.isPending} onClick={() => setDaEliminare(i)}>
-                  Elimina
-                </Button>
-                {configura && r.tipo === "prodotto_configurato" && r.configurazione_id && (
-                  <Button size="compact-xs" variant="light" loading={salva.isPending} onClick={() => modificaProdotto(r.configurazione_id!)}>
-                    Modifica
-                  </Button>
-                )}
-                {r.tipo === "prodotto_configurato" && r.configurazione_id && (
-                  <Button size="compact-xs" variant="subtle" onClick={() => setMisureDi(i)}>
-                    Modifica misure
-                  </Button>
-                )}
-                <Button
-                  size="compact-xs"
-                  variant="subtle"
-                  loading={duplicaProdotto.isPending && duplicaProdotto.variables === i}
-                  onClick={() => duplica(i)}
-                >
-                  Duplica
-                </Button>
-              </Stack>
-            </Group>
-          </Paper>
-        ))}
+                  {r0.configurazione_id && configurazioni[r0.configurazione_id]?.esito_tecnico === "fuori_standard" && (
+                    <Badge size="xs" color="orange" title="Prima dell'invio serve la validazione dell'Amministratore">
+                      fuori standard
+                    </Badge>
+                  )}
+                  {configura && r0.configurazione_id && (
+                    <Anchor size="xs" component="button" type="button" disabled={salva.isPending} onClick={() => modificaProdotto(r0.configurazione_id!)}>
+                      Modifica
+                    </Anchor>
+                  )}
+                  {r0.configurazione_id && (
+                    <Anchor size="xs" component="button" type="button" onClick={() => setMisureDi(i0)}>
+                      Modifica misure
+                    </Anchor>
+                  )}
+                </Stack>
+                <Stack gap={4} style={{ flex: 1, minWidth: 0 }}>
+                  {tabella}
+                  {completo ? (
+                    <TestoCompleto testo={completo} usa={() => cambia(i0, { descrizione: completo })}>
+                      {testo}
+                    </TestoCompleto>
+                  ) : (
+                    testo
+                  )}
+                </Stack>
+              </Group>
+            </Paper>
+          );
+        })}
       </Stack>
 
       <FinestraMisure
@@ -873,7 +1025,7 @@ export function Righe({ versione, modificabile }: { versione: Versione; modifica
 
       <Group justify="space-between" mt="sm">
         <Text size="xs" c="dimmed">
-          Sconto massimo 20% rispetto al prezzo di listino; oltre serve l'Amministratore.
+          Sconto massimo 20% rispetto al prezzo di listino; oltre serve l'Amministratore.{costi && " Costi e ore in corsivo = stima automatica."}
         </Text>
         <Button disabled={!modificate} loading={salva.isPending} onClick={() => salva.mutate()}>
           Salva righe

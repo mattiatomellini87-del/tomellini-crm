@@ -13,7 +13,6 @@ import {
   Paper,
   Select,
   Stack,
-  Table,
   Tabs,
   Text,
   TextInput,
@@ -21,11 +20,12 @@ import {
   Title,
 } from "@mantine/core";
 import { DateInput } from "@mantine/dates";
+import dayjs from "dayjs";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { apriDocumento, apriFile } from "../../core/api";
 import { useUtente } from "../../core/autenticazione";
-import { formattaData, formattaDataOra, formattaEuro } from "../../core/formati";
+import { adessoInItalia, formattaData, formattaDataOra } from "../../core/formati";
 import { avvisaErrore, avvisaOk } from "../../core/notifiche";
 import { Accettazione } from "./Accettazione";
 import {
@@ -49,8 +49,6 @@ import { CANALI_INVIO, METODI_FIRMA, STATI_INVIO, STATI_PREVENTIVO, STATI_VERSIO
 import { Invio } from "./Invio";
 import { Righe } from "./Righe";
 import { Riepilogo } from "./Riepilogo";
-
-const euro = (v: string | null | undefined) => (v === null || v === undefined ? "" : formattaEuro(Number(v)));
 
 /** Testi, sconto sul totale e validità della versione in bozza (spec 04 §4.2, 4.2-bis, 4.3). */
 /** Pagamento in cima alla scheda (decisioni 07/12 e 09/12/2026): menu a tendina con le modalità salvate in
@@ -110,6 +108,12 @@ function Pagamento({ versione, modificabile }: { versione: Versione; modificabil
     </Paper>
   );
 }
+
+/** Validità standard: 30 giorni di calendario dalla data del preventivo (decisione 18/12/2026). In bozza la data del
+ *  preventivo è oggi; all'invio diventa la data di emissione e il backend ricalcola la scadenza se non è stata cambiata. */
+const GIORNI_VALIDITA = 30;
+const validitaStandard = (v: Versione) =>
+  (v.data_emissione ? dayjs(v.data_emissione) : adessoInItalia()).add(GIORNI_VALIDITA, "day").format("DD/MM/YYYY");
 
 function Condizioni({ versione, modificabile }: { versione: Versione; modificabile: boolean }) {
   const qc = useQueryClient();
@@ -223,6 +227,8 @@ function Condizioni({ versione, modificabile }: { versione: Versione; modificabi
             />
             <DateInput
               label="Valida fino al"
+              description={`Se vuota: ${GIORNI_VALIDITA} giorni dalla data del preventivo`}
+              placeholder={validitaStandard(versione)}
               valueFormat="DD/MM/YYYY"
               clearable
               value={d.valida_fino}
@@ -232,6 +238,12 @@ function Condizioni({ versione, modificabile }: { versione: Versione; modificabi
               }}
             />
           </Group>
+        )}
+        {!modificabile && (
+          <Text size="sm">
+            {versione.data_emissione ? `Emesso il ${formattaData(versione.data_emissione)} · ` : ""}
+            <b>Valido fino al:</b> {versione.valida_fino ? formattaData(versione.valida_fino) : validitaStandard(versione)}
+          </Text>
         )}
         <Checkbox
           label="Mostra IVA e totale IVA compresa nel PDF"
@@ -306,54 +318,6 @@ function SchedeRighe({ versione, modificabile }: { versione: Versione; modificab
         <Righe versione={versione} modificabile={modificabile} />
       </Tabs.Panel>
     </Tabs>
-  );
-}
-
-function Totali({ v }: { v: Versione }) {
-  return (
-    <Paper withBorder p="md">
-      <Title order={4} mb="xs">
-        Totali
-      </Title>
-      <Table>
-        <Table.Tbody>
-          {numero(v.sconto_percentuale) ? (
-            <Table.Tr>
-              <Table.Td>Sconto sul totale</Table.Td>
-              <Table.Td ta="right">{numero(v.sconto_percentuale)!.toLocaleString("it-IT")}%</Table.Td>
-            </Table.Tr>
-          ) : null}
-          <Table.Tr>
-            <Table.Td>Imponibile</Table.Td>
-            <Table.Td ta="right">{euro(v.totale_imponibile)}</Table.Td>
-          </Table.Tr>
-          {v.riepilogo_iva.map((r) => (
-            <Table.Tr key={r.aliquota}>
-              <Table.Td c="dimmed">
-                IVA {Number(r.aliquota).toLocaleString("it-IT")}% su {euro(r.imponibile)}
-              </Table.Td>
-              <Table.Td ta="right" c="dimmed">
-                {euro(r.imposta)}
-              </Table.Td>
-            </Table.Tr>
-          ))}
-          <Table.Tr>
-            <Table.Td>IVA</Table.Td>
-            <Table.Td ta="right">{euro(v.totale_iva)}</Table.Td>
-          </Table.Tr>
-          <Table.Tr>
-            <Table.Td fw={700}>Totale</Table.Td>
-            <Table.Td ta="right" fw={700}>
-              {euro(v.totale)}
-            </Table.Td>
-          </Table.Tr>
-        </Table.Tbody>
-      </Table>
-      <Text size="xs" c="dimmed" mt="xs">
-        {v.data_emissione ? `Emessa il ${formattaData(v.data_emissione)}` : "Non ancora emessa"}
-        {v.valida_fino ? ` · valida fino al ${formattaData(v.valida_fino)}` : ""}
-      </Text>
-    </Paper>
   );
 }
 
@@ -608,36 +572,36 @@ export function Scheda() {
       {!v ? (
         <Text c="dimmed">Caricamento della versione…</Text>
       ) : (
-        <Grid>
-          <Grid.Col span={{ base: 12, lg: 8 }}>
-            <Stack>
-              {!corrente && (
-                <Alert color="gray">
-                  Stai guardando la versione {v.numero} ({STATI_VERSIONE[v.stato].etichetta.toLowerCase()}), che non è quella in vigore.
-                </Alert>
-              )}
-              <Pagamento versione={v} modificabile={lavora && inBozza} />
-              <SchedeRighe versione={v} modificabile={lavora && inBozza} />
+        // Righe a tutta larghezza (decisione 18/12/2026): niente riquadro Totali a destra, i totali sono nel Riepilogo.
+        <Stack>
+          {!corrente && (
+            <Alert color="gray">
+              Stai guardando la versione {v.numero} ({STATI_VERSIONE[v.stato].etichetta.toLowerCase()}), che non è quella in vigore.
+            </Alert>
+          )}
+          <Pagamento versione={v} modificabile={lavora && inBozza} />
+          <SchedeRighe versione={v} modificabile={lavora && inBozza} />
+          <Grid>
+            <Grid.Col span={{ base: 12, lg: 8 }}>
               <Condizioni versione={v} modificabile={lavora && inBozza} />
-            </Stack>
-          </Grid.Col>
-          <Grid.Col span={{ base: 12, lg: 4 }}>
-            <Stack>
-              <Totali v={v} />
-              <InviiEFirme v={v} />
-              {p.note_interne && (
-                <Paper withBorder p="md">
-                  <Title order={4} mb="xs">
-                    Note interne
-                  </Title>
-                  <Text size="sm" style={{ whiteSpace: "pre-wrap" }}>
-                    {p.note_interne}
-                  </Text>
-                </Paper>
-              )}
-            </Stack>
-          </Grid.Col>
-        </Grid>
+            </Grid.Col>
+            <Grid.Col span={{ base: 12, lg: 4 }}>
+              <Stack>
+                <InviiEFirme v={v} />
+                {p.note_interne && (
+                  <Paper withBorder p="md">
+                    <Title order={4} mb="xs">
+                      Note interne
+                    </Title>
+                    <Text size="sm" style={{ whiteSpace: "pre-wrap" }}>
+                      {p.note_interne}
+                    </Text>
+                  </Paper>
+                )}
+              </Stack>
+            </Grid.Col>
+          </Grid>
+        </Stack>
       )}
 
       {v && cliente && invio && <Invio versione={v} cliente={cliente} aperto={invio} onChiudi={() => setInvio(false)} />}
