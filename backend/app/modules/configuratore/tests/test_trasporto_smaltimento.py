@@ -20,7 +20,7 @@ def _gruppo(sessione, codice_esterno):
     return service.repository.codici_categorie(sessione)[service.repository.prodotto(sessione, p.id).cfg_prd_cfg_cat_id]
 
 
-def test_su_tutti_i_serramenti_e_le_persiane_gia_spuntati(sessione):
+def test_su_tutti_i_serramenti_e_le_persiane_trasporto_gia_spuntato(sessione):
     gruppi = set(service.GRUPPI_SERRAMENTI) | {"TOM_PERSIANE_NEW"}
     articoli = [p for p in service.elenca_prodotti(sessione)
                 if p.codice_esterno and _gruppo(sessione, p.codice_esterno) in gruppi]
@@ -28,7 +28,7 @@ def test_su_tutti_i_serramenti_e_le_persiane_gia_spuntati(sessione):
     for p in articoli:
         o = {x.codice: x for x in service.get_prodotto(sessione, p.id).opzioni}
         assert o["TOM_TRASPORTO"].valori_proposti == ["TRASPORTO"]
-        assert o["TOM_SMALTIMENTO"].valori_proposti == ["SMALTIMENTO"]
+        assert o["TOM_SMALTIMENTO"].valori_proposti == []  # smaltimento fuori di base (Mattia, 18/12)
         assert not o["TOM_TRASPORTO"].obbligatoria and not o["TOM_SMALTIMENTO"].obbligatoria
 
 
