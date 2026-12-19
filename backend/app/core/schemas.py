@@ -7,6 +7,7 @@ e le registra con le funzioni `registra_*` di `app.core.service`.
 
 import uuid
 from datetime import datetime
+from decimal import Decimal
 from enum import StrEnum
 from typing import Protocol
 
@@ -257,15 +258,47 @@ class DocumentoIA(BaseModel):
     nome: str = ""
 
 
-class ModelloIA(Protocol):
-    """core.modello_ia: risposta di un modello di IA, validata contro uno schema JSON fisso."""
+class LivelloIA(StrEnum):
+    """Quanto lavoro chiede la richiesta al modello IA (decisione 20 della specifica 00).
 
-    def genera_json(self, istruzioni: str, testo: str, schema: dict) -> dict:
+    - STANDARD: lettura di allegati, disegni e foto, controlli sui dati.
+    - LEGGERO: lavori semplici e ripetitivi (es. abbinare una descrizione al codice giusto di un elenco),
+      affidati a un modello più economico.
+    """
+
+    STANDARD = "standard"
+    LEGGERO = "leggero"
+
+
+class UsoIA(BaseModel):
+    """Consumo di una chiamata al modello IA, restituito a chi lo chiede (parametro `uso`)."""
+
+    modello: str | None = None
+    token_entrata: int | None = None
+    token_uscita: int | None = None
+    costo_stimato: Decimal | None = None  # dollari USA, stima dal listino del fornitore
+
+
+class ModelloIA(Protocol):
+    """core.modello_ia: risposta di un modello di IA, validata contro uno schema JSON fisso.
+
+    Parametri facoltativi comuni (decisione 20 della specifica 00):
+    - `livello`: LivelloIA, di base STANDARD.
+    - `uso`: se è una lista, chi implementa ci aggiunge un UsoIA per ogni chiamata fatta (anche se non riesce).
+    Le `istruzioni` sono la parte fissa della richiesta: chi implementa può tenerle in memoria presso il
+    fornitore tra una chiamata e l'altra, quindi vanno messe lì solo le parti che non cambiano.
+    """
+
+    def genera_json(
+        self, istruzioni: str, testo: str, schema: dict, *,
+        livello: LivelloIA = LivelloIA.STANDARD, uso: list[UsoIA] | None = None,
+    ) -> dict:
         """Restituisce un oggetto conforme a `schema` (JSON Schema). Fuori schema: ErroreModelloIA."""
         ...
 
     def genera_json_da_immagine(
-        self, istruzioni: str, immagine: bytes, tipo_mime: str, schema: dict
+        self, istruzioni: str, immagine: bytes, tipo_mime: str, schema: dict, *,
+        livello: LivelloIA = LivelloIA.STANDARD, uso: list[UsoIA] | None = None,
     ) -> dict:
         """Come genera_json, ma legge una sola immagine (es. foto di uno scontrino).
 
@@ -275,13 +308,16 @@ class ModelloIA(Protocol):
         ...
 
     def genera_json_da_documenti(
-        self, istruzioni: str, documenti: list[DocumentoIA], schema: dict
+        self, istruzioni: str, documenti: list[DocumentoIA], schema: dict, *,
+        testo: str | None = None, livello: LivelloIA = LivelloIA.STANDARD, uso: list[UsoIA] | None = None,
     ) -> dict:
         """Come genera_json, ma legge più documenti nella stessa richiesta (es. allegati di un preventivo).
 
         Ogni `tipo_mime` tra FORMATI_DOCUMENTI_IA: PDF anche di più pagine o scansionati, e foto.
         Formato non supportato: ErroreModelloIA("formato non supportato"). Chi implementa
-        non salva i documenti. Fuori schema: ErroreModelloIA."""
+        non salva i documenti. `testo` facoltativo: la parte che cambia da una chiamata all'altra
+        (es. risposte dell'ufficio), letta dopo i documenti. Istruzioni e documenti possono restare in
+        memoria presso il fornitore. Fuori schema: ErroreModelloIA."""
         ...
 
 
