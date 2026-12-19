@@ -36,6 +36,9 @@ import {
   type PosizioneProposta,
 } from "./api";
 
+const formattaDollari = (valore: number) =>
+  `${valore.toLocaleString("it-IT", { minimumFractionDigits: 2, maximumFractionDigits: valore < 0.1 ? 3 : 2 })} $`;
+
 /** Disegno ritagliato dall'allegato, a tutta larghezza (Riepilogo). */
 export function ImmagineAllegato({ documentoId }: { documentoId: string }) {
   const { data } = useQuery({
@@ -95,6 +98,8 @@ export function DaAllegati({ versioneId, chiudi }: { versioneId: string; chiudi:
   const [domandeGenerali, setDomandeGenerali] = useState<string[]>([]);
   const [noteIa, setNoteIa] = useState<string | null>(null);
   const [risposte, setRisposte] = useState<Record<string, string>>({});
+  const [costoUltima, setCostoUltima] = useState<number | null>(null);
+  const [costoTotale, setCostoTotale] = useState(0);
 
   const articoli = useQuery({ queryKey: ["preventivi", "articoli-allegati"], queryFn: articoliPerAllegati, staleTime: 5 * 60_000 });
   const sceltaArticoli = useMemo(
@@ -127,6 +132,9 @@ export function DaAllegati({ versioneId, chiudi }: { versioneId: string; chiudi:
       setPosizioni(proposta.posizioni);
       setDomandeGenerali(proposta.domande);
       setNoteIa(proposta.note);
+      const costo = proposta.costo_ia === null ? null : Number(proposta.costo_ia);
+      setCostoUltima(costo);
+      if (costo !== null) setCostoTotale((t) => t + costo);
       setFase("proposta");
     },
     onError: avvisaErrore,
@@ -380,6 +388,13 @@ export function DaAllegati({ versioneId, chiudi }: { versioneId: string; chiudi:
                 <Text span c="red" size="sm">
                   {" "}
                   · {conProblemi} posizioni da sistemare
+                </Text>
+              )}
+              {costoUltima !== null && (
+                <Text span c="dimmed" size="xs">
+                  {" "}
+                  · Costo IA di questa lettura: {formattaDollari(costoUltima)}
+                  {costoTotale > costoUltima + 1e-9 && ` (in tutto ${formattaDollari(costoTotale)})`}
                 </Text>
               )}
             </Text>

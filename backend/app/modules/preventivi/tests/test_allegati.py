@@ -9,7 +9,7 @@ from sqlalchemy import text
 
 from app.core import service as core
 from app.core.db import motore
-from app.core.schemas import Ruolo
+from app.core.schemas import LivelloIA, Ruolo, UsoIA
 from app.modules.configuratore import service as configuratore
 from app.modules.configuratore.schemas import DatiConfigurazione, FiltriArticoli
 from app.modules.preventivi import allegati, service
@@ -44,16 +44,26 @@ class ModelloFinto:
         self.posizioni: dict = {"posizioni": [], "domande": [], "note": None}
         self.varianti: dict = {"posizioni": []}
         self.chiamate: list = []
+        self.opzioni: list = []  # parametri facoltativi di ogni chiamata (testo, livello)
 
-    def genera_json(self, istruzioni, testo, schema):
+    def _uso(self, uso, costo):
+        if uso is not None:
+            uso.append(UsoIA(modello="finto", token_entrata=10, token_uscita=1, costo_stimato=D(costo)))
+
+    def genera_json(self, istruzioni, testo, schema, *, livello=LivelloIA.STANDARD, uso=None):
         self.chiamate.append(("testo", istruzioni, testo))
+        self.opzioni.append({"testo": testo, "livello": livello})
+        self._uso(uso, "0.01" if schema is SCHEMA_VARIANTI else "0.10")
         return self.varianti if schema is SCHEMA_VARIANTI else self.posizioni
 
-    def genera_json_da_immagine(self, istruzioni, immagine, tipo_mime, schema):
+    def genera_json_da_immagine(self, istruzioni, immagine, tipo_mime, schema, **_):
         raise AssertionError("non usata")
 
-    def genera_json_da_documenti(self, istruzioni, documenti, schema):
+    def genera_json_da_documenti(self, istruzioni, documenti, schema, *, testo=None,
+                                 livello=LivelloIA.STANDARD, uso=None):
         self.chiamate.append(("documenti", istruzioni, documenti))
+        self.opzioni.append({"testo": testo, "livello": livello})
+        self._uso(uso, "0.10")
         return self.posizioni
 
 
@@ -128,8 +138,10 @@ def test_solo_file_di_testo_e_risposte_alle_domande(sessione, preventivo, modell
         documenti=[caricati[0].documento_id],
         risposte=[RispostaDomanda(domanda="Misure?", risposta="100 x 200 cm")],
     ))
-    tipo, istruzioni, _ = modello.chiamate[0]
-    assert tipo == "testo" and "2 lastre in policarbonato" in istruzioni and "100 x 200 cm" in istruzioni
+    tipo, istruzioni, testo = modello.chiamate[0]
+    assert tipo == "testo" and "2 lastre in policarbonato" in istruzioni
+    # le risposte cambiano a ogni giro: vanno nella parte variabile, non nelle istruzioni (che restano in memoria)
+    assert "100 x 200 cm" not in istruzioni and "100 x 200 cm" in testo
     assert proposta.posizioni[0].problemi == ["Mancano le misure"]  # articolo al m² senza misure
 
 
@@ -148,6 +160,28 @@ def test_varianti_solo_con_codici_esistenti(sessione, preventivo, modello):
     assert [(x.opzione, x.valore) for x in pos.varianti] == [(o.codice, o.valori[-1].codice) for o in obbligatorie]
     assert any(obbligatorie[0].nome in d for d in pos.domande)
     assert pos.prezzo_unitario is not None
+
+
+def test_risposte_dopo_i_documenti_varianti_leggere_e_costo(sessione, preventivo, modello):
+    v = preventivo.versione_corrente_id
+    caricati = _carica(sessione, v, ("foto.jpg", _png()))
+    modello.posizioni = {"posizioni": [_posizione(REI, 900, 1200, varianti=["come da foto"])],
+                         "domande": [], "note": None}
+    richiesta = RichiestaProposta(
+        documenti=[caricati[0].documento_id], note="Tutto bianco",
+        risposte=[RispostaDomanda(domanda="Colore?", risposta="RAL 9010")],
+    )
+    proposta = allegati.proponi(sessione, v, richiesta)
+    _, istruzioni, _ = modello.chiamate[0]
+    lettura, varianti = modello.opzioni
+    assert "RAL 9010" not in istruzioni and "Tutto bianco" not in istruzioni
+    assert "RAL 9010" in lettura["testo"] and "Tutto bianco" in lettura["testo"]
+    assert lettura["livello"] == LivelloIA.STANDARD and varianti["livello"] == LivelloIA.LEGGERO
+    assert proposta.costo_ia == D("0.11")
+
+    # secondo giro: istruzioni identiche, così il fornitore le rilegge dalla memoria
+    allegati.proponi(sessione, v, richiesta.model_copy(update={"risposte": []}))
+    assert modello.chiamate[2][1] == istruzioni
 
 
 def test_inserisci_righe_con_disegno_dall_allegato(sessione, preventivo, modello):

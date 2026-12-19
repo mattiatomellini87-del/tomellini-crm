@@ -3,6 +3,9 @@
 - Risposta sempre a schema JSON fisso (structured outputs) e ricontrollata qui: fuori schema è un errore.
 - Se il modello rifiuta, Anthropic passa la richiesta al modello di riserva (server-side fallback).
 - Se il servizio non risponde, 2 nuovi tentativi a pochi secondi; poi l'errore torna a chi ha chiesto.
+- Costo ridotto (decisione 23 della specifica 07): ragionamento interno al livello "basso"; modello per livello (LivelloIA): STANDARD
+  Sonnet 5.5, LEGGERO Haiku 5.5, sostituibili con INT_IA_MODELLO e INT_IA_MODELLO_LEGGERO; le istruzioni e i
+  documenti restano in memoria presso Anthropic (prompt caching, 5 minuti) per le chiamate successive.
 - Ogni chiamata si registra in integrazioni.richieste_ia (modulo, modello, token, costo, durata, esito):
   il testo inviato, i file e la risposta NON si salvano.
 """
@@ -27,13 +30,18 @@ from app.core.schemas import (
     FORMATI_IMMAGINE_IA,
     DocumentoIA,
     ErroreModelloIA,
+    LivelloIA,
+    UsoIA,
 )
 from app.modules.integrazioni import pdf, repository
 from app.modules.integrazioni.models import RichiestaIA
 
 log = logging.getLogger("crm.integrazioni.modello_ia")
 
-MODELLO_PREDEFINITO = "claude-opus-5-5"
+MODELLO_PREDEFINITO = "claude-sonnet-5-5"
+MODELLO_LEGGERO_PREDEFINITO = "claude-haiku-5-5"
+LIVELLO_RAGIONAMENTO = "low"  # il ragionamento interno si paga come testo in uscita
+MEMORIA = {"type": "ephemeral"}  # prompt caching, 5 minuti dall'ultima lettura
 BETA_MODELLO_DI_RISERVA = "server-side-fallback-2026-07-01"
 MAX_TOKEN_USCITA = 16_000
 TIMEOUT_SECONDI = 600
@@ -46,13 +54,17 @@ BYTE_MAX_IMMAGINE = 5 * 1024 * 1024
 BYTE_MAX_RICHIESTA = 32 * 1024 * 1024  # file codificati in base64
 PAGINE_MAX = 600
 
-# Dollari per milione di token (entrata, uscita), listino Anthropic. Modello assente: costo non stimato.
+# Dollari per milione di token (entrata, uscita, lettura dalla memoria), listino Anthropic.
+# La scrittura in memoria costa 1,25 volte l'entrata. Modello assente: costo non stimato.
 PREZZI = {
-    "claude-fable-5-2": (Decimal("8"), Decimal("40")),
-    "claude-opus-5-5": (Decimal("4"), Decimal("20")),
-    "claude-sonnet-5-5": (Decimal("2"), Decimal("10")),
-    "claude-haiku-5-5": (Decimal("0.10"), Decimal("0.50")),
+    "claude-fable-5-2": (Decimal("8"), Decimal("40"), Decimal("0.20")),
+    "claude-opus-5-5": (Decimal("4"), Decimal("20"), Decimal("0.20")),
+    "claude-sonnet-5-5": (Decimal("2"), Decimal("10"), Decimal("0.10")),
+    "claude-haiku-5-5": (Decimal("0.10"), Decimal("0.50"), Decimal("0.01")),
 }
+FATTORE_SCRITTURA_MEMORIA = Decimal("1.25")
+# Modelli senza modello di riserva lato Anthropic (server-side fallback).
+SENZA_MODELLO_DI_RISERVA = ("claude-haiku-",)
 
 ERRORI_DA_RIPROVARE = {408, 409, 429}
 
@@ -235,12 +247,25 @@ def modulo_chiamante() -> str:
     return "sconosciuto"
 
 
-def costo_stimato(modello: str | None, token_entrata: int | None, token_uscita: int | None) -> Decimal | None:
+def costo_stimato(
+    modello: str | None,
+    token_entrata: int | None,
+    token_uscita: int | None,
+    scritti_in_memoria: int = 0,
+    letti_dalla_memoria: int = 0,
+) -> Decimal | None:
+    """Costo in dollari. `token_entrata` sono i token a prezzo pieno, senza quelli scritti o letti in memoria."""
     if not modello or token_entrata is None or token_uscita is None:
         return None
-    for prefisso, (entrata, uscita) in PREZZI.items():
+    for prefisso, (entrata, uscita, lettura) in PREZZI.items():
         if modello.startswith(prefisso):
-            return ((entrata * token_entrata + uscita * token_uscita) / Decimal(1_000_000)).quantize(Decimal("0.000001"))
+            totale = (
+                entrata * token_entrata
+                + entrata * FATTORE_SCRITTURA_MEMORIA * scritti_in_memoria
+                + lettura * letti_dalla_memoria
+                + uscita * token_uscita
+            )
+            return (totale / Decimal(1_000_000)).quantize(Decimal("0.000001"))
     return None
 
 
@@ -270,36 +295,62 @@ class ModelloClaude:
         client,
         modello: str = MODELLO_PREDEFINITO,
         attesa: Callable[[float], None] = time.sleep,
+        modello_leggero: str = MODELLO_LEGGERO_PREDEFINITO,
     ):
         self._client = client
         self._modello = modello
+        self._modello_leggero = modello_leggero
         self._attesa = attesa
 
     @classmethod
     def da_ambiente(cls) -> "ModelloClaude":
-        """Chiave e modello dalle variabili d'ambiente di Railway (INT_IA_CHIAVE, INT_IA_MODELLO)."""
+        """Chiave e modelli dalle variabili d'ambiente di Railway (INT_IA_CHIAVE, INT_IA_MODELLO, INT_IA_MODELLO_LEGGERO)."""
         client = anthropic.Anthropic(
             api_key=os.environ["INT_IA_CHIAVE"], max_retries=0, timeout=TIMEOUT_SECONDI
         )
-        return cls(client, os.environ.get("INT_IA_MODELLO") or MODELLO_PREDEFINITO)
+        return cls(
+            client,
+            os.environ.get("INT_IA_MODELLO") or MODELLO_PREDEFINITO,
+            modello_leggero=os.environ.get("INT_IA_MODELLO_LEGGERO") or MODELLO_LEGGERO_PREDEFINITO,
+        )
 
     # --- interfaccia del Core ---
 
-    def genera_json(self, istruzioni: str, testo: str, schema: dict) -> dict:
-        return self._chiama(istruzioni, [{"type": "text", "text": testo}], schema, "testo")
+    def genera_json(
+        self, istruzioni: str, testo: str, schema: dict, *,
+        livello: LivelloIA = LivelloIA.STANDARD, uso: list[UsoIA] | None = None,
+    ) -> dict:
+        return self._chiama(istruzioni, [{"type": "text", "text": testo}], schema, "testo", livello, uso)
 
-    def genera_json_da_immagine(self, istruzioni: str, immagine: bytes, tipo_mime: str, schema: dict) -> dict:
+    def genera_json_da_immagine(
+        self, istruzioni: str, immagine: bytes, tipo_mime: str, schema: dict, *,
+        livello: LivelloIA = LivelloIA.STANDARD, uso: list[UsoIA] | None = None,
+    ) -> dict:
         if tipo_mime not in FORMATI_IMMAGINE_IA:
             raise ErroreModelloIA("formato non supportato")
-        return self._chiama(istruzioni, [_blocco_immagine(immagine, tipo_mime)], schema, "immagine")
+        return self._chiama(istruzioni, [_blocco_immagine(immagine, tipo_mime)], schema, "immagine", livello, uso)
 
-    def genera_json_da_documenti(self, istruzioni: str, documenti: list[DocumentoIA], schema: dict) -> dict:
+    def genera_json_da_documenti(
+        self, istruzioni: str, documenti: list[DocumentoIA], schema: dict, *,
+        testo: str | None = None, livello: LivelloIA = LivelloIA.STANDARD, uso: list[UsoIA] | None = None,
+    ) -> dict:
         blocchi, _ = _blocchi_documenti(documenti)
-        return self._chiama(istruzioni, blocchi, schema, "documenti")
+        # I documenti restano in memoria: il segno va sull'ultimo, la parte che cambia viene dopo.
+        blocchi[-1] = {**blocchi[-1], "cache_control": MEMORIA}
+        if testo:
+            blocchi.append({"type": "text", "text": testo})
+        return self._chiama(istruzioni, blocchi, schema, "documenti", livello, uso)
 
     # --- chiamata comune ---
 
-    def _chiama(self, istruzioni: str, contenuto: list[dict], schema: dict, tipo_dato: str) -> dict:
+    def modello_per(self, livello: LivelloIA) -> str:
+        return self._modello_leggero if livello == LivelloIA.LEGGERO else self._modello
+
+    def _chiama(
+        self, istruzioni: str, contenuto: list[dict], schema: dict, tipo_dato: str,
+        livello: LivelloIA = LivelloIA.STANDARD, uso: list[UsoIA] | None = None,
+    ) -> dict:
+        modello_richiesto = self.modello_per(livello)
         registro = {
             "int_ria_modulo_origine": modulo_chiamante(),
             "int_ria_schema": nome_schema(schema),
@@ -312,18 +363,23 @@ class ModelloClaude:
             usage = getattr(risposta, "usage", None)
             entrata = None
             uscita = None
+            costo = None
+            modello = getattr(risposta, "model", None) or modello_richiesto
             if usage is not None:
-                entrata = (usage.input_tokens or 0) + (getattr(usage, "cache_creation_input_tokens", None) or 0) + (
-                    getattr(usage, "cache_read_input_tokens", None) or 0
-                )
+                pieni = usage.input_tokens or 0
+                scritti = getattr(usage, "cache_creation_input_tokens", None) or 0
+                letti = getattr(usage, "cache_read_input_tokens", None) or 0
+                entrata = pieni + scritti + letti
                 uscita = usage.output_tokens
-            modello = getattr(risposta, "model", None) or self._modello
+                costo = costo_stimato(modello, pieni, uscita, scritti, letti)
+            if uso is not None:
+                uso.append(UsoIA(modello=modello, token_entrata=entrata, token_uscita=uscita, costo_stimato=costo))
             _registra(
                 **registro,
                 int_ria_modello=modello,
                 int_ria_token_entrata=entrata,
                 int_ria_token_uscita=uscita,
-                int_ria_costo_stimato=costo_stimato(modello, entrata, uscita),
+                int_ria_costo_stimato=costo,
                 int_ria_durata_ms=int((time.monotonic() - inizio) * 1000),
                 int_ria_stato=stato,
                 int_ria_tentativi=tentativi,
@@ -331,19 +387,21 @@ class ModelloClaude:
             )
 
         schema_api = anthropic.transform_schema(schema)
+        richiesta = {
+            "model": modello_richiesto,
+            "max_tokens": MAX_TOKEN_USCITA,
+            # Le istruzioni sono la parte fissa: restano in memoria per le chiamate successive.
+            "system": [{"type": "text", "text": istruzioni, "cache_control": MEMORIA}],
+            "messages": [{"role": "user", "content": contenuto}],
+            "output_config": {"format": {"type": "json_schema", "schema": schema_api}, "effort": LIVELLO_RAGIONAMENTO},
+        }
+        if not modello_richiesto.startswith(SENZA_MODELLO_DI_RISERVA):
+            richiesta |= {"betas": [BETA_MODELLO_DI_RISERVA], "fallbacks": "default"}
         risposta = None
         while True:
             tentativi += 1
             try:
-                risposta = self._client.beta.messages.create(
-                    model=self._modello,
-                    max_tokens=MAX_TOKEN_USCITA,
-                    system=istruzioni,
-                    messages=[{"role": "user", "content": contenuto}],
-                    output_config={"format": {"type": "json_schema", "schema": schema_api}},
-                    betas=[BETA_MODELLO_DI_RISERVA],
-                    fallbacks="default",
-                )
+                risposta = self._client.beta.messages.create(**richiesta)
                 break
             except anthropic.APIStatusError as e:
                 da_riprovare = e.status_code in ERRORI_DA_RIPROVARE or e.status_code >= 500

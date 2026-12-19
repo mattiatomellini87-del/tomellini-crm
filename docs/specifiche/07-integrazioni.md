@@ -231,7 +231,7 @@ Nomi indicativi, i valori non vanno mai nel repository:
 - `INT_WA_TOKEN` (token permanente di un utente di sistema Meta), `INT_WA_NUMERO_ID`, `INT_WA_APP_SECRET`, `INT_WA_VERIFY_TOKEN`, facoltativo `INT_WA_VERSIONE_API` (versione della Graph API); per la pagina "Collega WhatsApp" `INT_WA_APP_ID` e `INT_WA_CONFIG_ID` (id dell'app Meta e della configurazione di collegamento). WhatsApp si attiva solo se ci sono token e numero.
 - `INT_EMAIL_IMAP_HOST`, `INT_EMAIL_SMTP_HOST` (server Aruba), `INT_EMAIL_UTENTE`, `INT_EMAIL_PASSWORD`
 - `INT_FIRMA_URL_PUBBLICO`
-- `INT_IA_CHIAVE`, `INT_IA_MODELLO`
+- `INT_IA_CHIAVE`, `INT_IA_MODELLO` (livello standard, di base Claude Sonnet 5.5), `INT_IA_MODELLO_LEGGERO` (livello leggero, di base Claude Haiku 5.5)
 
 ### 4.9 Schermate
 - **Pannello integrazioni** (solo Amministratore): stato di ogni collegamento (ultimo dato ricevuto, ultimo errore); elenco degli elementi in errore di ricezioni, invii, conversioni e firme, con il pulsante "Riprova"; riepilogo di chiamate, costo e durata del modello IA per mese e per modulo.
@@ -257,6 +257,8 @@ Nomi indicativi, i valori non vanno mai nel repository:
   - Limiti del modello per una chiamata: circa **32 MB** in tutto e **600 pagine** di PDF. Oltre, errore chiaro ("documenti troppo grandi" / "troppe pagine") prima di chiamare il modello, senza tagliare niente di nascosto.
   - Le immagini troppo grandi si riducono in memoria come per `genera_json_da_immagine`; i PDF si mandano così come sono. Niente si salva: i file restano in `core.documenti`.
   - La chiamata si registra in `integrazioni.richieste_ia` con `int_ria_tipo_dato` = documenti.
+  - `testo` facoltativo: la parte che cambia (es. risposte dell'ufficio), messa dopo i documenti.
+- **Costo contenuto** (decisione 23, 19/12/2026): ragionamento interno del modello al livello "basso" (si paga come testo in uscita); modello scelto dal `livello` del Core: `standard` = `INT_IA_MODELLO` (di base Claude Sonnet 5.5), `leggero` = `INT_IA_MODELLO_LEGGERO` (di base Claude Haiku 5.5, senza modello di riserva); istruzioni e documenti restano in memoria presso Anthropic per 5 minuti (prompt caching), così un secondo giro con gli stessi documenti li paga circa il 5%. Il costo stimato conta i token letti e scritti in memoria al loro prezzo. Se il modulo passa `uso`, riceve modello, token e costo di ogni chiamata.
 - **Pagina come immagine** (`core.anteprima_documenti`): implementa `pagina_come_immagine(contenuto_pdf, pagina, dpi=150) -> bytes`, che trasforma una pagina di un PDF in un'immagine PNG con la libreria pypdfium2, senza chiamare il modello. Le pagine si contano da 1. Pagina inesistente o PDF illeggibile: `ValueError`, come da Core. Serve al modulo che chiede per prendere il disegno dall'allegato quando non riesce a ricavarne uno proprio. Il PNG non si salva: se serve, lo salva il modulo che lo chiede in `core.documenti` come file derivato. Non si registra in `integrazioni.richieste_ia`, perché non è una chiamata al modello.
 
 ### 4.11 Verifica partita IVA (VIES)
@@ -346,6 +348,7 @@ Il 17/12/2026:
 Il 18/12/2026:
 21. WhatsApp: si collega lo stesso numero dell'app con la coexistence di Meta, senza intermediari se Meta lo permette (altrimenti decide il titolare tra fornitore e numero nuovo). Prima implementazione: tabelle `ricezioni` e `invii`, indirizzo webhook con firma, coda con tentativi, messaggi in entrata ed echi dell'app nella timeline di Anagrafiche, file ricevuti in `core.documenti`, `core.messaggi` per WhatsApp. L'email resta da implementare: chiederla dà l'errore "canale non ancora attivo". Firma con codice, email e pannello di controllo nei passi successivi.
 22. (18/12/2026) Collegamento del numero dell'app: si prova senza intermediari, con un'app Meta di Tomellini e la pagina "Collega WhatsApp" del gestionale. Se Meta non lo permette, il titolare sceglie tra un fornitore ufficiale e un numero nuovo.
+23. (19/12/2026) Costo del modello IA (Mattia, dopo 1,67 $ per un preventivo da allegati): ragionamento "basso", Claude Sonnet 5.5 per il livello standard e Claude Haiku 5.5 per il livello leggero (sostituibili con le variabili su Railway), prompt caching su istruzioni e documenti, costo restituito a chi chiama. Vedi 4.10.
 
 ## 9. Domande aperte
 

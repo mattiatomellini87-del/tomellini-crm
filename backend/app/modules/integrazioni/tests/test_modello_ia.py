@@ -11,7 +11,7 @@ import pytest
 from PIL import Image
 
 from app.core.db import nuova_sessione
-from app.core.schemas import DocumentoIA, ErroreModelloIA
+from app.core.schemas import DocumentoIA, ErroreModelloIA, LivelloIA, UsoIA
 from app.modules.integrazioni import modello_ia, repository
 from app.modules.integrazioni.modello_ia import ModelloClaude, errori_schema
 
@@ -77,7 +77,8 @@ def test_genera_json_registra_la_chiamata_senza_testo_ne_risposta():
 
     richiesta = client.richieste[0]
     assert richiesta["model"] == "claude-opus-5-5"
-    assert richiesta["system"] == "istruzioni"
+    assert richiesta["system"] == [{"type": "text", "text": "istruzioni", "cache_control": {"type": "ephemeral"}}]
+    assert richiesta["output_config"]["effort"] == "low"
     assert richiesta["fallbacks"] == "default"
     assert "server-side-fallback-2026-07-01" in richiesta["betas"]
     assert richiesta["output_config"]["format"]["type"] == "json_schema"
@@ -238,3 +239,53 @@ def test_niente_chiave_niente_modello(monkeypatch):
         core.modello_ia()
     assert core.anteprima_documenti() is not None
     assert json.dumps(SCHEMA)  # schema di prova serializzabile
+
+
+def test_modelli_predefiniti_sonnet_e_haiku():
+    modello = ModelloClaude(ClientFinto())
+    assert modello.modello_per(LivelloIA.STANDARD) == "claude-sonnet-5-5"
+    assert modello.modello_per(LivelloIA.LEGGERO) == "claude-haiku-5-5"
+
+
+def test_livello_leggero_usa_haiku_senza_modello_di_riserva_e_restituisce_il_consumo():
+    client = ClientFinto(_risposta('{"totale": 1}', model="claude-haiku-5-5"))
+    modello = ModelloClaude(client, "claude-sonnet-5-5")
+    uso: list[UsoIA] = []
+    assert modello.genera_json("istruzioni", "testo", SCHEMA, livello=LivelloIA.LEGGERO, uso=uso) == {"totale": 1}
+    richiesta = client.richieste[0]
+    assert richiesta["model"] == "claude-haiku-5-5"
+    assert "fallbacks" not in richiesta and "betas" not in richiesta
+    [u] = uso
+    assert u.modello == "claude-haiku-5-5" and u.token_entrata == 1000 and u.token_uscita == 200
+    assert u.costo_stimato == Decimal("0.000200")  # 1000 × 0,10 $ + 200 × 0,50 $ per milione
+    assert _registro()[0].int_ria_costo_stimato == Decimal("0.000200")
+
+
+def test_documenti_in_memoria_e_testo_variabile_dopo():
+    risposta = _risposta('{"totale": 2}', model="claude-sonnet-5-5")
+    risposta.usage = SimpleNamespace(
+        input_tokens=500, output_tokens=100, cache_creation_input_tokens=0, cache_read_input_tokens=40_000
+    )
+    client = ClientFinto(risposta)
+    modello = ModelloClaude(client, "claude-sonnet-5-5")
+    uso: list[UsoIA] = []
+    documenti = [DocumentoIA(contenuto=_jpeg(100, 100), tipo_mime="image/jpeg", nome="foto.jpg")]
+    modello.genera_json_da_documenti("istruzioni", documenti, SCHEMA, testo="risposte dell'ufficio", uso=uso)
+    contenuto = client.richieste[0]["messages"][0]["content"]
+    assert contenuto[-1] == {"type": "text", "text": "risposte dell'ufficio"}
+    assert contenuto[-2]["type"] == "image" and contenuto[-2]["cache_control"] == {"type": "ephemeral"}
+    # 500 × 2 $ + 40.000 letti dalla memoria × 0,10 $ + 100 × 10 $, per milione
+    assert uso[0].costo_stimato == Decimal("0.006000")
+    assert uso[0].token_entrata == 40_500
+
+
+def test_costo_con_scrittura_in_memoria():
+    assert modello_ia.costo_stimato("claude-sonnet-5-5", 0, 0, scritti_in_memoria=1_000_000) == Decimal("2.500000")
+
+
+def test_errore_restituisce_comunque_il_consumo_vuoto():
+    modello, _, _ = _modello(_errore_http(400))
+    uso: list[UsoIA] = []
+    with pytest.raises(ErroreModelloIA):
+        modello.genera_json("istruzioni", "testo", SCHEMA, uso=uso)
+    assert len(uso) == 1 and uso[0].costo_stimato is None

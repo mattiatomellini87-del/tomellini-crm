@@ -245,6 +245,7 @@ class PropostaAllegati(BaseModel):
     posizioni: list[PosizioneProposta]
     domande: list[str] = []  # domande generali, non legate a una posizione
     note: str | None = None
+    costo_ia: Decimal | None = None  # costo stimato della lettura in dollari USA (non si salva)
 
 
 class DisegnoAllegato(BaseModel):

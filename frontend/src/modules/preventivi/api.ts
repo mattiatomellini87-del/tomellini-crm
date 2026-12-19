@@ -327,6 +327,7 @@ export interface PropostaAllegati {
   posizioni: PosizioneProposta[];
   domande: string[];
   note: string | null;
+  costo_ia: string | null; // dollari USA, stima del costo della lettura (decimale come testo)
 }
 
 export interface ArticoloBreve {
