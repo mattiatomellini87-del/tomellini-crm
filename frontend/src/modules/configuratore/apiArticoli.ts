@@ -209,7 +209,7 @@ const VARIANTI = "/api/configuratore/varianti";
 const percorsoVariante = (gruppo: string, codice: string) => `${VARIANTI}/${encodeURIComponent(gruppo)}/${encodeURIComponent(codice)}`;
 
 export const elencoGruppiVarianti = () => chiamaApi<GruppoVarianti[]>(`${VARIANTI}/gruppi`);
-export const elencoVarianti = (gruppo: string, testo?: string, stato?: "attivo" | "archiviato") =>
+export const elencoVarianti = (gruppo?: string, testo?: string, stato?: "attivo" | "archiviato") =>
   chiamaApi<VarianteListino[]>(VARIANTI, { parametri: { gruppo, testo, stato } });
 export const articoliDelGruppo = (gruppo: string) =>
   chiamaApi<ArticoloDelGruppo[]>(`${VARIANTI}/gruppi/${encodeURIComponent(gruppo)}/articoli`);

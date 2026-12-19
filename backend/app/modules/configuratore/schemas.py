@@ -570,7 +570,7 @@ class ArticoloDelGruppo(BaseModel):
 
 
 class FiltriVarianti(BaseModel):
-    gruppo: str
+    gruppo: str | None = None  # vuoto = tutti gli 8 gruppi (AC.6: profili e tinte nell'elenco "Tutti")
     testo: str | None = None
     stato: StatoArticolo | None = StatoArticolo.ATTIVO  # vuoto = attive e archiviate (AC.5)
 

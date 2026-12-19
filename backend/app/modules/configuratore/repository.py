@@ -303,3 +303,42 @@ def opzioni_di_gruppo(sessione: Session, codice_opzione: str) -> list[tuple[Opzi
 
 def ordine_massimo_valori(sessione: Session, opzione_id: uuid.UUID) -> int:
     return sessione.scalar(select(func.max(Valore.cfg_val_ordine)).where(Valore.cfg_val_cfg_opz_id == opzione_id)) or 0
+
+
+def prezzi_varianti_in_vigore(sessione: Session, prodotti_id: list[uuid.UUID], giorno: date) -> dict[uuid.UUID, dict[uuid.UUID, Prezzo]]:
+    """Per ogni articolo, il prezzo in vigore nel giorno di ogni variante (righe senza misure), dal listino
+    in vigore dell'articolo come listino_in_vigore. Poche query per tanti articoli (Allegato AC, AC.6)."""
+    if not prodotti_id:
+        return {}
+    listini = {
+        l.cfg_lis_id: l for l in sessione.scalars(select(Listino).where(
+            Listino.cfg_lis_stato == "pubblicato", Listino.cfg_lis_valido_dal <= giorno,
+            or_(Listino.cfg_lis_valido_al.is_(None), Listino.cfg_lis_valido_al >= giorno)))
+    }
+    if not listini:
+        return {}
+    coppie = sessione.execute(
+        select(Prezzo.cfg_prz_cfg_prd_id, Prezzo.cfg_prz_cfg_lis_id).distinct()
+        .where(Prezzo.cfg_prz_cfg_prd_id.in_(prodotti_id), Prezzo.cfg_prz_cfg_lis_id.in_(list(listini)))
+    )
+    scelto: dict[uuid.UUID, uuid.UUID] = {}
+    for prd, lis in coppie:
+        l = listini[lis]
+        if prd not in scelto or (l.cfg_lis_valido_dal, l.cfg_lis_codice) > (
+                listini[scelto[prd]].cfg_lis_valido_dal, listini[scelto[prd]].cfg_lis_codice):
+            scelto[prd] = lis
+    righe = sessione.scalars(select(Prezzo).where(
+        Prezzo.cfg_prz_cfg_prd_id.in_(list(scelto)), Prezzo.cfg_prz_cfg_lis_id.in_(set(scelto.values())),
+        Prezzo.cfg_prz_cfg_val_id.is_not(None), Prezzo.cfg_prz_larghezza_fino_mm.is_(None),
+        Prezzo.cfg_prz_altezza_fino_mm.is_(None), Prezzo.cfg_prz_larghezza_da_mm.is_(None)))
+    esito: dict[uuid.UUID, dict[uuid.UUID, Prezzo]] = {}
+    for r in righe:
+        if scelto.get(r.cfg_prz_cfg_prd_id) != r.cfg_prz_cfg_lis_id:
+            continue
+        if r.cfg_prz_valido_dal is not None and r.cfg_prz_valido_dal > giorno:
+            continue
+        per_valore = esito.setdefault(r.cfg_prz_cfg_prd_id, {})
+        attuale = per_valore.get(r.cfg_prz_cfg_val_id)
+        if attuale is None or _ordine_prezzo(r) >= _ordine_prezzo(attuale):
+            per_valore[r.cfg_prz_cfg_val_id] = r
+    return esito
