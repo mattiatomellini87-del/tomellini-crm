@@ -81,78 +81,19 @@ const PREFISSO_VARIANTI = "varianti:";
 function useGruppiConVarianti() {
   const gruppi = useGruppi();
   const { data: varianti = [] } = useQuery({ queryKey: ["configuratore", "varianti", "gruppi"], queryFn: elencoGruppiVarianti });
-  if (!varianti.length) return gruppi;
-  return [
-    { group: "Gruppi di articoli", items: gruppi },
-    { group: "Varianti dei serramenti", items: varianti.map((g) => ({ value: PREFISSO_VARIANTI + g.codice, label: g.nome })) },
-  ];
+  // AC.6: profili e tinte stanno insieme agli altri gruppi, in ordine alfabetico.
+  return [...gruppi, ...varianti.map((g) => ({ value: PREFISSO_VARIANTI + g.codice, label: g.nome }))].sort((x, y) =>
+    x.label.localeCompare(y.label, "it"),
+  );
 }
+
+/** Unità mostrata per una variante, dal suo tipo di calcolo. */
+const UNITA_DA_TIPO: Record<string, string> = { mq: "mq", ml_larghezza: "ml", ml: "ml", pezzo: "pz", corpo: "corpo", ore: "ore" };
 
 const importoVariante = (v: VarianteListino) => {
   if (v.importo_min === null) return "—";
   return v.importo_min === v.importo_max ? euro(v.importo_min) : `da ${euro(v.importo_min)} a ${euro(v.importo_max)}`;
 };
-
-/** Varianti di un gruppo (es. Profili alluminio) con prezzo e numero di articoli che le usano (Allegato AC). */
-function ElencoVarianti({ gruppo, testo, amministratore }: { gruppo: string; testo: string; amministratore: boolean }) {
-  const [aperta, setAperta] = useState<string | null>(null);
-  const [nuova, setNuova] = useState(false);
-  const [stato, setStato] = useState<"attivo" | "archiviato">("attivo");
-  const { data: varianti = [], isFetching } = useQuery({
-    queryKey: ["configuratore", "varianti", gruppo, testo, stato],
-    queryFn: () => elencoVarianti(gruppo, testo || undefined, stato),
-    placeholderData: keepPreviousData,
-  });
-  return (
-    <>
-      <Group justify="space-between" mb="xs" align="flex-end">
-        <Group align="flex-end">
-          <Select label="Stato" data={[{ value: "attivo", label: "Attive" }, { value: "archiviato", label: "Archiviate" }]} value={stato}
-            onChange={(v) => setStato((v as "attivo" | "archiviato") ?? "attivo")} allowDeselect={false} w={160} />
-          <Text size="sm" c="dimmed">
-            {isFetching ? "Ricerca…" : `${varianti.length} varianti`}. Si scelgono nel dettaglio dell'articolo e il prezzo si somma a quello
-            della voce.
-          </Text>
-        </Group>
-        {amministratore && <Button onClick={() => setNuova(true)}>Nuova variante</Button>}
-      </Group>
-      <Table highlightOnHover striped>
-        <Table.Thead>
-          <Table.Tr>
-            <Table.Th>Codice</Table.Th>
-            <Table.Th>Nome</Table.Th>
-            <Table.Th>Prezzo nostro</Table.Th>
-            <Table.Th>Calcolo</Table.Th>
-            <Table.Th>Usata in</Table.Th>
-          </Table.Tr>
-        </Table.Thead>
-        <Table.Tbody>
-          {varianti.map((v) => (
-            <Table.Tr key={v.codice} style={{ cursor: "pointer" }} onClick={() => setAperta(v.codice)}>
-              <Table.Td>{v.codice}</Table.Td>
-              <Table.Td>
-                {v.nome} {v.stato === "archiviato" && <Badge color="gray">Archiviata</Badge>}
-              </Table.Td>
-              <Table.Td>{importoVariante(v)}</Table.Td>
-              <Table.Td>{v.tipo ? nomeTipo(v.tipo) : "—"}</Table.Td>
-              <Table.Td>{v.articoli === 1 ? "1 articolo" : `${v.articoli} articoli`}</Table.Td>
-            </Table.Tr>
-          ))}
-        </Table.Tbody>
-      </Table>
-      {aperta && <SchedaVariante gruppo={gruppo} codice={aperta} amministratore={amministratore} chiudi={() => setAperta(null)} />}
-      {nuova && (
-        <FinestraNuovaVariante
-          gruppo={gruppo}
-          chiudi={(codice) => {
-            setNuova(false);
-            if (codice) setAperta(codice);
-          }}
-        />
-      )}
-    </>
-  );
-}
 
 const NODI: { chiave: "telaio" | "centrale" | "fisso" | "traverso"; nome: string }[] = [
   { chiave: "telaio", nome: "Telaio" },
@@ -255,7 +196,7 @@ function FinestraNuovaVariante({ gruppo, chiudi }: { gruppo: string; chiudi: (co
     onError: avvisaErrore,
   });
   return (
-    <Modal opened onClose={() => chiudi()} title="Nuova variante" size="xl">
+    <Modal opened onClose={() => chiudi()} title="Nuovo articolo" size="xl">
       <Stack>
         <TextInput label="Codice" description="Lettere, numeri, _ e -. Non si cambia dopo." required value={codice}
           onChange={(e) => setCodice(e.currentTarget.value.toUpperCase())} w={260} />
@@ -454,7 +395,8 @@ function SchedaVariante({ gruppo, codice, amministratore, chiudi }: {
   );
 }
 
-/** Elenco degli articoli per gruppo, con ricerca e filtro attivi / archiviati. */
+/** Elenco degli articoli per gruppo, con ricerca e filtro attivi / archiviati. Profili e tinte, che nel listino
+ * sono varianti dei serramenti, compaiono come righe dell'elenco e si aprono nella loro scheda (Allegato AC, AC.6). */
 export function Articoli() {
   const naviga = useNavigate();
   const amministratore = useAmministratore();
@@ -463,14 +405,29 @@ export function Articoli() {
   const [cerca] = useDebouncedValue(testo, 300);
   const [gruppo, setGruppo] = useState<string | null>(null);
   const [stato, setStato] = useState<string | null>("attivo");
+  const [variante, setVariante] = useState<{ gruppo: string; codice: string } | null>(null);
+  const [nuovaVariante, setNuovaVariante] = useState(false);
   const gruppoVarianti = gruppo?.startsWith(PREFISSO_VARIANTI) ? gruppo.slice(PREFISSO_VARIANTI.length) : null;
-  const filtri = { testo: cerca.trim() || undefined, categoria_id: gruppo, stato: stato as "attivo" | "archiviato" | null };
+  const statoScelto = stato as "attivo" | "archiviato" | null;
+  const filtri = { testo: cerca.trim() || undefined, categoria_id: gruppo, stato: statoScelto };
   const { data: articoli = [], isFetching } = useQuery({
     queryKey: ["configuratore", "articoli", filtri],
     queryFn: () => elencoArticoli(filtri),
     placeholderData: keepPreviousData,
     enabled: !gruppoVarianti,
   });
+  // Profili e tinte: con "Tutti" o con un loro gruppo; non con un gruppo di articoli.
+  const conVarianti = !gruppo || !!gruppoVarianti;
+  const { data: varianti = [], isFetching: cercaVarianti } = useQuery({
+    queryKey: ["configuratore", "varianti", gruppoVarianti ?? "tutti", cerca.trim(), statoScelto],
+    queryFn: () => elencoVarianti(gruppoVarianti ?? undefined, cerca.trim() || undefined, statoScelto ?? undefined),
+    placeholderData: keepPreviousData,
+    enabled: conVarianti,
+  });
+  const righe = [
+    ...(gruppoVarianti ? [] : articoli.map((a) => ({ tipo: "articolo" as const, nome: a.nome, articolo: a }))),
+    ...(conVarianti ? varianti.map((v) => ({ tipo: "variante" as const, nome: v.nome, variante: v })) : []),
+  ].sort((x, y) => x.nome.localeCompare(y.nome, "it"));
 
   return (
     <>
@@ -480,38 +437,36 @@ export function Articoli() {
           <Button variant="default" component={Link} to="/configuratore">
             Configurazioni
           </Button>
-          {amministratore && (
-            <Button component={Link} to="/configuratore/articoli/nuovo">
-              Nuovo articolo
-            </Button>
-          )}
+          {amministratore &&
+            (gruppoVarianti ? (
+              <Button onClick={() => setNuovaVariante(true)}>Nuovo articolo</Button>
+            ) : (
+              <Button component={Link} to="/configuratore/articoli/nuovo">
+                Nuovo articolo
+              </Button>
+            ))}
         </Group>
       </Group>
       <Group mb="md" align="flex-end">
         <TextInput label="Cerca" placeholder="Codice o descrizione" value={testo} onChange={(e) => setTesto(e.currentTarget.value)} w={280} />
         <Select label="Gruppo" placeholder="Tutti" data={gruppi} value={gruppo} onChange={setGruppo} clearable searchable w={260} />
-        {!gruppoVarianti && (
-          <>
-            <Select
-              label="Stato"
-              data={[
-                { value: "attivo", label: "Attivi" },
-                { value: "archiviato", label: "Archiviati" },
-              ]}
-              value={stato}
-              onChange={setStato}
-              placeholder="Tutti"
-              clearable
-              w={160}
-            />
-            <Text size="sm" c="dimmed">
-              {isFetching ? "Ricerca…" : `${articoli.length} articoli`}
-            </Text>
-          </>
-        )}
+        <Select
+          label="Stato"
+          data={[
+            { value: "attivo", label: "Attivi" },
+            { value: "archiviato", label: "Archiviati" },
+          ]}
+          value={stato}
+          onChange={setStato}
+          placeholder="Tutti"
+          clearable
+          w={160}
+        />
+        <Text size="sm" c="dimmed">
+          {isFetching || cercaVarianti ? "Ricerca…" : `${righe.length} articoli`}
+        </Text>
       </Group>
-      {gruppoVarianti && <ElencoVarianti gruppo={gruppoVarianti} testo={cerca.trim()} amministratore={amministratore} />}
-      {!gruppoVarianti && <Table highlightOnHover striped>
+      <Table highlightOnHover striped>
         <Table.Thead>
           <Table.Tr>
             <Table.Th>Codice</Table.Th>
@@ -522,23 +477,54 @@ export function Articoli() {
           </Table.Tr>
         </Table.Thead>
         <Table.Tbody>
-          {articoli.map((a) => (
-            <Table.Tr key={a.id} style={{ cursor: "pointer" }} onClick={() => naviga(`/configuratore/articoli/${a.id}`)}>
-              <Table.Td>{a.codice_esterno ?? a.codice}</Table.Td>
-              <Table.Td>{a.nome}</Table.Td>
-              <Table.Td>{a.categoria_nome ?? "—"}</Table.Td>
-              <Table.Td>{nomeUnita(a.unita_misura)}</Table.Td>
-              <Table.Td>
-                <Group gap={4}>
-                  {a.stato === "archiviato" && <Badge color="gray">Archiviato</Badge>}
-                  {a.nascondi_pdf && <Badge variant="light">Nascosto nel PDF</Badge>}
-                  {a.importo_compreso && <Badge variant="light" color="grape">Compreso in altro articolo</Badge>}
-                </Group>
-              </Table.Td>
-            </Table.Tr>
-          ))}
+          {righe.map((r) =>
+            r.tipo === "articolo" ? (
+              <Table.Tr key={r.articolo.id} style={{ cursor: "pointer" }} onClick={() => naviga(`/configuratore/articoli/${r.articolo.id}`)}>
+                <Table.Td>{r.articolo.codice_esterno ?? r.articolo.codice}</Table.Td>
+                <Table.Td>{r.articolo.nome}</Table.Td>
+                <Table.Td>{r.articolo.categoria_nome ?? "—"}</Table.Td>
+                <Table.Td>{nomeUnita(r.articolo.unita_misura)}</Table.Td>
+                <Table.Td>
+                  <Group gap={4}>
+                    {r.articolo.stato === "archiviato" && <Badge color="gray">Archiviato</Badge>}
+                    {r.articolo.nascondi_pdf && <Badge variant="light">Nascosto nel PDF</Badge>}
+                    {r.articolo.importo_compreso && <Badge variant="light" color="grape">Compreso in altro articolo</Badge>}
+                  </Group>
+                </Table.Td>
+              </Table.Tr>
+            ) : (
+              <Table.Tr key={`${r.variante.gruppo_codice}/${r.variante.codice}`} style={{ cursor: "pointer" }}
+                onClick={() => setVariante({ gruppo: r.variante.gruppo_codice, codice: r.variante.codice })}>
+                <Table.Td>{r.variante.codice}</Table.Td>
+                <Table.Td>{r.variante.nome}</Table.Td>
+                <Table.Td>{r.variante.gruppo_nome}</Table.Td>
+                <Table.Td>{r.variante.tipo ? nomeUnita(UNITA_DA_TIPO[r.variante.tipo] ?? r.variante.tipo) : "—"}</Table.Td>
+                <Table.Td>
+                  <Group gap={4}>
+                    {r.variante.stato === "archiviato" && <Badge color="gray">Archiviato</Badge>}
+                    <Badge variant="light" color="teal">
+                      {r.variante.articoli === 1 ? "Usato in 1 serramento" : `Usato in ${r.variante.articoli} serramenti`}
+                    </Badge>
+                    <Text size="sm" c="dimmed">
+                      {importoVariante(r.variante)}
+                    </Text>
+                  </Group>
+                </Table.Td>
+              </Table.Tr>
+            ),
+          )}
         </Table.Tbody>
-      </Table>}
+      </Table>
+      {variante && <SchedaVariante gruppo={variante.gruppo} codice={variante.codice} amministratore={amministratore} chiudi={() => setVariante(null)} />}
+      {nuovaVariante && gruppoVarianti && (
+        <FinestraNuovaVariante
+          gruppo={gruppoVarianti}
+          chiudi={(codice) => {
+            setNuovaVariante(false);
+            if (codice) setVariante({ gruppo: gruppoVarianti, codice });
+          }}
+        />
+      )}
     </>
   );
 }

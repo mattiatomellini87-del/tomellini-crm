@@ -192,3 +192,14 @@ def test_permessi_modifica_api(client, token_di):
     assert client.post(f"{url}/archivia", headers=ufficio).status_code == 403
     assert client.post(f"{url}/archivia", headers=admin).json()["stato"] == "archiviato"
     assert client.post(f"{url}/ripristina", headers=admin).json()["stato"] == "attivo"
+
+
+def test_tutti_i_gruppi_insieme(sessione):
+    """AC.6: senza gruppo si leggono profili e tinte di tutti gli 8 gruppi, per l'elenco "Tutti" degli Articoli."""
+    tutte = service.elenca_varianti(sessione, FiltriVarianti())
+    gruppi = {v.gruppo_codice for v in tutte}
+    assert {"TOM_PROFILI_NEW", "TOM_TINTA_NEW"} <= gruppi
+    profilo = next(v for v in tutte if v.codice == "77IW" and v.gruppo_codice == "TOM_PROFILI_NEW")
+    assert profilo.importo_min == service.get_variante(sessione, "TOM_PROFILI_NEW", "77IW").importo_min
+    cercate = service.elenca_varianti(sessione, FiltriVarianti(testo="77iw"))
+    assert [v.codice for v in cercate] == ["77IW"]

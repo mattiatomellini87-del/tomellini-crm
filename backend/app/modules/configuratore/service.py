@@ -2163,25 +2163,31 @@ def _righe_variante(sessione: Session, gruppo: str, codice: str) -> list[tuple[O
     return [r for r in repository.varianti_di_gruppi(sessione, [gruppo], STATI_VARIANTE) if r[1].cfg_val_codice == codice]
 
 
-def _varianti(sessione: Session, gruppo: str, codice: str | None = None, testo: str | None = None) -> list[VarianteDettaglio]:
-    _gruppo_o_errore(gruppo)
-    cache: dict = {}
-    per_codice: dict[str, VarianteDettaglio] = {}
+def _varianti(sessione: Session, gruppo: str | None, codice: str | None = None,
+              testo: str | None = None) -> list[VarianteDettaglio]:
+    """Varianti di un gruppo, o di tutti gli 8 gruppi se gruppo è vuoto (AC.6), con gli articoli che le usano."""
+    if gruppo is not None:
+        _gruppo_o_errore(gruppo)
+    gruppi = [gruppo] if gruppo else list(GRUPPI_VARIANTI)
     cerca = (testo or "").strip().lower()
-    for o, v, p in repository.varianti_di_gruppi(sessione, [gruppo], STATI_VARIANTE):
-        if codice is not None and v.cfg_val_codice != codice:
-            continue
-        if cerca and not any(cerca in (x or "").lower() for x in (v.cfg_val_codice, v.cfg_val_nome, v.cfg_val_descrizione)):
-            continue
-        riga = _prezzo_variante(sessione, cache, p.cfg_prd_id, v.cfg_val_id)
-        x = per_codice.get(v.cfg_val_codice)
+    righe = [
+        (o, v, p) for o, v, p in repository.varianti_di_gruppi(sessione, gruppi, STATI_VARIANTE)
+        if (codice is None or v.cfg_val_codice == codice)
+        and (not cerca or any(cerca in (x or "").lower() for x in (v.cfg_val_codice, v.cfg_val_nome, v.cfg_val_descrizione)))
+    ]
+    prezzi_oggi = repository.prezzi_varianti_in_vigore(sessione, list({p.cfg_prd_id for _o, _v, p in righe}), _oggi())
+    per_codice: dict[tuple[str, str], VarianteDettaglio] = {}
+    for o, v, p in righe:
+        riga = prezzi_oggi.get(p.cfg_prd_id, {}).get(v.cfg_val_id)
+        chiave = (o.cfg_opz_codice, v.cfg_val_codice)
+        x = per_codice.get(chiave)
         if x is None or (x.stato != "attivo" and v.cfg_val_stato == "attivo"):
             # Nome e dati si leggono da una variante attiva, se c'è.
             nuovo = VarianteDettaglio(
-                gruppo_codice=gruppo, gruppo_nome=o.cfg_opz_nome, codice=v.cfg_val_codice, nome=v.cfg_val_nome,
+                gruppo_codice=o.cfg_opz_codice, gruppo_nome=o.cfg_opz_nome, codice=v.cfg_val_codice, nome=v.cfg_val_nome,
                 descrizione=v.cfg_val_descrizione, articoli=0, usi=x.usi if x else [], stato=v.cfg_val_stato,
                 trasmittanza=v.cfg_val_trasmittanza, colore_hex=v.cfg_val_colore_hex)
-            per_codice[v.cfg_val_codice] = x = nuovo
+            per_codice[chiave] = x = nuovo
         x.usi.append(UsoVariante(
             articolo_id=p.cfg_prd_id, articolo_codice=p.cfg_prd_codice, articolo_nome=p.cfg_prd_nome, stato=v.cfg_val_stato,
             tipo=riga.cfg_prz_tipo if riga else None, importo=riga.cfg_prz_importo if riga else None,
