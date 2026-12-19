@@ -22,8 +22,11 @@ from app.modules.configuratore.schemas import (
     CopiaArticolo,
     DatiArticolo,
     FiltriArticoli,
+    ArticoloDelGruppo,
+    DatiVariante,
     FiltriVarianti,
     GruppoVarianti,
+    NuovaVariante,
     NuovoArticolo,
     NuovoPrezzoVariante,
     VarianteDettaglio,
@@ -147,6 +150,12 @@ def gruppi_varianti(sessione: Sessione, _u: Ufficio):
     return service.gruppi_varianti(sessione)
 
 
+@router.get("/varianti/gruppi/{gruppo}/articoli", response_model=list[ArticoloDelGruppo])
+def articoli_del_gruppo(gruppo: str, sessione: Sessione, _u: Ufficio):
+    """Articoli che hanno il gruppo di varianti: dove aggiungere una variante nuova (AC.5)."""
+    return _esegui(service.articoli_del_gruppo, sessione, gruppo)
+
+
 @router.get("/varianti", response_model=list[VarianteListino])
 def varianti(sessione: Sessione, _u: Ufficio, filtri: Annotated[FiltriVarianti, Query()]):
     return _esegui(service.elenca_varianti, sessione, filtri)
@@ -161,6 +170,28 @@ def variante(gruppo: str, codice: str, sessione: Sessione, _u: Ufficio):
 def nuovo_prezzo_variante(gruppo: str, codice: str, dati: NuovoPrezzoVariante, sessione: Sessione, utente: Amministratore):
     """Il prezzo nuovo vale in tutti gli articoli che usano la variante; i prezzi vecchi restano."""
     return _esegui(service.nuovo_prezzo_variante, sessione, gruppo, codice, dati, utente.id)
+
+
+@router.post("/varianti/{gruppo}", response_model=VarianteDettaglio, status_code=status.HTTP_201_CREATED)
+def crea_variante(gruppo: str, dati: NuovaVariante, sessione: Sessione, utente: Amministratore):
+    """Variante nuova (es. un profilo) negli articoli scelti, con il suo prezzo (AC.5)."""
+    return _esegui(service.crea_variante, sessione, gruppo, dati, utente.id)
+
+
+@router.put("/varianti/{gruppo}/{codice}", response_model=VarianteDettaglio)
+def modifica_variante(gruppo: str, codice: str, dati: DatiVariante, sessione: Sessione, utente: Amministratore):
+    """Nome, descrizione, dati Uw e colore in tutti gli articoli che usano la variante (AC.5)."""
+    return _esegui(service.modifica_variante, sessione, gruppo, codice, dati, utente.id)
+
+
+@router.post("/varianti/{gruppo}/{codice}/archivia", response_model=VarianteDettaglio)
+def archivia_variante(gruppo: str, codice: str, sessione: Sessione, utente: Amministratore):
+    return _esegui(service.archivia_variante, sessione, gruppo, codice, utente.id)
+
+
+@router.post("/varianti/{gruppo}/{codice}/ripristina", response_model=VarianteDettaglio)
+def ripristina_variante(gruppo: str, codice: str, sessione: Sessione, utente: Amministratore):
+    return _esegui(service.ripristina_variante, sessione, gruppo, codice, utente.id)
 
 
 # ---------- Configurazioni ----------

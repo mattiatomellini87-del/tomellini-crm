@@ -145,28 +145,94 @@ export interface VarianteListino {
   tipo: string | null;
   importo_min: string | null;
   importo_max: string | null;
+  stato: "attivo" | "archiviato";
 }
 
 export interface UsoVariante {
   articolo_id: string;
   articolo_codice: string;
   articolo_nome: string;
+  stato: "attivo" | "archiviato";
   tipo: string | null;
   importo: string | null;
+  minimo: string | null;
+  importo_consigliato: string | null;
+  fonte_consigliato: string | null;
   valido_dal: string | null;
+}
+
+/** Nodo del profilo per la Uw: Uf in W/m²K e larghezza in mm (Allegato AA). */
+export interface NodoProfilo {
+  uf: number;
+  mm: number;
+}
+
+export interface TrasmittanzaProfilo {
+  telaio: NodoProfilo;
+  centrale?: NodoProfilo;
+  fisso?: NodoProfilo;
+  traverso?: NodoProfilo;
+  psi_doppio?: number;
+  psi_triplo?: number;
+  fonte?: string;
 }
 
 export interface VarianteDettaglio extends VarianteListino {
   usi: UsoVariante[];
+  trasmittanza: TrasmittanzaProfilo | null;
+  colore_hex: string | null;
+}
+
+/** Campi che l'Amministratore cambia in tutti gli articoli (AC.5); il codice non cambia. */
+export interface DatiVariante {
+  nome: string;
+  descrizione: string | null;
+  trasmittanza: TrasmittanzaProfilo | null;
+  colore_hex: string | null;
+}
+
+export interface NuovaVariante extends DatiVariante {
+  codice: string;
+  tipo: string;
+  importo: string;
+  minimo: string | null;
+  articoli: string[] | null;
+}
+
+export interface ArticoloDelGruppo {
+  id: string;
+  codice: string;
+  nome: string;
 }
 
 const VARIANTI = "/api/configuratore/varianti";
 const percorsoVariante = (gruppo: string, codice: string) => `${VARIANTI}/${encodeURIComponent(gruppo)}/${encodeURIComponent(codice)}`;
 
 export const elencoGruppiVarianti = () => chiamaApi<GruppoVarianti[]>(`${VARIANTI}/gruppi`);
-export const elencoVarianti = (gruppo: string, testo?: string) =>
-  chiamaApi<VarianteListino[]>(VARIANTI, { parametri: { gruppo, testo } });
+export const elencoVarianti = (gruppo: string, testo?: string, stato?: "attivo" | "archiviato") =>
+  chiamaApi<VarianteListino[]>(VARIANTI, { parametri: { gruppo, testo, stato } });
+export const articoliDelGruppo = (gruppo: string) =>
+  chiamaApi<ArticoloDelGruppo[]>(`${VARIANTI}/gruppi/${encodeURIComponent(gruppo)}/articoli`);
+export const creaVariante = (gruppo: string, dati: NuovaVariante) =>
+  chiamaApi<VarianteDettaglio>(`${VARIANTI}/${encodeURIComponent(gruppo)}`, { metodo: "POST", corpo: dati });
+export const modificaVariante = (gruppo: string, codice: string, dati: DatiVariante) =>
+  chiamaApi<VarianteDettaglio>(percorsoVariante(gruppo, codice), { metodo: "PUT", corpo: dati });
+export const archiviaVariante = (gruppo: string, codice: string) =>
+  chiamaApi<VarianteDettaglio>(`${percorsoVariante(gruppo, codice)}/archivia`, { metodo: "POST" });
+export const ripristinaVariante = (gruppo: string, codice: string) =>
+  chiamaApi<VarianteDettaglio>(`${percorsoVariante(gruppo, codice)}/ripristina`, { metodo: "POST" });
 export const leggiVariante = (gruppo: string, codice: string) => chiamaApi<VarianteDettaglio>(percorsoVariante(gruppo, codice));
 /** Prezzo nuovo in tutti gli articoli che usano la variante; tipo null = ognuno tiene il suo. */
-export const nuovoPrezzoVariante = (gruppo: string, codice: string, dati: { tipo: string | null; importo: string; valido_dal: string | null }) =>
+export const nuovoPrezzoVariante = (
+  gruppo: string,
+  codice: string,
+  dati: {
+    tipo: string | null;
+    importo: string;
+    valido_dal: string | null;
+    minimo: string | null;
+    importo_consigliato: string | null;
+    fonte_consigliato: string | null;
+  },
+) =>
   chiamaApi<VarianteDettaglio>(`${percorsoVariante(gruppo, codice)}/prezzi`, { metodo: "POST", corpo: dati });

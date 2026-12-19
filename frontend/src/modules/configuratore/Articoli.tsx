@@ -6,6 +6,7 @@ import {
   Badge,
   Button,
   Checkbox,
+  ColorInput,
   Group,
   Modal,
   NumberInput,
@@ -31,7 +32,10 @@ import {
   TIPI_CALCOLO,
   UNITA,
   archiviaArticolo,
+  archiviaVariante,
+  articoliDelGruppo,
   creaArticolo,
+  creaVariante,
   duplicaArticolo,
   elencoArticoli,
   elencoGruppiVarianti,
@@ -40,14 +44,18 @@ import {
   leggiVariante,
   nuovoPrezzoVariante,
   modificaArticolo,
+  modificaVariante,
   nomeTipo,
   nomeUnita,
   nuovoPrezzo,
   ripristinaArticolo,
+  ripristinaVariante,
   tipoSemplice,
   type ArticoloDettaglio,
   type DatiArticolo,
+  type DatiVariante,
   type PrezzoArticolo,
+  type VarianteDettaglio,
   type VarianteListino,
 } from "./apiArticoli";
 
@@ -87,18 +95,27 @@ const importoVariante = (v: VarianteListino) => {
 
 /** Varianti di un gruppo (es. Profili alluminio) con prezzo e numero di articoli che le usano (Allegato AC). */
 function ElencoVarianti({ gruppo, testo, amministratore }: { gruppo: string; testo: string; amministratore: boolean }) {
-  const [aperta, setAperta] = useState<VarianteListino | null>(null);
+  const [aperta, setAperta] = useState<string | null>(null);
+  const [nuova, setNuova] = useState(false);
+  const [stato, setStato] = useState<"attivo" | "archiviato">("attivo");
   const { data: varianti = [], isFetching } = useQuery({
-    queryKey: ["configuratore", "varianti", gruppo, testo],
-    queryFn: () => elencoVarianti(gruppo, testo || undefined),
+    queryKey: ["configuratore", "varianti", gruppo, testo, stato],
+    queryFn: () => elencoVarianti(gruppo, testo || undefined, stato),
     placeholderData: keepPreviousData,
   });
   return (
     <>
-      <Text size="sm" c="dimmed" mb="xs">
-        {isFetching ? "Ricerca…" : `${varianti.length} varianti`}. Sono varianti dei serramenti: si scelgono nel dettaglio
-        dell'articolo e il prezzo si somma a quello della voce.
-      </Text>
+      <Group justify="space-between" mb="xs" align="flex-end">
+        <Group align="flex-end">
+          <Select label="Stato" data={[{ value: "attivo", label: "Attive" }, { value: "archiviato", label: "Archiviate" }]} value={stato}
+            onChange={(v) => setStato((v as "attivo" | "archiviato") ?? "attivo")} allowDeselect={false} w={160} />
+          <Text size="sm" c="dimmed">
+            {isFetching ? "Ricerca…" : `${varianti.length} varianti`}. Si scelgono nel dettaglio dell'articolo e il prezzo si somma a quello
+            della voce.
+          </Text>
+        </Group>
+        {amministratore && <Button onClick={() => setNuova(true)}>Nuova variante</Button>}
+      </Group>
       <Table highlightOnHover striped>
         <Table.Thead>
           <Table.Tr>
@@ -111,9 +128,11 @@ function ElencoVarianti({ gruppo, testo, amministratore }: { gruppo: string; tes
         </Table.Thead>
         <Table.Tbody>
           {varianti.map((v) => (
-            <Table.Tr key={v.codice} style={{ cursor: "pointer" }} onClick={() => setAperta(v)}>
+            <Table.Tr key={v.codice} style={{ cursor: "pointer" }} onClick={() => setAperta(v.codice)}>
               <Table.Td>{v.codice}</Table.Td>
-              <Table.Td>{v.nome}</Table.Td>
+              <Table.Td>
+                {v.nome} {v.stato === "archiviato" && <Badge color="gray">Archiviata</Badge>}
+              </Table.Td>
               <Table.Td>{importoVariante(v)}</Table.Td>
               <Table.Td>{v.tipo ? nomeTipo(v.tipo) : "—"}</Table.Td>
               <Table.Td>{v.articoli === 1 ? "1 articolo" : `${v.articoli} articoli`}</Table.Td>
@@ -121,12 +140,158 @@ function ElencoVarianti({ gruppo, testo, amministratore }: { gruppo: string; tes
           ))}
         </Table.Tbody>
       </Table>
-      {aperta && <SchedaVariante gruppo={gruppo} codice={aperta.codice} amministratore={amministratore} chiudi={() => setAperta(null)} />}
+      {aperta && <SchedaVariante gruppo={gruppo} codice={aperta} amministratore={amministratore} chiudi={() => setAperta(null)} />}
+      {nuova && (
+        <FinestraNuovaVariante
+          gruppo={gruppo}
+          chiudi={(codice) => {
+            setNuova(false);
+            if (codice) setAperta(codice);
+          }}
+        />
+      )}
     </>
   );
 }
 
-/** Scheda di una variante: descrizione, articoli che la usano e, per l'Amministratore, il prezzo nuovo per tutti. */
+const NODI: { chiave: "telaio" | "centrale" | "fisso" | "traverso"; nome: string }[] = [
+  { chiave: "telaio", nome: "Telaio" },
+  { chiave: "centrale", nome: "Centrale" },
+  { chiave: "fisso", nome: "Fisso" },
+  { chiave: "traverso", nome: "Traverso" },
+];
+
+const numeroOVuoto = (v: number | undefined) => (v === undefined || v === null ? "" : v);
+const numeroOUndefined = (v: string | number) => (v === "" || v === null ? undefined : Number(v));
+
+/** Campi della variante: nome, descrizione e, per i profili, i dati per la Uw; per le tinte il colore del campione. */
+function CampiVariante({ gruppo, dati, setDati }: { gruppo: string; dati: DatiVariante; setDati: (d: DatiVariante) => void }) {
+  const profilo = gruppo.includes("PROFI");
+  const tinta = gruppo.includes("TINTA");
+  const uw = dati.trasmittanza;
+  const nodo = (chiave: (typeof NODI)[number]["chiave"], campo: "uf" | "mm", valore: string | number) => {
+    const attuale = uw ?? { telaio: { uf: 0, mm: 0 } };
+    const vecchio = attuale[chiave] ?? { uf: 0, mm: 0 };
+    const numero = numeroOUndefined(valore);
+    const aggiornato = { ...vecchio, [campo]: numero ?? 0 };
+    const vuoto = !aggiornato.uf && !aggiornato.mm;
+    const nuovo = { ...attuale, [chiave]: vuoto && chiave !== "telaio" ? undefined : aggiornato };
+    setDati({ ...dati, trasmittanza: nuovo });
+  };
+  return (
+    <Stack gap="xs">
+      <TextInput label="Nome" required value={dati.nome} onChange={(e) => setDati({ ...dati, nome: e.currentTarget.value })} />
+      <Textarea label="Descrizione (va nel preventivo)" autosize minRows={3} value={dati.descrizione ?? ""}
+        onChange={(e) => setDati({ ...dati, descrizione: e.currentTarget.value || null })} />
+      {tinta && (
+        <ColorInput label="Colore del campione" format="hex" value={dati.colore_hex ?? ""} w={220}
+          onChange={(v) => setDati({ ...dati, colore_hex: v ? v.toUpperCase() : null })} />
+      )}
+      {profilo && (
+        <Paper withBorder p="xs">
+          <Text size="sm" fw={600} mb={4}>
+            Dati per la trasmittanza Uw (Allegato AA)
+          </Text>
+          <Text size="xs" c="dimmed" mb="xs">
+            Uf in W/m²K e larghezza in mm di ogni nodo. Un nodo vuoto prende i valori del telaio.
+          </Text>
+          <SimpleGrid cols={4} spacing="xs">
+            {NODI.map((n) => (
+              <Stack key={n.chiave} gap={4}>
+                <NumberInput label={`${n.nome}: Uf`} min={0} decimalScale={2} decimalSeparator="," value={numeroOVuoto(uw?.[n.chiave]?.uf || undefined)}
+                  onChange={(v) => nodo(n.chiave, "uf", v)} />
+                <NumberInput label={`${n.nome}: mm`} min={0} allowDecimal={false} value={numeroOVuoto(uw?.[n.chiave]?.mm || undefined)}
+                  onChange={(v) => nodo(n.chiave, "mm", v)} />
+              </Stack>
+            ))}
+            <NumberInput label="ψ vetro doppio" min={0} decimalScale={3} decimalSeparator="," value={numeroOVuoto(uw?.psi_doppio)}
+              onChange={(v) => setDati({ ...dati, trasmittanza: { ...(uw ?? { telaio: { uf: 0, mm: 0 } }), psi_doppio: numeroOUndefined(v) } })} />
+            <NumberInput label="ψ vetro triplo" min={0} decimalScale={3} decimalSeparator="," value={numeroOVuoto(uw?.psi_triplo)}
+              onChange={(v) => setDati({ ...dati, trasmittanza: { ...(uw ?? { telaio: { uf: 0, mm: 0 } }), psi_triplo: numeroOUndefined(v) } })} />
+          </SimpleGrid>
+          <TextInput label="Fonte dei dati Uw" mt="xs" value={uw?.fonte ?? ""}
+            onChange={(e) => setDati({ ...dati, trasmittanza: { ...(uw ?? { telaio: { uf: 0, mm: 0 } }), fonte: e.currentTarget.value || undefined } })} />
+        </Paper>
+      )}
+    </Stack>
+  );
+}
+
+/** Dati Uw da inviare: solo se il telaio ha Uf e larghezza, altrimenti non si toccano. */
+const datiDaInviare = (d: DatiVariante): DatiVariante => ({
+  ...d,
+  nome: d.nome.trim(),
+  trasmittanza: d.trasmittanza && d.trasmittanza.telaio.uf > 0 && d.trasmittanza.telaio.mm > 0 ? d.trasmittanza : null,
+});
+
+/** Profilo o tinta nuovi: codice, campi, prezzo e articoli a cui aggiungerli (di base tutti quelli del gruppo). */
+function FinestraNuovaVariante({ gruppo, chiudi }: { gruppo: string; chiudi: (codice?: string) => void }) {
+  const qc = useQueryClient();
+  const { data: articoli = [] } = useQuery({ queryKey: ["configuratore", "varianti", "articoli", gruppo], queryFn: () => articoliDelGruppo(gruppo) });
+  const [codice, setCodice] = useState("");
+  const [dati, setDati] = useState<DatiVariante>({ nome: "", descrizione: null, trasmittanza: null, colore_hex: null });
+  const [tipo, setTipo] = useState("mq");
+  const [importo, setImporto] = useState<string | number>("");
+  const [minimo, setMinimo] = useState<string | number>("");
+  const [scelti, setScelti] = useState<string[] | null>(null);
+  const selezionati = scelti ?? articoli.map((a) => a.id);
+  const crea = useMutation({
+    mutationFn: () =>
+      creaVariante(gruppo, {
+        ...datiDaInviare(dati),
+        codice: codice.trim(),
+        tipo,
+        importo: String(importo || 0),
+        minimo: testoONull(minimo),
+        articoli: selezionati,
+      }),
+    onSuccess: (v) => {
+      qc.invalidateQueries({ queryKey: ["configuratore", "varianti"] });
+      qc.invalidateQueries({ queryKey: ["configuratore", "prodotto"] });
+      qc.invalidateQueries({ queryKey: ["configuratore", "articolo"] });
+      avvisaOk(`Variante aggiunta a ${v.articoli === 1 ? "1 articolo" : `${v.articoli} articoli`}`);
+      chiudi(v.codice);
+    },
+    onError: avvisaErrore,
+  });
+  return (
+    <Modal opened onClose={() => chiudi()} title="Nuova variante" size="xl">
+      <Stack>
+        <TextInput label="Codice" description="Lettere, numeri, _ e -. Non si cambia dopo." required value={codice}
+          onChange={(e) => setCodice(e.currentTarget.value.toUpperCase())} w={260} />
+        <CampiVariante gruppo={gruppo} dati={dati} setDati={setDati} />
+        <SimpleGrid cols={3}>
+          <Select label="Tipo di calcolo" data={TIPI_CALCOLO} value={tipo} allowDeselect={false} onChange={(v) => setTipo(v ?? tipo)} />
+          <NumberInput label="Prezzo nostro" suffix=" €" min={0} decimalScale={2} decimalSeparator="," thousandSeparator="." value={importo}
+            onChange={setImporto} />
+          {(tipo === "mq" || tipo === "ml_larghezza") && (
+            <NumberInput label={tipo === "mq" ? "Minimo fatturato (m²)" : "Minimo fatturato (m)"} min={0} decimalScale={3}
+              decimalSeparator="," value={minimo} onChange={setMinimo} />
+          )}
+        </SimpleGrid>
+        <Checkbox.Group label={`Articoli a cui aggiungerla (${selezionati.length} di ${articoli.length})`} value={selezionati}
+          onChange={setScelti}>
+          <SimpleGrid cols={2} spacing={4} mt={4}>
+            {articoli.map((a) => (
+              <Checkbox key={a.id} value={a.id} label={a.nome} />
+            ))}
+          </SimpleGrid>
+        </Checkbox.Group>
+        <Group justify="flex-end">
+          <Button variant="default" onClick={() => chiudi()}>
+            Annulla
+          </Button>
+          <Button onClick={() => crea.mutate()} loading={crea.isPending}
+            disabled={!codice.trim() || !dati.nome.trim() || importo === "" || !selezionati.length}>
+            Aggiungi
+          </Button>
+        </Group>
+      </Stack>
+    </Modal>
+  );
+}
+
+/** Scheda di una variante: articoli che la usano e, per l'Amministratore, tutto modificabile tranne il codice (AC.5). */
 function SchedaVariante({ gruppo, codice, amministratore, chiudi }: {
   gruppo: string;
   codice: string;
@@ -135,24 +300,62 @@ function SchedaVariante({ gruppo, codice, amministratore, chiudi }: {
 }) {
   const qc = useQueryClient();
   const naviga = useNavigate();
-  const { data: variante } = useQuery({
-    queryKey: ["configuratore", "variante", gruppo, codice],
-    queryFn: () => leggiVariante(gruppo, codice),
-  });
+  const chiave = ["configuratore", "variante", gruppo, codice];
+  const { data: variante } = useQuery({ queryKey: chiave, queryFn: () => leggiVariante(gruppo, codice) });
+  const [dati, setDati] = useState<DatiVariante | null>(null);
   const [tipo, setTipo] = useState<string | null>(null);
   const [importo, setImporto] = useState<string | number>("");
+  const [minimo, setMinimo] = useState<string | number>("");
+  const [consigliato, setConsigliato] = useState<string | number>("");
+  const [fonte, setFonte] = useState("");
   const [dal, setDal] = useState<string | null>(null);
-  const salva = useMutation({
-    mutationFn: () => nuovoPrezzoVariante(gruppo, codice, { tipo, importo: String(importo || 0), valido_dal: dal }),
+
+  useEffect(() => {
+    if (variante && dati === null)
+      setDati({ nome: variante.nome, descrizione: variante.descrizione, trasmittanza: variante.trasmittanza, colore_hex: variante.colore_hex });
+  }, [variante, dati]);
+
+  const aggiorna = (v: VarianteDettaglio) => {
+    qc.setQueryData(chiave, v);
+    qc.invalidateQueries({ queryKey: ["configuratore", "varianti", gruppo] });
+    qc.invalidateQueries({ queryKey: ["configuratore", "articolo"] });
+    qc.invalidateQueries({ queryKey: ["configuratore", "prodotto"] });
+  };
+  const dove = (v: VarianteDettaglio) => (v.articoli === 1 ? "1 articolo" : `${v.articoli} articoli`);
+  const salvaDati = useMutation({
+    mutationFn: () => modificaVariante(gruppo, codice, datiDaInviare(dati!)),
     onSuccess: (v) => {
-      qc.setQueryData(["configuratore", "variante", gruppo, codice], v);
-      qc.invalidateQueries({ queryKey: ["configuratore", "varianti", gruppo] });
-      qc.invalidateQueries({ queryKey: ["configuratore", "articolo"] });
-      qc.invalidateQueries({ queryKey: ["configuratore", "prodotto"] });
-      const dove = v.articoli === 1 ? "1 articolo" : `${v.articoli} articoli`;
-      avvisaOk(`Prezzo salvato in ${dove}: vale ${dal ? `dal ${formattaData(dal)}` : "da oggi"}`);
+      aggiorna(v);
+      avvisaOk(`Variante salvata in ${dove(v)}`);
+    },
+    onError: avvisaErrore,
+  });
+  const salvaPrezzo = useMutation({
+    mutationFn: () =>
+      nuovoPrezzoVariante(gruppo, codice, {
+        tipo,
+        importo: String(importo || 0),
+        valido_dal: dal,
+        minimo: testoONull(minimo),
+        importo_consigliato: testoONull(consigliato),
+        fonte_consigliato: testoONull(fonte),
+      }),
+    onSuccess: (v) => {
+      aggiorna(v);
+      avvisaOk(`Prezzo salvato in ${dove(v)}: vale ${dal ? `dal ${formattaData(dal)}` : "da oggi"}`);
       setImporto("");
+      setMinimo("");
+      setConsigliato("");
+      setFonte("");
       setDal(null);
+    },
+    onError: avvisaErrore,
+  });
+  const cambiaStato = useMutation({
+    mutationFn: () => (variante?.stato === "archiviato" ? ripristinaVariante(gruppo, codice) : archiviaVariante(gruppo, codice)),
+    onSuccess: (v) => {
+      aggiorna(v);
+      avvisaOk(v.stato === "archiviato" ? "Variante archiviata: non si propone più negli articoli" : "Variante ripristinata");
     },
     onError: avvisaErrore,
   });
@@ -160,39 +363,38 @@ function SchedaVariante({ gruppo, codice, amministratore, chiudi }: {
     <Modal opened onClose={chiudi} title={variante?.nome ?? "Variante"} size="xl">
       {variante && (
         <Stack>
-          <Group gap="xs">
-            <Badge variant="light">{variante.gruppo_nome}</Badge>
-            <Text size="sm" c="dimmed">
-              Codice {variante.codice}
-            </Text>
+          <Group justify="space-between">
+            <Group gap="xs">
+              <Badge variant="light">{variante.gruppo_nome}</Badge>
+              <Text size="sm" c="dimmed">
+                Codice {variante.codice}
+              </Text>
+              {variante.stato === "archiviato" && <Badge color="gray">Archiviata</Badge>}
+            </Group>
+            {amministratore && (
+              <Button variant="default" color={variante.stato === "archiviato" ? undefined : "red"} loading={cambiaStato.isPending}
+                onClick={() => cambiaStato.mutate()}>
+                {variante.stato === "archiviato" ? "Ripristina" : "Archivia"}
+              </Button>
+            )}
           </Group>
-          {variante.descrizione && (
-            <Text size="sm" style={{ whiteSpace: "pre-line" }}>
-              {variante.descrizione}
-            </Text>
+          {amministratore && dati ? (
+            <Paper withBorder p="sm">
+              <CampiVariante gruppo={gruppo} dati={dati} setDati={setDati} />
+              <Group justify="flex-end" mt="xs">
+                <Button onClick={() => salvaDati.mutate()} loading={salvaDati.isPending} disabled={!dati.nome.trim()}>
+                  Salva in tutti gli articoli
+                </Button>
+              </Group>
+            </Paper>
+          ) : (
+            variante.descrizione && (
+              <Text size="sm" style={{ whiteSpace: "pre-line" }}>
+                {variante.descrizione}
+              </Text>
+            )
           )}
-          <Text fw={600}>Articoli che la usano</Text>
-          <Table striped highlightOnHover>
-            <Table.Thead>
-              <Table.Tr>
-                <Table.Th>Articolo</Table.Th>
-                <Table.Th>Prezzo nostro</Table.Th>
-                <Table.Th>Calcolo</Table.Th>
-                <Table.Th>Vale dal</Table.Th>
-              </Table.Tr>
-            </Table.Thead>
-            <Table.Tbody>
-              {variante.usi.map((u) => (
-                <Table.Tr key={u.articolo_id} style={{ cursor: "pointer" }} onClick={() => naviga(`/configuratore/articoli/${u.articolo_id}`)}>
-                  <Table.Td>{u.articolo_nome}</Table.Td>
-                  <Table.Td>{u.importo === null ? "Compresa" : euro(u.importo)}</Table.Td>
-                  <Table.Td>{u.tipo ? nomeTipo(u.tipo) : "—"}</Table.Td>
-                  <Table.Td>{u.valido_dal ? formattaData(u.valido_dal) : "Inizio listino"}</Table.Td>
-                </Table.Tr>
-              ))}
-            </Table.Tbody>
-          </Table>
-          {amministratore && (
+          {amministratore && variante.stato === "attivo" && (
             <Paper withBorder p="sm">
               <Text fw={600} mb="xs">
                 Cambia prezzo in tutti gli articoli
@@ -204,17 +406,48 @@ function SchedaVariante({ gruppo, codice, amministratore, chiudi }: {
                   value={importo} onChange={setImporto} />
                 <DateInput label="Vale dal" description="Vuoto = da oggi" valueFormat="DD/MM/YYYY" clearable minDate={new Date()}
                   value={dal} onChange={setDal} />
+                <NumberInput label="Minimo fatturato" description="Vuoto = come oggi" min={0} decimalScale={3} decimalSeparator=","
+                  value={minimo} onChange={setMinimo} />
+                <NumberInput label="Prezzo consigliato" description="Vuoto = come oggi" suffix=" €" min={0} decimalScale={2}
+                  decimalSeparator="," thousandSeparator="." value={consigliato} onChange={setConsigliato} />
+                <TextInput label="Fonte del consigliato" placeholder="Prezzario, fattura, sito, data" value={fonte}
+                  onChange={(e) => setFonte(e.currentTarget.value)} />
               </SimpleGrid>
               <Text size="sm" c="dimmed" mt="xs">
                 I prezzi di oggi restano nello storico; le configurazioni già salvate tengono il loro prezzo.
               </Text>
               <Group justify="flex-end" mt="xs">
-                <Button onClick={() => salva.mutate()} loading={salva.isPending} disabled={importo === ""}>
+                <Button onClick={() => salvaPrezzo.mutate()} loading={salvaPrezzo.isPending} disabled={importo === ""}>
                   Salva prezzo
                 </Button>
               </Group>
             </Paper>
           )}
+          <Text fw={600}>Articoli che la usano</Text>
+          <Table striped highlightOnHover>
+            <Table.Thead>
+              <Table.Tr>
+                <Table.Th>Articolo</Table.Th>
+                <Table.Th>Prezzo nostro</Table.Th>
+                <Table.Th>Calcolo</Table.Th>
+                <Table.Th>Consigliato</Table.Th>
+                <Table.Th>Vale dal</Table.Th>
+              </Table.Tr>
+            </Table.Thead>
+            <Table.Tbody>
+              {variante.usi.map((u) => (
+                <Table.Tr key={u.articolo_id} style={{ cursor: "pointer" }} onClick={() => naviga(`/configuratore/articoli/${u.articolo_id}`)}>
+                  <Table.Td>
+                    {u.articolo_nome} {u.stato === "archiviato" && <Badge color="gray">Archiviata</Badge>}
+                  </Table.Td>
+                  <Table.Td>{u.importo === null ? "Compresa" : euro(u.importo)}</Table.Td>
+                  <Table.Td>{u.tipo ? nomeTipo(u.tipo) : "—"}</Table.Td>
+                  <Table.Td>{euro(u.importo_consigliato)}</Table.Td>
+                  <Table.Td>{u.valido_dal ? formattaData(u.valido_dal) : "Inizio listino"}</Table.Td>
+                </Table.Tr>
+              ))}
+            </Table.Tbody>
+          </Table>
         </Stack>
       )}
     </Modal>
