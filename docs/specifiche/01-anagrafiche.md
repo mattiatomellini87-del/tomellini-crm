@@ -178,6 +178,7 @@ Collega un contatto ai suoi allegati (un contatto può averne molti).
 ## 10. Permessi
 
 - Amministratore, Ufficio, Agente e Cantiere vedono tutti i soggetti (gli agenti non sono limitati ai propri clienti).
+- Il ruolo Cantiere vede una scheda ridotta (decisione del 18/12/2026): nome e cognome o ragione sociale, indirizzi (con le coordinate, per aprire la posizione in una mappa), numeri di telefono fissi e cellulari, referenti (nome, cognome, ruolo e i loro numeri di telefono) e le foto del soggetto, cioè le immagini caricate nella scheda o arrivate come allegati della timeline (WhatsApp compreso). Non vede email, PEC, partita IVA, codice fiscale, codice SDI, note, agente, stato di validazione, timeline, contatti da abbinare, possibili duplicati e documenti che non sono immagini.
 
 ## 11. Importazione da Excel
 
@@ -205,7 +206,7 @@ Richiesta dal modulo Agenti IA (agente "Data Quality", specifica 08), approvata 
 4. WhatsApp: un solo numero aziendale su WhatsApp Business Platform.
 5. Email: posta Aruba via IMAP/SMTP, solo la casella condivisa (aggiornato il 04/12/2026).
 6. DWG/DXF: programma di conversione e licenze si decidono nella specifica di Integrazioni.
-7. Permessi: tutti i ruoli vedono tutti i soggetti.
+7. Permessi: tutti i ruoli vedono tutti i soggetti; il ruolo Cantiere solo nella scheda ridotta della sezione 10 (aggiornato il 18/12/2026).
 8. Dati esistenti: import da Excel.
 9. Dati per tipo: azienda (ragione sociale, partita IVA, PEC, sede legale, referenti con nome, cognome, email, cellulare); privato (nome, cognome, codice fiscale, residenza, email, cellulare). Nessun dato è obbligatorio.
 10. Correzioni allo schema: nuova colonna `ana_con_mittente`; indice unico su canale + id esterno; PEC solo in `ana_sog_pec`; tipo di indirizzo "residenza".

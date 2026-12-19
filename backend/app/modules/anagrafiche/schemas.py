@@ -155,6 +155,49 @@ class SoggettoDettaglio(SoggettoInfo):
     recapiti: list[RecapitoInfo] = []
 
 
+# ---------- Scheda ridotta per il ruolo Cantiere (specifica 01, sezione 10) ----------
+
+
+class TelefonoCantiere(BaseModel):
+    """Numero di telefono (fisso o cellulare) visibile al ruolo Cantiere."""
+
+    id: uuid.UUID
+    tipo: TipoRecapito
+    valore: str
+    referente_id: uuid.UUID | None = None
+    principale: bool = False
+
+
+class ReferenteCantiere(BaseModel):
+    id: uuid.UUID
+    nome: str | None = None
+    cognome: str | None = None
+    ruolo: str | None = None
+
+
+class SoggettoCantiere(BaseModel):
+    """Soggetto come lo vede il ruolo Cantiere: niente email, codici fiscali, note o agente."""
+
+    id: uuid.UUID
+    tipo: TipoSoggetto
+    denominazione: str
+    ragione_sociale: str | None = None
+    nome: str | None = None
+    cognome: str | None = None
+
+
+class SoggettoCantiereDettaglio(SoggettoCantiere):
+    indirizzi: list[IndirizzoInfo] = []
+    telefoni: list[TelefonoCantiere] = []
+    referenti: list[ReferenteCantiere] = []
+
+
+class FiltriSoggettiCantiere(BaseModel):
+    testo: str | None = None
+    limite: int = Field(default=50, ge=1, le=500)
+    salta: int = Field(default=0, ge=0)
+
+
 class FiltriSoggetti(BaseModel):
     testo: str | None = None
     tipo: TipoSoggetto | None = None

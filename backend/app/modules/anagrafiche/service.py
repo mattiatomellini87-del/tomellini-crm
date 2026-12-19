@@ -40,20 +40,25 @@ from app.modules.anagrafiche.schemas import (
     DatiValidazione,
     Direzione,
     FiltriSoggetti,
+    FiltriSoggettiCantiere,
     FiltriTimeline,
     IndirizzoInfo,
     ModificaSoggetto,
     NuovoContatto,
     PossibileDuplicato,
     RecapitoInfo,
+    ReferenteCantiere,
     ReferenteInfo,
     RigaDaControllare,
     RisultatoImport,
     RuoloSoggetto,
+    SoggettoCantiere,
+    SoggettoCantiereDettaglio,
     SoggettoDettaglio,
     SoggettoInfo,
     StatoSoggetto,
     StatoValidazione,
+    TelefonoCantiere,
     TipoIndirizzo,
     TipoRecapito,
     TipoSoggetto,
@@ -439,6 +444,79 @@ def cerca_soggetti(sessione: Session, filtri: FiltriSoggetti | None = None) -> l
         salta=f.salta,
     )
     return [_info_soggetto(s) for s in trovati]
+
+
+# ---------- Scheda ridotta per il ruolo Cantiere (specifica 01, sezione 10) ----------
+
+
+def _soggetto_cantiere(s: Soggetto) -> SoggettoCantiere:
+    return SoggettoCantiere(
+        id=s.ana_sog_id,
+        tipo=TipoSoggetto(s.ana_sog_tipo),
+        denominazione=_denominazione(s),
+        ragione_sociale=s.ana_sog_ragione_sociale,
+        nome=s.ana_sog_nome,
+        cognome=s.ana_sog_cognome,
+    )
+
+
+def cerca_soggetti_cantiere(
+    sessione: Session, filtri: FiltriSoggettiCantiere | None = None
+) -> list[SoggettoCantiere]:
+    """Ricerca dei soggetti attivi per il ruolo Cantiere, con i soli dati che quel ruolo può vedere."""
+    f = filtri or FiltriSoggettiCantiere()
+    telefono = None
+    if f.testo and re.fullmatch(r"[\d\s+\-./()]{6,}", f.testo):
+        try:
+            telefono = normalizza_telefono(f.testo)
+        except ErroreAnagrafiche:
+            pass
+    trovati = repository.cerca_soggetti(
+        sessione,
+        testo=f.testo,
+        telefono=telefono,
+        tipo=None,
+        ruolo=None,
+        stato=StatoSoggetto.ATTIVO.value,
+        stato_validazione=None,
+        agente_id=None,
+        limite=f.limite,
+        salta=f.salta,
+    )
+    return [_soggetto_cantiere(s) for s in trovati]
+
+
+def scheda_cantiere(sessione: Session, soggetto_id: uuid.UUID) -> SoggettoCantiereDettaglio | None:
+    """Scheda per il ruolo Cantiere: nome, indirizzi, telefoni fissi e cellulari, referenti (senza note)."""
+    s = repository.soggetto(sessione, soggetto_id)
+    if not s:
+        return None
+    telefoni = [
+        TelefonoCantiere(
+            id=r.ana_rec_id,
+            tipo=TipoRecapito(r.ana_rec_tipo),
+            valore=r.ana_rec_valore,
+            referente_id=r.ana_rec_ana_ref_id,
+            principale=r.ana_rec_principale,
+        )
+        for r in repository.recapiti_di(sessione, soggetto_id)
+        if r.ana_rec_tipo in (TipoRecapito.TELEFONO.value, TipoRecapito.CELLULARE.value)
+    ]
+    referenti = [
+        ReferenteCantiere(id=r.ana_ref_id, nome=r.ana_ref_nome, cognome=r.ana_ref_cognome, ruolo=r.ana_ref_ruolo)
+        for r in repository.referenti_di(sessione, soggetto_id)
+    ]
+    return SoggettoCantiereDettaglio(
+        **_soggetto_cantiere(s).model_dump(),
+        indirizzi=[_info_indirizzo(i) for i in repository.indirizzi_di(sessione, soggetto_id)],
+        telefoni=telefoni,
+        referenti=referenti,
+    )
+
+
+def foto_soggetto(sessione: Session, soggetto_id: uuid.UUID) -> list[DocumentoInfo]:
+    """Solo le immagini del soggetto: caricate nella scheda o arrivate come allegati della timeline."""
+    return [d for d in documenti_soggetto(sessione, soggetto_id) if (d.mime or "").startswith("image/")]
 
 
 def trova_soggetto_da_telefono(sessione: Session, numero: str) -> SoggettoInfo | None:

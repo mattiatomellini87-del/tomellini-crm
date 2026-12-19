@@ -4,6 +4,7 @@ import { useDebouncedValue } from "@mantine/hooks";
 import { keepPreviousData, useMutation, useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "react-router-dom";
 import { useUtente } from "../../core/autenticazione";
+import { ElencoCantiere } from "./Cantiere";
 import { avvisaErrore, avvisaOk } from "../../core/notifiche";
 import {
   cercaSoggetti,
@@ -14,6 +15,7 @@ import {
   type StatoSoggetto,
   type StatoValidazione,
   type TipoSoggetto,
+  vedeSoloSchedaRidotta,
 } from "./api";
 import { RUOLI, TIPI, VALIDAZIONE, opzioni } from "./etichette";
 import { FormSoggetto, SOGGETTO_VUOTO } from "./FormSoggetto";
@@ -22,6 +24,11 @@ const PER_PAGINA = 50;
 
 /** Elenco dei soggetti con ricerca e filtri (spec 01). */
 export function Elenco() {
+  const utente = useUtente();
+  return vedeSoloSchedaRidotta(utente.ruolo) ? <ElencoCantiere /> : <ElencoCompleto />;
+}
+
+function ElencoCompleto() {
   const utente = useUtente();
   const naviga = useNavigate();
   const [testo, setTesto] = useState("");

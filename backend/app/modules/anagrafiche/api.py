@@ -1,6 +1,8 @@
 """Endpoint HTTP del modulo Anagrafiche (prefisso /api/anagrafiche).
 
-Permessi (specifica 01, sezione 10): tutti i ruoli vedono tutti i soggetti.
+Permessi (specifica 01, sezione 10): Amministratore, Ufficio e Agente vedono tutti i soggetti per intero.
+Il ruolo Cantiere usa solo gli endpoint /cantiere/..., con la scheda ridotta (nome, indirizzi, telefoni,
+referenti e foto); gli altri endpoint di lettura gli rispondono 403.
 Possono modificare Amministratore, Ufficio e Agente; l'import da Excel è riservato a Amministratore e Ufficio.
 """
 
@@ -24,6 +26,7 @@ from app.modules.anagrafiche.schemas import (
     DatiSoggetto,
     DatiValidazione,
     FiltriSoggetti,
+    FiltriSoggettiCantiere,
     FiltriTimeline,
     IndirizzoInfo,
     ModificaSoggetto,
@@ -32,6 +35,8 @@ from app.modules.anagrafiche.schemas import (
     RecapitoInfo,
     ReferenteInfo,
     RisultatoImport,
+    SoggettoCantiere,
+    SoggettoCantiereDettaglio,
     SoggettoDettaglio,
     SoggettoInfo,
 )
@@ -39,7 +44,8 @@ from app.modules.anagrafiche.schemas import (
 router = APIRouter(prefix="/api/anagrafiche", tags=["anagrafiche"])
 
 Sessione = Annotated[Session, Depends(get_sessione)]
-Lettura = Annotated[UtenteInfo, Depends(utente_corrente)]
+Lettura = Annotated[UtenteInfo, Depends(richiede_ruolo(Ruolo.UFFICIO, Ruolo.AGENTE))]
+LetturaRidotta = Annotated[UtenteInfo, Depends(utente_corrente)]  # tutti i ruoli, Cantiere compreso
 Scrittura = Annotated[UtenteInfo, Depends(richiede_ruolo(Ruolo.UFFICIO, Ruolo.AGENTE))]
 Import = Annotated[UtenteInfo, Depends(richiede_ruolo(Ruolo.UFFICIO))]
 
@@ -207,6 +213,27 @@ def carica_documento(soggetto_id: uuid.UUID, sessione: Sessione, utente: Scrittu
     return _esegui(
         service.salva_documento_soggetto, sessione, soggetto_id, file.file, file.filename or "file", utente.id
     )
+
+
+# ---------- Scheda ridotta (tutti i ruoli; è l'unica vista del ruolo Cantiere) ----------
+
+
+@router.get("/cantiere/soggetti", response_model=list[SoggettoCantiere])
+def elenco_cantiere(sessione: Sessione, _u: LetturaRidotta, filtri: Annotated[FiltriSoggettiCantiere, Query()]):
+    return service.cerca_soggetti_cantiere(sessione, filtri)
+
+
+@router.get("/cantiere/soggetti/{soggetto_id}", response_model=SoggettoCantiereDettaglio)
+def scheda_cantiere(soggetto_id: uuid.UUID, sessione: Sessione, _u: LetturaRidotta):
+    s = service.scheda_cantiere(sessione, soggetto_id)
+    if s is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Soggetto non trovato")
+    return s
+
+
+@router.get("/cantiere/soggetti/{soggetto_id}/foto", response_model=list[DocumentoInfo])
+def foto_cantiere(soggetto_id: uuid.UUID, sessione: Sessione, _u: LetturaRidotta):
+    return _esegui(service.foto_soggetto, sessione, soggetto_id)
 
 
 # ---------- Import da Excel ----------
