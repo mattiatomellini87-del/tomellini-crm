@@ -29,10 +29,12 @@ from app.modules.configuratore import (
 )
 from app.modules.configuratore.models import (
     Configurazione,
+    Opzione,
     Prezzo,
     Prodotto,
     RigaConfigurazione,
     RigaDistintaConfigurazione,
+    Valore,
 )
 from app.modules.configuratore.schemas import (
     APERTURE_CON_LATO,
@@ -80,8 +82,11 @@ from app.modules.configuratore.schemas import (
     StatoConfigurazione,
     TipoOpzione,
     ValoreInfo,
+    ArticoloDelGruppo,
+    DatiVariante,
     FiltriVarianti,
     GruppoVarianti,
+    NuovaVariante,
     NuovoPrezzoVariante,
     UsoVariante,
     VarianteDettaglio,
@@ -2139,30 +2144,50 @@ def _prezzo_variante(sessione: Session, cache: dict, prodotto_id: uuid.UUID, val
     """Riga di prezzo in vigore oggi della variante nell'articolo (senza misure), o None se è compresa."""
     if prodotto_id not in cache:
         listino = _listino_articolo(sessione, prodotto_id)
-        righe = repository.prezzi(sessione, listino.cfg_lis_id, prodotto_id, _oggi()) if listino else []
-        cache[prodotto_id] = {r.cfg_prz_cfg_val_id: r for r in righe if r.cfg_prz_cfg_val_id is not None
-                              and repository.chiave_prezzo(r)[1:] == (None, None, None)}
+        righe = repository.prezzi(sessione, listino.cfg_lis_id, prodotto_id, _oggi(), solo_varianti=True) if listino else []
+        cache[prodotto_id] = {r.cfg_prz_cfg_val_id: r for r in righe}
     return cache[prodotto_id].get(valore_id)
 
 
-def _varianti(sessione: Session, gruppo: str, codice: str | None = None, testo: str | None = None) -> list[VarianteDettaglio]:
+STATI_VARIANTE = ("attivo", "archiviato")
+
+
+def _gruppo_o_errore(gruppo: str) -> None:
     if gruppo not in GRUPPI_VARIANTI:
         raise NonTrovato("Gruppo di varianti non trovato")
+
+
+def _righe_variante(sessione: Session, gruppo: str, codice: str) -> list[tuple[Opzione, Valore, Prodotto]]:
+    """La variante in ogni articolo che la usa, attiva o archiviata."""
+    _gruppo_o_errore(gruppo)
+    return [r for r in repository.varianti_di_gruppi(sessione, [gruppo], STATI_VARIANTE) if r[1].cfg_val_codice == codice]
+
+
+def _varianti(sessione: Session, gruppo: str, codice: str | None = None, testo: str | None = None) -> list[VarianteDettaglio]:
+    _gruppo_o_errore(gruppo)
     cache: dict = {}
     per_codice: dict[str, VarianteDettaglio] = {}
     cerca = (testo or "").strip().lower()
-    for o, v, p in repository.varianti_di_gruppi(sessione, [gruppo]):
+    for o, v, p in repository.varianti_di_gruppi(sessione, [gruppo], STATI_VARIANTE):
         if codice is not None and v.cfg_val_codice != codice:
             continue
         if cerca and not any(cerca in (x or "").lower() for x in (v.cfg_val_codice, v.cfg_val_nome, v.cfg_val_descrizione)):
             continue
         riga = _prezzo_variante(sessione, cache, p.cfg_prd_id, v.cfg_val_id)
-        x = per_codice.setdefault(v.cfg_val_codice, VarianteDettaglio(
-            gruppo_codice=gruppo, gruppo_nome=o.cfg_opz_nome, codice=v.cfg_val_codice, nome=v.cfg_val_nome,
-            descrizione=v.cfg_val_descrizione, articoli=0, usi=[]))
+        x = per_codice.get(v.cfg_val_codice)
+        if x is None or (x.stato != "attivo" and v.cfg_val_stato == "attivo"):
+            # Nome e dati si leggono da una variante attiva, se c'è.
+            nuovo = VarianteDettaglio(
+                gruppo_codice=gruppo, gruppo_nome=o.cfg_opz_nome, codice=v.cfg_val_codice, nome=v.cfg_val_nome,
+                descrizione=v.cfg_val_descrizione, articoli=0, usi=x.usi if x else [], stato=v.cfg_val_stato,
+                trasmittanza=v.cfg_val_trasmittanza, colore_hex=v.cfg_val_colore_hex)
+            per_codice[v.cfg_val_codice] = x = nuovo
         x.usi.append(UsoVariante(
-            articolo_id=p.cfg_prd_id, articolo_codice=p.cfg_prd_codice, articolo_nome=p.cfg_prd_nome,
+            articolo_id=p.cfg_prd_id, articolo_codice=p.cfg_prd_codice, articolo_nome=p.cfg_prd_nome, stato=v.cfg_val_stato,
             tipo=riga.cfg_prz_tipo if riga else None, importo=riga.cfg_prz_importo if riga else None,
+            minimo=(riga.cfg_prz_minimo_mq or riga.cfg_prz_minimo_ml) if riga else None,
+            importo_consigliato=riga.cfg_prz_importo_consigliato if riga else None,
+            fonte_consigliato=riga.cfg_prz_fonte_consigliato if riga else None,
             valido_dal=riga.cfg_prz_valido_dal if riga else None))
     for x in per_codice.values():
         x.articoli = len(x.usi)
@@ -2174,7 +2199,7 @@ def _varianti(sessione: Session, gruppo: str, codice: str | None = None, testo: 
 
 
 def gruppi_varianti(sessione: Session) -> list[GruppoVarianti]:
-    """Gruppi di varianti dei serramenti presenti nel catalogo, con quante varianti hanno."""
+    """Gruppi di varianti dei serramenti presenti nel catalogo, con quante varianti attive hanno."""
     nomi: dict[str, str] = {}
     codici: dict[str, set[str]] = {}
     for o, v, _p in repository.varianti_di_gruppi(sessione, list(GRUPPI_VARIANTI)):
@@ -2183,8 +2208,16 @@ def gruppi_varianti(sessione: Session) -> list[GruppoVarianti]:
     return [GruppoVarianti(codice=c, nome=nomi[c], varianti=len(codici[c])) for c in GRUPPI_VARIANTI if c in nomi]
 
 
+def articoli_del_gruppo(sessione: Session, gruppo: str) -> list[ArticoloDelGruppo]:
+    _gruppo_o_errore(gruppo)
+    return [ArticoloDelGruppo(id=p.cfg_prd_id, codice=p.cfg_prd_codice, nome=p.cfg_prd_nome)
+            for _o, p in repository.opzioni_di_gruppo(sessione, gruppo)]
+
+
 def elenca_varianti(sessione: Session, filtri: FiltriVarianti) -> list[VarianteListino]:
-    return [VarianteListino(**x.model_dump(exclude={"usi"})) for x in _varianti(sessione, filtri.gruppo, testo=filtri.testo)]
+    stato = filtri.stato.value if filtri.stato else None
+    return [VarianteListino(**x.model_dump(exclude={"usi", "trasmittanza", "colore_hex"}))
+            for x in _varianti(sessione, filtri.gruppo, testo=filtri.testo) if stato is None or x.stato == stato]
 
 
 def get_variante(sessione: Session, gruppo: str, codice: str) -> VarianteDettaglio | None:
@@ -2194,26 +2227,107 @@ def get_variante(sessione: Session, gruppo: str, codice: str) -> VarianteDettagl
 
 def nuovo_prezzo_variante(sessione: Session, gruppo: str, codice: str, dati: NuovoPrezzoVariante,
                           utente_id: uuid.UUID | None = None) -> VarianteDettaglio:
-    """Scrive il prezzo nuovo della variante in tutti gli articoli che la usano (Allegato AC, AC.2).
+    """Scrive il prezzo nuovo della variante in tutti gli articoli che la usano (Allegato AC, AC.2 e AC.5).
 
     Ogni articolo riceve una riga nuova con la data da cui vale (come R.4): i prezzi vecchi restano.
-    Tipo di calcolo, minimi e prezzo consigliato restano quelli che l'articolo ha già.
+    Tipo di calcolo, minimi e prezzo consigliato non indicati restano quelli che l'articolo ha già.
     """
-    variante = get_variante(sessione, gruppo, codice)
-    if variante is None:
+    righe = [r for r in _righe_variante(sessione, gruppo, codice) if r[1].cfg_val_stato == "attivo"]
+    if not righe:
         raise NonTrovato("Variante non trovata")
     cache: dict = {}
-    valori = {p.cfg_prd_id: v.cfg_val_id for _o, v, p in repository.varianti_di_gruppi(sessione, [gruppo])
-              if v.cfg_val_codice == codice}
-    for uso in variante.usi:
-        valore_id = valori[uso.articolo_id]
-        attuale = _prezzo_variante(sessione, cache, uso.articolo_id, valore_id)
+    for _o, v, p in righe:
+        attuale = _prezzo_variante(sessione, cache, p.cfg_prd_id, v.cfg_val_id)
         tipo = dati.tipo or (attuale.cfg_prz_tipo if attuale else None)
         if tipo is None:
-            raise ErroreConfiguratore(f"Indica il tipo di calcolo: in {uso.articolo_nome} la variante non ha ancora un prezzo")
-        nuovo_prezzo_articolo(sessione, uso.articolo_id, NuovoPrezzo(
-            valore_id=valore_id, tipo=tipo, importo=dati.importo, valido_dal=dati.valido_dal,
-            importo_consigliato=attuale.cfg_prz_importo_consigliato if attuale else None,
-            fonte_consigliato=attuale.cfg_prz_fonte_consigliato if attuale else None,
+            raise ErroreConfiguratore(f"Indica il tipo di calcolo: in {p.cfg_prd_nome} la variante non ha ancora un prezzo")
+        consigliato = dati.importo_consigliato if dati.importo_consigliato is not None else (
+            attuale.cfg_prz_importo_consigliato if attuale else None)
+        fonte = dati.fonte_consigliato if dati.importo_consigliato is not None else (
+            attuale.cfg_prz_fonte_consigliato if attuale else None)
+        nuovo_prezzo_articolo(sessione, p.cfg_prd_id, NuovoPrezzo(
+            valore_id=v.cfg_val_id, tipo=tipo, importo=dati.importo, valido_dal=dati.valido_dal, minimo=dati.minimo,
+            importo_consigliato=consigliato, fonte_consigliato=fonte,
         ), utente_id, dettaglio=False)
     return get_variante(sessione, gruppo, codice)
+
+
+def _scrivi_variante(v: Valore, dati: DatiVariante, utente_id) -> None:
+    v.cfg_val_nome = dati.nome.strip()
+    v.cfg_val_descrizione = dati.descrizione or None
+    if dati.trasmittanza is not None:
+        v.cfg_val_trasmittanza = dati.trasmittanza.come_json()
+    if dati.colore_hex is not None:
+        v.cfg_val_colore_hex = dati.colore_hex.upper()
+    v.cfg_val_modificato_da = utente_id
+
+
+def modifica_variante(sessione: Session, gruppo: str, codice: str, dati: DatiVariante,
+                      utente_id: uuid.UUID | None = None) -> VarianteDettaglio:
+    """Nome, descrizione, dati Uw e colore della variante in tutti gli articoli che la usano (AC.5).
+    Le configurazioni già salvate tengono la loro descrizione."""
+    righe = _righe_variante(sessione, gruppo, codice)
+    if not righe:
+        raise NonTrovato("Variante non trovata")
+    for _o, v, _p in righe:
+        prima = _riga(v)
+        _scrivi_variante(v, dati, utente_id)
+        sessione.flush()
+        _audit(sessione, "valori", v.cfg_val_id, AzioneAudit.MODIFICA, prima, _riga(v), utente_id)
+    return get_variante(sessione, gruppo, codice)
+
+
+def crea_variante(sessione: Session, gruppo: str, dati: NuovaVariante,
+                  utente_id: uuid.UUID | None = None) -> VarianteDettaglio:
+    """Variante nuova del gruppo negli articoli indicati, con il suo prezzo da oggi (AC.5)."""
+    _gruppo_o_errore(gruppo)
+    codice = dati.codice.strip().upper()
+    if _righe_variante(sessione, gruppo, codice):
+        raise ErroreConfiguratore(f"Il codice {codice} esiste già in questo gruppo")
+    if dati.tipo not in TIPI_CALCOLO_ARTICOLO:
+        raise ErroreConfiguratore(f"Tipo di calcolo non ammesso: {dati.tipo}")
+    opzioni = repository.opzioni_di_gruppo(sessione, gruppo)
+    if dati.articoli is not None:
+        scelti = set(dati.articoli)
+        fuori = scelti - {p.cfg_prd_id for _o, p in opzioni}
+        if fuori:
+            raise ErroreConfiguratore("Alcuni articoli scelti non hanno questo gruppo di varianti")
+        opzioni = [(o, p) for o, p in opzioni if p.cfg_prd_id in scelti]
+    if not opzioni:
+        raise ErroreConfiguratore("Scegli almeno un articolo")
+    for o, p in opzioni:
+        v = Valore(cfg_val_id=uuid.uuid4(), cfg_val_cfg_opz_id=o.cfg_opz_id, cfg_val_codice=codice,
+                   cfg_val_codice_esterno=codice, cfg_val_ordine=repository.ordine_massimo_valori(sessione, o.cfg_opz_id) + 1,
+                   cfg_val_stato="attivo", cfg_val_nome=dati.nome.strip(), cfg_val_creato_da=utente_id)
+        _scrivi_variante(v, dati, utente_id)
+        sessione.add(v)
+        sessione.flush()
+        _audit(sessione, "valori", v.cfg_val_id, AzioneAudit.CREA, None, _riga(v), utente_id)
+        nuovo_prezzo_articolo(sessione, p.cfg_prd_id, NuovoPrezzo(
+            valore_id=v.cfg_val_id, tipo=dati.tipo, importo=dati.importo, minimo=dati.minimo), utente_id, dettaglio=False)
+    return get_variante(sessione, gruppo, codice)
+
+
+def _stato_variante(sessione: Session, gruppo: str, codice: str, stato: str, azione: AzioneAudit,
+                    utente_id) -> VarianteDettaglio:
+    righe = _righe_variante(sessione, gruppo, codice)
+    if not righe:
+        raise NonTrovato("Variante non trovata")
+    for _o, v, _p in righe:
+        if v.cfg_val_stato == stato:
+            continue
+        prima = _riga(v)
+        v.cfg_val_stato = stato
+        v.cfg_val_modificato_da = utente_id
+        sessione.flush()
+        _audit(sessione, "valori", v.cfg_val_id, azione, prima, _riga(v), utente_id)
+    return get_variante(sessione, gruppo, codice)
+
+
+def archivia_variante(sessione: Session, gruppo: str, codice: str, utente_id: uuid.UUID | None = None) -> VarianteDettaglio:
+    """Cancellazione logica (AC.5): non si propone più; configurazioni e preventivi già fatti restano."""
+    return _stato_variante(sessione, gruppo, codice, "archiviato", AzioneAudit.ARCHIVIA, utente_id)
+
+
+def ripristina_variante(sessione: Session, gruppo: str, codice: str, utente_id: uuid.UUID | None = None) -> VarianteDettaglio:
+    return _stato_variante(sessione, gruppo, codice, "attivo", AzioneAudit.MODIFICA, utente_id)

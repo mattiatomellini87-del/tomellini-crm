@@ -561,9 +561,18 @@ class GruppoVarianti(BaseModel):
     varianti: int
 
 
+class ArticoloDelGruppo(BaseModel):
+    """Articolo che ha un gruppo di varianti: dove si può aggiungere una variante nuova (AC.5)."""
+
+    id: uuid.UUID
+    codice: str
+    nome: str
+
+
 class FiltriVarianti(BaseModel):
     gruppo: str
     testo: str | None = None
+    stato: StatoArticolo | None = StatoArticolo.ATTIVO  # vuoto = attive e archiviate (AC.5)
 
 
 class VarianteListino(BaseModel):
@@ -581,19 +590,70 @@ class VarianteListino(BaseModel):
     tipo: str | None = None
     importo_min: Decimal | None = None
     importo_max: Decimal | None = None
+    stato: str = "attivo"  # "archiviato" se archiviata in tutti gli articoli (AC.5)
 
 
 class UsoVariante(BaseModel):
     articolo_id: uuid.UUID
     articolo_codice: str
     articolo_nome: str
+    stato: str = "attivo"
     tipo: str | None = None
     importo: Decimal | None = None
+    minimo: Decimal | None = None
+    importo_consigliato: Decimal | None = None
+    fonte_consigliato: str | None = None
     valido_dal: date | None = None
 
 
 class VarianteDettaglio(VarianteListino):
     usi: list[UsoVariante]
+    trasmittanza: dict | None = None  # nodi del profilo per la Uw (Allegato AA)
+    colore_hex: str | None = None
+
+
+class NodoProfilo(BaseModel):
+    uf: Decimal = Field(gt=0, le=10)
+    mm: int = Field(gt=0, le=500)
+
+
+class TrasmittanzaProfilo(BaseModel):
+    """Dati per la Uw di un profilo (Allegato AA): un nodo mancante prende i valori di "telaio"."""
+
+    telaio: NodoProfilo
+    centrale: NodoProfilo | None = None
+    fisso: NodoProfilo | None = None
+    traverso: NodoProfilo | None = None
+    psi_doppio: Decimal | None = Field(default=None, ge=0, le=1)
+    psi_triplo: Decimal | None = Field(default=None, ge=0, le=1)
+    fonte: str | None = None
+
+    def come_json(self) -> dict:
+        """Numeri come nel JSON dei dati caricati (es. {"uf": 1.38, "mm": 95})."""
+        def numeri(x):
+            if isinstance(x, dict):
+                return {k: numeri(v) for k, v in x.items()}
+            return float(x) if isinstance(x, Decimal) else x
+        return numeri(self.model_dump(exclude_none=True))
+
+
+class DatiVariante(BaseModel):
+    """Campi della variante che l'Amministratore cambia in tutti gli articoli (AC.5). Il codice non cambia."""
+
+    nome: str = Field(min_length=1)
+    descrizione: str | None = None
+    trasmittanza: TrasmittanzaProfilo | None = None
+    colore_hex: str | None = Field(default=None, pattern=r"^#[0-9A-Fa-f]{6}$")
+
+
+class NuovaVariante(DatiVariante):
+    """Variante nuova del gruppo (AC.5): si aggiunge agli articoli indicati (vuoto = tutti quelli del gruppo)."""
+
+    codice: str = Field(min_length=1, pattern=r"^[A-Za-z0-9_\-]+$")
+    tipo: str = "pezzo"
+    importo: Decimal = Field(default=Decimal(0), ge=0)
+    minimo: Decimal | None = Field(default=None, ge=0)
+    articoli: list[uuid.UUID] | None = None
 
 
 class NuovoPrezzoVariante(BaseModel):
@@ -605,3 +665,7 @@ class NuovoPrezzoVariante(BaseModel):
     tipo: str | None = None
     importo: Decimal = Field(ge=0)
     valido_dal: date | None = None
+    # Vuoti = ogni articolo tiene minimo e prezzo consigliato che ha già (AC.5).
+    minimo: Decimal | None = Field(default=None, ge=0)
+    importo_consigliato: Decimal | None = Field(default=None, ge=0)
+    fonte_consigliato: str | None = None

@@ -90,12 +90,17 @@ def chiave_prezzo(r: Prezzo) -> tuple:
     return (r.cfg_prz_cfg_val_id, r.cfg_prz_larghezza_fino_mm, r.cfg_prz_altezza_fino_mm, r.cfg_prz_larghezza_da_mm)
 
 
-def prezzi(sessione: Session, listino_id: uuid.UUID, prodotto_id: uuid.UUID, giorno: date | None = None) -> list[Prezzo]:
+def prezzi(sessione: Session, listino_id: uuid.UUID, prodotto_id: uuid.UUID, giorno: date | None = None,
+           solo_varianti: bool = False) -> list[Prezzo]:
     """Righe di prezzo in vigore nel giorno (Allegato R): per ogni chiave vale la riga più recente.
 
     Una riga senza data vale da inizio listino; a parità di data vince l'ultima inserita.
+    solo_varianti: solo le righe delle varianti senza misure (Allegato AC: più veloce, salta le tabelle).
     """
     q = select(Prezzo).where(Prezzo.cfg_prz_cfg_lis_id == listino_id, Prezzo.cfg_prz_cfg_prd_id == prodotto_id)
+    if solo_varianti:
+        q = q.where(Prezzo.cfg_prz_cfg_val_id.is_not(None), Prezzo.cfg_prz_larghezza_fino_mm.is_(None),
+                    Prezzo.cfg_prz_altezza_fino_mm.is_(None), Prezzo.cfg_prz_larghezza_da_mm.is_(None))
     righe = list(sessione.scalars(q))
     if not any(r.cfg_prz_valido_dal is not None for r in righe):
         return righe
@@ -270,14 +275,31 @@ def valori_per_id(sessione: Session, ids) -> list[Valore]:
     return list(sessione.scalars(select(Valore).where(Valore.cfg_val_id.in_(ids)))) if ids else []
 
 
-def varianti_di_gruppi(sessione: Session, codici_opzione: list[str]) -> list[tuple[Opzione, Valore, Prodotto]]:
-    """Varianti attive dei gruppi indicati negli articoli attivi, con l'articolo che le usa (Allegato AC)."""
+def varianti_di_gruppi(sessione: Session, codici_opzione: list[str],
+                       stati: tuple[str, ...] = ("attivo",)) -> list[tuple[Opzione, Valore, Prodotto]]:
+    """Varianti dei gruppi indicati negli articoli attivi, con l'articolo che le usa (Allegato AC).
+    stati: stati dei valori da leggere (di base solo gli attivi; AC.5 legge anche gli archiviati)."""
     q = (
         select(Opzione, Valore, Prodotto)
         .join(Valore, Valore.cfg_val_cfg_opz_id == Opzione.cfg_opz_id)
         .join(Prodotto, Prodotto.cfg_prd_id == Opzione.cfg_opz_cfg_prd_id)
         .where(Opzione.cfg_opz_codice.in_(codici_opzione), Opzione.cfg_opz_stato == "attiva",
-               Valore.cfg_val_stato == "attivo", Prodotto.cfg_prd_stato == "attivo")
+               Valore.cfg_val_stato.in_(stati), Prodotto.cfg_prd_stato == "attivo")
         .order_by(Valore.cfg_val_nome, Prodotto.cfg_prd_nome)
     )
     return [tuple(r) for r in sessione.execute(q)]
+
+
+def opzioni_di_gruppo(sessione: Session, codice_opzione: str) -> list[tuple[Opzione, Prodotto]]:
+    """Opzioni attive con il codice del gruppo negli articoli attivi: dove si aggiunge una variante nuova (AC.5)."""
+    q = (
+        select(Opzione, Prodotto)
+        .join(Prodotto, Prodotto.cfg_prd_id == Opzione.cfg_opz_cfg_prd_id)
+        .where(Opzione.cfg_opz_codice == codice_opzione, Opzione.cfg_opz_stato == "attiva", Prodotto.cfg_prd_stato == "attivo")
+        .order_by(Prodotto.cfg_prd_nome)
+    )
+    return [tuple(r) for r in sessione.execute(q)]
+
+
+def ordine_massimo_valori(sessione: Session, opzione_id: uuid.UUID) -> int:
+    return sessione.scalar(select(func.max(Valore.cfg_val_ordine)).where(Valore.cfg_val_cfg_opz_id == opzione_id)) or 0

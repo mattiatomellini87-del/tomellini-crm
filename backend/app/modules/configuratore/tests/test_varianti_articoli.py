@@ -13,7 +13,15 @@ from sqlalchemy import text
 from app.core.db import motore
 from app.core.schemas import Ruolo
 from app.modules.configuratore import repository, service
-from app.modules.configuratore.schemas import DatiConfigurazione, FiltriVarianti, NuovoPrezzoVariante
+from app.modules.configuratore.schemas import (
+    DatiConfigurazione,
+    DatiVariante,
+    FiltriVarianti,
+    NuovaVariante,
+    NuovoPrezzoVariante,
+    StatoArticolo,
+    TrasmittanzaProfilo,
+)
 
 GRUPPO_PROVA = "TOM_PROFILO_REI"
 
@@ -22,6 +30,10 @@ GRUPPO_PROVA = "TOM_PROFILO_REI"
 def togli_prezzi_futuri():
     yield
     with motore().begin() as conn:
+        # Varianti create dai test delle API (codice TEST_...), con i loro prezzi.
+        conn.execute(text("DELETE FROM configuratore.prezzi WHERE cfg_prz_cfg_val_id IN "
+                          "(SELECT cfg_val_id FROM configuratore.valori WHERE cfg_val_codice LIKE 'TEST\\_%')"))
+        conn.execute(text("DELETE FROM configuratore.valori WHERE cfg_val_codice LIKE 'TEST\\_%'"))
         conn.execute(text("DELETE FROM configuratore.prezzi WHERE cfg_prz_valido_dal > CURRENT_DATE + 0 "
                           "AND cfg_prz_cfg_val_id IN (SELECT v.cfg_val_id FROM configuratore.valori v JOIN "
                           "configuratore.opzioni o ON o.cfg_opz_id = v.cfg_val_cfg_opz_id WHERE o.cfg_opz_codice = :g)"),
@@ -121,3 +133,62 @@ def test_permessi_api(client, token_di):
     assert client.post(url, json=corpo, headers=admin).status_code == 201
     ieri = (service._oggi() - timedelta(days=1)).isoformat()
     assert client.post(url, json={"importo": "99", "valido_dal": ieri}, headers=admin).status_code == 400
+
+
+# ---------- AC.5: modificare tutto (le prove sul servizio si annullano a fine test) ----------
+
+
+def test_modifica_nome_descrizione_e_uw(sessione):
+    prima = service.get_variante(sessione, "TOM_PROFILI_NEW", "77IW")
+    uw = TrasmittanzaProfilo(telaio={"uf": "1.5", "mm": 90}, psi_doppio="0.04", fonte="Prova")
+    dopo = service.modifica_variante(sessione, "TOM_PROFILI_NEW", "77IW",
+                                     DatiVariante(nome="Profilo prova 77", descrizione="Testo di prova", trasmittanza=uw))
+    assert dopo.nome == "Profilo prova 77" and dopo.descrizione == "Testo di prova"
+    assert dopo.trasmittanza == {"telaio": {"uf": 1.5, "mm": 90}, "psi_doppio": 0.04, "fonte": "Prova"}
+    assert dopo.articoli == prima.articoli
+    # Il nome nuovo arriva nel Dettaglio articolo di ogni serramento.
+    opzioni = {o.codice: o for o in service.get_prodotto(sessione, prima.usi[0].articolo_id).opzioni}
+    assert any(v.nome == "Profilo prova 77" for v in opzioni["TOM_PROFILI_NEW"].valori)
+
+
+def test_nuova_variante_e_archivia(sessione):
+    articoli = [u.articolo_id for u in service.get_variante(sessione, "TOM_PROFILI_NEW", "77IW").usi][:2]
+    nuova = service.crea_variante(sessione, "TOM_PROFILI_NEW", NuovaVariante(
+        codice="test_nuovo", nome="Profilo nuovo di prova", tipo="mq", importo=Decimal("321"), articoli=articoli))
+    assert nuova.codice == "TEST_NUOVO" and nuova.articoli == 2 and nuova.importo_min == Decimal("321")
+    assert nuova.tipo == "mq"
+    with pytest.raises(service.ErroreConfiguratore):
+        service.crea_variante(sessione, "TOM_PROFILI_NEW", NuovaVariante(codice="TEST_NUOVO", nome="Doppio"))
+    archiviata = service.archivia_variante(sessione, "TOM_PROFILI_NEW", "TEST_NUOVO")
+    assert archiviata.stato == "archiviato"
+    attive = service.elenca_varianti(sessione, FiltriVarianti(gruppo="TOM_PROFILI_NEW"))
+    assert "TEST_NUOVO" not in {v.codice for v in attive}
+    archiviate = service.elenca_varianti(sessione, FiltriVarianti(gruppo="TOM_PROFILI_NEW", stato=StatoArticolo.ARCHIVIATO))
+    assert "TEST_NUOVO" in {v.codice for v in archiviate}
+    opzioni = {o.codice: o for o in service.get_prodotto(sessione, articoli[0]).opzioni}
+    assert "TEST_NUOVO" not in {v.codice for v in opzioni["TOM_PROFILI_NEW"].valori}
+    assert service.ripristina_variante(sessione, "TOM_PROFILI_NEW", "TEST_NUOVO").stato == "attivo"
+
+
+def test_nuova_variante_su_articolo_sbagliato(sessione):
+    altro = _articoli_del_gruppo(sessione, "TOM_SERRAMENT_ACCIA")[0]
+    with pytest.raises(service.ErroreConfiguratore):
+        service.crea_variante(sessione, "TOM_PROFILI_NEW", NuovaVariante(codice="TEST_X", nome="X", articoli=[altro.id]))
+
+
+def test_permessi_modifica_api(client, token_di):
+    ufficio = token_di(client, Ruolo.UFFICIO, "ufficio.varianti2@example.com")
+    admin = token_di(client, Ruolo.AMMINISTRATORE, "admin.varianti2@example.com")
+    r = client.get(f"/api/configuratore/varianti/gruppi/{GRUPPO_PROVA}/articoli", headers=ufficio)
+    assert r.status_code == 200 and r.json()
+    corpo = {"codice": "TEST_API", "nome": "Profilo API", "tipo": "mq", "importo": "10"}
+    assert client.post(f"/api/configuratore/varianti/{GRUPPO_PROVA}", json=corpo, headers=ufficio).status_code == 403
+    r = client.post(f"/api/configuratore/varianti/{GRUPPO_PROVA}", json=corpo, headers=admin)
+    assert r.status_code == 201 and r.json()["codice"] == "TEST_API"
+    url = f"/api/configuratore/varianti/{GRUPPO_PROVA}/TEST_API"
+    assert client.put(url, json={"nome": "Nuovo nome"}, headers=ufficio).status_code == 403
+    assert client.put(url, json={"nome": "Nuovo nome"}, headers=admin).json()["nome"] == "Nuovo nome"
+    assert client.put(url, json={"nome": "X", "colore_hex": "rosso"}, headers=admin).status_code == 422
+    assert client.post(f"{url}/archivia", headers=ufficio).status_code == 403
+    assert client.post(f"{url}/archivia", headers=admin).json()["stato"] == "archiviato"
+    assert client.post(f"{url}/ripristina", headers=admin).json()["stato"] == "attivo"
