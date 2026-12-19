@@ -22,7 +22,8 @@ def test_voci_nell_ordine_del_configuratore(sessione, cfg):  # noqa: F811
     righe = service.voci_configurazione(sessione, cfg.id)
     catalogo = [o.codice for o in configuratore.get_prodotto(sessione, cfg.prodotto_id).opzioni]
     voci = [r.voce for r in righe[1:]]
-    assert voci == sorted(voci, key=catalogo.index) == ["APERTURA", "POSA", "ZANZARIERA", "TAPPARELLA"]
+    assert voci == sorted(voci, key=catalogo.index)
+    assert voci == ["APERTURA", "CERNIERE", "FINITURA", "VETRO", "MANIGLIA", "POSA", "ZANZARIERA", "TAPPARELLA"]
 
 
 def test_mostra_iva_salvata_e_copiata(sessione, preventivo, senza_servizi):
@@ -100,7 +101,12 @@ def test_posa_in_fondo_alla_posizione(sessione, preventivo, cfg, monkeypatch):  
     monkeypatch.setattr(pdf, "genera", lambda d: dati.append(d) or b"%PDF")
     service.anteprima_pdf(sessione, preventivo.versione_corrente_id)
     [(tipo, righe)] = pdf._posizioni(dati[0].righe)
-    assert [r.voce for r in righe] == ["SERRAMENTO", "APERTURA", "ZANZARIERA", "TAPPARELLA", "POSA"]
+    assert [r.voce for r in righe] == [
+        "ARTICOLO", "APERTURA", "CERNIERE", "FINITURA", "VETRO", "MANIGLIA", "ZANZARIERA", "TAPPARELLA", "POSA"
+    ]
+    # Varianti a 0 € (19/12/2026): nel PDF solo il testo, senza quantità e prezzi.
+    testo = _testi([pdf._tabella_posizione(1, righe, pdf._stili())])
+    assert "Cerniere: A vista" in testo and "0,00 €" not in testo
 
 
 def test_locale_della_posizione_salvato_e_copiato(sessione, preventivo, senza_servizi):

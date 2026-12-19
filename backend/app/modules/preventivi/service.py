@@ -884,7 +884,7 @@ def _con_configurazione(
         )
     if cfg.prezzo_unitario_listino is None:
         raise ErrorePreventivi(f"Riga {posizione}: la configurazione {cfg.codice} non ha un prezzo di listino")
-    voce = r.voce if r.tipo == TipoRiga.VOCE_PRODOTTO or r.voce == stime.SERRAMENTO else None
+    voce = r.voce if r.tipo == TipoRiga.VOCE_PRODOTTO or r.voce in stime.RIGHE_PRODOTTO else None
     listino = stime.listino_voce(cfg, voce)
     if listino is None:
         raise ErrorePreventivi(f"Riga {posizione}: la voce {r.voce} non è più nella configurazione {cfg.codice}")
@@ -894,8 +894,7 @@ def _con_configurazione(
         # dal Configuratore e la descrizione dal testo breve.
         descrizione = r.descrizione or descrizioni.essenziale(copia) or cfg.descrizione
     else:
-        opzione = next((o for o in cfg.opzioni if o.opzione_codice == voce), None)
-        descrizione = r.descrizione or (stime.testo_voce(opzione) if opzione else voce)
+        descrizione = r.descrizione or stime.testo_di(cfg, voce) or voce
     aggiorna = {
         "voce": voce,
         "codice": r.codice or cfg.codice,

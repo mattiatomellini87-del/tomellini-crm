@@ -243,18 +243,20 @@ def _tabella_posizione(numero: int, righe: list[RigaPdf], stili: dict) -> Table:
     for i, r in enumerate([r for r in righe if not r.nascosta]):
         disegno = (_disegno(r.disegno_svg) or _disegno_immagine(r.disegno_png)) if i == 0 else None
         a_pezzi = (r.unita_misura or "").strip().lower() in UNITA_A_PEZZI
-        prezzo = "compreso" if r.compresa else _euro(r.prezzo_unitario)
-        if r.sconto_percentuale and not r.compresa:
+        # Varianti del prodotto a 0 € (19/12/2026): solo il testo, senza quantità e prezzi.
+        solo_testo = bool(r.configurazione_id) and not r.compresa and not r.totale and not r.prezzo_unitario
+        prezzo = "compreso" if r.compresa else ("" if solo_testo else _euro(r.prezzo_unitario))
+        if r.sconto_percentuale and not r.compresa and not solo_testo:
             prezzo += f"<br/>sconto {_numero(r.sconto_percentuale)}%"
         dati.append([
             Paragraph(f"<b>{numero}</b>", cella) if i == 0 else "",
             disegno or "",
             Paragraph(_testo(r.descrizione), descrizione),
-            Paragraph(_numero(r.quantita) if a_pezzi else "", cella),
-            Paragraph(_numero(r.quantita), cella),
-            Paragraph(escape(r.unita_misura or ""), cella),
+            Paragraph(_numero(r.quantita) if a_pezzi and not solo_testo else "", cella),
+            Paragraph("" if solo_testo else _numero(r.quantita), cella),
+            Paragraph("" if solo_testo else escape(r.unita_misura or ""), cella),
             Paragraph(prezzo, stili["importo"]),
-            Paragraph("compreso" if r.compresa else _euro(r.totale), stili["importo"]),
+            Paragraph("compreso" if r.compresa else ("" if solo_testo else _euro(r.totale)), stili["importo"]),
         ])
     # Le righe nascoste contano; le compresse sono già nella loro riga principale.
     totale = sum((r.totale for r in righe if r.totale is not None and not r.compresa), Decimal("0"))
