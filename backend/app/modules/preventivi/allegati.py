@@ -8,6 +8,11 @@ solo gli allegati (core.documenti, legati alla versione) e, con "Inserisci nel p
 e le righe.
 
 Se il Configuratore non sa disegnare una posizione, la riga usa il disegno ritagliato dall'allegato (Mattia).
+
+Costo contenuto (decisione del 19/12/2026): le istruzioni fisse (regole + catalogo + allegati di testo) e i
+documenti restano in memoria presso il fornitore, mentre note e risposte dell'ufficio vanno in fondo, così
+un nuovo giro di domande non rilegge tutto a prezzo pieno; le varianti usano il livello leggero del modello.
+Il costo stimato di ogni lettura torna nella proposta (non si salva).
 """
 
 import base64
@@ -20,7 +25,7 @@ from decimal import Decimal
 from sqlalchemy.orm import Session
 
 from app.core import service as core
-from app.core.schemas import DocumentoIA, ErroreModelloIA
+from app.core.schemas import DocumentoIA, ErroreModelloIA, LivelloIA, UsoIA
 from app.modules.configuratore import service as configuratore
 from app.modules.configuratore.schemas import (
     DatiConfigurazione,
@@ -267,9 +272,9 @@ def _modello():
         raise ErrorePreventivi("La lettura degli allegati con l'IA non è ancora attiva (modulo Integrazioni)") from e
 
 
-def _chiedi(funzione, *args) -> dict:
+def _chiedi(funzione, *args, **kwargs) -> dict:
     try:
-        return funzione(*args)
+        return funzione(*args, **kwargs)
     except ErroreModelloIA as e:
         raise ErrorePreventivi(f"L'IA non è riuscita a leggere gli allegati: {e}") from e
 
@@ -285,19 +290,28 @@ def _catalogo_testo(articoli: list) -> str:
     return "\n".join(righe)
 
 
-def _istruzioni_posizioni(articoli: list, testi: list[str], richiesta: RichiestaProposta) -> str:
+def _istruzioni_posizioni(articoli: list, testi: list[str]) -> str:
+    """Parte fissa della richiesta: resta uguale tra un giro di domande e l'altro (e resta in memoria)."""
     parti = [ISTRUZIONI_POSIZIONI, "", "CATALOGO DEGLI ARTICOLI", _catalogo_testo(articoli)]
-    if richiesta.note:
-        parti += ["", "INDICAZIONI DELL'UFFICIO", richiesta.note]
-    if richiesta.risposte:
-        parti += ["", "RISPOSTE DELL'UFFICIO ALLE TUE DOMANDE (tienine conto)"]
-        parti += [f"- {r.domanda} → {r.risposta}" for r in richiesta.risposte]
     if testi:
         parti += ["", "CONTENUTO DEGLI ALLEGATI DI TESTO", *testi]
     return "\n".join(parti)
 
 
-def _leggi_posizioni(sessione: Session, versione_id: uuid.UUID, richiesta: RichiestaProposta, articoli: list) -> dict:
+def _parte_variabile(richiesta: RichiestaProposta) -> str | None:
+    """Note e risposte dell'ufficio: cambiano a ogni giro, quindi vanno dopo la parte fissa e i documenti."""
+    parti: list[str] = []
+    if richiesta.note:
+        parti += ["INDICAZIONI DELL'UFFICIO", richiesta.note]
+    if richiesta.risposte:
+        parti += (["", ""] if parti else []) + ["RISPOSTE DELL'UFFICIO ALLE TUE DOMANDE (tienine conto)"]
+        parti += [f"- {r.domanda} → {r.risposta}" for r in richiesta.risposte]
+    return "\n".join(parti) or None
+
+
+def _leggi_posizioni(
+    sessione: Session, versione_id: uuid.UUID, richiesta: RichiestaProposta, articoli: list, uso: list[UsoIA]
+) -> dict:
     allegati = _allegati(sessione, versione_id, richiesta.documenti)
     testi, documenti = [], []
     for numero, (nome, mime, contenuto) in enumerate(allegati, start=1):
@@ -306,11 +320,20 @@ def _leggi_posizioni(sessione: Session, versione_id: uuid.UUID, richiesta: Richi
             documenti.append(DocumentoIA(contenuto=contenuto, tipo_mime=mime, nome=f"Allegato {numero} - {nome}"))
         else:
             testi.append(f"[Allegato {numero} - {nome}]\n{testo}")
-    istruzioni = _istruzioni_posizioni(articoli, testi, richiesta)
+    istruzioni = _istruzioni_posizioni(articoli, testi)
+    variabile = _parte_variabile(richiesta)
     modello = _modello()
     if documenti:
-        return _chiedi(modello.genera_json_da_documenti, istruzioni, documenti, SCHEMA_POSIZIONI)
-    return _chiedi(modello.genera_json, istruzioni, "Leggi gli allegati di testo qui sopra.", SCHEMA_POSIZIONI)
+        return _chiedi(modello.genera_json_da_documenti, istruzioni, documenti, SCHEMA_POSIZIONI,
+                       testo=variabile, uso=uso)
+    testo = "Leggi gli allegati di testo qui sopra." + (f"\n\n{variabile}" if variabile else "")
+    return _chiedi(modello.genera_json, istruzioni, testo, SCHEMA_POSIZIONI, uso=uso)
+
+
+def _costo(uso: list[UsoIA]) -> Decimal | None:
+    """Somma dei costi stimati delle chiamate; None se nessuna ha un costo noto."""
+    costi = [u.costo_stimato for u in uso if u.costo_stimato is not None]
+    return sum(costi, Decimal(0)) if costi else None
 
 
 def _opzioni_testo(numero: int, prodotto, varianti: list[str]) -> str:
@@ -447,7 +470,8 @@ def proponi(sessione: Session, versione_id: uuid.UUID, richiesta: RichiestaPropo
     service._controlla_bozza(v)
     articoli = _articoli(sessione)
     per_codice = {a.codice: a for a in articoli}
-    letto = _leggi_posizioni(sessione, versione_id, richiesta, articoli)
+    uso: list[UsoIA] = []
+    letto = _leggi_posizioni(sessione, versione_id, richiesta, articoli, uso)
 
     posizioni: list[PosizioneProposta] = []
     richieste_varianti: list[tuple[int, object, list[str]]] = []
@@ -479,7 +503,8 @@ def proponi(sessione: Session, versione_id: uuid.UUID, richiesta: RichiestaPropo
 
     if richieste_varianti:
         testo = "\n\n".join(_opzioni_testo(n, prod, var) for n, prod, var in richieste_varianti)
-        risposta = _chiedi(_modello().genera_json, ISTRUZIONI_VARIANTI, testo, SCHEMA_VARIANTI)
+        risposta = _chiedi(_modello().genera_json, ISTRUZIONI_VARIANTI, testo, SCHEMA_VARIANTI,
+                           livello=LivelloIA.LEGGERO, uso=uso)
         prodotti = {n: prod for n, prod, _ in richieste_varianti}
         for dati in risposta.get("posizioni") or []:
             numero = dati.get("numero")
@@ -495,6 +520,7 @@ def proponi(sessione: Session, versione_id: uuid.UUID, richiesta: RichiestaPropo
         posizioni=[prezza_posizione(sessione, pos) for pos in posizioni],
         domande=[d for d in letto.get("domande") or [] if d],
         note=letto.get("note"),
+        costo_ia=_costo(uso),
     )
 
 

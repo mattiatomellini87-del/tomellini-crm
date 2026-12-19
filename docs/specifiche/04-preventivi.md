@@ -286,6 +286,7 @@ Richiesta di Mattia: "inserisco uno o più allegati e tu inserisci i prezzi dagl
 - **Inserisci nel preventivo:** per ogni posizione si crea una configurazione (`configuratore.salva_configurazione`) e si aggiungono in fondo le sue righe, come "Aggiungi prodotto" (§4.2-quater e §4.2-sexies), con il locale. Se una posizione ha errori non si inserisce nulla.
 - **Disegno dall'allegato** (Mattia): se il Configuratore non sa disegnare la posizione e l'IA ha indicato dove si trova il disegno, il CRM ritaglia quella parte dell'allegato (pagina del PDF resa come immagine da `core.anteprima_documenti()`, implementato da Integrazioni, oppure la foto), la salva in `core.documenti` e la collega alla prima riga della posizione (`pre_rig_disegno_cor_doc_id`). Si vede nel Riepilogo, nelle Righe dettagliate e nel PDF al posto del disegno del Configuratore; si copia nelle nuove versioni.
 - La proposta non si salva: nessuna tabella nuova. Senza IA attiva il CRM lo dice e non propone nulla.
+- **Costo contenuto** (19/12/2026, Mattia): le istruzioni fisse (regole, catalogo, allegati di testo) e i documenti vanno al modello come parte fissa, che resta in memoria presso il fornitore; note e risposte dell'ufficio vanno in fondo come parte variabile, così "Rispondi e rileggi" non ripaga tutto. L'abbinamento delle varianti usa il livello leggero di `core.modello_ia` (modello economico). Sotto il totale la finestra mostra il costo stimato della lettura in dollari (campo `costo_ia` della proposta, non salvato) e il totale dei giri fatti.
 
 ## 5. Cosa NON fa questo modulo
 
@@ -312,7 +313,7 @@ Richiesta di Mattia: "inserisco uno o più allegati e tu inserisci i prezzi dagl
 - `agenti.service`: `agente_del_cliente(ana_sog_id)`, facoltativo; finché il modulo Agenti è in pausa non si chiama e l'agente si sceglie a mano
 - `configuratore.service`: `salva_configurazione(dati)`, `get_configurazione(cfg_cnf_id)`, `segna_in_uso(cfg_cnf_id)`
 - `configuratore.service` per il preventivo da allegati (§4.8): `elenca_articoli`, `get_prodotto`, `calcola_prezzo`, `valida_configurazione`, `disegno_configurazione`
-- `core.service`: `modello_ia().genera_json` / `genera_json_da_documenti` e `anteprima_documenti().pagina_come_immagine` (§4.8); `documenti`, `messaggi().invia_messaggio`, `firma().avvia_firma` / `firma().annulla`, `eventi`, `audit`; schemi `RichiestaMessaggio` e `RichiestaFirma` da `core.schemas`
+- `core.service`: `modello_ia().genera_json` / `genera_json_da_documenti` (con `livello`, `uso` e `testo`, schemi `LivelloIA` e `UsoIA`) e `anteprima_documenti().pagina_come_immagine` (§4.8); `documenti`, `messaggi().invia_messaggio`, `firma().avvia_firma` / `firma().annulla`, `eventi`, `audit`; schemi `RichiestaMessaggio` e `RichiestaFirma` da `core.schemas`
 
 ## 7. Eventi pubblicati e ascoltati
 
@@ -384,6 +385,7 @@ Costanti in `core.events`, pubblicati da Integrazioni per conto del Core. Preven
 - 18/12/2026 — Validità di 30 giorni di calendario dalla data del preventivo (sostituisce i 30 giorni lavorativi del 07/12/2026); la data calcolata si vede già in "Testi e condizioni". Righe dettagliate compatte come nel gestionale di Mattia: per ogni prodotto disegno piccolo e tabella fitta delle voci, testo completo sotto; tolto il riquadro "Totali" a destra della scheda (Mattia).
 - 18/12/2026 — Cambio del cliente di un preventivo ("Cambia cliente" nella scheda), solo finché il preventivo è in bozza: referente e indirizzo del lavoro del cliente precedente si svuotano (o si scelgono quelli del nuovo cliente); righe, prezzi e testi restano. Dopo l'invio il cliente resta quello del PDF (Mattia).
 
+- 19/12/2026 — Costo del preventivo da allegati ridotto (Mattia, dopo 1,67 $ per un PDF): parte fissa in memoria, risposte in fondo, varianti con il modello leggero, costo della lettura mostrato nella finestra. Vedi §4.8.
 ## 9. Domande aperte
 
 Nessuna.
