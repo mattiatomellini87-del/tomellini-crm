@@ -383,6 +383,7 @@ Costanti in `core.events`, pubblicati da Integrazioni per conto del Core. Preven
 - 18/12/2026 — Casella "Mostra trasmittanza Uw nel PDF", spenta di base (Mattia), colonna `pre_ver_mostra_uw` (migrazione 0010). La Uw la calcola il Configuratore. Vedi §4.4.
 - 18/12/2026 — Validità di 30 giorni di calendario dalla data del preventivo (sostituisce i 30 giorni lavorativi del 07/12/2026); la data calcolata si vede già in "Testi e condizioni". Righe dettagliate compatte come nel gestionale di Mattia: per ogni prodotto disegno piccolo e tabella fitta delle voci, testo completo sotto; tolto il riquadro "Totali" a destra della scheda (Mattia).
 - 18/12/2026 — Cambio del cliente di un preventivo ("Cambia cliente" nella scheda), solo finché il preventivo è in bozza: referente e indirizzo del lavoro del cliente precedente si svuotano (o si scelgono quelli del nuovo cliente); righe, prezzi e testi restano. Dopo l'invio il cliente resta quello del PDF (Mattia).
+- 19/12/2026 — Nelle righe dettagliate ogni prodotto ha la riga dell'articolo (voce `ARTICOLO`), una riga per anta (`ANTA_n`, 0 €) e una voce per OGNI variante scelta, anche a 0 € (profilo compreso), nell'ordine del Configuratore; trasporto e smaltimento solo se spuntati. Restano nella riga dell'articolo solo forma, tipologia, uso, misure e prezzi negativi. Il totale non cambia. Nel PDF le righe del prodotto a 0 € mostrano solo il testo. Le righe salvate prima (voce `SERRAMENTO`) restano valide con i prezzi di allora; si rifanno con "Modifica" o "Modifica misure" (Mattia).
 
 ## 9. Domande aperte
 

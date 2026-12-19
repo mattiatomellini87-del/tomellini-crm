@@ -39,9 +39,11 @@ def cfg(sessione):
 
 def test_prodotto_diviso_in_voci_con_prezzi_scorporati(sessione, cfg):
     righe = service.voci_configurazione(sessione, cfg.id)
-    assert righe[0].tipo == TipoRiga.PRODOTTO_CONFIGURATO and righe[0].voce == "SERRAMENTO"
+    assert righe[0].tipo == TipoRiga.PRODOTTO_CONFIGURATO and righe[0].voce == "ARTICOLO"
     voci = {r.voce: r for r in righe[1:]}
-    assert set(voci) == {"APERTURA", "POSA", "TAPPARELLA", "ZANZARIERA"}
+    # Dal 19/12/2026 una voce per ogni variante scelta, anche a 0 € (Mattia).
+    assert set(voci) == {"APERTURA", "CERNIERE", "FINITURA", "VETRO", "MANIGLIA", "POSA", "TAPPARELLA", "ZANZARIERA"}
+    assert voci["CERNIERE"].prezzo_listino == 0 and voci["MANIGLIA"].descrizione == "Maniglia: Standard"
     assert all(r.tipo == TipoRiga.VOCE_PRODOTTO and r.configurazione_id == cfg.id for r in voci.values())
     assert voci["TAPPARELLA"].descrizione == "Tapparella: Seraplastic PVC"
     # Tipologia e porta-finestra (prezzo negativo) restano nel serramento; la somma è il listino.
@@ -56,11 +58,11 @@ def test_stime_di_ore_e_costo(sessione, cfg):
     voci = {r.voce: r for r in service.voci_configurazione(sessione, cfg.id)}
     # 2 ante: 5,0 officina + portafinestra 0,5 + 2 m² oltre i 2,5 (3,68 m²) 1,0 + anta-ribalta 0,5.
     # Cantiere sul serramento (12/12/2026): 4,0 + portafinestra 1,0.
-    assert (voci["SERRAMENTO"].ore_officina, voci["SERRAMENTO"].ore_montaggio) == (D("7.00"), D("5.00"))
+    assert (voci["ARTICOLO"].ore_officina, voci["ARTICOLO"].ore_montaggio) == (D("7.00"), D("5.00"))
     # Sulla posa solo la rimozione del vecchio serramento.
     assert (voci["POSA"].ore_officina, voci["POSA"].ore_montaggio) == (D("0.00"), D("1.50"))
     assert voci["TAPPARELLA"].ore_montaggio == D("1.00") and voci["ZANZARIERA"].ore_montaggio == D("0.50")
-    s = voci["SERRAMENTO"]
+    s = voci["ARTICOLO"]
     assert s.costi_stimati and s.costo_materiale == stime.euro(s.prezzo_listino / D("1.32") - 12 * 35)
     assert voci["POSA"].costo_materiale == stime.euro(voci["POSA"].prezzo_listino / D("1.32") - D("1.5") * 35)
 
@@ -76,9 +78,9 @@ def test_ore_cantiere_con_posa_e_solo_fornitura(sessione):
         ))
         return {r.voce: r for r in service.voci_configurazione(sessione, c.id)}
 
-    assert voci_con("POSA")["SERRAMENTO"].ore_montaggio == D("5.00")  # montaggio sul serramento, anche senza voce Posa
+    assert voci_con("POSA")["ARTICOLO"].ore_montaggio == D("5.00")  # montaggio sul serramento, anche senza voce Posa
     fornitura = voci_con("SOLO_FORNITURA")
-    assert fornitura["SERRAMENTO"].ore_montaggio == 0 and fornitura["TAPPARELLA"].ore_montaggio == 0
+    assert fornitura["ARTICOLO"].ore_montaggio == 0 and fornitura["TAPPARELLA"].ore_montaggio == 0
 
 
 def test_righe_salvate_con_listino_della_voce(sessione, preventivo, cfg):
@@ -139,7 +141,7 @@ def test_riga_prodotto_di_prima_divisa_in_voci(sessione, preventivo, cfg):
     assert v.righe[0].voce is None and v.righe[0].prezzo_listino == cfg.prezzo_unitario_listino
     assert v.righe[0].costi_stimati  # stima sull'intero prodotto
     divisa = service.imposta_righe(sessione, preventivo.versione_corrente_id, service.voci_configurazione(sessione, cfg.id))
-    assert len(divisa.righe) == 5 and divisa.totale_imponibile == v.totale_imponibile
+    assert len(divisa.righe) == 9 and divisa.totale_imponibile == v.totale_imponibile
 
 
 def test_stima_non_corretta_si_aggiorna_al_salvataggio(sessione, preventivo, cfg):
@@ -147,3 +149,39 @@ def test_stima_non_corretta_si_aggiorna_al_salvataggio(sessione, preventivo, cfg
     righe[0] = righe[0].model_copy(update={"ore_montaggio": D("0"), "costi_stimati": True})  # stima vecchia
     v = service.imposta_righe(sessione, preventivo.versione_corrente_id, righe)
     assert v.righe[0].ore_montaggio == D("5.00")
+
+
+def test_righe_di_prima_col_serramento_restano_valide(sessione, preventivo, cfg):
+    """Righe salvate prima del 19/12/2026 (SERRAMENTO + voci con prezzo): listino e totale restano quelli di allora."""
+    from app.modules.preventivi.schemas import DatiRiga
+
+    base, opzioni = stime.ripartisci(cfg)
+    comuni = {"configurazione_id": cfg.id, "regime_iva": RegimeIva.ORDINARIA_22}
+    righe = [DatiRiga(tipo=TipoRiga.PRODOTTO_CONFIGURATO, voce="SERRAMENTO", **comuni)] + [
+        DatiRiga(tipo=TipoRiga.VOCE_PRODOTTO, voce=o.opzione_codice, **comuni) for o in opzioni
+    ]
+    v = service.imposta_righe(sessione, preventivo.versione_corrente_id, righe)
+    assert v.righe[0].prezzo_listino == base and v.totale_imponibile == cfg.prezzo_totale_listino
+
+
+def test_articolo_tom_con_tutte_le_varianti_e_le_ante(sessione):
+    """Articolo del listino Tomellini: profilo, vetro, tinta e maniglia come voci, una riga per anta (19/12/2026)."""
+    from app.modules.configuratore.schemas import Anta
+
+    articolo = next(p for p in configuratore.elenca_prodotti(sessione) if p.codice == "TOM-SERR-1-ANTA-DK-PVC")
+    opzioni = {o.codice: o for o in configuratore.get_prodotto(sessione, articolo.id).opzioni}
+    scelte = {
+        codice: [opzioni[codice].valori[0].codice]
+        for codice in ("TOM_PROFILI_PVC_NEW", "TOM_VETRI", "TOM_TINTA_NEW", "TOM_MANIGLIE_NEW")
+    }
+    c = configuratore.salva_configurazione(sessione, DatiConfigurazione(
+        prodotto_id=articolo.id, larghezza_mm=650, altezza_mm=850,
+        scelte=[Scelta(opzione=k, valori=v) for k, v in scelte.items()],
+        ante=[Anta(apertura="battente", lato="sinistra")],
+    ))
+    righe = service.voci_configurazione(sessione, c.id)
+    assert righe[0].voce == "ARTICOLO"
+    assert righe[1].voce == "ANTA_1" and righe[1].descrizione == "Anta 1: Battente, cerniere a sinistra"
+    # Ordine del Configuratore: profili, vetri, colore, poi gli altri gruppi.
+    assert [r.voce for r in righe[2:]] == ["TOM_PROFILI_PVC_NEW", "TOM_VETRI", "TOM_TINTA_NEW", "TOM_MANIGLIE_NEW"]
+    assert sum(r.prezzo_listino for r in righe) == c.prezzo_unitario_listino

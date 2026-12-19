@@ -17,7 +17,11 @@ TARIFFA_ORARIA = Decimal("35")
 # meno la manodopera. Generali, utile e margine non si mostrano nei preventivi (Mattia, 10/12/2026).
 RICARICO = Decimal("1.32")
 
-SERRAMENTO = "SERRAMENTO"
+SERRAMENTO = "SERRAMENTO"  # riga del prodotto fino al 18/12/2026: dentro anche le varianti senza prezzo proprio
+# Dal 19/12/2026 (Mattia): riga dell'articolo e una voce per OGNI variante scelta, anche a 0 €, più le ante.
+ARTICOLO = "ARTICOLO"
+RIGHE_PRODOTTO = {SERRAMENTO, ARTICOLO}
+PREFISSO_ANTA = "ANTA_"
 # Opzioni che fanno il serramento (forma e misure): il loro prezzo resta nella riga del serramento.
 PASSI_SERRAMENTO = {"prodotto", "misure"}
 OPZIONI_SERRAMENTO = {"TIPOLOGIA", "USO", "FORMA"}
@@ -59,6 +63,48 @@ def ripartisci(cfg: ConfigurazionePrezzata) -> tuple[Decimal, list]:
     voci = [o for o in cfg.opzioni if o.prezzo != 0 and o.opzione_codice and not _nel_serramento(o)]
     totale = cfg.prezzo_unitario_listino or Decimal("0")
     return totale - sum((o.prezzo for o in voci), Decimal("0")), voci
+
+
+def _nell_articolo(o) -> bool:
+    """Dal 19/12/2026 restano nella riga dell'articolo solo forma, tipologia e uso, le misure e gli sconti."""
+    return o.prezzo < 0 or o.opzione_codice in OPZIONI_SERRAMENTO or o.passo == "misure"
+
+
+def voci_scelte(cfg: ConfigurazionePrezzata) -> list[tuple[str, object]]:
+    """Varianti scelte da mettere come voci, con la loro chiave: il codice dell'opzione, oppure codice:valore se
+    nella stessa opzione sono scelti più valori (es. vetro e valvola altimetrica)."""
+    scelte = [o for o in cfg.opzioni if o.opzione_codice and not _nell_articolo(o)]
+    quante: dict[str, int] = {}
+    for o in scelte:
+        quante[o.opzione_codice] = quante.get(o.opzione_codice, 0) + 1
+    return [
+        (o.opzione_codice if quante[o.opzione_codice] == 1 else f"{o.opzione_codice}:{o.valore_codice}", o)
+        for o in scelte
+    ]
+
+
+NOMI_ANTE = {
+    "fissa": "Fissa", "fissa_telaio": "Fissa nel telaio", "battente": "Battente", "battente_esterna": "Porta a spingere",
+    "ribalta": "A ribalta", "anta_ribalta": "Anta-ribalta", "scorrevole": "Scorrevole",
+    "alzante_scorrevole": "Alzante scorrevole", "traslante": "Traslante",
+}
+SCORREVOLI = {"scorrevole", "alzante_scorrevole", "traslante"}
+
+
+def testo_anta(numero: int, anta) -> str:
+    apertura = str(getattr(anta.apertura, "value", anta.apertura))
+    testo = NOMI_ANTE.get(apertura, apertura.replace("_", " ").capitalize())
+    if anta.lato:
+        lato = str(getattr(anta.lato, "value", anta.lato))
+        testo += f", verso {lato}" if apertura in SCORREVOLI else f", cerniere a {lato}"
+    return f"Anta {numero}: {testo}"
+
+
+def ripartisci_articolo(cfg: ConfigurazionePrezzata) -> tuple[Decimal, list[tuple[str, object]]]:
+    """Prezzo unitario dell'articolo e varianti come voci (19/12/2026); il totale resta il listino del Configuratore."""
+    voci = voci_scelte(cfg)
+    totale = cfg.prezzo_unitario_listino or Decimal("0")
+    return totale - sum((o.prezzo for _, o in voci), Decimal("0")), voci
 
 
 def ha_posa(cfg: ConfigurazionePrezzata) -> bool:
@@ -104,7 +150,7 @@ def ore_serramento(cfg: ConfigurazionePrezzata) -> tuple[Decimal, Decimal]:
 
 def _ore_voce(cfg: ConfigurazionePrezzata, voce: str) -> tuple[Decimal, Decimal]:
     officina, montaggio = ore_serramento(cfg)
-    if voce == SERRAMENTO:  # assemblaggio in officina e montaggio in cantiere (12/12/2026)
+    if voce in RIGHE_PRODOTTO:  # assemblaggio in officina e montaggio in cantiere (12/12/2026)
         return officina, montaggio if ha_posa(cfg) else Decimal("0")
     if voce == POSA:
         return Decimal("0"), RIMOZIONE if _scelta(cfg, POSA) == "POSA_RIMOZIONE" else Decimal("0")
@@ -148,17 +194,43 @@ def testo_voce(o) -> str:
     return f"{o.opzione}: {o.valore}"
 
 
+# Articoli del listino Tomellini: stesso ordine delle righe del Configuratore (Allegato P.6, Mattia 18/12/2026):
+# profili, vetri, pannelli, colore, poi gli altri gruppi in ordine alfabetico; colore tapparella sotto la
+# tapparella; trasporto e smaltimento in fondo.
+PRIMI_TOMELLINI = [
+    {"TOM_PROFILI_NEW", "TOM_PROFI_LEGNO_NEW", "TOM_PROFILI_PVC_NEW", "TOM_PROFILI_ACCIAIO", "TOM_PROFILO_REI",
+     "TOM_PROFILO_PERSIAN"},
+    {"TOM_VETRI"},
+    {"TOM_PANNELLI_NEW"},
+    {"TOM_TINTA_NEW", "TOM_TINTA_SCURI_NEW"},
+]
+COLORE_TAPPARELLA = {"COLORE_TAPPARELLA", "COLORE_TAPPARELLA_RAL"}
+IN_FONDO = ["TOM_TRASPORTO", "TOM_SMALTIMENTO"]
+
+
+def _ordine_tomellini(o) -> tuple:
+    codice = o.opzione_codice or ""
+    if codice in IN_FONDO:
+        return (len(PRIMI_TOMELLINI) + 1, IN_FONDO.index(codice), "", 0)
+    if codice in COLORE_TAPPARELLA:
+        return (len(PRIMI_TOMELLINI), 0, "tapparelle in alluminio e pvc", 1)
+    gruppo = next((i for i, g in enumerate(PRIMI_TOMELLINI) if codice in g), len(PRIMI_TOMELLINI))
+    return (gruppo, 0, (o.opzione or "").lower(), 0)
+
+
 def voci_prodotto(
     cfg: ConfigurazionePrezzata, descrizione_serramento: str | None, ordine: list[str] | None = None
 ) -> list[DatiRiga]:
-    """Righe di un prodotto appena aggiunto: serramento più una voce per ogni opzione con prezzo proprio.
-
-    Prezzi scorporati dal listino del Configuratore e stime di costo e ore. IVA di partenza 22%.
+    """Righe di un prodotto appena aggiunto: articolo, una riga per anta e una voce per ogni variante scelta, anche
+    a 0 € (Mattia, 19/12/2026), nell'ordine del Configuratore. Prezzi scorporati dal listino, stime di costo e ore.
+    IVA di partenza 22%.
     """
-    base, opzioni = ripartisci(cfg)
-    if ordine:  # come nel Configuratore: ordine delle opzioni nel catalogo del prodotto (14/12/2026)
+    base, voci = ripartisci_articolo(cfg)
+    if any((o.opzione_codice or "").startswith("TOM_") for _, o in voci):
+        voci = sorted(voci, key=lambda v: _ordine_tomellini(v[1]))
+    elif ordine:  # come nel Configuratore: ordine delle opzioni nel catalogo del prodotto (14/12/2026)
         posizione = {codice: i for i, codice in enumerate(ordine)}
-        opzioni = sorted(opzioni, key=lambda o: posizione.get(o.opzione_codice, len(posizione)))
+        voci = sorted(voci, key=lambda v: posizione.get(v[1].opzione_codice, len(posizione)))
     comuni = {
         "configurazione_id": cfg.id,
         "unita_misura": cfg.unita_misura,
@@ -166,23 +238,46 @@ def voci_prodotto(
         "regime_iva": RegimeIva.ORDINARIA_22,
     }
     righe = [DatiRiga(
-        tipo=TipoRiga.PRODOTTO_CONFIGURATO, voce=SERRAMENTO, codice=cfg.codice, descrizione=descrizione_serramento,
-        prezzo_listino=base, prezzo_unitario=base, **comuni, **stima_voce(cfg, SERRAMENTO, base),
+        tipo=TipoRiga.PRODOTTO_CONFIGURATO, voce=ARTICOLO, codice=cfg.codice, descrizione=descrizione_serramento,
+        prezzo_listino=base, prezzo_unitario=base, **comuni, **stima_voce(cfg, ARTICOLO, base),
     )]
-    for o in opzioni:
+    zero = Decimal("0")
+    for n, anta in enumerate(cfg.ante, start=1):
         righe.append(DatiRiga(
-            tipo=TipoRiga.VOCE_PRODOTTO, voce=o.opzione_codice, codice=cfg.codice,
+            tipo=TipoRiga.VOCE_PRODOTTO, voce=f"{PREFISSO_ANTA}{n}", codice=cfg.codice, descrizione=testo_anta(n, anta),
+            prezzo_listino=zero, prezzo_unitario=zero, **comuni, **stima(zero, zero, zero),
+        ))
+    for chiave, o in voci:
+        righe.append(DatiRiga(
+            tipo=TipoRiga.VOCE_PRODOTTO, voce=chiave, codice=cfg.codice,
             descrizione=testo_voce(o), prezzo_listino=o.prezzo, prezzo_unitario=o.prezzo,
             **comuni, **stima_voce(cfg, o.opzione_codice, o.prezzo),
         ))
     return righe
 
 
+def testo_di(cfg: ConfigurazionePrezzata, voce: str | None) -> str | None:
+    """Testo di partenza di una voce del prodotto (vuoto se la voce non c'è più)."""
+    if voce and voce.startswith(PREFISSO_ANTA) and voce[len(PREFISSO_ANTA):].isdigit():
+        n = int(voce[len(PREFISSO_ANTA):])
+        return testo_anta(n, cfg.ante[n - 1]) if 0 < n <= len(cfg.ante) else None
+    o = dict(voci_scelte(cfg)).get(voce) or next((o for o in cfg.opzioni if o.opzione_codice == voce), None)
+    return testo_voce(o) if o else None
+
+
 def listino_voce(cfg: ConfigurazionePrezzata, voce: str | None) -> Decimal | None:
     """Listino unitario di una riga del gruppo; None se la voce non è più nella configurazione."""
     if voce is None:
         return cfg.prezzo_unitario_listino
-    base, opzioni = ripartisci(cfg)
-    if voce == SERRAMENTO:
+    if voce == SERRAMENTO:  # righe fatte prima del 19/12/2026: il serramento comprende le varianti senza voce
+        return ripartisci(cfg)[0]
+    base, voci = ripartisci_articolo(cfg)
+    if voce == ARTICOLO:
         return base
-    return next((o.prezzo for o in opzioni if o.opzione_codice == voce), None)
+    if voce.startswith(PREFISSO_ANTA) and voce[len(PREFISSO_ANTA):].isdigit():
+        return Decimal("0") if 0 < int(voce[len(PREFISSO_ANTA):]) <= len(cfg.ante) else None
+    scelta = dict(voci).get(voce)
+    if scelta is not None:
+        return scelta.prezzo
+    # Voci di prima: chiave = codice dell'opzione con prezzo proprio.
+    return next((o.prezzo for o in ripartisci(cfg)[1] if o.opzione_codice == voce), None)
