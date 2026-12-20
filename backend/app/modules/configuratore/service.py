@@ -437,8 +437,10 @@ def _senza_archiviate(sessione: Session, prodotto_id: uuid.UUID, scelte: list[Sc
     return risultato
 
 
-# Gruppi del listino Tomellini con i profili, che portano i nodi per la Uw (Allegato AA).
-GRUPPI_PROFILI = frozenset({"TOM_PROFILI_NEW", "TOM_PROFILI_PVC_NEW", "TOM_PROFILI_ACCIAIO"})
+# Gruppi del listino Tomellini con i profili, che portano i nodi per la Uw (Allegato AA; legno e REI dal 19/12/2026).
+GRUPPI_PROFILI = frozenset({
+    "TOM_PROFILI_NEW", "TOM_PROFILI_PVC_NEW", "TOM_PROFILI_ACCIAIO", "TOM_PROFI_LEGNO_NEW", "TOM_PROFILO_REI",
+})
 
 # Un fisso non ha cerniere, maniglia, ferramenta, zanzariera né tapparella (Mattia, 14/12/2026).
 OPZIONI_SOLO_APRIBILI = frozenset({

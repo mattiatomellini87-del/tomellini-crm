@@ -70,3 +70,21 @@ def test_niente_uw_fuori_dai_serramenti(sessione):
     from app.modules.configuratore.schemas import DatiConfigurazione
     anteprima = service.anteprima(sessione, DatiConfigurazione(prodotto_id=p.id, larghezza_mm=1000, altezza_mm=1000))
     assert anteprima.uw is None and anteprima.uw_nota is None
+
+
+def test_uw_legno_e_rei_dalla_migrazione_0033(sessione):
+    # Legno lamellare abete 68x90: Uf 1,82 (UNI EN ISO 10077-1), nodo 90 mm, ψ 0,08.
+    d = _tom(sessione, "SERR 1 ANTA DK LEGNO", 1230, 1480, [Anta(apertura="anta_ribalta", lato="sinistra")],
+             {"TOM_PROFI_LEGNO_NEW": ["LAMELL_ABETE"], "TOM_VETRI": ["VETRO_33_NOR_CC_TEST"]})
+    assert service.anteprima(sessione, d).uw == Decimal("1.41")
+    rovere = d.model_copy(update={"scelte": [
+        s if s.opzione != "TOM_PROFI_LEGNO_NEW" else s.model_copy(update={"valori": ["LAMELL_ROVERE"]})
+        for s in d.scelte
+    ]})
+    assert service.anteprima(sessione, rovere).uw == Decimal("1.49")
+    # REI alluminio a taglio termico: Uf 2,2, nodo 125 mm, ψ 0,05.
+    rei = {"telaio": {"uf": 2.2, "mm": 125}, "psi_doppio": 0.05, "psi_triplo": 0.05}
+    celle = trasmittanza.celle_serramento([(1230, False, 0)], 1230, 1480, None)
+    assert trasmittanza.calcola_uw(celle, rei, 1.0, False).uw == Decimal("1.53")
+    profili_rei = service._varianti(sessione, "TOM_PROFILO_REI")
+    assert profili_rei and all(v.trasmittanza is not None for v in profili_rei)

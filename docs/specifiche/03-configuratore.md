@@ -1499,6 +1499,19 @@ Nessuna colonna e nessuna migrazione.
   - C77K (C77K TEST, C77K VOLTO PORTE E F, C77K FISSO TEST, C77K FISSI VOLTO): catalogo tecnico AluK C77K v2.B, pagine 1.37-1.43. Telaio 95 mm Uf 1,38; centrale 152 mm Uf 1,38; fisso 53 mm Uf 1,29; traverso 82 mm Uf 1,37; ψ 0,035 doppio e 0,031 triplo. Controllo: L 1230 × H 1480 a 1 anta dà 1,19 (doppio, Ug 1,0) e 0,88 (triplo, Ug 0,6) come il catalogo; a 2 ante L 1540 dà 1,24 e 0,95 (catalogo 1,23 e 0,94).
   - Altri 18 profili (C77K CS, D77, C67K Infineo, SC140, SL50, SG50, Ikona RC3, Secco OS2/SA, Veka Motion 82): tabella Articoli_Trasmittanza del programma preventivi, una larghezza e una Uf per tutti i nodi. Il programma non ha la ψ: si usa il valore predefinito della UNI EN ISO 10077-1 per distanziatore metallico e vetro basso emissivo (metallo a taglio termico 0,11; PVC 0,08).
   - Vetri: Ug di 28 vetri del listino TOMELLINI NEW (1,0 i doppi, 0,6-0,7 i tripli). Vetro triplo = nome che contiene "triplo". Con più vetri scelti vale la Ug più alta.
+- **Dati aggiunti il 19/12/2026** (migrazione 0033, solo dati; Mattia: "Dati ufficiali e di norma", poi "Ok procedi"). Regola: solo schede del produttore e valori di norma, niente stime ricavate da noi. La migrazione scrive solo sui profili ancora senza dati, così non tocca quelli già modificati dall'Amministratore (AC.4). La Uw si calcola ora anche con i Profili legno (`TOM_PROFI_LEGNO_NEW`) e il Profilo REI (`TOM_PROFILO_REI`).
+  - Legno lamellare 68x90, 11 voci di abete e hemlock: Uf 1,82. È il valore tabellare UNI EN ISO 10077-1 per il legno tenero (1,9 a 60 mm, 1,8 a 70 mm), interpolato a 68 mm. Larghezza del nodo 90 mm, dalla sezione 68x90 del listino. ψ 0,08 (prospetto E.1: legno, vetro basso emissivo). I valori di norma sono prudenti. Controllo: L 1230 × H 1480 a 1 anta con Ug 1,0 dà Uw 1,41.
+  - Legno lamellare rovere: Uf 2,12 (legno duro: 2,2 a 60 mm, 2,1 a 70 mm), stessa larghezza e stessa ψ. Uw 1,49 sulla stessa finestra.
+  - REI in alluminio a taglio termico, 7 voci EI 60/90/120: Uf 2,2 e ψ 0,05 dal manuale tecnico del produttore dei profili (prestazioni EN 14351-1). Larghezza del nodo 125 mm, misurata in scala sul disegno di sezione dello stesso manuale. Uw 1,53 sulla stessa finestra.
+  - Restano senza dati, perché online non ci sono le Uf dei nodi:
+    - alluminio AluK 77IW, C67K, 67CL, 80iwood, BSF70, S146LM, Infinium e Palazzo;
+    - 45N-55N e SC70 senza taglio termico (manca la larghezza);
+    - acciaio balistico;
+    - PVC Veka SoftLine 76 e Move 76 (Uf 1,1 dalla scheda Veka, manca la larghezza), Aluplast Ideal 4000, Schüco CT70 e Salamander;
+    - acciaio Secco EBE 65/85, OS2 75, OS 40 e SA15;
+    - rivestimenti in legno per Secco ed Europrofili.
+
+    Si completano dalla scheda del profilo (AC.4) quando arrivano i cataloghi tecnici.
 - **Senza dati** (profilo senza nodi, vetro senza Ug, anta più piccola dei nodi) la Uw resta vuota: nel Dettaglio sotto il disegno compare il motivo ("Uw non calcolabile: …"). Nessun valore inventato. Gli articoli che non sono serramenti non hanno Uw.
 - **Dettaglio articolo**: sotto il disegno "Trasmittanza Uw 1,19 W/m²K".
 - **Preventivi** (spec 04, chat [04]): flag sul preventivo "Mostra trasmittanza Uw nel PDF", **spento di base**; acceso, il PDF stampa sotto ogni posizione con la Uw "Trasmittanza termica Uw 1,19 W/m²K (UNI EN ISO 10077-1)".
