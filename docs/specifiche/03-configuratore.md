@@ -1051,7 +1051,8 @@ Il configuratore diventa il **calcolo del prezzo di un articolo**: la schermata 
 - **Variante proposta all'apertura** (solo nei gruppi obbligatori): l'articolo standard del programma, cioè profilo C77K, Veka SoftLine 76, legno lamellare abete, Secco EBE 85, AluK T34, vetro 3+3/3+3 BE e RAL 9010. Se il prodotto non lo ammette si usa il primo articolo ammesso.
 - **Incompatibilità.** Le 239 coppie del programma diventano regole che **bloccano** il salvataggio: tra il prodotto e una variante, oppure tra due varianti scelte insieme.
 - **Si caricano anche gli articoli con "TEST" nel codice** (scelta di Mattia).
-- **Non si caricano per ora**: 42 prezzi legati a una "specifica" (per esempio il tessuto di una tenda; per questi articoli vale il prezzo base), gli schemi di apertura, la distinta base e le immagini.
+- **Non si caricano per ora**: gli schemi di apertura, la distinta base e le immagini.
+- **Non si caricano (decisione di Mattia, 20/12/2026)**: le 42 righe legate alla specifica "Tipo tenda" (Polyscreen 350 = 100, Black out = 110) su 17 tende, 3 inglesine e la veneziana 25 mm. Sono percentuali e non euro, nel programma non erano collegate a nessun articolo, e il tessuto è già compreso nel nome e nel prezzo delle voci. Per questi articoli vale il prezzo base già caricato.
 
 ### P.2 Prezzo Tomellini
 Nuovo listino **`LIS-TOM-2026`** in vigore dal 16/12/2026, con i prezzi del file:
