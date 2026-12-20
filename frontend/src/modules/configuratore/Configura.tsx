@@ -55,6 +55,7 @@ import {
   validaFuoriStandard,
   type Anta,
   type ParapettoInfo,
+  type PortoneInfo,
   type PortaInfo,
   type VarianteDisegno,
   type AperturaAnta,
@@ -267,6 +268,22 @@ function anteParapetto(p: ParapettoInfo): Anta[] {
       { larghezza_mm: null, apertura: "battente", lato: "sinistra" },
       { larghezza_mm: null, apertura: "battente", lato: "destra" },
     ];
+  return [];
+}
+
+/** Ante iniziali di portoni e serrande (Allegato AD, lati visti dall'esterno): porta pedonale a sinistra,
+ * scorrevole verso sinistra, motore della porta rapida a destra, battente a tirare (2 ante: principale a destra). */
+function antePortone(p: PortoneInfo): Anta[] {
+  if (p.scelta === "porta_pedonale") return [{ larghezza_mm: null, apertura: "fissa", lato: "sinistra" }];
+  if (p.scelta === "verso") return [{ larghezza_mm: null, apertura: "scorrevole", lato: "sinistra" }];
+  if (p.scelta === "lato_motore") return [{ larghezza_mm: null, apertura: "fissa", lato: "destra" }];
+  if (p.scelta === "battente")
+    return p.ante === 2
+      ? [
+          { larghezza_mm: null, apertura: "battente", lato: "sinistra", semifissa: true },
+          { larghezza_mm: null, apertura: "battente", lato: "destra", semifissa: false },
+        ]
+      : [{ larghezza_mm: null, apertura: "battente", lato: "sinistra" }];
   return [];
 }
 
@@ -849,7 +866,9 @@ export function Configura() {
   const parapetto = prodotto?.parapetto ?? null;
   // Persiana da sola (Allegato AB): si sceglie solo il lato persiana, se le ante sono diverse sui due lati.
   const persiana = prodotto?.persiana ?? null;
-  const formaPropria = !!porta || !!inferriata || !!parapetto || !!tapparella || !!zanzariera || !!persiana;
+  // Portoni e serrande (Allegato AD): porta pedonale, verso di scorrimento, lato motore o apertura del battente.
+  const portone = prodotto?.portone ?? null;
+  const formaPropria = !!porta || !!inferriata || !!parapetto || !!tapparella || !!zanzariera || !!persiana || !!portone;
   const carraio = parapetto?.tipo === "cancello_carraio";
   const cancello = carraio || parapetto?.tipo === "cancello_pedonale";
 
@@ -875,7 +894,9 @@ export function Configura() {
     } else {
       const s = sceltePredefinite(prodotto);
       setVariantiDisegno({});
-      const anteIniziali = prodotto.parapetto
+      const anteIniziali = prodotto.portone
+        ? antePortone(prodotto.portone)
+        : prodotto.parapetto
         ? anteParapetto(prodotto.parapetto)
         : prodotto.porta
         ? antePorta(prodotto.porta)
@@ -915,6 +936,12 @@ export function Configura() {
       if (prodotto.persiana) {
         setLarghezza(1000);
         setAltezza(/porta\s*finestra/i.test(prodotto.nome) ? 2200 : 1400);
+      }
+      // Portoni (Allegato AD): 3000 × 2500, il battente a 1 anta 1200 × 2200.
+      if (prodotto.portone) {
+        const unaAnta = prodotto.portone.tipo === "battente" && prodotto.portone.ante === 1;
+        setLarghezza(unaAnta ? 1200 : 3000);
+        setAltezza(unaAnta ? 2200 : 2500);
       }
       // Parapetti (Allegato X): altezza dal nome; cancelli 1500 × 1800 (pedonale) o 4000 × 1800 (carraio).
       if (prodotto.parapetto) {
@@ -1648,7 +1675,7 @@ export function Configura() {
                     <Table.Tbody>
                       {!prodotto.codice_esterno && righe("prodotto")}
                       {!prodotto.codice_esterno && righe("misure")}
-                      {conDisegno && (!parapetto || parapetto.inclinato || carraio) && sezione("Apertura")}
+                      {conDisegno && (!parapetto || parapetto.inclinato || carraio) && (!portone || !!portone.scelta) && sezione("Apertura")}
                       {parapetto?.inclinato && (
                         <RigaVariante key="parapetto-sale" nome="Sale verso" aiuto="Vista di fronte">
                           <SegmentedControl
@@ -1787,6 +1814,73 @@ export function Configura() {
                             disabled={disabilitato}
                             value={ante[0]?.lato ?? "sinistra"}
                             onChange={(v) => setAnte([{ larghezza_mm: null, apertura: "fissa", lato: v as Lato }])}
+                            data={[
+                              { value: "sinistra", label: "Sinistra" },
+                              { value: "destra", label: "Destra" },
+                            ]}
+                          />
+                        </RigaVariante>
+                      )}
+                      {portone?.scelta === "porta_pedonale" && (
+                        <RigaVariante key="portone-porta" nome="Porta pedonale" aiuto="Vista dall'esterno">
+                          <SegmentedControl
+                            size="xs"
+                            disabled={disabilitato}
+                            value={ante[0]?.lato ?? "centro"}
+                            onChange={(v) =>
+                              setAnte([{ larghezza_mm: null, apertura: "fissa", lato: v === "centro" ? null : (v as Lato) }])
+                            }
+                            data={[
+                              { value: "sinistra", label: "Sinistra" },
+                              { value: "centro", label: "Centro" },
+                              { value: "destra", label: "Destra" },
+                            ]}
+                          />
+                        </RigaVariante>
+                      )}
+                      {(portone?.scelta === "verso" || portone?.scelta === "lato_motore") && (
+                        <RigaVariante
+                          key="portone-lato"
+                          nome={portone.scelta === "verso" ? "Scorre verso" : "Lato motore"}
+                          aiuto="Vista dall'esterno"
+                        >
+                          <SegmentedControl
+                            size="xs"
+                            disabled={disabilitato}
+                            value={ante[0]?.lato ?? (portone.scelta === "verso" ? "sinistra" : "destra")}
+                            onChange={(v) =>
+                              setAnte([
+                                { larghezza_mm: null, apertura: portone.scelta === "verso" ? "scorrevole" : "fissa", lato: v as Lato },
+                              ])
+                            }
+                            data={[
+                              { value: "sinistra", label: "Sinistra" },
+                              { value: "destra", label: "Destra" },
+                            ]}
+                          />
+                        </RigaVariante>
+                      )}
+                      {portone?.scelta === "battente" && (
+                        <RigaVariante key="portone-verso" nome="Si apre" aiuto="Verso l'interno = a tirare dall'esterno">
+                          <SegmentedControl
+                            size="xs"
+                            disabled={disabilitato}
+                            value={ante[0]?.apertura === "battente_esterna" ? "battente_esterna" : "battente"}
+                            onChange={(v) => setAnte(ante.map((a) => ({ ...a, apertura: v as AperturaAnta })))}
+                            data={[
+                              { value: "battente", label: "Verso l'interno" },
+                              { value: "battente_esterna", label: "Verso l'esterno" },
+                            ]}
+                          />
+                        </RigaVariante>
+                      )}
+                      {portone?.scelta === "battente" && portone.ante === 1 && (
+                        <RigaVariante key="portone-cerniere" nome="Cerniere" aiuto="Vista dall'esterno">
+                          <SegmentedControl
+                            size="xs"
+                            disabled={disabilitato}
+                            value={ante[0]?.lato ?? "sinistra"}
+                            onChange={(v) => setAnte([{ ...ante[0], lato: v as Lato }])}
                             data={[
                               { value: "sinistra", label: "Sinistra" },
                               { value: "destra", label: "Destra" },

@@ -104,7 +104,7 @@ export interface Prodotto {
   /** Disegno della finestra, ante e aperture: solo per i gruppi dei serramenti (Allegato S). */
   con_disegno?: boolean;
   /** "finestra", "porta" (Allegato T) o null. */
-  tipo_disegno?: "finestra" | "porta" | "inferriata" | "parapetto" | "cancello" | "tapparella" | "zanzariera" | "persiana" | null;
+  tipo_disegno?: "finestra" | "porta" | "inferriata" | "parapetto" | "cancello" | "tapparella" | "zanzariera" | "persiana" | "portone" | null;
   porta?: PortaInfo | null;
   /** Inferriata (Allegato U): fissa o apribile, con o senza doppio snodo. */
   inferriata?: { apribile: boolean; snodo: boolean } | null;
@@ -116,6 +116,19 @@ export interface Prodotto {
   zanzariera?: { tipo: "verticale" | "orizzontale" | "fissa"; motorizzata: boolean } | null;
   /** Persiana venduta da sola (Allegato AB): ante e tipo dal nome; con_lato = si sceglie il lato persiana. */
   persiana?: { principale: number; altro: number; tipo: string; interna: boolean; libro: boolean; con_lato: boolean } | null;
+  /** Portone o serranda (Allegato AD): tipo dal nome; scelta = cosa si sceglie (vuoto = niente). */
+  portone?: PortoneInfo | null;
+}
+
+/** Portone o serranda letto dal nome della voce (Allegato AD). */
+export interface PortoneInfo {
+  tipo: "sezionale" | "basculante" | "scorrevole" | "rapida" | "serranda" | "battente";
+  ante: number;
+  porta_pedonale: boolean;
+  motorizzato: boolean;
+  finitura: string;
+  sigla: string | null;
+  scelta: "porta_pedonale" | "verso" | "lato_motore" | "battente" | null;
 }
 
 /** Parapetto, recinzione o cancello letto dal nome della voce (Allegato X). */

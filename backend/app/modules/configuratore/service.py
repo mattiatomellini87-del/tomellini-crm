@@ -24,7 +24,7 @@ from sqlalchemy.orm import Session
 from app.core.schemas import AzioneAudit
 from app.core.service import audit, eventi
 from app.modules.configuratore import (
-    disegno, events, inferriate, parapetti, persiane, porte, prezzi, regole, repository, tapparelle,
+    disegno, events, inferriate, parapetti, persiane, porte, portoni, prezzi, regole, repository, tapparelle,
     trasmittanza, zanzariere,
 )
 from app.modules.configuratore.models import (
@@ -53,6 +53,7 @@ from app.modules.configuratore.schemas import (
     PersianaInfo,
     ZanzarieraInfo,
     ParapettoInfo,
+    PortoneInfo,
     TapparellaInfo,
     LatoCerniere,
     PortaInfo,
@@ -152,7 +153,12 @@ def tipo_disegno(codice_categoria: str | None, nome: str | None) -> tuple[str | 
     ("inferriata", inferriata) per le inferriate (Allegato U), ("parapetto" o "cancello", parapetto) per il gruppo
     parapetti, recinzioni e cancelli (Allegato X), ("tapparella", telo) per i teli delle tapparelle (Allegato Z),
     ("zanzariera", zanzariera) per le zanzariere (Allegato Y), ("persiana", persiana) per le persiane vendute da
-    sole (Allegato AB), altrimenti (None, None): niente disegno né ante."""
+    sole (Allegato AB), ("portone", portone) per portoni e serrande e per il portone scorrevole REI (Allegato AD),
+    altrimenti (None, None): niente disegno né ante."""
+    if portoni.e_portone(codice_categoria, nome) and (
+        codice_categoria in portoni.GRUPPI or codice_categoria in porte.GRUPPI_PORTE
+    ):
+        return ("portone", portoni.leggi_portone(nome))
     if codice_categoria == persiane.GRUPPO_PERSIANE:
         persiana = persiane.leggi_persiana(nome)
         return ("persiana", persiana) if persiana else (None, None)
@@ -189,6 +195,7 @@ def _info_prodotto(p: Prodotto, codici_categorie: dict[uuid.UUID, str]) -> Prodo
     persiana = forma if tipo == "persiana" else None
     telo = forma if tipo == "tapparella" else None
     par = forma if tipo in ("parapetto", "cancello") else None
+    portone = forma if tipo == "portone" else None
     return ProdottoInfo(
         id=p.cfg_prd_id,
         categoria_id=p.cfg_prd_cfg_cat_id,
@@ -217,6 +224,7 @@ def _info_prodotto(p: Prodotto, codici_categorie: dict[uuid.UUID, str]) -> Prodo
         persiana=PersianaInfo(**dataclasses.asdict(persiana), con_lato=persiana.con_lato) if persiana else None,
         tapparella=TapparellaInfo(**dataclasses.asdict(telo)) if telo else None,
         parapetto=ParapettoInfo(**dataclasses.asdict(par)) if par else None,
+        portone=PortoneInfo(**dataclasses.asdict(portone), scelta=portone.scelta) if portone else None,
     )
 
 
@@ -528,6 +536,8 @@ class _Lavoro:
         self.tapparella = forma if self.tipo_disegno == "tapparella" else None
         # Parapetti, recinzione e cancelli (Allegato X): scelte solo per inclinati e cancello carraio.
         self.parapetto = forma if self.tipo_disegno in ("parapetto", "cancello") else None
+        # Portoni e serrande (Allegato AD): tipo dal nome; porta pedonale, verso, lato motore o ante nelle ante.
+        self.portone = forma if self.tipo_disegno == "portone" else None
         self.con_disegno = self.tipo_disegno is not None
         if self.porta:
             self.ante, problemi_ante = _ante_porta(self.porta, dati), []
@@ -541,6 +551,8 @@ class _Lavoro:
             self.ante, problemi_ante = _ante_persiana(self.persiana, dati), []
         elif self.parapetto:
             self.ante, problemi_ante = _ante_parapetto(self.parapetto, dati), []
+        elif self.portone:
+            self.ante, problemi_ante = _ante_portone(self.portone, dati), []
         else:
             self.ante, problemi_ante = _ante_risolte(dati) if self.con_disegno else ([], [])
         scelte = _scelte_dalle_ante(_senza_archiviate(sessione, p.cfg_prd_id, dati.scelte), self.ante)
@@ -603,6 +615,9 @@ class _Lavoro:
     def disegno(self, lato_vista: str = "interno") -> str:
         if not self.con_disegno:
             return ""
+        if self.portone:
+            return disegno.svg_portone(self.dati.larghezza_mm, self.dati.altezza_mm, self.portone,
+                                       _scelta_portone(self.portone, self.ante), lato_vista)
         if self.porta:
             return disegno.svg_porta(self.dati.larghezza_mm, self.dati.altezza_mm, self.porta,
                                      _ante_disegno(self.ante), None, lato_vista)
@@ -946,6 +961,8 @@ class _Lavoro:
                 righe.append(_descrizione_inferriata(len(self.ante), self.ante[0].lato if len(self.ante) == 1 else None))
             if self.parapetto:
                 righe.append(_descrizione_parapetto(self.parapetto, self.ante))
+            if self.portone:
+                righe.append(_descrizione_portone(self.portone, self.ante))
             variante = self.varianti_disegno().get(inferriate.GRUPPO_INFERRIATE)
             if variante and self.inferriata_variante().apribile:
                 righe.append("Inferriata: " + _descrizione_inferriata(variante.ante, variante.lato).removeprefix("Ante: "))
@@ -1152,6 +1169,70 @@ def _ante_parapetto(par: "parapetti.Parapetto", dati: DatiConfigurazione) -> lis
     base, resto = divmod(dati.larghezza_mm, 2)
     return [Anta(larghezza_mm=base + resto, apertura=AperturaAnta.BATTENTE, lato=LatoCerniere.SINISTRA),
             Anta(larghezza_mm=base, apertura=AperturaAnta.BATTENTE, lato=LatoCerniere.DESTRA)]
+
+
+def _ante_portone(portone: "portoni.Portone", dati: DatiConfigurazione) -> list[Anta]:
+    """Scelte dei portoni (Allegato AD, AD.3 e AD.8) nelle ante, con i lati visti dall'esterno:
+    sezionale con porta = una voce fissa con il lato della porta pedonale (vuoto = al centro);
+    scorrevole = una voce scorrevole con il verso; porta rapida = una voce fissa con il lato del motore;
+    battente = 1 o 2 ante a tirare (verso l'interno) o a spingere, con 2 ante la principale a destra.
+    Gli altri portoni e le serrande non hanno scelte."""
+    inviate = list(dati.ante or [])
+    prima = inviate[0] if inviate else None
+    scelta = portone.scelta
+    if scelta == "porta_pedonale":
+        lato = (prima.lato if prima else LatoCerniere(portoni.PORTA_PEDONALE_PROPOSTA))
+        return [Anta(larghezza_mm=dati.larghezza_mm, apertura=AperturaAnta.FISSA, lato=lato)]
+    if scelta == "verso":
+        lato = (prima.lato if prima else None) or LatoCerniere(portoni.VERSO_SCORREVOLE_PROPOSTO)
+        return [Anta(larghezza_mm=dati.larghezza_mm, apertura=AperturaAnta.SCORREVOLE, lato=lato)]
+    if scelta == "lato_motore":
+        lato = (prima.lato if prima else None) or LatoCerniere(portoni.LATO_MOTORE_PROPOSTO)
+        return [Anta(larghezza_mm=dati.larghezza_mm, apertura=AperturaAnta.FISSA, lato=lato)]
+    if scelta == "battente":
+        apertura = AperturaAnta.BATTENTE_ESTERNA if prima and prima.apertura == AperturaAnta.BATTENTE_ESTERNA \
+            else AperturaAnta.BATTENTE
+        if portone.ante == 2:
+            base, resto = divmod(dati.larghezza_mm, 2)
+            return [Anta(larghezza_mm=base + resto, apertura=apertura, lato=LatoCerniere.SINISTRA, semifissa=True),
+                    Anta(larghezza_mm=base, apertura=apertura, lato=LatoCerniere.DESTRA)]
+        lato = (prima.lato if prima else None) or LatoCerniere(portoni.CERNIERE_PROPOSTE)
+        return [Anta(larghezza_mm=dati.larghezza_mm, apertura=apertura, lato=lato)]
+    return []
+
+
+def _scelta_portone(portone: "portoni.Portone", ante: list[Anta]) -> dict:
+    """Parametro `scelta` di disegno.svg_portone dalle ante."""
+    if not ante:
+        return {}
+    lato = ante[0].lato.value if ante[0].lato else None
+    if portone.scelta == "porta_pedonale":
+        return {"porta_pedonale": lato or "centro"}
+    if portone.scelta == "verso":
+        return {"verso": lato}
+    if portone.scelta == "lato_motore":
+        return {"lato_motore": lato}
+    if portone.scelta == "battente":
+        verso = "esterno" if ante[0].apertura == AperturaAnta.BATTENTE_ESTERNA else "interno"
+        return {"cerniere": lato, "verso_apertura": verso}
+    return {}
+
+
+def _descrizione_portone(portone: "portoni.Portone", ante: list[Anta]) -> str:
+    s = _scelta_portone(portone, ante)
+    if portone.scelta == "porta_pedonale":
+        pos = s["porta_pedonale"]
+        return "Porta pedonale " + ("al centro" if pos == "centro" else f"a {pos}") + " (vista esterna)"
+    if portone.scelta == "verso":
+        return f"Apertura: scorre verso {s['verso']} (vista esterna)"
+    if portone.scelta == "lato_motore":
+        return f"Motore a {s['lato_motore']} (vista esterna)"
+    if portone.scelta == "battente":
+        verso = "si apre verso l'interno" if s["verso_apertura"] == "interno" else "si apre verso l'esterno"
+        if portone.ante == 2:
+            return f"Apertura: 2 ante, {verso}, anta principale a destra (vista esterna)"
+        return f"Apertura: {verso}, cerniere a {s['cerniere']} (vista esterna)"
+    return ""
 
 
 def _descrizione_parapetto(par: "parapetti.Parapetto", ante: list[Anta]) -> str:
@@ -1410,6 +1491,10 @@ def disegno_configurazione(sessione: Session, cfg_cnf_id: uuid.UUID, lato: str =
     tipo, forma = _tipo_disegno_prodotto(sessione, p) if p is not None else ("finestra", None)
     if tipo is None:
         return ""  # articolo senza disegno (Allegato S, S.1)
+    if tipo == "portone":
+        ante_por = [Anta(**a) for a in (c.cfg_cnf_ante or [])]
+        return disegno.svg_portone(c.cfg_cnf_larghezza_mm, c.cfg_cnf_altezza_mm, forma,
+                                   _scelta_portone(forma, ante_por), lato)
     if tipo == "porta":
         ante_porta = [Anta(**a) for a in (c.cfg_cnf_ante or [])]
         return disegno.svg_porta(c.cfg_cnf_larghezza_mm, c.cfg_cnf_altezza_mm, forma, _ante_disegno(ante_porta),

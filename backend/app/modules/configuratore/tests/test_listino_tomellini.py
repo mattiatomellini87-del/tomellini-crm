@@ -22,7 +22,7 @@ def _dati(sessione, codice_esterno, larghezza=980, altezza=1260, quantita=3, cam
 
 def test_caricati_articoli_e_varianti(sessione):
     tomellini = [p for p in service.elenca_prodotti(sessione) if p.codice_esterno]
-    assert len(tomellini) == 350
+    assert len(tomellini) == 352  # 350 dal listino + 2 portoni a battente (Allegato AD, migrazione 0034)
     serramento = service.get_prodotto(sessione, _prodotto(sessione, "SERR 1 ANTA DK TEST").id)
     opzioni = {o.codice: o for o in serramento.opzioni}
     assert {"TOM_PROFILI_NEW", "TOM_VETRI", "TOM_TINTA_NEW", "TOM_TAPPARELLE"} <= set(opzioni)

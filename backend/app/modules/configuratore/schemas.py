@@ -181,6 +181,19 @@ class ParapettoInfo(BaseModel):
     altezza_mm: int  # altezza proposta
 
 
+class PortoneInfo(BaseModel):
+    """Portone o serranda letto dal nome della voce (Allegato AD)."""
+
+    tipo: str  # sezionale, basculante, scorrevole, rapida, serranda, battente
+    ante: int = 1
+    porta_pedonale: bool = False
+    motorizzato: bool = False
+    finitura: str = "lamiera"
+    sigla: str | None = None
+    # Cosa si sceglie: porta_pedonale, verso, lato_motore, battente; vuoto = niente.
+    scelta: str | None = None
+
+
 class ProdottoInfo(BaseModel):
     id: uuid.UUID
     categoria_id: uuid.UUID
@@ -213,6 +226,8 @@ class ProdottoInfo(BaseModel):
     tapparella: TapparellaInfo | None = None
     # "parapetto" o "cancello" (Allegato X): parapetti, recinzione e cancelli, dal nome della voce.
     parapetto: ParapettoInfo | None = None
+    # "portone" (Allegato AD): portoni e serrande, dal nome della voce.
+    portone: PortoneInfo | None = None
     # Sezione Articoli (Allegato R): descrizione per l'ufficio e bandierine proposte alla riga del preventivo.
     descrizione_interna: str | None = None
     nascondi_pdf: bool = False
