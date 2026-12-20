@@ -1053,6 +1053,7 @@ Il configuratore diventa il **calcolo del prezzo di un articolo**: la schermata 
 - **Si caricano anche gli articoli con "TEST" nel codice** (scelta di Mattia).
 - **Non si caricano per ora**: gli schemi di apertura, la distinta base e le immagini.
 - **Non si caricano (decisione di Mattia, 20/12/2026)**: le 42 righe legate alla specifica "Tipo tenda" (Polyscreen 350 = 100, Black out = 110) su 17 tende, 3 inglesine e la veneziana 25 mm. Sono percentuali e non euro, nel programma non erano collegate a nessun articolo, e il tessuto è già compreso nel nome e nel prezzo delle voci. Per questi articoli vale il prezzo base già caricato.
+- **Voci "NON USARE" archiviate (Mattia, 20/12/2026)**: BANDALUX 0 % e BANDALUX 10 %, senza prezzo, si archiviano come articoli e come varianti delle tende (migrazione 0035, solo dati). Restano nel database.
 
 ### P.2 Prezzo Tomellini
 Nuovo listino **`LIS-TOM-2026`** in vigore dal 16/12/2026, con i prezzi del file:
