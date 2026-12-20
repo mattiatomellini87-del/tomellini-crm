@@ -1,6 +1,6 @@
 # Modulo Configuratore — Specifica
 
-> Stato: APPROVATA (06/12/2026) · Revisione 1 (percorso guidato, Allegato C): APPROVATA il 07/12/2026 · Revisioni 2-5 (Allegati D-G): APPROVATE il 07/12/2026 · Revisione 6 (Allegato H): APPROVATA il 09/12/2026 · Revisione 13 (Allegato O, schermata Dettaglio): APPROVATA il 16/12/2026 · Revisione 14 (Allegato P, listino Tomellini): APPROVATA il 16/12/2026, P.6 varianti dai gruppi APPROVATO il 16/12/2026 (ordine delle righe aggiornato il 18/12/2026), P.7 colore tapparella APPROVATO il 17/12/2026, P.9 colonna Prezzo APPROVATO il 17/12/2026, P.10 unità di misura APPROVATO il 17/12/2026, P.11 persiane sui serramenti APPROVATO il 17/12/2026, P.8 aggiornamento mensile delle stime APPROVATO il 17/12/2026 · Revisione 15 (Allegato Q, disegno e aperture): APPROVATA il 16/12/2026 · Revisione 16 (Allegato R, sezione Articoli): APPROVATA il 16/12/2026 · Revisione 17 (Allegato S, disegno per gruppo): APPROVATA il 17/12/2026 · Revisione 18 (Allegato T, configuratore porte): APPROVATA il 17/12/2026 · Revisione 19 (Allegato U, configuratore inferriate): APPROVATA il 17/12/2026 · Revisione 20 (Allegato V, serratura nelle porte dei serramenti): APPROVATA il 17/12/2026 · Revisione 21 (Allegato W, persiana nel disegno del serramento): APPROVATA il 18/12/2026 · Revisione 22 (Allegato X, configuratore parapetti e cancelli): APPROVATA il 18/12/2026 · Revisione 23 (Allegato Z, configuratore tapparelle): APPROVATA il 18/12/2026 · Revisione 24 (Allegato Y, configuratore zanzariere): APPROVATA il 18/12/2026 · Revisione 25 (Allegato AA, trasmittanza Uw): APPROVATA il 18/12/2026 · Revisione 26 (Allegato AB, configuratore persiane): APPROVATA il 18/12/2026 · Revisione 27 (Allegato AC, profili nell'elenco Articoli e profilo obbligatorio sui serramenti): APPROVATA il 18/12/2026, AC.4 modifica completa e AC.5 profili tra gli articoli APPROVATI il 19/12/2026
+> Stato: APPROVATA (06/12/2026) · Revisione 1 (percorso guidato, Allegato C): APPROVATA il 07/12/2026 · Revisioni 2-5 (Allegati D-G): APPROVATE il 07/12/2026 · Revisione 6 (Allegato H): APPROVATA il 09/12/2026 · Revisione 13 (Allegato O, schermata Dettaglio): APPROVATA il 16/12/2026 · Revisione 14 (Allegato P, listino Tomellini): APPROVATA il 16/12/2026, P.6 varianti dai gruppi APPROVATO il 16/12/2026 (ordine delle righe aggiornato il 18/12/2026), P.7 colore tapparella APPROVATO il 17/12/2026, P.9 colonna Prezzo APPROVATO il 17/12/2026, P.10 unità di misura APPROVATO il 17/12/2026, P.11 persiane sui serramenti APPROVATO il 17/12/2026, P.8 aggiornamento mensile delle stime APPROVATO il 17/12/2026 · Revisione 15 (Allegato Q, disegno e aperture): APPROVATA il 16/12/2026 · Revisione 16 (Allegato R, sezione Articoli): APPROVATA il 16/12/2026 · Revisione 17 (Allegato S, disegno per gruppo): APPROVATA il 17/12/2026 · Revisione 18 (Allegato T, configuratore porte): APPROVATA il 17/12/2026 · Revisione 19 (Allegato U, configuratore inferriate): APPROVATA il 17/12/2026 · Revisione 20 (Allegato V, serratura nelle porte dei serramenti): APPROVATA il 17/12/2026 · Revisione 21 (Allegato W, persiana nel disegno del serramento): APPROVATA il 18/12/2026 · Revisione 22 (Allegato X, configuratore parapetti e cancelli): APPROVATA il 18/12/2026 · Revisione 23 (Allegato Z, configuratore tapparelle): APPROVATA il 18/12/2026 · Revisione 24 (Allegato Y, configuratore zanzariere): APPROVATA il 18/12/2026 · Revisione 25 (Allegato AA, trasmittanza Uw): APPROVATA il 18/12/2026 · Revisione 26 (Allegato AB, configuratore persiane): APPROVATA il 18/12/2026 · Revisione 27 (Allegato AC, profili nell'elenco Articoli e profilo obbligatorio sui serramenti): APPROVATA il 18/12/2026, AC.4 modifica completa e AC.5 profili tra gli articoli APPROVATI il 19/12/2026 · Revisione 28 (Allegato AD, configuratore portoni e serrande): APPROVATA il 20/12/2026
 > Codice modulo: `cfg` · Schema Postgres: `configuratore`
 > Regole del modulo: `backend/app/modules/configuratore/CLAUDE.md`
 > Dipende da: `core`, `anagrafiche`
@@ -1574,3 +1574,57 @@ Nel database profili e tinte restano varianti dei serramenti (il serramento ne s
 4. API: `GET /api/configuratore/varianti` senza `gruppo` legge tutti gli 8 gruppi; i prezzi delle varianti si leggono con poche query per tutti gli articoli.
 
 Nessuna colonna, tabella o migrazione nuova.
+
+## Allegato AD — Configuratore portoni e serrande (Revisione 28)
+
+> Stato: APPROVATA (20/12/2026). Mattia: "Poi procedi con i portoni, di che tipo?" (19/12), risposte alle domande "1 si 2 si 3 si 4 correggi", poi "Ok procedi" sulle correzioni dei prezzi (20/12).
+> Famiglia "Portoni e serrande" dell'Allegato S, sullo stesso modello di porte (T), inferriate (U), parapetti (X), zanzariere (Y), tapparelle (Z) e persiane (AB).
+
+### AD.1 Voci
+Gruppo "Portoni sezionali - basculanti - scorrevoli" (`TOM_PORTONI_NEW`) e gruppo "Serrande" (`TOM_SARACINESCE_NEW`), più il "Portone scorrevole REI 120" del gruppo Porte REI (AD.9). Il tipo si legge dal nome della voce (`portoni.py`):
+
+| Tipo | Voci | Disegno (vista esterna) |
+|---|---|---|
+| Sezionale | Portone sezionale; sezionale CON PORTA (porta pedonale); "NON USARE" | pannelli orizzontali di circa 550 mm (almeno 3), maniglia; porta pedonale disegnata; simbolo del motore |
+| Basculante | manuale in lamiera, motorizzata, motorizzata solo acciaio | lamiera a greche verticali (manuale e solo acciaio) o doghe orizzontali; maniglia; motore se motorizzata |
+| Scorrevole | scorrevole cieco NO MOTORE; scorrevole REI 120 | anta con greche e traverso, guida in alto che sporge dal lato dove scorre, freccia; "REI 120" scritto |
+| Porta rapida | porta rapida ad avvolgimento | cassonetto, guide, telo con due file di finestrature, motore sul lato |
+| Serranda | cieca, a tubolari | cassonetto, guide, stecche o griglia a tubolari, motore |
+| Battente | 1 anta e 2 ante in acciaio zincato (nuove, AD.8) | ante con greche, cerniere, maniglia, simbolo di apertura (tratteggiato se si apre lontano da chi guarda) |
+
+Si vendono solo da soli: nessun portone è variante di un serramento (le serrande come variante sono archiviate dal 17/12, R.8). Colore del disegno: grigio, il listino non ha varianti colore.
+
+### AD.2 Cosa si sceglie (lati visti dall'esterno)
+| Scelta | Per | Valori | Proposto |
+|---|---|---|---|
+| Porta pedonale | sezionale CON PORTA | sinistra / centro / destra | sinistra |
+| Scorre verso | scorrevole (anche REI) | sinistra / destra | sinistra |
+| Lato motore | porta rapida | sinistra / destra | destra |
+| Si apre | battente | verso l'interno (a tirare dall'esterno) / verso l'esterno | verso l'interno |
+| Cerniere | battente a 1 anta | sinistra / destra | sinistra |
+
+Il battente a 2 ante ha l'anta principale (con la maniglia) a destra e la sinistra semifissa. Sezionale senza porta, basculanti e serrande non hanno scelte. Le scelte non cambiano il prezzo.
+
+### AD.3 Come si salva
+Nelle ante della configurazione (`cfg_cnf_ante`, colonna già esistente), come porte e tapparelle: sezionale con porta = una voce fissa con il lato della porta (vuoto = al centro); scorrevole = una voce scorrevole con il verso; porta rapida = una voce fissa con il lato del motore; battente = 1 o 2 ante "battente" (verso l'interno) o "battente_esterna". Il disegno arriva al preventivo e al PDF come per le altre famiglie; la descrizione dell'articolo ha una riga con la scelta (es. "Porta pedonale al centro (vista esterna)").
+
+### AD.4 Portoni a battente (AD.8 della proposta)
+Due articoli nuovi nel gruppo `TOM_PORTONI_NEW`, creati dalla migrazione 0034 e poi modificabili dal Catalogo come gli altri:
+- `TOM-PORTONE-BATT-1` "Portone a battente 1 anta in acciaio zincato", 290 €/m², minimo 2 m²;
+- `TOM-PORTONE-BATT-2` "Portone a battente 2 ante in acciaio zincato", 290 €/m², minimo 3 m².
+
+Prezzo = **STIMA** (nessun prezzario regionale con un prezzo chiaro al m²): parte dalla basculante manuale del listino (260 €/m²) più cerniere e ferramenta delle ante. Descrizione: telaio e ante in acciaio zincato, lamiera grecata o pannelli coibentati, cerniere, serratura e maniglia; posa compresa, opere murarie escluse. Nessuna variante collegata.
+
+### AD.5 Portone scorrevole REI 120
+Resta nel gruppo "Porte REI e MULTIUSO" con prezzo e varianti di prima, ma ha il disegno del portone scorrevole (AD.1) invece di quello della porta scorrevole a ridosso (Allegato T).
+
+### AD.6 Tabelle L × H corrette
+Le tabelle di sezionale, sezionale con porta e scorrevole cieco erano identiche e la riga e la colonna 1750 non seguivano il resto (1750 × 1750 costava 3.500 €, più di 2000 × 2000). Da 2000 mm in su tutte le celle seguono una regola: **3.200 € a 2000 × 2000, più 100 € ogni 250 mm in più di larghezza o di altezza**. La migrazione 0034 aggiunge righe nuove, valide dal 20/12/2026 (le vecchie restano, un prezzo passato non si sovrascrive):
+1. Sezionale: stessa regola anche per la riga e la colonna 1750 (1750 × 1750 = 3.000 €, 1750 × 5000 = 4.300 €).
+2. Sezionale con porta: tabella × 630/560 (rapporto tra i prezzi al m² scritti sulle due voci), arrotondata ai 10 € (3000 × 2500 = 4.280 €).
+3. Scorrevole cieco: tabella × 530/560, arrotondata ai 10 € (3000 × 2500 = 3.600 €).
+
+### AD.7 File
+`portoni.py` (nuovo), `disegno.py` (`svg_portone`), `service.py` (tipo di disegno "portone", ante, descrizione, disegno salvato), `schemas.py` (`PortoneInfo`), migrazione `0034_portoni.py` (solo dati, dopo la 0033), `tests/test_portoni.py`, gestionale `Configura.tsx` e `api.ts`. `porte.py` non cambia: il REI scorrevole passa al portone prima del controllo delle porte.
+
+Nessuna colonna o tabella nuova. Nessun altro modulo toccato.

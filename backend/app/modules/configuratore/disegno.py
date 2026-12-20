@@ -1225,3 +1225,179 @@ def svg_persiana(larghezza_mm: int, altezza_mm: int, sinistra: int, destra: int,
         f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{vista}" role="img" aria-label="{titolo}">'
         f"<title>{titolo}</title>{''.join(parti)}</svg>"
     )
+
+
+# =====================================================================
+# Portoni e serrande (specifica 03, Allegato AD): vista esterna; dall'interno i lati sono specchiati.
+# =====================================================================
+
+PANNELLO_PORTONE = "#D5D5D5"
+LAMIERA_PORTONE = "#C9CDD1"
+TELO_RAPIDA = "#7A8794"
+FINESTRATURA = "#BFE3F2"
+CASSONETTO_PORTONE_MM = 300
+GUIDA_PORTONE_MM = 60
+PORTA_PEDONALE_MM = 900
+GRECA_MM = 120  # passo delle greche verticali della lamiera
+DOGA_MM = 120  # passo delle doghe orizzontali
+TUBOLARE_MM = 77  # passo delle serrande a tubolari (dal listino: D 14 passo 77)
+
+
+def _specchia(lato: str | None, lato_vista: str) -> str | None:
+    if lato_vista == "interno" and lato in ("sinistra", "destra"):
+        return "destra" if lato == "sinistra" else "sinistra"
+    return lato
+
+
+def _maniglia(parti: list[str], x: float, y: float, misura: float) -> None:
+    parti.append(f'<rect x="{x - misura / 2:.1f}" y="{y - misura * 1.5:.1f}" width="{misura:.1f}" '
+                 f'height="{misura * 3:.1f}" rx="{misura * 0.3:.1f}" fill="{NERO}"/>')
+
+
+def _greche(parti: list[str], x0: float, y0: float, w: float, h: float, spessore: float) -> None:
+    x = x0 + GRECA_MM
+    while x < x0 + w - GRECA_MM / 3:
+        _linea(parti, x, y0, x, y0 + h, "#7D8287", spessore * 0.35)
+        x += GRECA_MM
+
+
+def _doghe(parti: list[str], x0: float, y0: float, w: float, h: float, spessore: float) -> None:
+    y = y0 + DOGA_MM
+    while y < y0 + h - DOGA_MM / 3:
+        _linea(parti, x0, y, x0 + w, y, "#7D8287", spessore * 0.3)
+        y += DOGA_MM
+
+
+def _rett(parti: list[str], x, y, w, h, riempi: str, spessore: float, extra: str = "") -> None:
+    parti.append(f'<rect x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="{h:.1f}" fill="{riempi}" '
+                 f'stroke="#2B2B2B" stroke-width="{spessore:.2f}"{extra}/>')
+
+
+def svg_portone(larghezza_mm: int, altezza_mm: int, portone, scelta: dict | None = None,
+                lato_vista: str = "esterno") -> str:
+    """Portone o serranda da solo (Allegato AD). `portone` è un portoni.Portone; `scelta` porta i lati visti
+    dall'esterno: porta_pedonale (sinistra/centro/destra), verso (scorrevole), lato_motore (porta rapida),
+    cerniere e verso_apertura (interno/esterno) per il battente."""
+    scelta = scelta or {}
+    w, h = larghezza_mm, altezza_mm
+    spessore = max(w, h) / 220
+    misura = max(w, h) * 0.015
+    parti: list[str] = []
+    sopra = 0.0  # spazio occupato sopra (cassonetti)
+    lato_extra = 0.0  # spazio occupato da un lato (guida dello scorrevole)
+    tipo = portone.tipo
+    nome = {"sezionale": "Portone sezionale", "basculante": "Basculante", "scorrevole": "Portone scorrevole",
+            "rapida": "Porta rapida", "serranda": "Serranda", "battente": "Portone a battente"}[tipo]
+
+    if tipo == "sezionale":
+        _rett(parti, 0, 0, w, h, PANNELLO_PORTONE, spessore)
+        n = max(round(h / 550), 3)
+        for k in range(1, n):
+            _linea(parti, 0, h * k / n, w, h * k / n, "#555555", spessore * 0.8)
+        for k in range(n):  # due scanalature per pannello
+            for f in (1 / 3, 2 / 3):
+                y = h * (k + f) / n
+                _linea(parti, 0, y, w, y, "#8A8F94", spessore * 0.25)
+        if portone.porta_pedonale:
+            pw = min(PORTA_PEDONALE_MM, w * 0.4)
+            ph = min(2000, h - 150)
+            pos = _specchia(scelta.get("porta_pedonale") or "sinistra", lato_vista)
+            x = {"sinistra": w * 0.08, "centro": (w - pw) / 2}.get(pos, w * 0.92 - pw)
+            _rett(parti, x, h - ph, pw, ph, "none", spessore * 1.6)
+            _maniglia(parti, x + pw * 0.85, h - ph * 0.5, misura)
+        else:
+            _maniglia(parti, w / 2, h - h / max(round(h / 550), 3) / 2, misura)
+    elif tipo == "basculante":
+        _rett(parti, 0, 0, w, h, LAMIERA_PORTONE if portone.finitura == "lamiera" else PANNELLO_PORTONE, spessore)
+        (_greche if portone.finitura == "lamiera" else _doghe)(parti, 0, 0, w, h, spessore)
+        _maniglia(parti, w / 2, h * 0.55, misura * 1.2)
+    if tipo in ("sezionale", "basculante") and portone.motorizzato:
+        # Motore a soffitto, dietro il portone: simbolo in alto al centro.
+        _motore(parti, w / 2 - CASSONETTO_TAPPARELLA_MM, w / 2 + CASSONETTO_TAPPARELLA_MM, 0, "destra", spessore)
+    if tipo == "scorrevole":
+        verso = _specchia(scelta.get("verso") or "sinistra", lato_vista)
+        _rett(parti, 0, 0, w, h, LAMIERA_PORTONE, spessore)
+        _greche(parti, 0, 0, w, h, spessore)
+        _linea(parti, 0, h * 0.5, w, h * 0.5, FERRO, PIATTO_MM)  # traverso
+        lato_extra = w * 0.95
+        x_g0, x_g1 = (-lato_extra, w) if verso == "sinistra" else (0, w + lato_extra)
+        _rett(parti, x_g0, -GUIDA_PORTONE_MM * 1.5, x_g1 - x_g0, GUIDA_PORTONE_MM, GRIGIO, spessore * 0.6)
+        _freccia_scorrevole(parti, AntaDisegno(0, "scorrevole", verso), 0, h * 0.15, w, h * 0.4, spessore * 1.5)
+        _maniglia(parti, w * 0.95 if verso == "sinistra" else w * 0.05, h * 0.5, misura)
+        if portone.sigla:
+            testo = max(w, h) * 0.05
+            parti.append(f'<text x="{w / 2:.1f}" y="{h * 0.8:.1f}" font-size="{testo:.1f}" text-anchor="middle" '
+                         f'fill="{NERO}" font-family="sans-serif">{escape(portone.sigla)}</text>')
+        sopra = GUIDA_PORTONE_MM * 1.5
+    elif tipo in ("sezionale", "basculante"):
+        pass
+    elif tipo in ("rapida", "serranda"):
+        cas = CASSONETTO_PORTONE_MM
+        g = GUIDA_PORTONE_MM
+        _rett(parti, 0, -cas, w, cas, CASSONETTO_DA_SOLO, spessore)
+        for x in (0, w - g):
+            _rett(parti, x, 0, g, h, GUIDE_TAPPARELLA, spessore * 0.6)
+        x0, tw = g, w - 2 * g
+        if tipo == "rapida":
+            _rett(parti, x0, 0, tw, h, TELO_RAPIDA, spessore * 0.6)
+            n = max(int(tw / 600), 2)
+            for f in (0.3, 0.45):  # due file di finestrature
+                for k in range(n):
+                    _rett(parti, x0 + tw / n * (k + 0.15), h * f, tw / n * 0.7, h * 0.08, FINESTRATURA,
+                          spessore * 0.4)
+            lato = _specchia(scelta.get("lato_motore") or "destra", lato_vista)
+            _motore(parti, 0, w, -cas * 0.92, lato, spessore)
+        elif portone.finitura == "tubolari":
+            _rett(parti, x0, 0, tw, h, "#FFFFFF", spessore * 0.6)
+            y = TUBOLARE_MM
+            while y < h - TUBOLARE_MM / 2:
+                _linea(parti, x0, y, x0 + tw, y, FERRO, 14)
+                y += TUBOLARE_MM
+            x = x0 + TUBOLARE_MM * 2
+            while x < x0 + tw:
+                _linea(parti, x, 0, x, h, FERRO, 10)
+                x += TUBOLARE_MM * 2
+            _linea(parti, x0, h - 30, x0 + tw, h - 30, FERRO, 60)
+        else:
+            _telo(parti, x0, 0, tw, h, LAMIERA_PORTONE, 100, spessore)
+        if tipo == "serranda" and portone.motorizzato:
+            _motore(parti, 0, w, -cas * 0.92, "destra", spessore)
+        sopra = cas
+    else:  # battente
+        ante = 2 if portone.ante == 2 else 1
+        lw = w / ante
+        verso_interno = (scelta.get("verso_apertura") or "interno") == "interno"
+        verso_disegno = "lontano" if verso_interno == (lato_vista == "esterno") else "vicino"
+        cerniere = _specchia(scelta.get("cerniere") or "sinistra", lato_vista)
+        for i in range(ante):
+            x0 = i * lw
+            _rett(parti, x0, 0, lw, h, LAMIERA_PORTONE, spessore)
+            _greche(parti, x0, 0, lw, h, spessore)
+            lato_cerniere = cerniere if ante == 1 else ("sinistra" if i == 0 else "destra")
+            xc = x0 if lato_cerniere == "sinistra" else x0 + lw
+            xm = x0 + lw if lato_cerniere == "sinistra" else x0
+            for f in (0.12, 0.5, 0.88):
+                parti.append(f'<rect x="{xc - misura * 0.6:.1f}" y="{h * f - misura * 1.5:.1f}" '
+                             f'width="{misura * 1.2:.1f}" height="{misura * 3:.1f}" fill="{NERO}"/>')
+            # Simbolo di apertura: tratteggiato se l'anta si apre lontano da chi guarda.
+            extra = f' stroke-dasharray="{spessore * 4:.1f} {spessore * 3:.1f}"' if verso_disegno == "lontano" else ""
+            parti.append(f'<path d="M{xc:.1f} 0 L{xm:.1f} {h / 2:.1f} L{xc:.1f} {h:.1f}" fill="none" '
+                         f'stroke="{NERO}" stroke-width="{spessore * 0.8:.2f}"{extra}/>')
+            principale = ante == 1 or i == 1
+            if principale:
+                _maniglia(parti, xm - misura * 2 if lato_cerniere == "sinistra" else xm + misura * 2, h * 0.5, misura)
+    _linea(parti, -w * 0.03 - (lato_extra if tipo == "scorrevole" and _specchia(scelta.get("verso") or "sinistra",
+           lato_vista) == "sinistra" else 0), h, w * 1.03 + (lato_extra if tipo == "scorrevole" and _specchia(
+           scelta.get("verso") or "sinistra", lato_vista) == "destra" else 0), h, GRIGIO, max(w, h) / 300)
+    svg_ = _quote_e_svg(parti, w, h, f"{larghezza_mm} mm", f"{altezza_mm} mm",
+                        f"{nome} {larghezza_mm} × {altezza_mm} mm, vista {lato_vista}")
+    margine = max(w, h) * 0.04
+    sinistra = lato_extra if tipo == "scorrevole" and _specchia(scelta.get("verso") or "sinistra",
+                                                                lato_vista) == "sinistra" else 0.0
+    destra_extra = lato_extra - sinistra if tipo == "scorrevole" else 0.0
+    x0 = -margine - sinistra
+    y0 = -margine - sopra
+    larghezza_vista = w + 2.5 * margine + sinistra + max(destra_extra, 0.0)
+    altezza_vista = h + 2.5 * margine + sopra
+    return re.sub(r'viewBox="[^"]+"', f'viewBox="{x0:.1f} {y0:.1f} {larghezza_vista:.1f} {altezza_vista:.1f}"',
+                  svg_, count=1)
