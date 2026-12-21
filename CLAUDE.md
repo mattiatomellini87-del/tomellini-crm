@@ -173,6 +173,7 @@ Formato: `<mod>_<tab>_<nome>`, dove `<mod>` e `<tab>` sono codici di 3 lettere.
 | integrazioni.conversioni | `cnv` | `int_cnv_` |
 | integrazioni.firme | `fir` | `int_fir_` |
 | integrazioni.richieste_ia | `ria` | `int_ria_` |
+| integrazioni.interni | `itr` | `int_itr_` |
 | agenti_ia.esecuzioni | `ese` | `aia_ese_` |
 | agenti_ia.modifiche | `mod` | `aia_mod_` |
 | agenti_ia.duplicati | `dup` | `aia_dup_` |

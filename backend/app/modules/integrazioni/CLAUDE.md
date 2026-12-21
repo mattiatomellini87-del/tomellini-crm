@@ -21,6 +21,7 @@
 | integrazioni.conversioni | `int_cnv_` | conversioni DWG/DXF → PDF |
 | integrazioni.firme | `int_fir_` | richieste di firma con codice via WhatsApp |
 | integrazioni.richieste_ia | `int_ria_` | chiamate al modello IA: costo, durata, esito (senza testo inviato né risposta) |
+| integrazioni.interni | `int_itr_` | interni del centralino abbinati agli utenti del CRM |
 
 Ogni nuova tabella va aggiunta al registro in CLAUDE.md generale, previa approvazione.
 
@@ -32,3 +33,4 @@ Ogni nuova tabella va aggiunta al registro in CLAUDE.md generale, previa approva
 - Credenziali e token solo nelle variabili d'ambiente di Railway.
 - Ogni messaggio ricevuto ha un id esterno: mai registrarlo due volte.
 - Se un servizio esterno non risponde, si riprova: nessun messaggio va perso.
+- Centralino: il CRM non si collega mai alla rete dell'ufficio. Parla con il centralino solo il **ponte** sul PC dell'ufficio, che manda eventi al CRM e prende le richieste "chiama" in HTTPS con `INT_YEASTAR_TOKEN_PONTE`. Si registrano **solo le chiamate in entrata** (con avviso): l'audio si trascrive sul server dell'ufficio, non arriva mai al CRM e si cancella dopo 3 giorni; il testo (`int_ric_trascrizione`) non si mostra a nessun utente e si svuota a proposte concluse o dopo 3 giorni.
