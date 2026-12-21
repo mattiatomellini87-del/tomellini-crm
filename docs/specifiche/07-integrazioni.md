@@ -55,6 +55,8 @@ Tutto ciò che arriva dall'esterno, così com'è arrivato, prima di passarlo ad 
 | `int_ric_prossimo_tentativo_il` | timestamptz | quando riprovare |
 | `int_ric_errore` | testo | ultimo errore |
 | `int_ric_ana_con_id` | uuid | contatto creato in Anagrafiche, quando elaborata |
+| `int_ric_trascrizione` | testo | solo chiamate in entrata registrate: testo trascritto dal ponte. Non lo vede nessun utente; si svuota appena le proposte dell'IA sono confermate o scartate, e comunque dopo 7 giorni (aggiunta del 21/12/2026, punto 4.2) |
+| `int_ric_trascrizione_cancellata_il` | timestamptz | quando il testo trascritto è stato svuotato |
 
 Indice unico su `int_ric_canale` + `int_ric_tipo` + `int_ric_id_esterno`: la stessa chiamata, lo stesso messaggio o la stessa email non si salvano due volte, anche se il servizio esterno li rimanda.
 
@@ -169,7 +171,7 @@ Indice unico su `int_itr_numero`.
 - **Sicurezza dei webhook.** Ogni chiamata in arrivo viene verificata (firma di Meta, token del centralino) prima di essere salvata; quelle non valide vengono rifiutate.
 
 ### 4.2 Centralino (Yeastar S20 V4, app Linkus)
-Riscritto il 21/12/2026 (decisione 24). Impianto: centralino **Yeastar S20 V4** in ufficio, **5 telefoni Fanvil** (1 X6U, 4 X4U), **un interno per persona**. Le chiamate in entrata squillano **su tutti i telefoni insieme** (gruppo di chiamata), tranne quello della produzione. **Le telefonate non si registrano**: nessun file audio, nessuna trascrizione.
+Riscritto il 21/12/2026 (decisione 24). Impianto: centralino **Yeastar S20 V4** in ufficio, **5 telefoni Fanvil** (1 X6U, 4 X4U), **un interno per persona**. Le chiamate in entrata squillano **su tutti i telefoni insieme** (gruppo di chiamata), tranne quello della produzione. Si registrano **solo le chiamate in entrata**, con avviso al cliente, per far proporre all'IA promemoria, appuntamenti e aggiornamenti di anagrafiche e cantieri (decisione 25, vedi "Registrazione" qui sotto).
 
 **Ponte in ufficio**
 - Le API del centralino (versione 2.0.0) richiedono che chi le usa faccia il login sul centralino e rinnovi il token ogni 30 minuti; gli eventi il centralino li manda in HTTP non cifrato. Per questo il CRM **non** parla direttamente con il centralino.
@@ -198,9 +200,19 @@ Riscritto il 21/12/2026 (decisione 24). Impianto: centralino **Yeastar S20 V4** 
 **Nome sul display**
 - I telefoni Fanvil leggono una rubrica dal CRM con nome (o ragione sociale) e numeri delle anagrafiche, così sul display compare chi chiama. Il modo esatto si sceglie in prova: rubrica remota dei Fanvil (indirizzo protetto da token) oppure rubrica del centralino aggiornata dal ponte.
 
+**Registrazione delle chiamate in entrata** (decisione 25, 21/12/2026)
+- **Avviso:** sul centralino si imposta un messaggio automatico di circa 3 secondi prima di passare la chiamata ai telefoni: "La chiamata può essere registrata, informativa su tomellini.com". Le chiamate in uscita **non** si registrano.
+- **Registrazione:** si attiva sul centralino solo per le chiamate in entrata. Serve uno spazio di archiviazione sul centralino (scheda di memoria o disco di rete), da verificare con l'installatore.
+- **Trascrizione in ufficio:** a fine chiamata il ponte scarica la registrazione dal centralino (API `recording/get_random`, rete dell'ufficio) e la trascrive **sul server dell'ufficio** con un programma di trascrizione locale (Whisper). L'audio **non esce dall'ufficio** e non arriva al CRM. Subito dopo la trascrizione il ponte cancella l'audio dal proprio disco e, se le API lo permettono, dal centralino; altrimenti il centralino lo cancella da solo con la pulizia automatica impostata al minimo.
+- **Testo:** il ponte manda al CRM solo il testo, che si salva in `int_ric_trascrizione`. **Nessun utente lo vede**, nemmeno l'Amministratore: non compare nelle schermate né nelle API del gestionale.
+- **Proposte:** Integrazioni pubblica l'evento `integrazioni.chiamata_trascritta` (id della ricezione, id del contatto in Anagrafiche, numero; **senza il testo**). Il nuovo agente di Agenti IA (thread [08]) legge il testo con `integrazioni.service.trascrizione(ricezione_id)`, chiede al modello IA le proposte (promemoria, appuntamenti, aggiornamenti dell'anagrafica e del cantiere) e le mostra da confermare. Le conferme le applicano i moduli proprietari dei dati.
+- **Cancellazione:** quando tutte le proposte sono confermate o scartate, Agenti IA chiama `integrazioni.service.cancella_trascrizione(ricezione_id)`; in ogni caso Integrazioni svuota il testo **dopo 7 giorni**. Si svuota la colonna (resta la riga della chiamata) e si segna `int_ric_trascrizione_cancellata_il`. È un'eccezione voluta dal titolare alla regola "mai cancellare dati" (CLAUDE.md, regola zero 5), per motivi di privacy.
+- **Prima di accendere la registrazione:** informativa del sito aggiornata (sezione "Registrazione delle telefonate"); accordo sindacale o autorizzazione dell'Ispettorato del Lavoro e informativa ai dipendenti (art. 4 Statuto dei lavoratori), perché si registra anche la voce di chi risponde. Finché non ci sono, la registrazione resta spenta sul centralino; il resto del collegamento funziona lo stesso.
+
 **Fuori da questo modulo** (si fanno nei thread dei moduli giusti)
 - Anagrafiche: pulsante **Crea nuovo soggetto** nella coda "da abbinare" (Nome, Cognome, Ditta; il numero e tutte le sue chiamate passano al nuovo soggetto); elenco delle **perse da richiamare** con il tasto "Richiamato" (una chiamata in uscita verso lo stesso numero le segna richiamate); salvataggio della nota di esito.
-- Privacy: si aggiorna l'informativa (registro delle telefonate collegato alle anagrafiche) e si consiglia una breve informativa ai dipendenti. Nessuna statistica per singolo dipendente.
+- Agenti IA: agente che trasforma il testo trascritto in proposte (promemoria, appuntamenti, anagrafiche, cantieri) e chiama `cancella_trascrizione` a lavoro finito.
+- Privacy: informativa del sito aggiornata (registro delle telefonate e registrazione delle chiamate in entrata) e informativa ai dipendenti. Nessuna statistica per singolo dipendente.
 
 ### 4.3 WhatsApp (WhatsApp Business Platform)
 - Un solo numero aziendale, collegato all'API Cloud di Meta **senza intermediari**.
@@ -319,7 +331,7 @@ Nomi indicativi, i valori non vanno mai nel repository:
 
 ## 6. Funzioni pubbliche
 
-Nessun modulo di business importa Integrazioni (CLAUDE.md, sezione 4.5). Per questo il modulo non offre funzioni proprie agli altri moduli: all'avvio registra le proprie implementazioni delle interfacce del core.
+Nessun modulo di business importa Integrazioni (CLAUDE.md, sezione 4.5). Per questo il modulo non offre funzioni proprie ai moduli di business: all'avvio registra le proprie implementazioni delle interfacce del core. Unica eccezione, per Agenti IA (che può usare i `service` di tutti): `trascrizione(ricezione_id) -> str | None` e `cancella_trascrizione(ricezione_id)` (punto 4.2, 21/12/2026).
 
 ### 6.1 Interfacce del core implementate
 Le firme esatte si decidono nella specifica del Core (`00-core.md`). Qui c'è solo ciò che serve a Integrazioni.
@@ -353,6 +365,8 @@ I nomi e i dati degli eventi sono definiti nel Core (`app/core/events.py`); Inte
 | `core.messaggio_aggiornato` | ogni cambio di stato di un invio: inviato, consegnato, letto, errore (dopo l'ultimo tentativo). Dati: {invio_id, id_esterno, canale, stato, data_ora, errore, modulo_origine, riferimento_id} |
 | `core.firma_completata` | il cliente ha firmato (con l'id del PDF firmato) |
 | `core.firma_rifiutata` | la richiesta non è più firmabile: motivo "scaduta" (link scaduto) o "rifiutata" (rifiuto del cliente) |
+
+Pubblicato da `integrazioni/events.py` (21/12/2026): `integrazioni.chiamata_trascritta` — {ricezione_id, ana_con_id, numero, data_ora}, **senza il testo**; quando il ponte ha mandato la trascrizione di una chiamata in entrata.
 
 Per l'annullamento (`firma().annulla`) non si pubblica nessun evento: lo chiede il modulo stesso.
 
@@ -394,7 +408,8 @@ Il 18/12/2026:
 23. (19/12/2026) Costo del modello IA (Mattia, dopo 1,67 $ per un preventivo da allegati): ragionamento "basso", Claude Sonnet 5.5 per il livello standard e Claude Haiku 5.5 per il livello leggero (sostituibili con le variabili su Railway), prompt caching su istruzioni e documenti, costo restituito a chi chiama. Vedi 4.10.
 
 Il 21/12/2026:
-24. Centralino (Mattia): Yeastar S20 V4, 5 telefoni Fanvil con un interno per persona, chiamate in entrata su tutti insieme tranne la produzione. **Niente registrazione delle telefonate** (né audio né primi secondi). Collegamento tramite un ponte sul PC sempre acceso dell'ufficio, senza porte aperte. Funzioni: finestra delle chiamate in arrivo (a tutti mentre squilla, poi solo a chi risponde) con Nome, Cognome, Ditta per i numeri nuovi; chiama dal CRM; perse da richiamare; nota a fine chiamata; nome sul display. Nuova tabella `integrazioni.interni` (`itr`). Vedi 4.2.
+24. Centralino (Mattia): Yeastar S20 V4, 5 telefoni Fanvil con un interno per persona, chiamate in entrata su tutti insieme tranne la produzione. Niente registrazione delle telefonate *(superato lo stesso giorno dalla decisione 25)*. Collegamento tramite un ponte sul PC sempre acceso dell'ufficio, senza porte aperte. Funzioni: finestra delle chiamate in arrivo (a tutti mentre squilla, poi solo a chi risponde) con Nome, Cognome, Ditta per i numeri nuovi; chiama dal CRM; perse da richiamare; nota a fine chiamata; nome sul display. Nuova tabella `integrazioni.interni` (`itr`). Vedi 4.2.
+25. Registrazione (Mattia, 21/12/2026): si registrano **solo le chiamate in entrata**, con avviso automatico di circa 3 secondi ("La chiamata può essere registrata, informativa su tomellini.com"). Trascrizione sul server dell'ufficio, l'audio non esce dall'ufficio. Il testo completo non lo vede nessuno: servono solo le proposte dell'IA (promemoria, appuntamenti, aggiornamenti di anagrafiche e cantieri). Il testo si svuota a proposte confermate o scartate, e comunque dopo 7 giorni. Nuove colonne `int_ric_trascrizione` e `int_ric_trascrizione_cancellata_il`; evento `integrazioni.chiamata_trascritta`; funzioni `trascrizione` e `cancella_trascrizione` per Agenti IA. La registrazione si accende solo dopo l'informativa del sito e l'accordo o autorizzazione per i dipendenti (art. 4 Statuto dei lavoratori).
 
 ## 9. Domande aperte
 
