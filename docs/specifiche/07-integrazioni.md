@@ -1,6 +1,6 @@
 # Modulo Integrazioni — Specifica
 
-> Stato: APPROVATA (04/12/2026)
+> Stato: APPROVATA (04/12/2026) · centralino aggiornato e approvato il 21/12/2026
 > Codice modulo: `int` · Schema Postgres: `integrazioni`
 > Regole del modulo: `backend/app/modules/integrazioni/CLAUDE.md`
 > Dipende da: `core` e i `service` pubblici degli altri moduli (oggi: `anagrafiche`)
@@ -22,7 +22,7 @@ Ogni operazione verso l'esterno ha uno stato, un numero di tentativi e l'eventua
 
 ## 2. Sottosezioni
 
-1. Centralino (Yeastar serie S, app Linkus)
+1. Centralino (Yeastar S20 V4, app Linkus, ponte in ufficio)
 2. WhatsApp (WhatsApp Business Platform, un solo numero)
 3. Email (casella condivisa `commerciale@tomellini.com`)
 4. Conversione DWG/DXF → PDF
@@ -46,7 +46,7 @@ Tutto ciò che arriva dall'esterno, così com'è arrivato, prima di passarlo ad 
 |---|---|---|
 | `int_ric_id` | uuid | chiave primaria |
 | `int_ric_canale` | testo | telefono / whatsapp / email |
-| `int_ric_tipo` | testo | es. chiamata, messaggio, stato_messaggio, email |
+| `int_ric_tipo` | testo | es. chiamata, squillo, messaggio, stato_messaggio, email (squillo: stato di una chiamata in corso, dal 21/12/2026) |
 | `int_ric_id_esterno` | testo | id nel sistema di origine (id chiamata Yeastar, id messaggio Meta, Message-ID dell'email) |
 | `int_ric_ricevuto_il` | timestamptz | quando il CRM l'ha ricevuto |
 | `int_ric_dati` | jsonb | contenuto originale ricevuto, senza modifiche |
@@ -59,12 +59,12 @@ Tutto ciò che arriva dall'esterno, così com'è arrivato, prima di passarlo ad 
 Indice unico su `int_ric_canale` + `int_ric_tipo` + `int_ric_id_esterno`: la stessa chiamata, lo stesso messaggio o la stessa email non si salvano due volte, anche se il servizio esterno li rimanda.
 
 ### integrazioni.invii — prefisso `int_inv_`
-Email e messaggi WhatsApp in uscita, chiesti dagli altri moduli tramite `core.messaggi`.
+Email e messaggi WhatsApp in uscita, chiesti dagli altri moduli tramite `core.messaggi`. Dal 21/12/2026 anche le richieste "chiama dal CRM" (canale `centralino`), prese ed eseguite dal ponte del centralino (punto 4.2).
 
 | Colonna | Tipo | Note |
 |---|---|---|
 | `int_inv_id` | uuid | chiave primaria |
-| `int_inv_canale` | testo | email / whatsapp |
+| `int_inv_canale` | testo | email / whatsapp / centralino |
 | `int_inv_destinatario` | testo | email oppure numero in formato E.164 |
 | `int_inv_oggetto` | testo | solo email |
 | `int_inv_testo` | testo | |
@@ -142,6 +142,20 @@ Una riga per ogni chiamata al modello IA. **Non si salvano** il testo inviato n�
 | `int_ria_tentativi` | intero | |
 | `int_ria_errore` | testo | |
 
+### integrazioni.interni — prefisso `int_itr_`
+Interni del centralino abbinati agli utenti del CRM (aggiunta del 21/12/2026). Li gestisce l'Amministratore.
+
+| Colonna | Tipo | Note |
+|---|---|---|
+| `int_itr_id` | uuid | chiave primaria |
+| `int_itr_numero` | testo | numero dell'interno sul centralino (es. "201"), unico |
+| `int_itr_descrizione` | testo | es. "Ufficio Mattia", "Produzione" |
+| `int_itr_cor_ute_id` | uuid | utente del CRM che usa l'interno, foreign key verso `core.utenti`; vuoto se nessuno |
+| `int_itr_avvisi` | booleano | vero = l'utente riceve la finestra delle chiamate in arrivo (di base vero; falso per il telefono della produzione) |
+| `int_itr_attivo` | booleano | falso = interno archiviato (non si cancella) |
+
+Indice unico su `int_itr_numero`.
+
 ## 4. Schermate e funzionamento
 
 ### 4.1 Regole comuni
@@ -154,13 +168,39 @@ Una riga per ogni chiamata al modello IA. **Non si salvano** il testo inviato n�
 - **Credenziali** solo nelle variabili d'ambiente di Railway (vedi 4.8).
 - **Sicurezza dei webhook.** Ogni chiamata in arrivo viene verificata (firma di Meta, token del centralino) prima di essere salvata; quelle non valide vengono rifiutate.
 
-### 4.2 Centralino (Yeastar serie S, app Linkus)
-- Il centralino comunica la fine di ogni chiamata con l'evento **NewCdr** della sua API: numero chiamante e chiamato, interno, direzione, data e ora, durata, esito.
-- Si registrano chiamate in entrata, in uscita e **perse in entrata** (esito "persa"). Le chiamate fatte o ricevute dall'app Linkus sul cellulare passano dal centralino e vengono registrate allo stesso modo.
-- I numeri vengono portati in formato E.164 prima di passarli ad Anagrafiche.
-- Esiste **un solo interno telefonico**: le telefonate si registrano senza operatore, che si può aggiungere a mano dalla scheda del soggetto.
-- Il centralino è **in ufficio** ed è lui a inviare gli eventi al CRM via internet: non serve aprire porte sul router dell'ufficio. Da verificare quando si scrive il codice: se il CRM non risponde, il centralino rimanda l'evento? Se non lo fa, si prevede un recupero delle chiamate mancanti.
-- Il soggetto lo riconosce Anagrafiche; se il numero non è in anagrafica la chiamata va nella coda "da abbinare" di Anagrafiche.
+### 4.2 Centralino (Yeastar S20 V4, app Linkus)
+Riscritto il 21/12/2026 (decisione 24). Impianto: centralino **Yeastar S20 V4** in ufficio, **5 telefoni Fanvil** (1 X6U, 4 X4U), **un interno per persona**. Le chiamate in entrata squillano **su tutti i telefoni insieme** (gruppo di chiamata), tranne quello della produzione. **Le telefonate non si registrano**: nessun file audio, nessuna trascrizione.
+
+**Ponte in ufficio**
+- Le API del centralino (versione 2.0.0) richiedono che chi le usa faccia il login sul centralino e rinnovi il token ogni 30 minuti; gli eventi il centralino li manda in HTTP non cifrato. Per questo il CRM **non** parla direttamente con il centralino.
+- Un piccolo programma, il **ponte**, gira sul PC sempre acceso dell'ufficio. Nella rete dell'ufficio fa il login sul centralino, tiene vivo il token e riceve gli eventi. Verso il CRM usa solo HTTPS in uscita, con il token `INT_YEASTAR_TOKEN_PONTE`: **non si apre nessuna porta** sul router dell'ufficio.
+- Il ponte non ha database e non conserva dati: se il CRM non risponde tiene gli eventi in memoria e riprova; se resta spento, alla ripartenza recupera dal centralino le chiamate mancanti (registro chiamate del centralino) e le manda al CRM. Le chiamate già ricevute non si duplicano grazie all'indice unico di `integrazioni.ricezioni`.
+- Codice del ponte nel repository, dentro il modulo: `backend/app/modules/integrazioni/ponte_centralino/` (programma a sé, senza accesso al database). L'accesso alle API va attivato nella pagina web del centralino, con un utente API dedicato.
+
+**Eventi usati**
+- **CallStatus** (chiamata in corso): squilla, risposta, fine. Si salva in `integrazioni.ricezioni` con tipo "squillo" e serve solo per la finestra delle chiamate in arrivo.
+- **NewCdr** (fine chiamata): numero chiamante e chiamato, interno, direzione, data e ora, durata, esito. Si salva con tipo "chiamata" e si passa ad Anagrafiche con `registra_contatto`.
+- Si registrano chiamate in entrata, in uscita e **perse in entrata** (esito "persa"), anche quelle fatte o ricevute dall'app Linkus. I numeri vengono portati in formato E.164. L'utente si ricava dall'interno tramite `integrazioni.interni` e si passa come operatore del contatto.
+- Il soggetto lo riconosce Anagrafiche; se il numero non è in anagrafica la chiamata va nella coda "da abbinare".
+
+**Finestra delle chiamate in arrivo** (gestionale)
+- Il gestionale chiede ogni 2 secondi le chiamate in arrivo per l'utente collegato (solo utenti con un interno con `int_itr_avvisi` vero).
+- **Mentre squilla**, la finestra si apre a **tutti** gli utenti dei telefoni che squillano. **Quando uno risponde**, resta aperta solo a lui e si chiude agli altri. Se nessuno risponde si chiude, e la chiamata diventa una persa.
+- Numero conosciuto: nome del cliente, ultimi contatti e link alla scheda (dati letti da Anagrafiche).
+- Numero sconosciuto: "Numero nuovo +39…" con le caselle **Nome, Cognome, Ditta** e "Salva". Il soggetto si crea in Anagrafiche con quel numero tra i recapiti; quando arriva la fine della chiamata, Anagrafiche la riconosce da sola.
+- A fine chiamata la finestra chiede una **nota di esito** (testo breve), salvata sul contatto in Anagrafiche.
+- Il telefono della produzione non riceve la finestra, ma le sue chiamate vanno comunque nella timeline.
+
+**Chiama dal CRM**
+- Clic su un numero di telefono nel gestionale: si crea una riga in `integrazioni.invii` con canale `centralino`. Il ponte chiede al CRM le richieste nuove ogni 1-2 secondi e le esegue con l'API `call/dial`: prima squilla il telefono dell'utente che ha cliccato, poi parte la chiamata al cliente.
+- Funziona solo per gli utenti con un interno attivo; per gli altri il numero resta solo da copiare.
+
+**Nome sul display**
+- I telefoni Fanvil leggono una rubrica dal CRM con nome (o ragione sociale) e numeri delle anagrafiche, così sul display compare chi chiama. Il modo esatto si sceglie in prova: rubrica remota dei Fanvil (indirizzo protetto da token) oppure rubrica del centralino aggiornata dal ponte.
+
+**Fuori da questo modulo** (si fanno nei thread dei moduli giusti)
+- Anagrafiche: pulsante **Crea nuovo soggetto** nella coda "da abbinare" (Nome, Cognome, Ditta; il numero e tutte le sue chiamate passano al nuovo soggetto); elenco delle **perse da richiamare** con il tasto "Richiamato" (una chiamata in uscita verso lo stesso numero le segna richiamate); salvataggio della nota di esito.
+- Privacy: si aggiorna l'informativa (registro delle telefonate collegato alle anagrafiche) e si consiglia una breve informativa ai dipendenti. Nessuna statistica per singolo dipendente.
 
 ### 4.3 WhatsApp (WhatsApp Business Platform)
 - Un solo numero aziendale, collegato all'API Cloud di Meta **senza intermediari**.
@@ -227,7 +267,7 @@ Il link scade alla data passata dal modulo che chiede la firma: per Preventivi �
 
 ### 4.8 Variabili d'ambiente (Railway)
 Nomi indicativi, i valori non vanno mai nel repository:
-- `INT_YEASTAR_URL`, `INT_YEASTAR_UTENTE`, `INT_YEASTAR_PASSWORD`, `INT_YEASTAR_TOKEN_WEBHOOK`
+- `INT_YEASTAR_TOKEN_PONTE` (token con cui il ponte del centralino si presenta al CRM). Indirizzo, utente e password API del centralino stanno solo sul PC del ponte, non su Railway (21/12/2026).
 - `INT_WA_TOKEN` (token permanente di un utente di sistema Meta), `INT_WA_NUMERO_ID`, `INT_WA_APP_SECRET`, `INT_WA_VERIFY_TOKEN`, facoltativo `INT_WA_VERSIONE_API` (versione della Graph API); per la pagina "Collega WhatsApp" `INT_WA_APP_ID` e `INT_WA_CONFIG_ID` (id dell'app Meta e della configurazione di collegamento). WhatsApp si attiva solo se ci sono token e numero.
 - `INT_EMAIL_IMAP_HOST`, `INT_EMAIL_SMTP_HOST` (server Aruba), `INT_EMAIL_UTENTE`, `INT_EMAIL_PASSWORD`
 - `INT_FIRMA_URL_PUBBLICO`
@@ -235,6 +275,8 @@ Nomi indicativi, i valori non vanno mai nel repository:
 
 ### 4.9 Schermate
 - **Pannello integrazioni** (solo Amministratore): stato di ogni collegamento (ultimo dato ricevuto, ultimo errore); elenco degli elementi in errore di ricezioni, invii, conversioni e firme, con il pulsante "Riprova"; riepilogo di chiamate, costo e durata del modello IA per mese e per modulo.
+- **Interni del centralino** (solo Amministratore): elenco degli interni con numero, descrizione, utente abbinato, "riceve gli avvisi" e attivo; nel pannello integrazioni anche lo stato del ponte (ultimo contatto).
+- **Finestra delle chiamate in arrivo** e **numeri cliccabili** per chiamare: vedi 4.2.
 - **Pagina pubblica di firma** (per il cliente, senza login): PDF, richiesta del codice, inserimento del codice, conferma. Funziona da telefono.
 
 ### 4.10 Modello IA (Claude di Anthropic)
@@ -296,6 +338,7 @@ Le vecchie funzioni `invia` e `richiedi_firma`, che il Core mantiene per non cam
 
 ### 6.2 Funzioni di altri moduli usate
 - `anagrafiche.service.registra_contatto(dati)` — per ogni telefonata, messaggio ed email
+- `anagrafiche.service.trova_soggetto_da_telefono(numero)` — nome del cliente nella finestra delle chiamate in arrivo; elenco dei soggetti e dei loro numeri per la rubrica dei telefoni
 - `core.documenti` — salvataggio di allegati e PDF firmati; `documenti.leggi` e `documenti.registra_conversione` per la conversione DWG/DXF
 - `core.calendario.registra_da_esterno(...)` — modifiche arrivate dal calendario esterno
 - `core.audit` — registrazione delle modifiche
@@ -332,8 +375,8 @@ Il 03/12/2026:
 
 Il 04/12/2026:
 10. Casella email su posta Aruba normale (non Microsoft 365): IMAP/SMTP. Il calendario esterno da sincronizzare lo decide il Core.
-11. Un solo interno telefonico: nessun abbinamento interno → utente.
-12. Centralino in ufficio: è il centralino a inviare gli eventi al CRM.
+11. Un solo interno telefonico: nessun abbinamento interno → utente. *(Superata il 21/12/2026, decisione 24.)*
+12. Centralino in ufficio: è il centralino a inviare gli eventi al CRM. *(Superata il 21/12/2026, decisione 24: gli eventi passano dal ponte.)*
 13. Dati originali ricevuti (`int_ric_dati`) conservati per sempre; la copia di backup sul server aziendale si decide nella specifica del Core.
 14. Nessun sigillo elettronico sul PDF firmato: basta la pagina di attestazione.
 15. Allineamento con Preventivi: modelli WhatsApp "invio preventivo" e "promemoria scadenza"; scadenza del link passata da Preventivi; annullamento della firma alla nuova versione o all'archiviazione; registrazione degli invii nella timeline fatta da Integrazioni.
@@ -349,6 +392,9 @@ Il 18/12/2026:
 21. WhatsApp: si collega lo stesso numero dell'app con la coexistence di Meta, senza intermediari se Meta lo permette (altrimenti decide il titolare tra fornitore e numero nuovo). Prima implementazione: tabelle `ricezioni` e `invii`, indirizzo webhook con firma, coda con tentativi, messaggi in entrata ed echi dell'app nella timeline di Anagrafiche, file ricevuti in `core.documenti`, `core.messaggi` per WhatsApp. L'email resta da implementare: chiederla dà l'errore "canale non ancora attivo". Firma con codice, email e pannello di controllo nei passi successivi.
 22. (18/12/2026) Collegamento del numero dell'app: si prova senza intermediari, con un'app Meta di Tomellini e la pagina "Collega WhatsApp" del gestionale. Se Meta non lo permette, il titolare sceglie tra un fornitore ufficiale e un numero nuovo.
 23. (19/12/2026) Costo del modello IA (Mattia, dopo 1,67 $ per un preventivo da allegati): ragionamento "basso", Claude Sonnet 5.5 per il livello standard e Claude Haiku 5.5 per il livello leggero (sostituibili con le variabili su Railway), prompt caching su istruzioni e documenti, costo restituito a chi chiama. Vedi 4.10.
+
+Il 21/12/2026:
+24. Centralino (Mattia): Yeastar S20 V4, 5 telefoni Fanvil con un interno per persona, chiamate in entrata su tutti insieme tranne la produzione. **Niente registrazione delle telefonate** (né audio né primi secondi). Collegamento tramite un ponte sul PC sempre acceso dell'ufficio, senza porte aperte. Funzioni: finestra delle chiamate in arrivo (a tutti mentre squilla, poi solo a chi risponde) con Nome, Cognome, Ditta per i numeri nuovi; chiama dal CRM; perse da richiamare; nota a fine chiamata; nome sul display. Nuova tabella `integrazioni.interni` (`itr`). Vedi 4.2.
 
 ## 9. Domande aperte
 
