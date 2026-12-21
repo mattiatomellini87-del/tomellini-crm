@@ -1,4 +1,4 @@
-"""Coda di Integrazioni per WhatsApp (specifica 07, §4.1 e §4.3).
+"""Coda di Integrazioni per WhatsApp e per le chiamate del centralino (specifica 07, §4.1, §4.2 e §4.3).
 
 - Prima si salva, poi si elabora: il webhook di Meta scrive in `ricezioni` e risponde subito.
 - La coda (ricezioni e invii) si elabora in sottofondo: all'arrivo di qualcosa di nuovo
@@ -147,6 +147,10 @@ def _elabora_ricezione(sessione: Session, r: Ricezione, client: ClientWhatsApp |
         _registra_messaggio(sessione, r, client)
     elif r.int_ric_tipo == TIPO_STATO:
         _aggiorna_stato(sessione, r)
+    elif r.int_ric_canale == "telefono" and r.int_ric_tipo == "chiamata":
+        from app.modules.integrazioni import centralino
+
+        centralino.registra_chiamata(sessione, r)
     else:
         r.int_ric_stato = "scartata"
 

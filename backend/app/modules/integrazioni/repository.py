@@ -60,6 +60,7 @@ def invii_da_elaborare(sessione: Session, adesso: datetime, limite: int = 50) ->
         select(Invio)
         .where(
             Invio.int_inv_stato == "in_coda",
+            Invio.int_inv_canale != "centralino",  # le richieste "chiama" le prende il ponte del centralino
             or_(Invio.int_inv_prossimo_tentativo_il.is_(None), Invio.int_inv_prossimo_tentativo_il <= adesso),
         )
         .order_by(Invio.int_inv_creato_il, Invio.int_inv_id)
@@ -80,3 +81,64 @@ def invio_per_chiave(sessione: Session, chiave: str) -> Invio | None:
 def invio_per_id_esterno(sessione: Session, canale: str, id_esterno: str) -> Invio | None:
     q = select(Invio).where(Invio.int_inv_canale == canale, Invio.int_inv_id_esterno == id_esterno).with_for_update()
     return sessione.scalars(q).first()
+
+
+# ---------- Centralino ----------
+
+from app.modules.integrazioni.models import Interno  # noqa: E402
+
+
+def ricezione(sessione: Session, canale: str, tipo: str, id_esterno: str, blocca: bool = False) -> Ricezione | None:
+    q = select(Ricezione).where(
+        Ricezione.int_ric_canale == canale, Ricezione.int_ric_tipo == tipo, Ricezione.int_ric_id_esterno == id_esterno
+    )
+    if blocca:
+        q = q.with_for_update()
+    return sessione.scalars(q).first()
+
+
+def ricezione_per_id(sessione: Session, ricezione_id) -> Ricezione | None:
+    return sessione.get(Ricezione, ricezione_id)
+
+
+def ricezioni_dal(sessione: Session, canale: str, tipo: str, dal: datetime) -> list[Ricezione]:
+    q = (
+        select(Ricezione)
+        .where(Ricezione.int_ric_canale == canale, Ricezione.int_ric_tipo == tipo, Ricezione.int_ric_modificato_il >= dal)
+        .order_by(Ricezione.int_ric_ricevuto_il)
+    )
+    return list(sessione.scalars(q))
+
+
+def trascrizioni_scadute(sessione: Session, prima_del: datetime) -> list[Ricezione]:
+    q = select(Ricezione).where(
+        Ricezione.int_ric_trascrizione.is_not(None), Ricezione.int_ric_ricevuto_il < prima_del
+    ).with_for_update()
+    return list(sessione.scalars(q))
+
+
+def interni(sessione: Session) -> list[Interno]:
+    return list(sessione.scalars(select(Interno).order_by(Interno.int_itr_numero)))
+
+
+def interno(sessione: Session, interno_id) -> Interno | None:
+    return sessione.get(Interno, interno_id)
+
+
+def interno_per_numero(sessione: Session, numero: str) -> Interno | None:
+    return sessione.scalars(select(Interno).where(Interno.int_itr_numero == numero)).first()
+
+
+def interni_di(sessione: Session, utente_id) -> list[Interno]:
+    q = select(Interno).where(Interno.int_itr_cor_ute_id == utente_id, Interno.int_itr_attivo.is_(True))
+    return list(sessione.scalars(q))
+
+
+def richieste_chiama(sessione: Session) -> list[Invio]:
+    q = (
+        select(Invio)
+        .where(Invio.int_inv_canale == "centralino", Invio.int_inv_stato == "in_coda")
+        .order_by(Invio.int_inv_creato_il)
+        .with_for_update(skip_locked=True)
+    )
+    return list(sessione.scalars(q))

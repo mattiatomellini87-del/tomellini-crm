@@ -3,7 +3,8 @@
 Nomi delle colonne: <mod>_<tab>_<nome>, unici in tutto il database (CLAUDE.md, sezione 5-bis).
 Ogni tabella ha le 4 colonne standard _creato_il, _modificato_il, _creato_da, _modificato_da.
 
-Tabelle presenti: `richieste_ia` (migrazione 0001), `ricezioni` e `invii` (migrazione 0002).
+Tabelle presenti: `richieste_ia` (migrazione 0001), `ricezioni` e `invii` (migrazione 0002),
+`interni` e le colonne della trascrizione in `ricezioni` (migrazione 0003, centralino).
 `conversioni` e `firme` (specifica 07, §3) si aggiungono con i rispettivi collegamenti.
 """
 
@@ -11,7 +12,7 @@ import uuid
 from datetime import datetime
 from decimal import Decimal
 
-from sqlalchemy import DateTime, Index, Integer, Numeric, Text, Uuid, func
+from sqlalchemy import Boolean, DateTime, Index, Integer, Numeric, Text, Uuid, func
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -84,6 +85,9 @@ class Ricezione(Base):
     int_ric_prossimo_tentativo_il: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     int_ric_errore: Mapped[str | None] = mapped_column(Text)
     int_ric_ana_con_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    # Solo chiamate in entrata registrate: mai mostrato agli utenti, svuotato entro 3 giorni (spec 07 §4.2).
+    int_ric_trascrizione: Mapped[str | None] = mapped_column(Text)
+    int_ric_trascrizione_cancellata_il: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     int_ric_creato_il: Mapped[datetime] = _creato_il()
     int_ric_modificato_il: Mapped[datetime] = _modificato_il()
     int_ric_creato_da: Mapped[uuid.UUID | None] = mapped_column(Uuid)
@@ -122,3 +126,21 @@ class Invio(Base):
     int_inv_modificato_il: Mapped[datetime] = _modificato_il()
     int_inv_creato_da: Mapped[uuid.UUID | None] = mapped_column(Uuid)
     int_inv_modificato_da: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+
+
+class Interno(Base):
+    """Interno del centralino abbinato a un utente del CRM (specifica 07, §3 e §4.2)."""
+
+    __tablename__ = "interni"
+    __table_args__ = (Index("ux_integrazioni_interni_numero", "int_itr_numero", unique=True),)
+
+    int_itr_id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    int_itr_numero: Mapped[str] = mapped_column(Text, nullable=False)
+    int_itr_descrizione: Mapped[str | None] = mapped_column(Text)
+    int_itr_cor_ute_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)  # foreign key verso core.utenti nella migrazione 0003
+    int_itr_avvisi: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    int_itr_attivo: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    int_itr_creato_il: Mapped[datetime] = _creato_il()
+    int_itr_modificato_il: Mapped[datetime] = _modificato_il()
+    int_itr_creato_da: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    int_itr_modificato_da: Mapped[uuid.UUID | None] = mapped_column(Uuid)

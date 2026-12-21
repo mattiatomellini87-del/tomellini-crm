@@ -20,7 +20,7 @@ def pulizia():
     with motore().begin() as conn:
         conn.execute(
             text(
-                "TRUNCATE integrazioni.richieste_ia, integrazioni.ricezioni, integrazioni.invii, "
+                "TRUNCATE integrazioni.richieste_ia, integrazioni.ricezioni, integrazioni.invii, integrazioni.interni, "
                 "anagrafiche.contatti_documenti, anagrafiche.contatti, core.documenti, core.eventi, core.audit, core.utenti CASCADE"
             )
         )
