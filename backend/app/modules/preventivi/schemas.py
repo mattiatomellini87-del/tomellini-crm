@@ -207,6 +207,7 @@ class VarianteProposta(BaseModel):
     valore: str | None = None  # codice del valore; vuoto per le opzioni a testo o numero
     valore_nome: str | None = None
     testo: str | None = None
+    di_base: bool = False  # non chiesta dal cliente: scelta di base dell'articolo, da mostrare come ipotesi
 
 
 class PosizioneProposta(BaseModel):
@@ -221,13 +222,16 @@ class PosizioneProposta(BaseModel):
     locale: str | None = Field(default=None, max_length=100)
     varianti: list[VarianteProposta] = []
     sicurezza: int = Field(default=0, ge=0, le=100)
-    domande: list[str] = []
+    ipotesi: list[str] = []  # cosa ha supposto l'IA e cosa non ha trovato nel listino (non si salva)
+    # Vero dopo aver messo le scelte già spuntate dell'articolo (es. trasporto): così, se l'ufficio le toglie, non tornano.
+    scelte_di_base: bool = False
     disegno: RiquadroDisegno | None = None
     # Calcolati dal Configuratore, mai dall'IA.
     prezzo_unitario: Decimal | None = None
     prezzo_totale: Decimal | None = None
     problemi: list[str] = []  # errori che impediscono l'inserimento (articolo mancante, misure, regole che bloccano)
     avvisi: list[str] = []
+    da_scegliere: list[str] = []  # codici delle opzioni obbligatorie senza scelta di base (es. profilo della persiana)
 
 
 class RispostaDomanda(BaseModel):
@@ -243,9 +247,42 @@ class RichiestaProposta(BaseModel):
 
 class PropostaAllegati(BaseModel):
     posizioni: list[PosizioneProposta]
-    domande: list[str] = []  # domande generali, non legate a una posizione
+    domande: list[str] = []  # al massimo DOMANDE_MAX, facoltative
     note: str | None = None
     costo_ia: Decimal | None = None  # costo stimato della lettura in dollari USA (non si salva)
+
+
+# ---------- Modifica in blocco (§4.2-septies, 22/12/2026) ----------
+
+
+class VarianteBlocco(BaseModel):
+    opzione: str  # codice dell'opzione del Configuratore
+    nome: str | None = None  # per i messaggi
+    valori: list[str] = []  # codici dei valori; vuoto = togli la variante
+
+
+class RichiestaBlocco(BaseModel):
+    """Cambia articolo (gruppo e voce) e varianti di più posizioni insieme."""
+
+    configurazioni: list[uuid.UUID] = Field(min_length=1)
+    articolo_id: uuid.UUID | None = None  # vuoto: resta l'articolo di ogni posizione
+    varianti: list[VarianteBlocco] = []
+
+
+class PosizioneBlocco(BaseModel):
+    configurazione_id: uuid.UUID
+    codice: str
+    articolo: str
+    articolo_nuovo: str
+    importo: Decimal  # della posizione con le sue voci, sconti di riga compresi, IVA esclusa
+    importo_nuovo: Decimal | None = None
+    cambia: bool = True  # falso: per questa posizione non cambia nulla, resta com'è
+    problemi: list[str] = []  # impediscono di applicare
+    avvisi: list[str] = []
+
+
+class AnteprimaBlocco(BaseModel):
+    posizioni: list[PosizioneBlocco]
 
 
 class DisegnoAllegato(BaseModel):

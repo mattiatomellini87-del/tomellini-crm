@@ -1,6 +1,6 @@
 // Preventivo da allegati (spec 04 §4.8, 17/12/2026): l'IA legge gli allegati e propone le posizioni, i prezzi li
-// calcola il listino del Configuratore. Sotto l'80% di sicurezza l'IA fa domande; l'ufficio risponde, corregge e
-// inserisce le righe nel preventivo. Solo Amministratore e Ufficio.
+// calcola il listino del Configuratore. Domande solo se manca l'articolo o le misure (al massimo 5, facoltative); il
+// resto usa le scelte di base, mostrate come ipotesi (22/12/2026). L'ufficio corregge e inserisce le righe. Solo Amministratore e Ufficio.
 import { useMemo, useState } from "react";
 import {
   ActionIcon,
@@ -35,6 +35,7 @@ import {
   type AllegatoCaricato,
   type PosizioneProposta,
 } from "./api";
+import { CampiVarianti, useOpzioni, type SceltaVarianti } from "./ModificaInBlocco";
 
 const formattaDollari = (valore: number) =>
   `${valore.toLocaleString("it-IT", { minimumFractionDigits: 2, maximumFractionDigits: valore < 0.1 ? 3 : 2 })} $`;
@@ -86,6 +87,54 @@ function Sicurezza({ valore }: { valore: number }) {
   );
 }
 
+/** Varianti di una posizione proposta: si aggiungono, si cambiano e si tolgono; si possono copiare sul gruppo. */
+function FinestraVarianti({
+  posizione,
+  delGruppo,
+  chiudi,
+  applica,
+}: {
+  posizione: PosizioneProposta;
+  delGruppo: number; // altre posizioni con un articolo dello stesso gruppo
+  chiudi: () => void;
+  applica: (scelte: SceltaVarianti, cambiate: string[], opzioni: ReturnType<typeof useOpzioni>["opzioni"], tutte: boolean) => void;
+}) {
+  const { opzioni, pronte } = useOpzioni(posizione.articolo_id ? [posizione.articolo_id] : []);
+  const iniziali = useMemo(() => {
+    const s: SceltaVarianti = {};
+    for (const v of posizione.varianti) if (v.valore) s[v.opzione] = [...(s[v.opzione] ?? []), v.valore];
+    return s;
+  }, [posizione]);
+  const [scelte, setScelte] = useState<SceltaVarianti>(iniziali);
+  const uguale = (c: string) => [...(scelte[c] ?? [])].sort().join() === [...(iniziali[c] ?? [])].sort().join();
+  const cambiate = [...new Set([...Object.keys(scelte), ...Object.keys(iniziali)])].filter((c) => !uguale(c));
+  return (
+    <Modal opened onClose={chiudi} title={`Varianti: ${posizione.articolo_nome ?? ""}`} size="lg">
+      <Stack>
+        {pronte ? <CampiVarianti opzioni={opzioni} scelte={scelte} cambia={setScelte} richieste={posizione.da_scegliere} /> : <Loader size="xs" />}
+        <Group justify="flex-end">
+          <Button variant="default" onClick={chiudi}>
+            Annulla
+          </Button>
+          {delGruppo > 0 && (
+            <Button
+              variant="light"
+              disabled={!cambiate.length}
+              title="Copia solo le varianti cambiate qui, dove l'articolo le ha"
+              onClick={() => applica(scelte, cambiate, opzioni, true)}
+            >
+              Applica a tutto il gruppo ({delGruppo + 1})
+            </Button>
+          )}
+          <Button disabled={!cambiate.length} onClick={() => applica(scelte, cambiate, opzioni, false)}>
+            Applica
+          </Button>
+        </Group>
+      </Stack>
+    </Modal>
+  );
+}
+
 type Fase = "carica" | "proposta";
 
 export function DaAllegati({ versioneId, chiudi }: { versioneId: string; chiudi: () => void }) {
@@ -95,7 +144,7 @@ export function DaAllegati({ versioneId, chiudi }: { versioneId: string; chiudi:
   const [note, setNote] = useState("");
   const [caricati, setCaricati] = useState<AllegatoCaricato[]>([]);
   const [posizioni, setPosizioni] = useState<PosizioneProposta[]>([]);
-  const [domandeGenerali, setDomandeGenerali] = useState<string[]>([]);
+  const [domande, setDomande] = useState<string[]>([]);
   const [noteIa, setNoteIa] = useState<string | null>(null);
   const [risposte, setRisposte] = useState<Record<string, string>>({});
   const [costoUltima, setCostoUltima] = useState<number | null>(null);
@@ -111,7 +160,6 @@ export function DaAllegati({ versioneId, chiudi }: { versioneId: string; chiudi:
     [articoli.data],
   );
 
-  const tutteLeDomande = [...domandeGenerali, ...posizioni.flatMap((p) => p.domande)];
   const leggi = useMutation({
     mutationFn: async (conRisposte: boolean) => {
       let documenti = caricati;
@@ -123,14 +171,14 @@ export function DaAllegati({ versioneId, chiudi }: { versioneId: string; chiudi:
       }
       const elenco = conRisposte
         ? Object.entries(risposte)
-            .filter(([d, r]) => r.trim() && tutteLeDomande.includes(d))
+            .filter(([d, r]) => r.trim() && domande.includes(d))
             .map(([domanda, risposta]) => ({ domanda, risposta: risposta.trim() }))
         : [];
       return propostaDaAllegati(versioneId, { documenti: documenti.map((d) => d.documento_id), risposte: elenco, note: note.trim() || null });
     },
     onSuccess: (proposta) => {
       setPosizioni(proposta.posizioni);
-      setDomandeGenerali(proposta.domande);
+      setDomande(proposta.domande);
       setNoteIa(proposta.note);
       const costo = proposta.costo_ia === null ? null : Number(proposta.costo_ia);
       setCostoUltima(costo);
@@ -150,6 +198,26 @@ export function DaAllegati({ versioneId, chiudi }: { versioneId: string; chiudi:
     setPosizioni((x) => x.map((v, j) => (j === i ? nuova : v)));
     if (ricalcola) prezza.mutate({ i, p: nuova });
   };
+
+  // Varianti: finestra aperta su una posizione; si possono copiare sulle altre dello stesso gruppo.
+  const [variantiDi, setVariantiDi] = useState<number | null>(null);
+  const gruppoDi = (p: PosizioneProposta) => articoli.data?.find((a) => a.id === p.articolo_id)?.categoria_nome ?? null;
+  const delGruppo = (i: number) => posizioni.flatMap((p, j) => (j !== i && gruppoDi(p) && gruppoDi(p) === gruppoDi(posizioni[i]) ? [j] : []));
+  const applicaVarianti = useMutation({
+    mutationFn: async ({ dove, nuove, cambiate }: { dove: number[]; nuove: PosizioneProposta["varianti"]; cambiate: string[] }) =>
+      Promise.all(
+        dove.map(async (i) => ({
+          i,
+          // Il backend toglie le varianti che l'articolo non ha.
+          p: await prezzaPosizione({ ...posizioni[i], varianti: [...posizioni[i].varianti.filter((v) => !cambiate.includes(v.opzione)), ...nuove] }),
+        })),
+      ),
+    onSuccess: (fatte) => {
+      setPosizioni((x) => x.map((v, j) => fatte.find((f) => f.i === j)?.p ?? v));
+      setVariantiDi(null);
+    },
+    onError: avvisaErrore,
+  });
 
   const inserisci = useMutation({
     mutationFn: () => inserisciDaAllegati(versioneId, { documenti: caricati.map((d) => d.documento_id), posizioni }),
@@ -183,7 +251,7 @@ export function DaAllegati({ versioneId, chiudi }: { versioneId: string; chiudi:
         <Stack>
           <Text size="sm">
             Carica la richiesta del cliente: PDF (anche scansionati), foto, Excel, CSV o testo. L'IA propone le posizioni con gli articoli del
-            listino; i prezzi li calcola il listino. Dove non è sicura ti fa delle domande.
+            listino; i prezzi li calcola il listino. Quello che la richiesta non dice prende le scelte di base, da controllare prima di inserire.
           </Text>
           <FileInput
             multiple
@@ -229,11 +297,10 @@ export function DaAllegati({ versioneId, chiudi }: { versioneId: string; chiudi:
               <Text size="sm">{noteIa}</Text>
             </Alert>
           )}
-          {tutteLeDomande.length > 0 && (
-            <Alert color="blue" variant="light" title="Domande dell'IA">
+          {domande.length > 0 && (
+            <Alert color="blue" variant="light" title="Domande dell'IA (facoltative: puoi anche correggere direttamente nella tabella)">
               <Stack gap="xs">
-                {domandeGenerali.map(campoRisposta)}
-                {posizioni.map((p, i) => p.domande.map((d) => <div key={`${i}-${d}`}>{campoRisposta(d)}</div>))}
+                {domande.map(campoRisposta)}
                 <Group>
                   <Button size="xs" loading={leggi.isPending} onClick={() => leggi.mutate(true)}>
                     Rispondi e rileggi
@@ -288,6 +355,11 @@ export function DaAllegati({ versioneId, chiudi }: { versioneId: string; chiudi:
                           {x}
                         </Text>
                       ))}
+                      {p.ipotesi.map((x) => (
+                        <Text key={x} size="xs" c={x.startsWith("Non trovato") ? "orange.8" : "blue.8"}>
+                          {x}
+                        </Text>
+                      ))}
                       {p.avvisi.map((x) => (
                         <Text key={x} size="xs" c="orange">
                           {x}
@@ -301,7 +373,7 @@ export function DaAllegati({ versioneId, chiudi }: { versioneId: string; chiudi:
                         placeholder="Scegli l'articolo"
                         data={sceltaArticoli}
                         value={p.articolo_id}
-                        onChange={(v) => cambia(i, { articolo_id: v, varianti: [] })}
+                        onChange={(v) => cambia(i, { articolo_id: v, varianti: [], scelte_di_base: false })}
                         limit={50}
                       />
                     </Table.Td>
@@ -342,15 +414,18 @@ export function DaAllegati({ versioneId, chiudi }: { versioneId: string; chiudi:
                       <Group gap={4}>
                         {p.varianti.map((v) => (
                           <Badge
-                            key={v.opzione}
-                            variant="light"
-                            color="gray"
+                            key={`${v.opzione}-${v.valore}`}
+                            variant={v.di_base ? "outline" : "light"}
+                            color={v.di_base ? "blue" : "gray"}
+                            tt="none"
+                            maw={260}
+                            title={v.di_base ? `${v.opzione_nome}: non indicato, messa la scelta di base (${v.valore_nome})` : `${v.opzione_nome}: ${v.valore_nome ?? v.testo}`}
                             rightSection={
                               <ActionIcon
                                 size="xs"
                                 variant="transparent"
                                 aria-label="Togli variante"
-                                onClick={() => cambia(i, { varianti: p.varianti.filter((x) => x.opzione !== v.opzione) })}
+                                onClick={() => cambia(i, { varianti: p.varianti.filter((x) => x !== v) })}
                               >
                                 ×
                               </ActionIcon>
@@ -359,6 +434,15 @@ export function DaAllegati({ versioneId, chiudi }: { versioneId: string; chiudi:
                             {v.valore_nome ?? v.testo}
                           </Badge>
                         ))}
+                        <Button
+                          size="compact-xs"
+                          variant={p.da_scegliere.length ? "filled" : "subtle"}
+                          color={p.da_scegliere.length ? "red" : "blue"}
+                          disabled={!p.articolo_id}
+                          onClick={() => setVariantiDi(i)}
+                        >
+                          {p.da_scegliere.length ? "Scegli" : "Cambia varianti"}
+                        </Button>
                       </Group>
                     </Table.Td>
                     <Table.Td>
@@ -381,6 +465,30 @@ export function DaAllegati({ versioneId, chiudi }: { versioneId: string; chiudi:
               </Table.Tbody>
             </Table>
           </ScrollArea>
+          <Text size="xs" c="dimmed">
+            Bordo blu = ipotesi: la richiesta non lo dice, è la scelta di base dell'articolo.
+          </Text>
+          {variantiDi !== null && posizioni[variantiDi] && (
+            <FinestraVarianti
+              posizione={posizioni[variantiDi]}
+              delGruppo={delGruppo(variantiDi).length}
+              chiudi={() => setVariantiDi(null)}
+              applica={(scelte, cambiate, opzioni, tutte) => {
+                const nuove = opzioni.flatMap((o) =>
+                  cambiate.includes(o.codice)
+                    ? (scelte[o.codice] ?? []).map((c) => ({
+                        opzione: o.codice,
+                        opzione_nome: o.nome,
+                        valore: c,
+                        valore_nome: o.valori.find((v) => v.codice === c)?.nome ?? null,
+                        testo: null,
+                      }))
+                    : [],
+                );
+                applicaVarianti.mutate({ dove: tutte ? [variantiDi, ...delGruppo(variantiDi)] : [variantiDi], nuove, cambiate });
+              }}
+            />
+          )}
           <Group justify="space-between">
             <Text size="sm">
               Totale proposto (listino): <b>{formattaEuro(totale)}</b>
@@ -402,7 +510,7 @@ export function DaAllegati({ versioneId, chiudi }: { versioneId: string; chiudi:
               <Button variant="default" onClick={chiudi}>
                 Annulla
               </Button>
-              <Button disabled={!posizioni.length || conProblemi > 0 || prezza.isPending} loading={inserisci.isPending} onClick={() => inserisci.mutate()}>
+              <Button disabled={!posizioni.length || conProblemi > 0 || prezza.isPending || applicaVarianti.isPending} loading={inserisci.isPending} onClick={() => inserisci.mutate()}>
                 Inserisci nel preventivo
               </Button>
             </Group>

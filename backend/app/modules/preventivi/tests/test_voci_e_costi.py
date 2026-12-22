@@ -185,3 +185,22 @@ def test_articolo_tom_con_tutte_le_varianti_e_le_ante(sessione):
     # Ordine del Configuratore: profili, vetri, colore, poi gli altri gruppi.
     assert [r.voce for r in righe[2:]] == ["TOM_PROFILI_PVC_NEW", "TOM_VETRI", "TOM_TINTA_NEW", "TOM_MANIGLIE_NEW"]
     assert sum(r.prezzo_listino for r in righe) == c.prezzo_unitario_listino
+
+
+def test_articolo_del_listino_senza_ore_ne_costo(sessione, preventivo):
+    """Articoli del listino .LST: niente ore né costo automatici, restano quelli scritti a mano (22/12/2026)."""
+    articolo = next(p for p in configuratore.elenca_prodotti(sessione) if p.codice == "TOM-PAN-POLI-10-MM")
+    c = configuratore.salva_configurazione(sessione, DatiConfigurazione(
+        prodotto_id=articolo.id, larghezza_mm=1000, altezza_mm=2000))
+    righe = service.voci_configurazione(sessione, c.id)
+    costi = lambda r: (r.costo_materiale, r.ore_officina, r.ore_montaggio, r.costi_stimati)  # noqa: E731
+    assert all(costi(r) == (None, None, None, False) for r in righe)
+    # Bozza fatta prima, con la stima automatica: al salvataggio la stima sparisce, il prezzo resta.
+    vecchia = [r.model_copy(update={"ore_officina": D("3.5"), "ore_montaggio": D("3"), "costo_materiale": D("0"),
+                                    "costi_stimati": True}) for r in righe]
+    v = service.imposta_righe(sessione, preventivo.versione_corrente_id, vecchia)
+    assert all(costi(r) == (None, None, None, False) for r in v.righe)
+    assert v.totale_imponibile == c.prezzo_totale_listino
+    a_mano = [righe[0].model_copy(update={"ore_officina": D("2"), "costi_stimati": False}), *righe[1:]]
+    v = service.imposta_righe(sessione, preventivo.versione_corrente_id, a_mano)
+    assert v.righe[0].ore_officina == D("2")

@@ -15,6 +15,7 @@ Regole principali:
 """
 
 import logging
+import re
 import uuid
 from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
@@ -27,15 +28,22 @@ from app.core.schemas import AzioneAudit, CanaleMessaggio, RichiestaFirma, Richi
 from app.modules.anagrafiche import service as anagrafiche
 from app.modules.configuratore import service as configuratore
 from app.modules.configuratore.schemas import (
+    Anta,
+    AperturaAnta,
     ConfigurazionePrezzata,
     DatiConfigurazione,
     FiltriConfigurazioni,
+    Gravita,
+    LatoCerniere,
+    ProdottoDettaglio,
     Scelta,
     StatoConfigurazione,
+    TipoOpzione,
 )
 from app.modules.preventivi import calcoli, descrizioni, events, pdf, repository, stime
 from app.modules.preventivi.models import Firma, Invio, Preventivo, Riga, TestoModello, Versione
 from app.modules.preventivi.schemas import (
+    AnteprimaBlocco,
     CanaleInvio,
     DatiAccettazione,
     DatiRiga,
@@ -51,9 +59,11 @@ from app.modules.preventivi.schemas import (
     ModificaVersione,
     NuoveMisure,
     NuovoPreventivo,
+    PosizioneBlocco,
     PreventivoDettaglio,
     PreventivoInfo,
     RegimeIva,
+    RichiestaBlocco,
     RichiestaInvio,
     RigaInfo,
     StatoFirma,
@@ -471,6 +481,7 @@ def _dati_da_configurazione(cfg: ConfigurazionePrezzata) -> DatiConfigurazione:
         scelte=list(scelte.values()),
         ante=cfg.ante,
         altezza_sopraluce_mm=cfg.altezza_sopraluce_mm,
+        varianti_disegno=cfg.varianti_disegno,
     )
 
 
@@ -906,18 +917,39 @@ def _con_configurazione(
     }
     # Stima di partenza: righe senza costi, o con la stima non corretta a mano (si aggiorna alle regole attuali).
     if r.costi_stimati or (r.costo_materiale is None and r.ore_officina is None and r.ore_montaggio is None):
-        aggiorna |= stime.stima_voce(cfg, voce, listino)
+        aggiorna |= stime.stima_voce(cfg, voce, listino, _dal_listino(sessione, cfg.prodotto_id, letti))
     return r.model_copy(update=aggiorna), copia
 
 
-def voci_configurazione(sessione: Session, cfg_cnf_id: uuid.UUID) -> list[DatiRiga]:
+def _dal_listino(sessione: Session, prodotto_id: uuid.UUID, letti: dict) -> bool:
+    """Vero per gli articoli del listino Tomellini (.LST) e per quelli creati in "Articoli": niente ore né costo
+    automatici (Mattia, 22/12/2026)."""
+    chiave = ("dal_listino", prodotto_id)
+    if chiave not in letti:
+        prodotto = configuratore.get_prodotto(sessione, prodotto_id)
+        letti[chiave] = bool(prodotto and prodotto.codice_esterno)
+    return letti[chiave]
+
+
+def _prodotto(sessione: Session, prodotto_id: uuid.UUID, letti: dict | None) -> ProdottoDettaglio | None:
+    """Articolo del Configuratore. letti: quelli già letti nella stessa operazione, perché ogni lettura prende tutti
+    i prezzi dell'articolo."""
+    if letti is None:
+        return configuratore.get_prodotto(sessione, prodotto_id)
+    if prodotto_id not in letti:
+        letti[prodotto_id] = configuratore.get_prodotto(sessione, prodotto_id)
+    return letti[prodotto_id]
+
+
+def voci_configurazione(sessione: Session, cfg_cnf_id: uuid.UUID, letti: dict | None = None) -> list[DatiRiga]:
     """Righe di un prodotto da aggiungere al preventivo: serramento e voci separate, con prezzi e stime (§4.2-quater)."""
     cfg = leggi_configurazione(sessione, cfg_cnf_id)
     if cfg.prezzo_unitario_listino is None:
         raise ErrorePreventivi(f"La configurazione {cfg.codice} non ha un prezzo di listino")
-    prodotto = configuratore.get_prodotto(sessione, cfg.prodotto_id)
+    prodotto = _prodotto(sessione, cfg.prodotto_id, letti)
     ordine = [o.codice for o in prodotto.opzioni] if prodotto else None
-    righe = stime.voci_prodotto(cfg, descrizioni.essenziale(cfg.model_dump(mode="json")) or cfg.descrizione, ordine)
+    righe = stime.voci_prodotto(cfg, descrizioni.essenziale(cfg.model_dump(mode="json")) or cfg.descrizione, ordine,
+                                bool(prodotto and prodotto.codice_esterno))
     # Articolo da non stampare (spec 03 R.5, 17/12/2026): valore proposto per tutte le sue righe, modificabile.
     return [r.model_copy(update={"nascondi_pdf": cfg.nascondi_pdf}) for r in righe]
 
@@ -1017,6 +1049,309 @@ def imposta_righe(
     dopo = [_valori(r) for r in repository.righe_di(sessione, v.pre_ver_id)]
     _audit(sessione, "righe", v.pre_ver_id, AzioneAudit.MODIFICA, {"righe": prima}, {"righe": dopo}, utente_id)
     return get_versione(sessione, v.pre_ver_id)
+
+
+# =====================================================================
+# Scelte di base di un articolo e modifica in blocco (§4.2-septies e §4.8, 22/12/2026)
+# =====================================================================
+
+# Varianti che dipendono da un'altra: tolta la principale si tolgono anche loro, come nel Configuratore.
+VARIANTI_DIPENDENTI = {
+    "TOM_PERSIANE_NEW": ("TOM_PROFILO_PERSIAN", "TOM_TINTA_SCURI_NEW"),
+    "TOM_TAPPARELLE": ("COLORE_TAPPARELLA", "COLORE_TAPPARELLA_RAL"),
+}
+
+
+def ante_di_base(prodotto: ProdottoDettaglio) -> list[Anta]:
+    """Ante di partenza di un serramento del listino, dal nome della voce ("2 ante", "fissa"), come nel
+    Configuratore. Vuoto per gli altri articoli: porte, persiane ecc. le ricava il Configuratore."""
+    if not prodotto.codice_esterno or prodotto.tipo_disegno != "finestra":
+        return []
+    trovate = re.search(r"(\d)\s*ant[ae]\b", prodotto.nome, re.IGNORECASE)
+    numero = int(trovate.group(1)) if trovate else 0
+    if not numero and re.search(r"\bfiss[oa]\b", prodotto.nome, re.IGNORECASE):
+        return [Anta(apertura=AperturaAnta.FISSA)]
+    numero = numero or 1
+    return [
+        Anta(apertura=AperturaAnta.BATTENTE,
+             lato=LatoCerniere.SINISTRA if i < numero / 2 else LatoCerniere.DESTRA)
+        for i in range(numero)
+    ]
+
+
+def scelte_di_base(
+    prodotto: ProdottoDettaglio, scelte: dict[str, Scelta], proposte: bool = True, gia_viste: set[str] = frozenset()
+) -> tuple[list[tuple], list]:
+    """Cosa manca alle scelte di un articolo: (opzione, valore) da mettere di base e opzioni obbligatorie senza un
+    valore di base. proposte: anche quelle già spuntate nel Configuratore (trasporto, serratura delle porte), tranne
+    le opzioni in gia_viste, dove l'ufficio ha già deciso."""
+    aggiunte, mancanti = [], []
+    for o in prodotto.opzioni:
+        scelta = scelte.get(o.codice)
+        if not o.visibile or (scelta is not None and (scelta.valori or scelta.testo)):
+            continue
+        predefinito = next((v for v in o.valori if v.id == o.predefinito_id), None)
+        if o.obbligatoria:
+            if predefinito is not None:
+                aggiunte.append((o, predefinito))
+            else:
+                mancanti.append(o)
+        elif proposte and o.codice not in gia_viste:
+            aggiunte += [(o, v) for v in o.valori if v.codice in o.valori_proposti]
+    return aggiunte, mancanti
+
+
+def righe_da_modificare(versione: VersioneInfo) -> list[DatiRiga]:
+    """Le righe di una versione nel formato di imposta_righe."""
+    campi = set(DatiRiga.model_fields)
+    return [DatiRiga(**r.model_dump(include=campi)) for r in versione.righe]
+
+
+def _righe_in_bozza(sessione: Session, versione_id: uuid.UUID, richiesta: RichiestaBlocco) -> list[DatiRiga]:
+    v, p = _versione_e_preventivo(sessione, versione_id)
+    _controlla_modificabile(p)
+    _controlla_bozza(v)
+    if richiesta.articolo_id is None and not richiesta.varianti:
+        raise ErrorePreventivi("Scegli la voce o almeno una variante da cambiare")
+    righe = righe_da_modificare(get_versione(sessione, versione_id))
+    presenti = {r.configurazione_id for r in righe if r.tipo == TipoRiga.PRODOTTO_CONFIGURATO}
+    if set(richiesta.configurazioni) - presenti:
+        raise ErrorePreventivi("Una delle posizioni scelte non è più nel preventivo: ricarica la pagina")
+    return righe
+
+
+def _dati_blocco(
+    sessione: Session, cfg: ConfigurazionePrezzata, quantita: Decimal | None, richiesta: RichiestaBlocco, letti: dict
+) -> tuple[DatiConfigurazione, ProdottoDettaglio, bool, list[str], list[str]]:
+    """Dati della configurazione dopo la modifica: (dati, articolo, cambia, problemi, avvisi)."""
+    problemi: list[str] = []
+    avvisi: list[str] = []
+    dati = _dati_da_configurazione(cfg)
+    if quantita:  # la quantità può essere stata cambiata nelle Righe dettagliate
+        dati.quantita = quantita
+    prodotto = _prodotto(sessione, richiesta.articolo_id or cfg.prodotto_id, letti)
+    if prodotto is None:
+        raise ErrorePreventivi("Articolo non trovato nel Configuratore")
+    altro_articolo = prodotto.id != cfg.prodotto_id
+    cambia = altro_articolo
+    scelte = {s.opzione: s for s in dati.scelte}
+    if altro_articolo:
+        vecchio = _prodotto(sessione, cfg.prodotto_id, letti)
+        opzioni = {o.codice: {v.codice for v in o.valori} for o in prodotto.opzioni}
+        nomi = {o.codice: o.nome for o in vecchio.opzioni} if vecchio else {}
+        tenute: dict[str, Scelta] = {}
+        for codice, s in scelte.items():
+            valori = [x for x in s.valori if x in opzioni.get(codice, set())]
+            if valori or (s.testo and codice in opzioni):
+                tenute[codice] = s.model_copy(update={"valori": valori})
+            elif nomi.get(codice):
+                avvisi.append(f"{nomi[codice]}: la scelta di prima non c'è nella nuova voce")
+        scelte = tenute
+        dati.prodotto_id = prodotto.id
+        nuove_ante = ante_di_base(prodotto)
+        # Stesse ante: restano aperture e lati già scelti.
+        fisse = {AperturaAnta.FISSA, AperturaAnta.FISSA_TELAIO}
+        stesse = len(nuove_ante) == len(dati.ante) and (
+            [a.apertura in fisse for a in nuove_ante] == [a.apertura in fisse for a in dati.ante])
+        if not nuove_ante or not stesse:
+            dati.ante = nuove_ante
+        if prodotto.tipo_disegno != "finestra":
+            dati.altezza_sopraluce_mm = None
+            dati.varianti_disegno = {}
+    else:
+        vecchio = prodotto
+
+    per_codice = {o.codice: o for o in prodotto.opzioni if o.visibile}
+    toccate: set[str] = set()
+    for variante in richiesta.varianti:
+        o = per_codice.get(variante.opzione)
+        if o is None:
+            avvisi.append(f"{variante.nome or variante.opzione}: questa voce non ha la variante, resta com'è")
+            continue
+        ammessi = {v.codice for v in o.valori}
+        if any(x not in ammessi for x in variante.valori):
+            avvisi.append(f"{o.nome}: la scelta non c'è in questa voce, resta com'è")
+            continue
+        if len(variante.valori) > 1 and o.tipo != TipoOpzione.SCELTA_MULTIPLA:
+            problemi.append(f"{o.nome}: si può scegliere un solo valore")
+            continue
+        prima = scelte.get(o.codice)
+        if set(prima.valori if prima else []) != set(variante.valori):
+            cambia = True
+        toccate.add(o.codice)
+        if variante.valori:
+            scelte[o.codice] = Scelta(opzione=o.codice, valori=variante.valori)
+        else:
+            scelte.pop(o.codice, None)
+            for figlia in VARIANTI_DIPENDENTI.get(o.codice, ()):
+                scelte.pop(figlia, None)
+
+    gia_viste = {o.codice for o in vecchio.opzioni} | toccate if vecchio else toccate
+    aggiunte, mancanti = scelte_di_base(prodotto, scelte, proposte=altro_articolo, gia_viste=gia_viste)
+    for o, v in aggiunte:
+        s = scelte.setdefault(o.codice, Scelta(opzione=o.codice))
+        s.valori.append(v.codice)
+        avvisi.append(f"{o.nome}: messa la scelta di base ({v.nome})")
+    problemi += [f"Manca la scelta obbligatoria: {o.nome}" for o in mancanti]
+    dati.scelte = list(scelte.values())
+    return dati, prodotto, cambia, problemi, list(dict.fromkeys(avvisi))
+
+
+def _gruppo(righe: list[DatiRiga], configurazione_id: uuid.UUID) -> list[DatiRiga]:
+    return [r for r in righe if r.configurazione_id == configurazione_id]
+
+
+def _importo(righe: list[DatiRiga]) -> Decimal:
+    """Imponibile delle righe con i loro sconti, prima dello sconto sul totale."""
+    return sum((x.totale for x in calcoli.calcola(_da_calcolare(righe)).righe if x.totale is not None), Decimal(0))
+
+
+def _rifai_posizione(
+    sessione: Session, cfg: ConfigurazionePrezzata, dati: DatiConfigurazione, gruppo: list[DatiRiga], letti: dict,
+    utente_id: uuid.UUID | None = None,
+) -> list[DatiRiga]:
+    """Salva la configurazione modificata e restituisce le sue righe. In bozza si aggiorna; già usata in un
+    preventivo inviato: nuova versione, la vecchia non cambia."""
+    try:
+        if cfg.stato != StatoConfigurazione.BOZZA:
+            cfg = configuratore.nuova_versione(sessione, cfg.id, utente_id)
+        cfg = configuratore.salva_configurazione(sessione, dati, cfg.id, utente_id)
+    except configuratore.ErroreConfiguratore as e:
+        raise ErrorePreventivi(str(e)) from e
+    return _con_le_scelte_di_prima(voci_configurazione(sessione, cfg.id, letti), gruppo)
+
+
+def _scritte_a_mano(sessione: Session, righe: list[DatiRiga], cfg_id: uuid.UUID, letti: dict) -> bool:
+    """Prezzi, testi o costi cambiati a mano su una posizione: con la modifica tornano a quelli del listino."""
+    di_base = {r.voce: r for r in voci_configurazione(sessione, cfg_id, letti)}
+    for r in righe:
+        base = di_base.get(r.voce)
+        if r.prezzo_unitario != r.prezzo_listino:
+            return True
+        if base is not None and (r.descrizione or "").strip() != (base.descrizione or "").strip():
+            return True
+        if not r.costi_stimati and any(x is not None for x in (r.costo_materiale, r.ore_officina, r.ore_montaggio)):
+            return True
+    return False
+
+
+def _con_le_scelte_di_prima(nuove: list[DatiRiga], vecchie: list[DatiRiga]) -> list[DatiRiga]:
+    """Sulle righe rifatte restano locale, disegno, IVA, sconto e "nascondi nel PDF" (della stessa voce, altrimenti
+    dell'articolo)."""
+    capo = next(r for r in vecchie if r.tipo == TipoRiga.PRODOTTO_CONFIGURATO)
+    per_voce = {r.voce: r for r in vecchie}
+    risultato = []
+    for n in nuove:
+        prodotto = n.tipo == TipoRiga.PRODOTTO_CONFIGURATO
+        prima = capo if prodotto else per_voce.get(n.voce, capo)
+        stessa = prodotto or n.voce in per_voce
+        risultato.append(n.model_copy(update={
+            "regime_iva": prima.regime_iva or n.regime_iva,
+            "bene_significativo": prima.bene_significativo if stessa else False,
+            "valore_bene_significativo": prima.valore_bene_significativo if stessa else None,
+            "sconto_percentuale": prima.sconto_percentuale,
+            "nascondi_pdf": prima.nascondi_pdf,
+            "locale": capo.locale if prodotto else None,
+            "disegno_documento_id": capo.disegno_documento_id if prodotto else None,
+        }))
+    return risultato
+
+
+def anteprima_blocco(sessione: Session, versione_id: uuid.UUID, richiesta: RichiestaBlocco) -> AnteprimaBlocco:
+    """Per ogni posizione scelta: importo di ora e nuovo, problemi e avvisi. Non salva nulla."""
+    return _esamina_blocco(sessione, _righe_in_bozza(sessione, versione_id, richiesta), richiesta, {})
+
+
+def _esamina_blocco(
+    sessione: Session, righe: list[DatiRiga], richiesta: RichiestaBlocco, letti: dict, importi: bool = True
+) -> AnteprimaBlocco:
+    """importi=False: solo problemi e avvisi, senza rifare le posizioni per sapere l'importo nuovo."""
+    posizioni = []
+    for cfg_id in dict.fromkeys(richiesta.configurazioni):
+        cfg = leggi_configurazione(sessione, cfg_id)
+        gruppo = _gruppo(righe, cfg_id)
+        capo = next(r for r in gruppo if r.tipo == TipoRiga.PRODOTTO_CONFIGURATO)
+        dati, prodotto, cambia, problemi, avvisi = _dati_blocco(sessione, cfg, capo.quantita, richiesta, letti)
+        info = PosizioneBlocco(
+            configurazione_id=cfg_id, codice=cfg.codice, articolo=cfg.prodotto_nome, articolo_nuovo=prodotto.nome,
+            importo=_importo(gruppo), cambia=cambia, problemi=problemi, avvisi=avvisi,
+        )
+        posizioni.append(info)
+        if not cambia:
+            info.importo_nuovo, info.problemi = info.importo, []
+            continue
+        if importi and _scritte_a_mano(sessione, gruppo, cfg_id, letti):
+            info.avvisi.append("Prezzi, testi o costi cambiati a mano tornano a quelli del listino")
+        if problemi:
+            continue
+        try:
+            esito = configuratore.valida_configurazione(sessione, dati)
+        except configuratore.ErroreConfiguratore as e:
+            info.problemi.append(str(e))
+            continue
+        for p in esito.problemi:
+            (info.problemi if p.gravita == Gravita.BLOCCA else info.avvisi).append(p.messaggio)
+        if info.problemi or not importi:
+            continue
+        # Si rifà la posizione davvero e poi si annulla: l'importo mostrato è quello che si avrà applicando.
+        prova = sessione.begin_nested()
+        try:
+            info.importo_nuovo = _importo(_rifai_posizione(sessione, cfg, dati, gruppo, letti))
+        except ErrorePreventivi as e:
+            info.problemi.append(str(e))
+        finally:
+            prova.rollback()
+    return AnteprimaBlocco(posizioni=posizioni)
+
+
+def modifica_in_blocco(
+    sessione: Session, versione_id: uuid.UUID, richiesta: RichiestaBlocco, utente_id: uuid.UUID | None = None,
+    deroga_sconto: bool = False,
+) -> VersioneInfo:
+    """Cambia articolo e varianti delle posizioni scelte. Con un problema su una posizione non si salva nulla."""
+    righe = _righe_in_bozza(sessione, versione_id, richiesta)
+    letti: dict = {}
+    esito = _esamina_blocco(sessione, righe, richiesta, letti, importi=False)
+    errori = [f"{p.codice}: {x}" for p in esito.posizioni for x in p.problemi]
+    if errori:
+        raise ErrorePreventivi("; ".join(errori))
+    rifatte: dict[uuid.UUID, list[DatiRiga]] = {}
+    for pos in esito.posizioni:
+        if not pos.cambia:
+            continue
+        gruppo = _gruppo(righe, pos.configurazione_id)
+        capo = next(r for r in gruppo if r.tipo == TipoRiga.PRODOTTO_CONFIGURATO)
+        cfg = leggi_configurazione(sessione, pos.configurazione_id)
+        dati = _dati_blocco(sessione, cfg, capo.quantita, richiesta, letti)[0]
+        rifatte[pos.configurazione_id] = _rifai_posizione(sessione, cfg, dati, gruppo, letti, utente_id)
+
+    # "Compreso in" si indica con la posizione della riga: si riporta sulle posizioni nuove.
+    nuove: list[DatiRiga] = []
+    dove: dict[int, int] = {}  # posizione di prima → posizione nuova (da 1)
+    compresa: dict[int, int] = {}  # posizione nuova → principale, con la posizione di prima
+    inizio = 0
+    for vecchia, r in enumerate(righe, start=1):
+        gruppo = rifatte.get(r.configurazione_id) if r.configurazione_id else None
+        if gruppo is None:
+            nuove.append(r)
+            dove[vecchia] = len(nuove)
+            if r.compresa_in:
+                compresa[len(nuove)] = r.compresa_in
+        elif r.tipo == TipoRiga.PRODOTTO_CONFIGURATO:
+            inizio = len(nuove) + 1
+            dove[vecchia] = inizio
+            for n in gruppo:
+                nuove.append(n)
+                if r.compresa_in:
+                    compresa[len(nuove)] = r.compresa_in
+        else:
+            voci = [n.voce for n in gruppo]
+            dove[vecchia] = inizio + voci.index(r.voce) if r.voce in voci else inizio
+    nuove = [
+        r.model_copy(update={"compresa_in": dove.get(compresa[i]) if i in compresa else None})
+        for i, r in enumerate(nuove, start=1)
+    ]
+    return imposta_righe(sessione, versione_id, nuove, utente_id, deroga_sconto=deroga_sconto)
 
 
 def modifica_versione(

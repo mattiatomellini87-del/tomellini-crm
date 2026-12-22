@@ -2,8 +2,9 @@
 
 L'ufficio carica uno o più allegati (PDF anche scansionati, foto, Excel, CSV, testo). L'IA (core.modello_ia) legge
 gli allegati e propone le posizioni: articolo del Configuratore, misure, quantità, locale e varianti. I prezzi li
-calcola sempre il Configuratore (configuratore.calcola_prezzo), mai l'IA. Sotto l'80% di sicurezza, o quando
-mancano dati, l'IA fa domande; le risposte dell'ufficio si rimandano all'IA. La proposta non si salva: si salvano
+calcola sempre il Configuratore (configuratore.calcola_prezzo), mai l'IA. L'IA fa domande (al massimo
+DOMANDE_MAX, facoltative) solo se non riconosce l'articolo o mancano le misure; per il resto si usano le scelte
+di base dell'articolo, mostrate come ipotesi da correggere (Mattia, 22/12/2026). La proposta non si salva: si salvano
 solo gli allegati (core.documenti, legati alla versione) e, con "Inserisci nel preventivo", le configurazioni
 e le righe.
 
@@ -30,6 +31,7 @@ from app.modules.configuratore import service as configuratore
 from app.modules.configuratore.schemas import (
     DatiConfigurazione,
     FiltriArticoli,
+    Gravita,
     Scelta,
     TipoOpzione,
 )
@@ -58,6 +60,8 @@ MISURA_A_PEZZO_MM = 1000  # articoli a pezzo senza misure: il prezzo non dipende
 UNITA_A_MISURA = {"mq", "ml"}
 RIGHE_MAX_TABELLA = 2000
 DPI_DISEGNO = 150
+DOMANDE_MAX = 5
+PROFILO_PERSIANA = "TOM_PROFILO_PERSIAN"
 
 ErrorePreventivi = service.ErrorePreventivi
 
@@ -168,7 +172,7 @@ SCHEMA_POSIZIONI = {
                 "additionalProperties": False,
                 "required": [
                     "descrizione", "articolo_codice", "larghezza_mm", "altezza_mm", "quantita", "locale",
-                    "varianti", "sicurezza", "domande", "disegno",
+                    "varianti", "sicurezza", "ipotesi", "disegno",
                 ],
                 "properties": {
                     "descrizione": {"type": "string"},
@@ -179,7 +183,7 @@ SCHEMA_POSIZIONI = {
                     "locale": _NULLABILE_STRINGA,
                     "varianti": {"type": "array", "items": {"type": "string"}},
                     "sicurezza": {"type": "integer"},
-                    "domande": {"type": "array", "items": {"type": "string"}},
+                    "ipotesi": {"type": "array", "items": {"type": "string"}},
                     "disegno": {
                         "anyOf": [
                             {"type": "null"},
@@ -216,7 +220,7 @@ SCHEMA_VARIANTI = {
             "items": {
                 "type": "object",
                 "additionalProperties": False,
-                "required": ["numero", "scelte", "domande"],
+                "required": ["numero", "scelte", "ipotesi", "non_trovate"],
                 "properties": {
                     "numero": {"type": "integer"},
                     "scelte": {
@@ -232,7 +236,8 @@ SCHEMA_VARIANTI = {
                             },
                         },
                     },
-                    "domande": {"type": "array", "items": {"type": "string"}},
+                    "ipotesi": {"type": "array", "items": {"type": "string"}},
+                    "non_trovate": {"type": "array", "items": {"type": "string"}},
                 },
             },
         }
@@ -251,18 +256,27 @@ Regole:
 - locale: dove va la posizione (es. "Cucina", "Piano terra"), se si legge; altrimenti null.
 - varianti: brevi descrizioni di ciò che il cliente chiede oltre all'articolo (colore, vetro, maniglia,
   apertura, tapparella, zanzariera, posa...).
-- sicurezza: da 0 a 100, quanto sei sicuro di articolo, misure e quantità. Sotto {SICUREZZA_MINIMA}, o se manca
-  un dato, scrivi in "domande" domande brevi e precise per l'ufficio.
+- sicurezza: da 0 a 100, quanto sei sicuro di articolo, misure e quantità (sotto {SICUREZZA_MINIMA} l'ufficio
+  controlla la posizione).
+- Se un dato non è scritto o è dubbio, NON fare una domanda: scegli la soluzione più probabile e scrivila in
+  "ipotesi" della posizione, in una frase breve (es. "Quantità non indicata: messo 1 pezzo"). Se più articoli vanno
+  bene, usa il più comune e scrivi l'ipotesi. Non scrivere ipotesi su colore, vetro, profilo, maniglia, apertura,
+  trasporto o posa non indicati: il programma mette le scelte di base e lo segnala da solo.
 - disegno: se un allegato mostra il disegno o il prospetto di quella posizione, indica il numero dell'allegato,
   la pagina (da 1) e il riquadro con coordinate da 0 a 1 rispetto alla pagina (x0, y0 in alto a sinistra;
   x1, y1 in basso a destra). Altrimenti null.
-- domande generali (non di una posizione) e note brevi in fondo.
+- domande: SOLO se senza la risposta non si può fare il prezzo, cioè non si capisce quale articolo serve, oppure
+  mancano le misure di un articolo al mq o al ml. Al massimo {DOMANDE_MAX} in tutto; lo stesso dubbio su più posizioni
+  è una domanda sola, con i nomi delle posizioni. Se si può fare il prezzo di tutto, lascia l'elenco vuoto.
+- note: poche parole su ciò che l'ufficio deve sapere, altrimenti null.
 Rispondi in italiano."""
 
 ISTRUZIONI_VARIANTI = """Traduci le varianti richieste per ogni posizione nelle scelte delle opzioni del suo
 articolo. Usa solo i codici di opzione e di valore elencati. Per le opzioni di tipo testo o numero metti il dato
 in "testo" e lascia "valore" a null. Includi solo le opzioni che corrispondono a qualcosa di richiesto.
-Se una variante non ha corrispondenza o è ambigua, non sceglierla e scrivi una domanda breve. Rispondi in italiano."""
+Se una variante è ambigua scegli il valore più vicino e scrivilo in "ipotesi" in una frase breve. Se nelle opzioni non
+c'è nulla di simile, non sceglierla e riportala in "non_trovate" con le parole del cliente. Non fare domande.
+Rispondi in italiano."""
 
 
 def _modello():
@@ -369,9 +383,9 @@ def _riquadro(dati: dict | None, allegati: int) -> RiquadroDisegno | None:
 
 
 def _varianti_proposte(prodotto, scelte: list[dict]) -> tuple[list[VarianteProposta], list[str]]:
-    """Solo opzioni e valori che esistono nell'articolo; le altre scelte diventano domande."""
+    """Solo opzioni e valori che esistono nell'articolo; i valori inventati si segnalano come ipotesi da controllare."""
     opzioni = {o.codice: o for o in prodotto.opzioni if o.visibile}
-    varianti, domande = [], []
+    varianti, ipotesi = [], []
     for s in scelte:
         o = opzioni.get(s.get("opzione") or "")
         if o is None:
@@ -382,61 +396,66 @@ def _varianti_proposte(prodotto, scelte: list[dict]) -> tuple[list[VariantePropo
             continue
         valore = next((v for v in o.valori if v.codice == s.get("valore")), None)
         if valore is None:
-            domande.append(f"{o.nome}: quale scelta?")
+            ipotesi.append(f"{o.nome}: scelta non riconosciuta, da controllare")
             continue
         varianti.append(VarianteProposta(opzione=o.codice, opzione_nome=o.nome, valore=valore.codice,
                                          valore_nome=valore.nome))
-    return varianti, domande
+    return varianti, ipotesi
 
 
-def _dati_configurazione(prodotto, pos: PosizioneProposta) -> tuple[DatiConfigurazione | None, list[str], list[str]]:
-    """Dati per il Configuratore; con le obbligatorie mancanti si usa il valore predefinito, se c'è."""
-    problemi, avvisi = [], []
-    larghezza, altezza = pos.larghezza_mm, pos.altezza_mm
-    if not larghezza or not altezza:
-        if (prodotto.unita_misura or "").lower() in UNITA_A_MISURA:
-            problemi.append("Mancano le misure")
-        larghezza, altezza = larghezza or MISURA_A_PEZZO_MM, altezza or MISURA_A_PEZZO_MM
+def _scelte(varianti: list[VarianteProposta]) -> dict[str, Scelta]:
     scelte: dict[str, Scelta] = {}
-    for v in pos.varianti:
+    for v in varianti:
         scelta = scelte.setdefault(v.opzione, Scelta(opzione=v.opzione))
         if v.valore:
             scelta.valori.append(v.valore)
         else:
             scelta.testo = v.testo
-    for o in prodotto.opzioni:
-        if not o.obbligatoria or not o.visibile or o.codice in scelte:
-            continue
-        predefinito = next((v for v in o.valori if v.id == o.predefinito_id), None)
-        if predefinito is not None:
-            scelte[o.codice] = Scelta(opzione=o.codice, valori=[predefinito.codice])
-            avvisi.append(f"{o.nome}: proposto il valore predefinito ({predefinito.nome})")
-        else:
-            problemi.append(f"Manca la scelta obbligatoria: {o.nome}")
-    if problemi:
-        return None, problemi, avvisi
-    dati = DatiConfigurazione(
+    return scelte
+
+
+def _con_scelte_di_base(prodotto, pos: PosizioneProposta) -> tuple[PosizioneProposta, list]:
+    """Toglie le varianti che l'articolo non ha e aggiunge quelle di base (di_base=True): le obbligatorie con il
+    valore predefinito e, la prima volta, quelle già spuntate nel Configuratore (trasporto, serratura delle porte).
+    Restituisce anche le opzioni obbligatorie senza valore di base, da scegliere a mano."""
+    ammessi = {o.codice: {v.codice for v in o.valori} for o in prodotto.opzioni}
+    varianti = [v for v in pos.varianti if v.opzione in ammessi and (not v.valore or v.valore in ammessi[v.opzione])]
+    aggiunte, mancanti = service.scelte_di_base(prodotto, _scelte(varianti), proposte=not pos.scelte_di_base)
+    varianti += [
+        VarianteProposta(opzione=o.codice, opzione_nome=o.nome, valore=v.codice, valore_nome=v.nome, di_base=True)
+        for o, v in aggiunte
+    ]
+    return pos.model_copy(update={"varianti": varianti, "scelte_di_base": True}), mancanti
+
+
+def _dati_configurazione(prodotto, pos: PosizioneProposta) -> tuple[DatiConfigurazione | None, list[str]]:
+    """Dati per il Configuratore, oppure i problemi che impediscono di fare il prezzo."""
+    larghezza, altezza = pos.larghezza_mm, pos.altezza_mm
+    if not larghezza or not altezza:
+        if (prodotto.unita_misura or "").lower() in UNITA_A_MISURA:
+            return None, ["Mancano le misure"]
+        larghezza, altezza = larghezza or MISURA_A_PEZZO_MM, altezza or MISURA_A_PEZZO_MM
+    return DatiConfigurazione(
         prodotto_id=prodotto.id, quantita=pos.quantita, larghezza_mm=larghezza, altezza_mm=altezza,
-        scelte=list(scelte.values()),
-    )
-    return dati, problemi, avvisi
+        scelte=list(_scelte(pos.varianti).values()), ante=service.ante_di_base(prodotto),
+    ), []
 
 
 def prezza_posizione(sessione: Session, pos: PosizioneProposta) -> PosizioneProposta:
     """Prezzo dal listino del Configuratore e controlli delle regole. L'IA non tocca mai i prezzi."""
-    aggiorna: dict = {"prezzo_unitario": None, "prezzo_totale": None, "problemi": [], "avvisi": []}
+    aggiorna: dict = {"prezzo_unitario": None, "prezzo_totale": None, "problemi": [], "avvisi": [], "da_scegliere": []}
     prodotto = configuratore.get_prodotto(sessione, pos.articolo_id) if pos.articolo_id else None
     if prodotto is None:
         aggiorna["problemi"] = ["Scegli l'articolo"]
         return pos.model_copy(update=aggiorna)
     aggiorna |= {"articolo_codice": prodotto.codice, "articolo_nome": prodotto.nome,
                  "unita_misura": prodotto.unita_misura}
-    pos = pos.model_copy(update={"varianti": [v for v in pos.varianti if v.opzione in
-                                              {o.codice for o in prodotto.opzioni}]})
-    dati, problemi, avvisi = _dati_configurazione(prodotto, pos)
-    aggiorna["avvisi"] = avvisi
-    if dati is None:
-        aggiorna["problemi"] = problemi
+    pos, mancanti = _con_scelte_di_base(prodotto, pos)
+    aggiorna["problemi"] = [f"Manca la scelta obbligatoria: {o.nome}" for o in mancanti]
+    aggiorna["da_scegliere"] = [o.codice for o in mancanti]
+    dati, problemi = _dati_configurazione(prodotto, pos)
+    aggiorna["problemi"] += problemi
+    if dati is None or mancanti:
         return pos.model_copy(update=aggiorna)
     try:
         esito = configuratore.valida_configurazione(sessione, dati)
@@ -445,7 +464,12 @@ def prezza_posizione(sessione: Session, pos: PosizioneProposta) -> PosizioneProp
         aggiorna["problemi"] = [str(e)]
         return pos.model_copy(update=aggiorna)
     for p in esito.problemi:
-        (aggiorna["problemi"] if p.gravita.value == "blocca" else aggiorna["avvisi"]).append(p.messaggio)
+        (aggiorna["problemi"] if p.gravita == Gravita.BLOCCA else aggiorna["avvisi"]).append(p.messaggio)
+    # Persiane: il profilo è obbligatorio per una regola, senza un valore di base (Mattia, 17/12/2026).
+    if (esito.bloccante and any(o.codice == PROFILO_PERSIANA for o in prodotto.opzioni)
+            and PROFILO_PERSIANA not in {v.opzione for v in pos.varianti}
+            and (prodotto.persiana or any(v.opzione == "TOM_PERSIANE_NEW" for v in pos.varianti))):
+        aggiorna["da_scegliere"].append(PROFILO_PERSIANA)
     if prezzo.prezzo_unitario is None:
         aggiorna["problemi"].append(prezzo.avviso or "Prezzo non trovato nel listino")
     elif prezzo.avviso:
@@ -481,9 +505,9 @@ def proponi(sessione: Session, versione_id: uuid.UUID, richiesta: RichiestaPropo
             quantita = Decimal(str(dati.get("quantita") or 1))
         except ArithmeticError:
             quantita = Decimal(1)
-        domande = [d for d in dati.get("domande") or [] if d]
+        ipotesi = [x for x in dati.get("ipotesi") or [] if x]
         if dati.get("articolo_codice") and articolo is None:
-            domande.append(f"L'articolo {dati['articolo_codice']} non è nel catalogo: quale articolo uso?")
+            ipotesi.append(f"L'articolo {dati['articolo_codice']} non è nel catalogo")
         posizioni.append(PosizioneProposta(
             descrizione_allegato=dati.get("descrizione"),
             articolo_id=articolo.id if articolo else None,
@@ -492,7 +516,7 @@ def proponi(sessione: Session, versione_id: uuid.UUID, richiesta: RichiestaPropo
             quantita=quantita if quantita > 0 else Decimal(1),
             locale=(dati.get("locale") or "").strip()[:100] or None,
             sicurezza=max(0, min(100, int(dati.get("sicurezza") or 0))),
-            domande=domande,
+            ipotesi=ipotesi,
             disegno=_riquadro(dati.get("disegno"), len(richiesta.documenti)),
         ))
         varianti = [x for x in dati.get("varianti") or [] if x]
@@ -510,15 +534,17 @@ def proponi(sessione: Session, versione_id: uuid.UUID, richiesta: RichiestaPropo
             numero = dati.get("numero")
             if numero not in prodotti:
                 continue
-            varianti, domande = _varianti_proposte(prodotti[numero], dati.get("scelte") or [])
+            varianti, da_controllare = _varianti_proposte(prodotti[numero], dati.get("scelte") or [])
             pos = posizioni[numero - 1]
             posizioni[numero - 1] = pos.model_copy(update={
-                "varianti": varianti, "domande": pos.domande + [d for d in dati.get("domande") or [] if d] + domande,
+                "varianti": varianti,
+                "ipotesi": pos.ipotesi + [x for x in dati.get("ipotesi") or [] if x] + da_controllare
+                + [f"Non trovato nel listino: {x}" for x in dati.get("non_trovate") or [] if x],
             })
 
     return PropostaAllegati(
         posizioni=[prezza_posizione(sessione, pos) for pos in posizioni],
-        domande=[d for d in letto.get("domande") or [] if d],
+        domande=[d for d in letto.get("domande") or [] if d][:DOMANDE_MAX],
         note=letto.get("note"),
         costo_ia=_costo(uso),
     )
@@ -583,11 +609,6 @@ def leggi_disegno(sessione: Session, documento_id: uuid.UUID) -> DisegnoAllegato
 # ---------- Inserimento ----------
 
 
-def _righe_esistenti(versione: VersioneInfo) -> list[DatiRiga]:
-    campi = set(DatiRiga.model_fields)
-    return [DatiRiga(**r.model_dump(include=campi)) for r in versione.righe]
-
-
 def _principale(righe: list[DatiRiga]) -> int | None:
     """Posizione (da 1) dell'ultima riga prodotto o libera non compresa: come "Importo compreso" nella scheda."""
     for posizione in range(len(righe), 0, -1):
@@ -606,13 +627,13 @@ def inserisci(
     service._controlla_modificabile(p)
     service._controlla_bozza(v)
     allegati = _allegati(sessione, versione_id, richiesta.documenti)
-    righe = _righe_esistenti(service.get_versione(sessione, versione_id))
+    righe = service.righe_da_modificare(service.get_versione(sessione, versione_id))
     for numero, pos in enumerate(richiesta.posizioni, start=1):
         pos = prezza_posizione(sessione, pos)
         if pos.problemi:
             raise ErrorePreventivi(f"Posizione {numero}: " + "; ".join(pos.problemi))
         prodotto = configuratore.get_prodotto(sessione, pos.articolo_id)
-        dati, _, _ = _dati_configurazione(prodotto, pos)
+        dati, _ = _dati_configurazione(prodotto, pos)
         try:
             cfg = configuratore.salva_configurazione(sessione, dati, None, utente_id)
         except configuratore.ErroreConfiguratore as e:

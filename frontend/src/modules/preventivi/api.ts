@@ -59,6 +59,7 @@ export interface Configurazione {
   codice: string;
   versione: number;
   precedente_id: string | null;
+  prodotto_id: string;
   prodotto_nome: string;
   descrizione: string;
   unita_misura: string;
@@ -301,6 +302,7 @@ export interface VarianteProposta {
   valore: string | null;
   valore_nome: string | null;
   testo: string | null;
+  di_base?: boolean; // non chiesta dal cliente: scelta di base dell'articolo, mostrata come ipotesi
 }
 
 export interface PosizioneProposta {
@@ -315,12 +317,14 @@ export interface PosizioneProposta {
   locale: string | null;
   varianti: VarianteProposta[];
   sicurezza: number;
-  domande: string[];
+  ipotesi: string[]; // cosa ha supposto l'IA e cosa non ha trovato nel listino
+  scelte_di_base: boolean; // vero dopo aver messo le scelte già spuntate (trasporto…): se si tolgono non tornano
   disegno: RiquadroDisegno | null;
   prezzo_unitario: Importo | null;
   prezzo_totale: Importo | null;
   problemi: string[];
   avvisi: string[];
+  da_scegliere: string[]; // opzioni obbligatorie senza scelta di base (es. profilo della persiana)
 }
 
 export interface PropostaAllegati {
@@ -350,3 +354,42 @@ export const inserisciDaAllegati = (versioneId: string, d: { documenti: string[]
   chiamaApi<Versione>(`${B}/versioni/${versioneId}/allegati/inserisci`, { corpo: d });
 export const leggiDisegnoAllegato = (documentoId: string) =>
   chiamaApi<{ documento_id: string; immagine: string }>(`${B}/disegni/${documentoId}`);
+
+// ---------- Varianti degli articoli e modifica in blocco (spec 04 §4.2-septies, 22/12/2026) ----------
+
+// Dal Configuratore, in sola lettura (dipendenza ammessa, spec 09 §4.7).
+export interface OpzioneArticolo {
+  codice: string;
+  nome: string;
+  tipo: "scelta_singola" | "scelta_multipla" | "numero" | "testo";
+  obbligatoria: boolean;
+  visibile: boolean;
+  valori: { codice: string; nome: string; maggiorazione: string | null }[];
+}
+export interface ArticoloConOpzioni {
+  id: string;
+  nome: string;
+  opzioni: OpzioneArticolo[];
+}
+export const leggiArticolo = (id: string) => chiamaApi<ArticoloConOpzioni>(`/api/configuratore/prodotti/${id}`);
+
+export interface RichiestaBlocco {
+  configurazioni: string[];
+  articolo_id: string | null;
+  varianti: { opzione: string; nome: string; valori: string[] }[];
+}
+export interface PosizioneBlocco {
+  configurazione_id: string;
+  codice: string;
+  articolo: string;
+  articolo_nuovo: string;
+  importo: string;
+  importo_nuovo: string | null;
+  cambia: boolean;
+  problemi: string[];
+  avvisi: string[];
+}
+export const anteprimaBlocco = (versioneId: string, d: RichiestaBlocco) =>
+  chiamaApi<{ posizioni: PosizioneBlocco[] }>(`${B}/versioni/${versioneId}/blocco/anteprima`, { corpo: d });
+export const modificaInBlocco = (versioneId: string, d: RichiestaBlocco) =>
+  chiamaApi<Versione>(`${B}/versioni/${versioneId}/blocco`, { corpo: d });
