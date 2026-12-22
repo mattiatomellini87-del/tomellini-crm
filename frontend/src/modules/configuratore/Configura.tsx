@@ -353,6 +353,18 @@ function sceltePredefinite(p: ProdottoDettaglio): Scelte {
   return scelte;
 }
 
+/** Cambio di voce: le varianti già scelte che la nuova voce ha; per le altre la scelta di base. Una variante di base
+ *  che c'era anche nella voce di prima e non era scelta (es. trasporto tolto) resta tolta. */
+function tieniScelte(p: ProdottoDettaglio, base: Scelte, prima: Scelte, conosciute: string[]): Scelte {
+  const scelte: Scelte = {};
+  for (const o of p.opzioni) {
+    const tenute = (prima[o.codice] ?? []).filter((c) => o.valori.some((v) => v.codice === c));
+    if (tenute.length) scelte[o.codice] = tenute;
+    else scelte[o.codice] = conosciute.includes(o.codice) && !o.obbligatoria ? [] : (base[o.codice] ?? []);
+  }
+  return scelte;
+}
+
 function scelteDaConfigurazione(p: ProdottoDettaglio, c: Configurazione): { scelte: Scelte; testi: Testi } {
   const scelte: Scelte = {};
   const testi: Testi = {};
@@ -841,10 +853,15 @@ export function Configura() {
   const [testi, setTesti] = useState<Testi>({});
   const [stessoColore, setStessoColore] = useState(true);
   const [pronto, setPronto] = useState(false);
+  // Opzioni e tipo di disegno della voce di prima, per il cambio di voce su una configurazione salvata.
+  const [conosciute, setConosciute] = useState<string[]>([]);
+  const [eraFormaPropria, setEraFormaPropria] = useState(false);
   const [vista, setVista] = useState<"interno" | "esterno">("interno");
 
   // Con un solo prodotto in catalogo lo si sceglie subito.
-  const idProdotto = salvata?.prodotto_id ?? prodottoId ?? (!id && prodotti.length === 1 ? prodotti[0].id : null);
+  // In bozza Gruppo e Voce si cambiano anche dopo il salvataggio (22/12/2026): vale la voce scelta qui; cambiato il
+  // Gruppo e non ancora la Voce, non c'è nessuna voce.
+  const idProdotto = prodottoId ?? (materiale ? null : salvata?.prodotto_id) ?? (!id && prodotti.length === 1 ? prodotti[0].id : null);
   const { data: prodotto } = useQuery({
     queryKey: ["configuratore", "prodotto", idProdotto],
     queryFn: () => leggiProdotto(idProdotto!),
@@ -877,7 +894,7 @@ export function Configura() {
     if (!prodotto) return;
     setAggiunti([]);
     setDaAprire(null);
-    if (salvata) {
+    if (salvata && salvata.prodotto_id === prodotto.id) {
       const s = scelteDaConfigurazione(prodotto, salvata);
       setScelte(s.scelte);
       setTesti(s.testi);
@@ -891,8 +908,12 @@ export function Configura() {
       setTipo(tipoDa(prodotto, s.scelte));
       const est = s.scelte.COLORE_ESTERNO?.[0];
       setStessoColore(!est || est === s.scelte.COLORE_INTERNO?.[0]);
+      setConosciute(prodotto.opzioni.map((o) => o.codice));
+      setEraFormaPropria(formaPropria);
     } else {
-      const s = sceltePredefinite(prodotto);
+      const base = sceltePredefinite(prodotto);
+      // Cambio di voce su una configurazione salvata: misure e quantità restano, le varianti dove la nuova voce le ha.
+      const s = salvata ? tieniScelte(prodotto, base, scelte, conosciute) : base;
       setVariantiDisegno({});
       const anteIniziali = prodotto.portone
         ? antePortone(prodotto.portone)
@@ -920,6 +941,21 @@ export function Configura() {
           : anteDaTipologia(s.TIPOLOGIA?.[0], s.APERTURA?.[0]);
       const t = conTipo(tipo, s, anteIniziali, prodotto);
       setScelte(t.scelte);
+      if (salvata) {
+        // Stesso numero di ante apribili: restano aperture e lati già scelti.
+        const stesse =
+          prodotto.con_disegno !== false && !formaPropria && !eraFormaPropria && ante.length === t.ante.length &&
+          ante.every((a, i) => isFissa(a.apertura) === isFissa(t.ante[i].apertura));
+        if (!stesse) {
+          setAnte(t.ante);
+          setDivisione(false);
+        }
+        setTesti(Object.fromEntries(Object.entries(testi).filter(([c]) => prodotto.opzioni.some((o) => o.codice === c))));
+        setConosciute(prodotto.opzioni.map((o) => o.codice));
+        setEraFormaPropria(formaPropria);
+        setPronto(true);
+        return;
+      }
       setTesti({});
       setAnte(t.ante);
       // Una porta parte da misure da porta (Allegato J).
@@ -996,8 +1032,18 @@ export function Configura() {
   });
 
   const aggiorna = () => qc.invalidateQueries({ queryKey: ["configuratore"] });
+  const registra = () => (salvata ? modificaConfigurazione(salvata.id, dati!) : creaConfigurazione(dati!));
+  // "Aggiungi al preventivo" registra da solo (22/12/2026): prima, senza "Registra", le modifiche si perdevano.
+  const aggiungi = useMutation({
+    mutationFn: async () => (modificabile ? await registra() : salvata!),
+    onSuccess: (c) => {
+      aggiorna();
+      naviga(urlRitorno(ritorno!, c.id));
+    },
+    onError: avvisaErrore,
+  });
   const salva = useMutation({
-    mutationFn: () => (salvata ? modificaConfigurazione(salvata.id, dati!) : creaConfigurazione(dati!)),
+    mutationFn: registra,
     onSuccess: (c) => {
       avvisaOk(`Configurazione ${c.codice} salvata`);
       aggiorna();
@@ -1050,6 +1096,7 @@ export function Configura() {
     }
     const adatti = prodottiDelMateriale.filter((p) => tipiDi(p).includes(t));
     setPronto(false);
+    setMateriale(materialeScelto);
     setProdottoId(adatti.length === 1 ? adatti[0].id : null);
   };
   const bloccante = calcolo?.validazione.bloccante ?? false;
@@ -1416,7 +1463,7 @@ export function Configura() {
 
       {ritorno && (
         <Alert color="green" variant="light" mb="md" p="xs">
-          Stai preparando un articolo per un preventivo: registralo, poi usa "Aggiungi al preventivo".
+          Stai preparando un articolo per un preventivo: "Aggiungi al preventivo" registra le modifiche e ti riporta al preventivo.
         </Alert>
       )}
 
@@ -1437,7 +1484,7 @@ export function Configura() {
                 searchable
                 data={materiali.map((c) => ({ value: c.id, label: listinoTomellini ? c.nome : nomeMateriale(c.nome) }))}
                 value={materialeScelto}
-                disabled={!!salvata}
+                disabled={disabilitato}
                 allowDeselect={false}
                 onChange={(v) => {
                   setMateriale(v);
@@ -1455,7 +1502,7 @@ export function Configura() {
                   searchable
                   data={prodottiDelMateriale.map((p) => ({ value: p.id, label: p.nome }))}
                   value={idProdotto}
-                  disabled={!!salvata || !materialeScelto}
+                  disabled={disabilitato || !materialeScelto}
                   allowDeselect={false}
                   dropdownOpened={vociAperte}
                   onDropdownOpen={() => setVociAperte(true)}
@@ -1473,7 +1520,7 @@ export function Configura() {
                   label="Tipo"
                   data={TIPI.filter((t) => prodottiDelMateriale.some((p) => tipiDi(p).includes(t.value)))}
                   value={tipoScelto}
-                  disabled={!!salvata || !materialeScelto}
+                  disabled={disabilitato || !materialeScelto}
                   allowDeselect={false}
                   onChange={(v) => v && sceltaTipo(v)}
                 />
@@ -1482,7 +1529,7 @@ export function Configura() {
                   label="Profilo"
                   data={prodottiDelMateriale.filter((p) => !tipoScelto || tipiDi(p).includes(tipoScelto)).map((p) => ({ value: p.id, label: p.nome }))}
                   value={idProdotto}
-                  disabled={!!salvata || !tipoScelto}
+                  disabled={disabilitato || !tipoScelto}
                   allowDeselect={false}
                   onChange={(v) => {
                     setPronto(false);
@@ -2167,12 +2214,17 @@ export function Configura() {
               <Group justify="space-between">
                 <Group gap="xs">
                   {modificabile && (
-                    <Button disabled={!dati || bloccante || calcolando} loading={salva.isPending} onClick={() => salva.mutate()}>
+                    <Button disabled={!dati || bloccante || calcolando} loading={salva.isPending || aggiungi.isPending} onClick={() => salva.mutate()}>
                       Registra
                     </Button>
                   )}
-                  {ritorno && salvata && (
-                    <Button color="green" onClick={() => naviga(urlRitorno(ritorno, salvata.id))}>
+                  {ritorno && (
+                    <Button
+                      color="green"
+                      disabled={modificabile && (!dati || bloccante || calcolando || salva.isPending)}
+                      loading={aggiungi.isPending}
+                      onClick={() => aggiungi.mutate()}
+                    >
                       Aggiungi al preventivo
                     </Button>
                   )}
