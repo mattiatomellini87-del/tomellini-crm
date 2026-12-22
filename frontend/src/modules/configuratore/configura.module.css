@@ -1,0 +1,24 @@
+.colonne {
+  display: grid;
+  gap: 6px;
+}
+.colonna {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.colonna > * {
+  flex-shrink: 0;
+}
+@media (min-width: 1200px) {
+  .colonne {
+    grid-template-columns: minmax(300px, 5fr) minmax(0, 8fr) minmax(0, 7fr);
+    flex: 1;
+    min-height: 0;
+  }
+  .colonna {
+    overflow: auto;
+    min-height: 0;
+  }
+}

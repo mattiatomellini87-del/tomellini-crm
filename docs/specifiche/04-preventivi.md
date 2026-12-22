@@ -179,9 +179,9 @@ Testi standard da scegliere quando si prepara una versione. Il testo scelto vien
 - Introduzione, condizioni e pagamento si scelgono dai testi modello (proposto quello predefinito) e si possono ritoccare nella singola versione.
 
 ### 4.2-quinquies Riepilogo delle posizioni (16/12/2026)
-- Nella scheda le righe hanno due schede: **Riepilogo** (di partenza) e **Righe dettagliate** (la tabella di §4.2 con prezzi, voci, costi e ore).
+- La scheda del preventivo ha tre schede: **Riepilogo** (di partenza), **Righe dettagliate** (la tabella di §4.2 con prezzi, voci, costi e ore) e **Testi, sconto e PDF** (testi, sconto sul totale, validità, caselle del PDF, invii e firme, note interne). Disposizione in §4.2-octies.
 - Il Riepilogo mostra una riga per posizione (prodotto con le sue voci, oppure riga con importo; titoli e testi senza numero): Pos., Voce, Locale, Qtà, Mq (larghezza × altezza × quantità per i prodotti; la quantità per le righe in mq), Sconto, Accessori (somma delle voci tolto il serramento), Importo; in fondo i totali di Qtà, Mq, Accessori e Importo.
-- Sotto: disegno e descrizione della posizione scelta e i totali del preventivo.
+- A destra, sempre in vista: disegno e descrizione della posizione scelta e i totali del preventivo.
 - Pulsanti (solo in bozza): Aggiungi riga (prodotto salvato, prodotto nuovo dal Configuratore, riga libera), Modifica (prodotti: Configuratore con ritorno, come §4.2; altre righe: Righe dettagliate; anche con doppio clic), Duplica, Sposta su/giù (tutta la posizione), Elimina riga con conferma. Ogni azione salva subito.
 - **Locale**: colonna `pre_rig_locale` (testo libero, migrazione 0007) sulla prima riga della posizione; resta quando il prodotto si rifà dal Configuratore e si copia duplicando e nelle nuove versioni.
 
@@ -201,6 +201,11 @@ Testi standard da scegliere quando si prepara una versione. Il testo scelto vien
 - **Anteprima:** prima di applicare si vede, posizione per posizione, l'importo di ora e quello nuovo, calcolato dal Configuratore, con problemi e avvisi. Se una posizione ha un problema che blocca non si applica nulla.
 - **Applica** salva subito tutte le posizioni insieme (tutto o niente). Una configurazione già usata in un preventivo inviato non si tocca: si crea la sua nuova versione.
 - API: `POST /versioni/{id}/blocco/anteprima` (non salva nulla) e `POST /versioni/{id}/blocco`. Nessuna colonna nuova.
+
+### 4.2-octies Disposizione compatta (22/12/2026)
+- Tutti i pulsanti stanno in due righe fisse in alto: nella prima numero, stato, cliente, lavoro, versioni e pulsanti del preventivo; nella seconda le schede, il pagamento e i pulsanti della scheda aperta ("Salva righe" e "Salva testi e sconto" compresi). La pagina non scorre su un monitor 1920 × 1080: scorrono solo le tabelle lunghe e i testi (specifica 09, §4.5).
+- **Righe dettagliate:** una sola intestazione delle colonne, sempre visibile. A sinistra di ogni posizione casella di selezione, disegno, locale, misure, "Modifica", "Misure" e "Testo" (apre la descrizione del prodotto e il testo completo del Configuratore).
+- **Posizioni chiuse:** la freccia su una posizione, o "Chiudi tutte", la riduce a una riga di sola lettura con il totale; le frecce su e giù spostano tutta la posizione con le sue voci. È solo un modo di vedere le righe: non si salva e non cambia il PDF.
 
 ### 4.2-quater Voci separate, costo materiale e ore (10/12/2026)
 - **Prodotto diviso in voci.** Quando si aggiunge un prodotto del Configuratore compaiono subito, tutte modificabili: un titolo di sezione (prodotto e codice), la riga del **serramento** (`prodotto_configurato`, voce `SERRAMENTO`) e una riga `voce_prodotto` per ogni opzione scelta con un prezzo proprio: tapparella, zanzariera, scuro, maggiorazioni (apertura, finiture, accessori…) e posa. Restano nel serramento le opzioni di forma e misura (tipologia, uso, forma) e quelle con prezzo negativo. Tutte le righe del gruppo portano la stessa `pre_rig_cfg_cnf_id`.
@@ -400,6 +405,7 @@ Costanti in `core.events`, pubblicati da Integrazioni per conto del Core. Preven
 - 22/12/2026 — Preventivo da allegati con meno domande: solo articolo sconosciuto o misure mancanti, al massimo 5 e facoltative; il resto sono ipotesi correggibili; varianti tutte modificabili prima di inserire (Mattia). Vedi §4.8.
 - 22/12/2026 — Nessuna ora officina, ora cantiere o costo materiale automatico sugli articoli del listino caricato (.LST): solo nelle stime dell'IA (Mattia). Vedi §4.2-quater.
 - 22/12/2026 — Modifica in blocco di gruppo, voce e varianti dal Riepilogo e dalle Righe dettagliate (Mattia). Vedi §4.2-septies.
+- 22/12/2026 — Schermate compatte: pulsanti in alto, pagina che non scorre, terza scheda "Testi, sconto e PDF", posizioni che si chiudono a una riga (Mattia, approvato sulle anteprime). Vedi §4.2-octies.
 
 ## 9. Domande aperte
 

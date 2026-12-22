@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
+import { Pagina } from "../../core/Pagina";
 import {
   Alert,
   Anchor,
   Badge,
   Button,
   Checkbox,
-  Grid,
   Group,
   Menu,
   Modal,
@@ -49,6 +50,7 @@ import { CANALI_INVIO, METODI_FIRMA, STATI_INVIO, STATI_PREVENTIVO, STATI_VERSIO
 import { Invio } from "./Invio";
 import { Righe } from "./Righe";
 import { Riepilogo } from "./Riepilogo";
+import classi from "./preventivo.module.css";
 
 /** Testi, sconto sul totale e validità della versione in bozza (spec 04 §4.2, 4.2-bis, 4.3). */
 /** Pagamento in cima alla scheda (decisioni 07/12 e 09/12/2026): menu a tendina con le modalità salvate in
@@ -76,20 +78,22 @@ function Pagamento({ versione, modificabile }: { versione: Versione; modificabil
 
   if (!modificabile)
     return (
-      <Paper withBorder p="md">
-        <Text size="sm">
-          <b>Pagamento:</b> {versione.pagamento || "non indicato"}
-        </Text>
-      </Paper>
+      <Text size="xs">
+        <b>Pagamento:</b> {versione.pagamento || "non indicato"}
+      </Text>
     );
   return (
-    <Paper withBorder p="md">
+    <Group gap={4} wrap="nowrap">
+      <Text size="xs" fw={600}>
+        Pagamento
+      </Text>
       <Select
-        label="Pagamento"
+        aria-label="Pagamento"
+        w={280}
         allowDeselect={false}
         data={[...modalita.map((t) => ({ value: t.id, label: t.nome })), { value: "altro", label: "Altro (scrivi a mano)" }]}
         value={aMano ? "altro" : (scelta?.id ?? null)}
-        placeholder="Scegli la modalità di pagamento"
+        placeholder="Scegli"
         onChange={(id) => {
           const t = modalita.find((x) => x.id === id);
           setLibero(!t);
@@ -98,14 +102,14 @@ function Pagamento({ versione, modificabile }: { versione: Versione; modificabil
         }}
       />
       {aMano && (
-        <Group align="flex-end" mt={4} wrap="nowrap">
-          <Textarea autosize minRows={1} aria-label="Pagamento" style={{ flex: 1 }} value={testo} onChange={(e) => setTesto(e.currentTarget.value)} />
+        <>
+          <TextInput aria-label="Testo del pagamento" w={260} value={testo} onChange={(e) => setTesto(e.currentTarget.value)} />
           <Button disabled={testo === (versione.pagamento ?? "")} loading={salva.isPending} onClick={() => salva.mutate(testo)}>
             Salva
           </Button>
-        </Group>
+        </>
       )}
-    </Paper>
+    </Group>
   );
 }
 
@@ -115,7 +119,7 @@ const GIORNI_VALIDITA = 30;
 const validitaStandard = (v: Versione) =>
   (v.data_emissione ? dayjs(v.data_emissione) : adessoInItalia()).add(GIORNI_VALIDITA, "day").format("DD/MM/YYYY");
 
-function Condizioni({ versione, modificabile }: { versione: Versione; modificabile: boolean }) {
+function Condizioni({ versione, modificabile, barra }: { versione: Versione; modificabile: boolean; barra: HTMLElement | null }) {
   const qc = useQueryClient();
   const [d, setD] = useState({
     testo_introduttivo: versione.testo_introduttivo ?? "",
@@ -207,93 +211,90 @@ function Condizioni({ versione, modificabile }: { versione: Versione; modificabi
   };
 
   return (
-    <Paper withBorder p="md">
-      <Title order={4} mb="xs">
-        Testi e condizioni
-      </Title>
-      <Stack gap="sm">
-        {modificabile && (
-          <Group grow>
-            <NumberInput
-              label="Sconto sul totale %"
-              min={0}
-              max={100}
-              decimalSeparator=","
-              value={d.sconto_percentuale}
-              onChange={(v) => {
-                setD({ ...d, sconto_percentuale: v });
-                setModificato(true);
-              }}
-            />
-            <DateInput
-              label="Valida fino al"
-              description={`Se vuota: ${GIORNI_VALIDITA} giorni dalla data del preventivo`}
-              placeholder={validitaStandard(versione)}
-              valueFormat="DD/MM/YYYY"
-              clearable
-              value={d.valida_fino}
-              onChange={(v) => {
-                setD({ ...d, valida_fino: v });
-                setModificato(true);
-              }}
-            />
-          </Group>
-        )}
-        {!modificabile && (
-          <Text size="sm">
-            {versione.data_emissione ? `Emesso il ${formattaData(versione.data_emissione)} · ` : ""}
-            <b>Valido fino al:</b> {versione.valida_fino ? formattaData(versione.valida_fino) : validitaStandard(versione)}
-          </Text>
-        )}
-        <Checkbox
-          label="Mostra IVA e totale IVA compresa nel PDF"
-          description="Senza spunta il PDF mostra l'imponibile con la nota «IVA esclusa»."
-          checked={versione.mostra_iva}
-          disabled={!modificabile || mostraIva.isPending}
-          onChange={(e) => mostraIva.mutate({ mostra_iva: e.currentTarget.checked })}
-        />
-        <Checkbox
-          label="Mostra trasmittanza Uw nel PDF"
-          description="Sotto ogni posizione che ha la Uw calcolata dal Configuratore."
-          checked={versione.mostra_uw}
-          disabled={!modificabile || mostraIva.isPending}
-          onChange={(e) => mostraIva.mutate({ mostra_uw: e.currentTarget.checked })}
-        />
-        <Group align="flex-end">
-          <Checkbox
-            label="Schema IVA agevolata (beni significativi)"
-            description="IVA calcolata sul totale: manodopera e parte del bene al 10%, il resto del bene al 22%."
-            checked={versione.schema_iva_agevolata}
-            disabled={!modificabile || mostraIva.isPending}
-            onChange={(e) => mostraIva.mutate({ schema_iva_agevolata: e.currentTarget.checked })}
-          />
-          {versione.schema_iva_agevolata && (
-            <NumberInput
-              key={versione.quota_manodopera}
-              label="Quota manodopera %"
-              w={160}
-              min={0}
-              max={100}
-              decimalSeparator=","
-              disabled={!modificabile}
-              defaultValue={numero(versione.quota_manodopera) ?? 20}
-              onBlur={(e) => {
-                const v = Number(e.currentTarget.value.replace(",", "."));
-                if (!Number.isNaN(v) && v !== numero(versione.quota_manodopera))
-                  mostraIva.mutate({ quota_manodopera: v });
-              }}
-            />
+    <Paper withBorder p="xs">
+      <Stack gap="xs">
+        <Group gap="lg" align="flex-end">
+          {modificabile && (
+            <>
+              <NumberInput
+                label="Sconto sul totale %"
+                min={0}
+                max={100}
+                decimalSeparator=","
+                value={d.sconto_percentuale}
+                onChange={(v) => {
+                  setD({ ...d, sconto_percentuale: v });
+                  setModificato(true);
+                }}
+              />
+              <DateInput
+                label="Valida fino al"
+                placeholder={validitaStandard(versione)}
+                valueFormat="DD/MM/YYYY"
+                clearable
+                value={d.valida_fino}
+                onChange={(v) => {
+                  setD({ ...d, valida_fino: v });
+                  setModificato(true);
+                }}
+              />
+            </>
           )}
-        </Group>
-        {campoTesto("testo_introduttivo", "introduzione", "Introduzione")}
-        {campoTesto("condizioni", "condizioni", "Condizioni")}
-        {modificabile && (
-          <Group justify="flex-end">
-            <Button disabled={!modificato} loading={salva.isPending} onClick={() => salva.mutate()}>
-              Salva testi e condizioni
-            </Button>
+          {!modificabile && (
+            <Text size="sm">
+              {versione.data_emissione ? `Emesso il ${formattaData(versione.data_emissione)} · ` : ""}
+              <b>Valido fino al:</b> {versione.valida_fino ? formattaData(versione.valida_fino) : validitaStandard(versione)}
+            </Text>
+          )}
+          <Checkbox
+            label="Mostra IVA e totale IVA compresa nel PDF"
+            checked={versione.mostra_iva}
+            disabled={!modificabile || mostraIva.isPending}
+            onChange={(e) => mostraIva.mutate({ mostra_iva: e.currentTarget.checked })}
+          />
+          <Checkbox
+            label="Mostra trasmittanza Uw nel PDF"
+            checked={versione.mostra_uw}
+            disabled={!modificabile || mostraIva.isPending}
+            onChange={(e) => mostraIva.mutate({ mostra_uw: e.currentTarget.checked })}
+          />
+          <Group align="flex-end">
+            <Checkbox
+              label="Schema IVA agevolata (beni significativi)"
+              checked={versione.schema_iva_agevolata}
+              disabled={!modificabile || mostraIva.isPending}
+              onChange={(e) => mostraIva.mutate({ schema_iva_agevolata: e.currentTarget.checked })}
+            />
+            {versione.schema_iva_agevolata && (
+              <NumberInput
+                key={versione.quota_manodopera}
+                label="Quota manodopera %"
+                w={160}
+                min={0}
+                max={100}
+                decimalSeparator=","
+                disabled={!modificabile}
+                defaultValue={numero(versione.quota_manodopera) ?? 20}
+                onBlur={(e) => {
+                  const v = Number(e.currentTarget.value.replace(",", "."));
+                  if (!Number.isNaN(v) && v !== numero(versione.quota_manodopera)) mostraIva.mutate({ quota_manodopera: v });
+                }}
+              />
+            )}
           </Group>
-        )}
+        </Group>
+        <Group grow align="flex-start">
+          {campoTesto("testo_introduttivo", "introduzione", "Introduzione")}
+          {campoTesto("condizioni", "condizioni", "Condizioni")}
+        </Group>
+        {modificabile &&
+          barra &&
+          createPortal(
+            <Button disabled={!modificato} loading={salva.isPending} onClick={() => salva.mutate()}>
+              Salva testi e sconto
+            </Button>,
+            barra,
+          )}
       </Stack>
     </Paper>
   );
@@ -374,19 +375,40 @@ function CambiaCliente({ preventivoId, attuale, chiudi }: { preventivoId: string
  *  costi). Le due restano montate: il ritorno dal Configuratore lo gestiscono le Righe dettagliate.
  *  "display-none" e non "activity" (Mantine 9): una scheda nascosta con Activity non esegue i suoi effetti
  *  e il prodotto tornato dal Configuratore non entrava nel preventivo (17/12/2026). */
-function SchedeRighe({ versione, modificabile }: { versione: Versione; modificabile: boolean }) {
+function Schede({ versione, modificabile, note }: { versione: Versione; modificabile: boolean; note: string | null }) {
   const [scheda, setScheda] = useState<string | null>("riepilogo");
+  // I pulsanti della scheda aperta stanno nella stessa riga delle schede.
+  const [barra, setBarra] = useState<HTMLDivElement | null>(null);
   return (
-    <Tabs value={scheda} onChange={setScheda} keepMounted keepMountedMode="display-none">
-      <Tabs.List mb="xs">
-        <Tabs.Tab value="riepilogo">Riepilogo</Tabs.Tab>
-        <Tabs.Tab value="righe">Righe dettagliate</Tabs.Tab>
-      </Tabs.List>
-      <Tabs.Panel value="riepilogo">
-        <Riepilogo versione={versione} modificabile={modificabile} vaiAlleRighe={() => setScheda("righe")} />
+    <Tabs value={scheda} onChange={setScheda} keepMounted keepMountedMode="display-none" className={classi.schede}>
+      <Group justify="space-between" gap={6} style={{ borderBottom: "1px solid var(--mantine-color-default-border)" }}>
+        <Tabs.List style={{ "--tab-border-color": "transparent" } as React.CSSProperties}>
+          <Tabs.Tab value="riepilogo">Riepilogo</Tabs.Tab>
+          <Tabs.Tab value="righe">Righe dettagliate</Tabs.Tab>
+          <Tabs.Tab value="testi">Testi, sconto e PDF</Tabs.Tab>
+        </Tabs.List>
+        <Pagamento versione={versione} modificabile={modificabile} />
+        <div ref={setBarra} style={{ marginLeft: "auto" }} />
+      </Group>
+      <Tabs.Panel value="riepilogo" className={classi.pannello}>
+        <Riepilogo versione={versione} modificabile={modificabile} vaiAlleRighe={() => setScheda("righe")} barra={scheda === "riepilogo" ? barra : null} />
       </Tabs.Panel>
-      <Tabs.Panel value="righe">
-        <Righe versione={versione} modificabile={modificabile} />
+      <Tabs.Panel value="righe" className={classi.pannello}>
+        <Righe versione={versione} modificabile={modificabile} barra={scheda === "righe" ? barra : null} />
+      </Tabs.Panel>
+      <Tabs.Panel value="testi" className={classi.pannello}>
+        <div className={classi.scorre}>
+          <Condizioni versione={versione} modificabile={modificabile} barra={scheda === "testi" ? barra : null} />
+          <InviiEFirme v={versione} />
+          {note && (
+            <Paper withBorder p="xs">
+              <b>Note interne</b>
+              <Text size="xs" style={{ whiteSpace: "pre-wrap" }}>
+                {note}
+              </Text>
+            </Paper>
+          )}
+        </div>
       </Tabs.Panel>
     </Tabs>
   );
@@ -521,166 +543,121 @@ export function Scheda() {
 
   return (
     <>
-      <Anchor component={Link} to="/preventivi" size="sm">
-        ‹ Preventivi
-      </Anchor>
-      <Group justify="space-between" mt="xs" mb="md" align="flex-start">
-        <div>
-          <Group gap="xs">
+      <Pagina
+        titolo={
+          <>
             <Title order={2}>Preventivo {p.numero}</Title>
-            <Badge variant="light" color={STATI_PREVENTIVO[p.stato].colore} size="lg">
+            <Badge variant="light" color={STATI_PREVENTIVO[p.stato].colore}>
               {STATI_PREVENTIVO[p.stato].etichetta}
             </Badge>
             {p.archiviato_il && (
-              <Badge variant="outline" color="gray" size="lg">
+              <Badge variant="outline" color="gray">
                 In archivio dal {formattaData(p.archiviato_il)}
               </Badge>
             )}
-            {lavora && aperto && p.stato === "bozza" && (
-              <Button size="compact-xs" variant="subtle" onClick={() => setNuovoNumero(p.numero)}>
-                Cambia numero
-              </Button>
-            )}
-          </Group>
-          <Text mt={4}>
-            {cliente ? (
-              <Anchor component={Link} to={`/anagrafiche/${p.soggetto_id}`}>
-                {cliente.denominazione || "(senza nome)"}
-              </Anchor>
-            ) : (
-              "…"
-            )}
-            {referente && ` · ${`${referente.nome ?? ""} ${referente.cognome ?? ""}`.trim()}`}
-            {lavora && aperto && p.stato === "bozza" && (
-              <Button size="compact-xs" variant="subtle" ml="xs" onClick={() => setCambiaCliente(true)}>
-                Cambia cliente
-              </Button>
-            )}
-          </Text>
-          {indirizzo && (
-            <Text size="sm" c="dimmed">
-              Lavoro: {descriviIndirizzo(indirizzo)}
+            <Text size="sm" fw={600}>
+              {cliente ? (
+                <Anchor component={Link} to={`/anagrafiche/${p.soggetto_id}`}>
+                  {cliente.denominazione || "(senza nome)"}
+                </Anchor>
+              ) : (
+                "…"
+              )}
+              {referente && ` · ${`${referente.nome ?? ""} ${referente.cognome ?? ""}`.trim()}`}
             </Text>
-          )}
-          {p.oggetto && <Text size="sm">{p.oggetto}</Text>}
-          {p.variante_di_id && (
-            <Text size="sm">
-              Variante del{" "}
-              <Anchor component={Link} to={`/preventivi/${p.variante_di_id}`}>
-                preventivo originale
-              </Anchor>
+            <Text size="xs" c="dimmed">
+              {[indirizzo && descriviIndirizzo(indirizzo), p.oggetto].filter(Boolean).join(" · ")}
             </Text>
-          )}
-          {p.varianti.length > 0 && (
-            <Text size="sm">
-              Varianti:{" "}
-              {p.varianti.map((x, i) => (
-                <span key={x}>
-                  {i > 0 && ", "}
-                  <Anchor component={Link} to={`/preventivi/${x}`}>
-                    variante {i + 1}
-                  </Anchor>
-                </span>
+            {p.variante_di_id && (
+              <Anchor size="xs" component={Link} to={`/preventivi/${p.variante_di_id}`}>
+                variante dell'originale
+              </Anchor>
+            )}
+            {p.varianti.map((x, i) => (
+              <Anchor key={x} size="xs" component={Link} to={`/preventivi/${x}`}>
+                variante {i + 1}
+              </Anchor>
+            ))}
+            {p.versioni.length > 1 &&
+              p.versioni.map((x) => (
+                <Button
+                  key={x.id}
+                  size="compact-xs"
+                  variant={x.id === vistaId ? "filled" : "default"}
+                  onClick={() => setVersioneScelta(x.id === p.versione_corrente_id ? null : x.id)}
+                >
+                  rev.{x.numero} · {STATI_VERSIONE[x.stato].etichetta}
+                </Button>
               ))}
-            </Text>
-          )}
-        </div>
-        <Group gap="xs">
-          {v && (
-            <Button variant="default" onClick={() => apriFile(anteprimaPdf(v.id)).catch(avvisaErrore)}>
-              {v.documento_id ? "PDF" : "Anteprima PDF"}
-            </Button>
-          )}
-          {lavora && inBozza && cliente && <Button onClick={() => setInvio(true)}>Invia</Button>}
-          {lavora && corrente && v && v.stato !== "bozza" && !firmato && aperto && (
-            <Button variant="default" onClick={() => setAccettazione(true)}>
-              Registra accettazione
-            </Button>
-          )}
-          {lavora && aperto && (firmato || (v && v.stato !== "bozza")) && (
-            <Menu position="bottom-end">
-              <Menu.Target>
-                <Button variant="default">Altro ▾</Button>
-              </Menu.Target>
-              <Menu.Dropdown>
-                {!firmato && v && v.stato !== "bozza" && (
-                  <Menu.Item onClick={() => azione.mutate("versione")}>Modifica (crea nuova versione)</Menu.Item>
-                )}
-                {firmato && <Menu.Item onClick={() => azione.mutate("variante")}>Nuova variante</Menu.Item>}
-              </Menu.Dropdown>
-            </Menu>
-          )}
-          {lavora && aperto && (
-            <Button variant="default" loading={azione.isPending && azione.variables === "in_archivio"} onClick={() => azione.mutate("in_archivio")}>
-              Archivia
-            </Button>
-          )}
-          {lavora && p.archiviato_il && p.stato !== "archiviato" && (
-            <Button variant="default" loading={azione.isPending && azione.variables === "ripristina"} onClick={() => azione.mutate("ripristina")}>
-              Ripristina
-            </Button>
-          )}
-          {lavora && aperto && !firmato && (
-            <Button variant="light" color="red" onClick={() => setConfermaArchivia(true)}>
-              Elimina
-            </Button>
-          )}
-        </Group>
-      </Group>
-
-      {p.versioni.length > 1 && (
-        <Group gap="xs" mb="md">
-          <Text size="sm" c="dimmed">
-            Versioni:
-          </Text>
-          {p.versioni.map((x) => (
-            <Button
-              key={x.id}
-              size="compact-sm"
-              variant={x.id === vistaId ? "filled" : "default"}
-              onClick={() => setVersioneScelta(x.id === p.versione_corrente_id ? null : x.id)}
-            >
-              rev.{x.numero} · {STATI_VERSIONE[x.stato].etichetta}
-            </Button>
-          ))}
-        </Group>
-      )}
-
-      {!v ? (
-        <Text c="dimmed">Caricamento della versione…</Text>
-      ) : (
-        // Righe a tutta larghezza (decisione 18/12/2026): niente riquadro Totali a destra, i totali sono nel Riepilogo.
-        <Stack>
-          {!corrente && (
-            <Alert color="gray">
-              Stai guardando la versione {v.numero} ({STATI_VERSIONE[v.stato].etichetta.toLowerCase()}), che non è quella in vigore.
-            </Alert>
-          )}
-          <Pagamento versione={v} modificabile={lavora && inBozza} />
-          <SchedeRighe versione={v} modificabile={lavora && inBozza} />
-          <Grid>
-            <Grid.Col span={{ base: 12, lg: 8 }}>
-              <Condizioni versione={v} modificabile={lavora && inBozza} />
-            </Grid.Col>
-            <Grid.Col span={{ base: 12, lg: 4 }}>
-              <Stack>
-                <InviiEFirme v={v} />
-                {p.note_interne && (
-                  <Paper withBorder p="md">
-                    <Title order={4} mb="xs">
-                      Note interne
-                    </Title>
-                    <Text size="sm" style={{ whiteSpace: "pre-wrap" }}>
-                      {p.note_interne}
-                    </Text>
-                  </Paper>
-                )}
-              </Stack>
-            </Grid.Col>
-          </Grid>
-        </Stack>
-      )}
-
+          </>
+        }
+        azioni={
+          <>
+            {lavora && aperto && p.stato === "bozza" && (
+              <>
+                <Button variant="default" onClick={() => setNuovoNumero(p.numero)}>
+                  Cambia numero
+                </Button>
+                <Button variant="default" onClick={() => setCambiaCliente(true)}>
+                  Cambia cliente
+                </Button>
+              </>
+            )}
+            <Group gap="xs">
+              {v && (
+                <Button variant="default" onClick={() => apriFile(anteprimaPdf(v.id)).catch(avvisaErrore)}>
+                  {v.documento_id ? "PDF" : "Anteprima PDF"}
+                </Button>
+              )}
+              {lavora && inBozza && cliente && <Button onClick={() => setInvio(true)}>Invia</Button>}
+              {lavora && corrente && v && v.stato !== "bozza" && !firmato && aperto && (
+                <Button variant="default" onClick={() => setAccettazione(true)}>
+                  Registra accettazione
+                </Button>
+              )}
+              {lavora && aperto && (firmato || (v && v.stato !== "bozza")) && (
+                <Menu position="bottom-end">
+                  <Menu.Target>
+                    <Button variant="default">Altro ▾</Button>
+                  </Menu.Target>
+                  <Menu.Dropdown>
+                    {!firmato && v && v.stato !== "bozza" && <Menu.Item onClick={() => azione.mutate("versione")}>Modifica (crea nuova versione)</Menu.Item>}
+                    {firmato && <Menu.Item onClick={() => azione.mutate("variante")}>Nuova variante</Menu.Item>}
+                  </Menu.Dropdown>
+                </Menu>
+              )}
+              {lavora && aperto && (
+                <Button variant="default" loading={azione.isPending && azione.variables === "in_archivio"} onClick={() => azione.mutate("in_archivio")}>
+                  Archivia
+                </Button>
+              )}
+              {lavora && p.archiviato_il && p.stato !== "archiviato" && (
+                <Button variant="default" loading={azione.isPending && azione.variables === "ripristina"} onClick={() => azione.mutate("ripristina")}>
+                  Ripristina
+                </Button>
+              )}
+              {lavora && aperto && !firmato && (
+                <Button variant="light" color="red" onClick={() => setConfermaArchivia(true)}>
+                  Elimina
+                </Button>
+              )}
+            </Group>
+          </>
+        }
+      >
+        {!v ? (
+          <Text c="dimmed">Caricamento della versione…</Text>
+        ) : (
+          <>
+            {!corrente && (
+              <Alert color="gray" p={4}>
+                Stai guardando la versione {v.numero} ({STATI_VERSIONE[v.stato].etichetta.toLowerCase()}), che non è quella in vigore.
+              </Alert>
+            )}
+            <Schede versione={v} modificabile={lavora && inBozza} note={p.note_interne} />
+          </>
+        )}
+      </Pagina>
       {v && cliente && invio && <Invio versione={v} cliente={cliente} aperto={invio} onChiudi={() => setInvio(false)} />}
       <Modal opened={cambiaCliente} onClose={() => setCambiaCliente(false)} title="Cambia cliente">
         {cambiaCliente && <CambiaCliente preventivoId={p.id} attuale={p.soggetto_id} chiudi={() => setCambiaCliente(false)} />}

@@ -355,6 +355,3 @@ export const APERTURE: { value: AperturaAnta; label: string }[] = [
   { value: "bilico_orizzontale", label: "Bilico orizzontale" },
   { value: "bilico_verticale", label: "Bilico verticale" },
 ];
-
-/** Disegno SVG del backend come immagine (niente HTML iniettato nella pagina). */
-export const urlDisegno = (svg: string) => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;

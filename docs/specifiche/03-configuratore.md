@@ -303,6 +303,7 @@ Ascoltati: nessuno.
 - 07/12/2026 — Allegato C: si procede senza le schermate di finestre.com (percorso ricostruito dalle loro pagine prodotto); nel riquadro laterale solo il prezzo IVA esclusa (scelte di Mattia).
 - 07/12/2026 — Revisione 1 (Allegato C) APPROVATA da Mattia.
 - 22/12/2026 — Gruppo e Voce modificabili sulle configurazioni in bozza; "Aggiungi al preventivo" registra le modifiche prima di tornare al preventivo (Mattia). Vedi Allegato O.
+- 22/12/2026 — Schermata a tre colonne con i pulsanti in alto (Mattia, approvato sulle anteprime). Vedi Allegato O.1.
 
 ## 9. Domande aperte
 
@@ -1033,6 +1034,8 @@ Il configuratore diventa il **calcolo del prezzo di un articolo**: la schermata 
 - sotto la tabella: le **voci di prezzo** con l'importo (dettaglio del listino), il **totale dell'articolo** IVA esclusa, la **descrizione** che andrà nel preventivo e gli **avvisi** delle regole.
 
 **Pulsanti:** **Registra** (salva la configurazione; disattivato se c'è un problema che blocca), **Aggiungi al preventivo** (solo se il configuratore è stato aperto da un preventivo; dal 22/12/2026 registra da solo le modifiche e poi torna al preventivo, senza passare da Registra) e **Annulla** (torna al preventivo o all'elenco).
+
+**Disposizione a tre colonne (22/12/2026, Mattia):** a sinistra articolo, misure e disegno; al centro la tabella delle varianti; a destra voci di prezzo, descrizione e controlli. Totale, Registra, Aggiungi al preventivo e Annulla stanno nella barra in alto. Su un monitor 1920 × 1080 la pagina non scorre: scorre da sola la colonna più lunga dello spazio. Sotto i 1200 px le colonne vanno una sotto l'altra. Anche elenco, Articoli e Catalogo tengono pulsanti e filtri fermi in alto. Tolti l'avviso verde del preventivo, "Clicca un'anta" e la nota lunga sul prezzo consigliato (resta passando il mouse sul titolo della colonna). Vedi specifica 09, §4.5.
 
 ### O.2 Cosa resta uguale
 - Indirizzi, elenco delle configurazioni, Catalogo, aggancio con Preventivi (`?ritorno=` e `configurazione=`), versioni, sola lettura delle configurazioni in uso con "Nuova versione", validazione dei fuori standard solo Amministratore.
