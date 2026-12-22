@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
-import { Box, Button, Checkbox, Grid, Group, Menu, Modal, Paper, ScrollArea, Stack, Table, Text, TextInput } from "@mantine/core";
+import { createPortal } from "react-dom";
+import { Box, Button, Checkbox, Group, Menu, Modal, Stack, Table, Text, TextInput } from "@mantine/core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
+import { immagineSvg } from "../../core/disegni";
 import { useUtente } from "../../core/autenticazione";
 import { formattaEuro } from "../../core/formati";
 import { avvisaErrore, avvisaOk } from "../../core/notifiche";
@@ -21,7 +23,8 @@ import {
 import { DaAllegati, ImmagineAllegato } from "./DaAllegati";
 import { ModificaInBlocco, type PosizioneScelta } from "./ModificaInBlocco";
 import { numero } from "./etichette";
-import { SceltaConfigurazione, conProdotto, datiDi, immagine } from "./Righe";
+import { SceltaConfigurazione, conProdotto, datiDi } from "./Righe";
+import classi from "./preventivo.module.css";
 
 /** Una posizione del Riepilogo: un prodotto con le sue voci, una riga con importo, oppure un titolo o un testo. */
 interface Posizione {
@@ -69,7 +72,9 @@ function Disegno({ configurazioneId, disegnoAllegato }: { configurazioneId: stri
   if (!data) return null;
   // Prodotti senza disegno (persiane, porte, tende…): il disegno dell'allegato, se c'è (§4.8).
   if (!data.interno) return disegnoAllegato ? <ImmagineAllegato documentoId={disegnoAllegato} /> : null;
-  return <img src={immagine(data.interno)} alt="Disegno della finestra" style={{ width: "100%", maxHeight: 220, objectFit: "contain" }} />;
+  return (
+    <img src={immagineSvg(data.interno)} alt="Disegno della finestra" style={{ width: "100%", height: "100%", objectFit: "contain", display: "block" }} />
+  );
 }
 
 /** Locale della posizione: si salva uscendo dal campo. */
@@ -79,7 +84,8 @@ function CampoLocale({ valore, salva }: { valore: string; salva: (v: string) => 
   return (
     <TextInput
       size="xs"
-      w={140}
+      className={classi.cella}
+      w={170}
       value={testo}
       placeholder="—"
       onChange={(e) => setTesto(e.currentTarget.value)}
@@ -90,7 +96,17 @@ function CampoLocale({ valore, salva }: { valore: string; salva: (v: string) => 
 }
 
 /** Riepilogo delle posizioni (spec 04 §4.2-quinquies, 16/12/2026): elenco, disegno e descrizione della riga scelta, totali. */
-export function Riepilogo({ versione, modificabile, vaiAlleRighe }: { versione: Versione; modificabile: boolean; vaiAlleRighe: () => void }) {
+export function Riepilogo({
+  versione,
+  modificabile,
+  vaiAlleRighe,
+  barra,
+}: {
+  versione: Versione;
+  modificabile: boolean;
+  vaiAlleRighe: () => void;
+  barra: HTMLElement | null;
+}) {
   const qc = useQueryClient();
   const naviga = useNavigate();
   const configura = puoConfigurare(useUtente().ruolo);
@@ -207,9 +223,9 @@ export function Riepilogo({ versione, modificabile, vaiAlleRighe }: { versione: 
     : "";
 
   return (
-    <Paper withBorder p="md">
-      <ScrollArea>
-        <Table highlightOnHover verticalSpacing={4} miw={720}>
+    <div className={classi.riepilogo}>
+      <div className={`${classi.scorre} ${classi.riquadro}`}>
+        <Table highlightOnHover stickyHeader verticalSpacing={1} miw={720}>
           <Table.Thead>
             <Table.Tr>
               {conCaselle && (
@@ -308,93 +324,87 @@ export function Riepilogo({ versione, modificabile, vaiAlleRighe }: { versione: 
             </Table.Tfoot>
           )}
         </Table>
-      </ScrollArea>
+      </div>
 
-      <Grid mt="md">
-        <Grid.Col span={{ base: 12, sm: 3 }}>
-          <Box style={{ border: "1px solid var(--mantine-color-default-border)", borderRadius: 4, minHeight: 120 }} p={4}>
-            {primo?.tipo === "prodotto_configurato" && primo.configurazione_id ? <Disegno configurazioneId={primo.configurazione_id} disegnoAllegato={primo.disegno_documento_id} /> : null}
-          </Box>
-        </Grid.Col>
-        <Grid.Col span={{ base: 12, sm: 5 }}>
-          <Box
-            style={{ border: "1px solid var(--mantine-color-default-border)", borderRadius: 4, minHeight: 120, whiteSpace: "pre-wrap", maxHeight: 240, overflow: "auto" }}
-            p="xs"
-          >
-            <Text size="sm">{descrizione}</Text>
-          </Box>
-        </Grid.Col>
-        <Grid.Col span={{ base: 12, sm: 4 }}>
-          <Stack gap={2}>
+      <div className={classi.lato}>
+        <Box className={classi.riquadro} h={300} p={4}>
+          {primo?.tipo === "prodotto_configurato" && primo.configurazione_id ? (
+            <Disegno configurazioneId={primo.configurazione_id} disegnoAllegato={primo.disegno_documento_id} />
+          ) : null}
+        </Box>
+        <Box className={classi.riquadro} style={{ flex: 1, whiteSpace: "pre-wrap", overflow: "auto" }} p="xs">
+          <Text size="xs">{descrizione}</Text>
+        </Box>
+        <Stack gap={2} className={classi.riquadro} p="xs">
+          <Group justify="space-between">
+            <Text size="sm">Totale posizioni</Text>
+            <Text size="sm">{euro(totPos)}</Text>
+          </Group>
+          {numero(versione.sconto_percentuale) ? (
             <Group justify="space-between">
-              <Text size="sm">Totale posizioni</Text>
-              <Text size="sm">{euro(totPos)}</Text>
+              <Text size="sm">Sconto {numero(versione.sconto_percentuale)!.toLocaleString("it-IT")}%</Text>
+              <Text size="sm">− {euro(totPos - (numero(versione.totale_imponibile) ?? 0))}</Text>
             </Group>
-            {numero(versione.sconto_percentuale) ? (
-              <Group justify="space-between">
-                <Text size="sm">Sconto {numero(versione.sconto_percentuale)!.toLocaleString("it-IT")}%</Text>
-                <Text size="sm">− {euro(totPos - (numero(versione.totale_imponibile) ?? 0))}</Text>
-              </Group>
-            ) : null}
-            <Group justify="space-between">
-              <Text size="sm">Imponibile</Text>
-              <Text size="sm">{euro(numero(versione.totale_imponibile) ?? 0)}</Text>
-            </Group>
-            <Group justify="space-between">
-              <Text size="sm">IVA</Text>
-              <Text size="sm">{euro(numero(versione.totale_iva) ?? 0)}</Text>
-            </Group>
-            <Group justify="space-between" style={{ borderTop: "1px solid var(--mantine-color-default-border)" }} pt={4}>
-              <Text fw={700}>Totale preventivo</Text>
-              <Text fw={700}>{euro(numero(versione.totale) ?? 0)}</Text>
-            </Group>
-          </Stack>
-        </Grid.Col>
-      </Grid>
+          ) : null}
+          <Group justify="space-between">
+            <Text size="sm">Imponibile</Text>
+            <Text size="sm">{euro(numero(versione.totale_imponibile) ?? 0)}</Text>
+          </Group>
+          <Group justify="space-between">
+            <Text size="sm">IVA</Text>
+            <Text size="sm">{euro(numero(versione.totale_iva) ?? 0)}</Text>
+          </Group>
+          <Group justify="space-between" style={{ borderTop: "1px solid var(--mantine-color-default-border)" }} pt={4}>
+            <Text fw={700}>Totale preventivo</Text>
+            <Text fw={700}>{euro(numero(versione.totale) ?? 0)}</Text>
+          </Group>
+        </Stack>
+      </div>
 
-      {modificabile && (
-        <Group mt="md" gap="xs">
-          <Menu position="bottom-start">
-            <Menu.Target>
-              <Button size="xs" loading={occupato}>
-                + Aggiungi riga
+      {modificabile &&
+        barra &&
+        createPortal(
+          <Group gap={4}>
+            <Menu position="bottom-start">
+              <Menu.Target>
+                <Button loading={occupato}>+ Aggiungi riga</Button>
+              </Menu.Target>
+              <Menu.Dropdown>
+                <Menu.Item onClick={() => setSceltaCfg(true)}>Prodotto: scegli tra le configurazioni salvate</Menu.Item>
+                {configura && (
+                  <Menu.Item onClick={() => naviga(configuraNuovo(versione.preventivo_id, versione.id))}>Prodotto: configura un prodotto nuovo</Menu.Item>
+                )}
+                <Menu.Item onClick={aggiungiLibera}>Riga libera</Menu.Item>
+              </Menu.Dropdown>
+            </Menu>
+            {configura && (
+              <Button variant="light" disabled={occupato} onClick={() => setDaAllegati(true)}>
+                Da allegati
               </Button>
-            </Menu.Target>
-            <Menu.Dropdown>
-              <Menu.Item onClick={() => setSceltaCfg(true)}>Prodotto: scegli tra le configurazioni salvate</Menu.Item>
-              {configura && (
-                <Menu.Item onClick={() => naviga(configuraNuovo(versione.preventivo_id, versione.id))}>Prodotto: configura un prodotto nuovo</Menu.Item>
-              )}
-              <Menu.Item onClick={aggiungiLibera}>Riga libera</Menu.Item>
-            </Menu.Dropdown>
-          </Menu>
-          {configura && (
-            <Button size="xs" variant="light" disabled={occupato} onClick={() => setDaAllegati(true)}>
-              Da allegati
+            )}
+            <Button variant="default" disabled={!corrente || occupato} onClick={modifica}>
+              Modifica
             </Button>
-          )}
-          <Button size="xs" variant="default" disabled={!corrente || occupato} onClick={modifica}>
-            Modifica
-          </Button>
-          {configura && (
-            <Button size="xs" variant="default" disabled={!scelte.length || occupato} onClick={() => setInBlocco(true)}>
-              Modifica selezionate{scelte.length ? ` (${scelte.length})` : ""}
+            {configura && (
+              <Button variant="default" disabled={!scelte.length || occupato} onClick={() => setInBlocco(true)}>
+                Modifica selezionate{scelte.length ? ` (${scelte.length})` : ""}
+              </Button>
+            )}
+            <Button variant="default" disabled={!corrente || occupato} onClick={() => duplica.mutate()}>
+              Duplica
             </Button>
-          )}
-          <Button size="xs" variant="default" disabled={!corrente || occupato} onClick={() => duplica.mutate()}>
-            Duplica
-          </Button>
-          <Button size="xs" variant="default" disabled={!corrente || scelta === 0 || occupato} onClick={() => sposta(-1)}>
-            ↑ Sposta su
-          </Button>
-          <Button size="xs" variant="default" disabled={!corrente || scelta >= posizioni.length - 1 || occupato} onClick={() => sposta(1)}>
-            ↓ Sposta giù
-          </Button>
-          <Button size="xs" color="red" variant="light" disabled={!corrente || occupato} onClick={() => setDaEliminare(true)}>
-            Elimina riga
-          </Button>
-        </Group>
-      )}
+            <Button variant="default" disabled={!corrente || scelta === 0 || occupato} onClick={() => sposta(-1)}>
+              ↑ Sposta su
+            </Button>
+            <Button variant="default" disabled={!corrente || scelta >= posizioni.length - 1 || occupato} onClick={() => sposta(1)}>
+              ↓ Sposta giù
+            </Button>
+            <Button color="red" variant="light" disabled={!corrente || occupato} onClick={() => setDaEliminare(true)}>
+              Elimina riga
+            </Button>
+          </Group>,
+          barra,
+        )}
 
       {inBlocco && (
         <ModificaInBlocco
@@ -420,6 +430,6 @@ export function Riepilogo({ versione, modificabile, vaiAlleRighe }: { versione: 
           </Button>
         </Group>
       </Modal>
-    </Paper>
+    </div>
   );
 }

@@ -1,7 +1,7 @@
 import { useState } from "react";
-import { Anchor, Badge, Button, Checkbox, Group, Modal, Paper, Select, Stack, Text, TextInput, Textarea, Title } from "@mantine/core";
+import { Badge, Button, Checkbox, Group, Modal, Paper, Select, Stack, Text, TextInput, Textarea, Title } from "@mantine/core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link } from "react-router-dom";
+import { Pagina, Scorre } from "../../core/Pagina";
 import { avvisaErrore, avvisaOk } from "../../core/notifiche";
 import { archiviaTesto, creaTesto, modificaTesto, testiModello, type TestoModello, type TipoTesto } from "./api";
 import { TIPI_TESTO, opzioni } from "./etichette";
@@ -39,49 +39,47 @@ export function TestiModello() {
   const apri = (t: TestoModello) => setBozza({ id: t.id, nome: t.nome, tipo: t.tipo, testo: t.testo, predefinito: t.predefinito });
 
   return (
-    <>
-      <Anchor component={Link} to="/preventivi" size="sm">
-        ‹ Preventivi
-      </Anchor>
-      <Group justify="space-between" mt="xs" mb="md">
-        <Title order={2}>Testi modello</Title>
-        <Button onClick={() => setBozza({ id: null, nome: "", tipo: "condizioni", testo: "", predefinito: false })}>Nuovo testo</Button>
-      </Group>
-      <Stack>
-        {(Object.keys(TIPI_TESTO) as TipoTesto[]).map((tipo) => (
-          <Paper key={tipo} withBorder p="md">
-            <Title order={4} mb="xs">
-              {TIPI_TESTO[tipo]}
-            </Title>
-            {!attivi.some((t) => t.tipo === tipo) && (
-              <Text size="sm" c="dimmed">
-                Nessun testo.
-              </Text>
-            )}
-            <Stack gap="xs">
-              {attivi
-                .filter((t) => t.tipo === tipo)
-                .map((t) => (
-                  <Paper key={t.id} p="xs" withBorder style={{ cursor: "pointer" }} onClick={() => apri(t)}>
-                    <Group gap="xs">
-                      <Text fw={600} size="sm">
-                        {t.nome}
+    <Pagina
+      titolo={<Title order={2}>Testi modello</Title>}
+      azioni={<Button onClick={() => setBozza({ id: null, nome: "", tipo: "condizioni", testo: "", predefinito: false })}>Nuovo testo</Button>}
+    >
+      <Scorre>
+        <Stack>
+          {(Object.keys(TIPI_TESTO) as TipoTesto[]).map((tipo) => (
+            <Paper key={tipo} withBorder p="md">
+              <Title order={4} mb="xs">
+                {TIPI_TESTO[tipo]}
+              </Title>
+              {!attivi.some((t) => t.tipo === tipo) && (
+                <Text size="sm" c="dimmed">
+                  Nessun testo.
+                </Text>
+              )}
+              <Stack gap="xs">
+                {attivi
+                  .filter((t) => t.tipo === tipo)
+                  .map((t) => (
+                    <Paper key={t.id} p="xs" withBorder style={{ cursor: "pointer" }} onClick={() => apri(t)}>
+                      <Group gap="xs">
+                        <Text fw={600} size="sm">
+                          {t.nome}
+                        </Text>
+                        {t.predefinito && (
+                          <Badge size="xs" variant="light">
+                            predefinito
+                          </Badge>
+                        )}
+                      </Group>
+                      <Text size="sm" c="dimmed" lineClamp={2}>
+                        {t.testo}
                       </Text>
-                      {t.predefinito && (
-                        <Badge size="xs" variant="light">
-                          predefinito
-                        </Badge>
-                      )}
-                    </Group>
-                    <Text size="sm" c="dimmed" lineClamp={2}>
-                      {t.testo}
-                    </Text>
-                  </Paper>
-                ))}
-            </Stack>
-          </Paper>
-        ))}
-      </Stack>
+                    </Paper>
+                  ))}
+              </Stack>
+            </Paper>
+          ))}
+        </Stack>
+      </Scorre>
 
       <Modal opened={bozza !== null} onClose={() => setBozza(null)} title={bozza?.id ? "Modifica testo" : "Nuovo testo"} size="lg">
         {bozza && (
@@ -116,6 +114,6 @@ export function TestiModello() {
           </Stack>
         )}
       </Modal>
-    </>
+    </Pagina>
   );
 }

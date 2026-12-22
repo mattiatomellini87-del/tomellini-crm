@@ -3,6 +3,7 @@ import { Badge, Button, Checkbox, Group, Modal, Select, Stack, Table, Text, Text
 import { useDebouncedValue } from "@mantine/hooks";
 import { keepPreviousData, useMutation, useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "react-router-dom";
+import { Pagina, Scorre } from "../../core/Pagina";
 import { useUtente } from "../../core/autenticazione";
 import { formattaData, formattaEuro } from "../../core/formati";
 import { avvisaErrore, avvisaOk } from "../../core/notifiche";
@@ -113,20 +114,20 @@ export function Elenco() {
   const nomi = useNomiClienti(preventivi.map((p) => p.soggetto_id));
 
   return (
-    <>
-      <Group justify="space-between" mb="md">
-        <Title order={2}>Preventivi</Title>
-        <Group gap="xs">
+    <Pagina
+      titolo={<Title order={2}>Preventivi</Title>}
+      azioni={
+        <>
           {puoGestireTesti(utente.ruolo) && (
             <Button variant="default" component={Link} to="/preventivi/testi-modello">
               Testi modello
             </Button>
           )}
           {puoLavorare(utente.ruolo) && <Button onClick={() => setNuovo(true)}>Nuovo preventivo</Button>}
-        </Group>
-      </Group>
-
-      <Group mb="md" align="flex-end">
+        </>
+      }
+    >
+      <Group align="flex-end">
         <TextInput
           label="Cerca"
           placeholder="Numero o oggetto"
@@ -151,7 +152,7 @@ export function Elenco() {
         />
         <Checkbox
           label="Archiviati"
-          mb={8}
+          mb={4}
           checked={archiviati}
           onChange={(e) => {
             setArchiviati(e.currentTarget.checked);
@@ -160,56 +161,58 @@ export function Elenco() {
         />
       </Group>
 
-      <Table striped highlightOnHover>
-        <Table.Thead>
-          <Table.Tr>
-            <Table.Th>Numero</Table.Th>
-            <Table.Th>Cliente</Table.Th>
-            <Table.Th>Oggetto</Table.Th>
-            <Table.Th>Stato</Table.Th>
-            <Table.Th ta="right">Totale</Table.Th>
-            <Table.Th>Creato il</Table.Th>
-          </Table.Tr>
-        </Table.Thead>
-        <Table.Tbody>
-          {preventivi.map((p) => (
-            <Table.Tr key={p.id} style={{ cursor: "pointer" }} onClick={() => naviga(`/preventivi/${p.id}`)}>
-              <Table.Td fw={600}>
-                {p.numero}
-                {p.revisione && p.revisione > 1 ? ` rev.${p.revisione}` : ""}
-              </Table.Td>
-              <Table.Td>{nomi[p.soggetto_id] ?? "…"}</Table.Td>
-              <Table.Td>{p.oggetto}</Table.Td>
-              <Table.Td>
-                <Badge variant="light" color={STATI_PREVENTIVO[p.stato].colore}>
-                  {STATI_PREVENTIVO[p.stato].etichetta}
-                </Badge>
-                {p.variante_di_id && (
-                  <Badge variant="outline" ml={4}>
-                    variante
-                  </Badge>
-                )}
-                {p.archiviato_il && (
-                  <Badge variant="outline" color="gray" ml={4}>
-                    in archivio
-                  </Badge>
-                )}
-              </Table.Td>
-              <Table.Td ta="right">{p.totale !== null ? formattaEuro(numero(p.totale)!) : ""}</Table.Td>
-              <Table.Td>{formattaData(p.creato_il)}</Table.Td>
-            </Table.Tr>
-          ))}
-          {!preventivi.length && !isFetching && (
+      <Scorre>
+        <Table striped highlightOnHover stickyHeader>
+          <Table.Thead>
             <Table.Tr>
-              <Table.Td colSpan={6}>
-                <Text c="dimmed">Nessun preventivo trovato.</Text>
-              </Table.Td>
+              <Table.Th>Numero</Table.Th>
+              <Table.Th>Cliente</Table.Th>
+              <Table.Th>Oggetto</Table.Th>
+              <Table.Th>Stato</Table.Th>
+              <Table.Th ta="right">Totale</Table.Th>
+              <Table.Th>Creato il</Table.Th>
             </Table.Tr>
-          )}
-        </Table.Tbody>
-      </Table>
+          </Table.Thead>
+          <Table.Tbody>
+            {preventivi.map((p) => (
+              <Table.Tr key={p.id} style={{ cursor: "pointer" }} onClick={() => naviga(`/preventivi/${p.id}`)}>
+                <Table.Td fw={600}>
+                  {p.numero}
+                  {p.revisione && p.revisione > 1 ? ` rev.${p.revisione}` : ""}
+                </Table.Td>
+                <Table.Td>{nomi[p.soggetto_id] ?? "…"}</Table.Td>
+                <Table.Td>{p.oggetto}</Table.Td>
+                <Table.Td>
+                  <Badge variant="light" color={STATI_PREVENTIVO[p.stato].colore}>
+                    {STATI_PREVENTIVO[p.stato].etichetta}
+                  </Badge>
+                  {p.variante_di_id && (
+                    <Badge variant="outline" ml={4}>
+                      variante
+                    </Badge>
+                  )}
+                  {p.archiviato_il && (
+                    <Badge variant="outline" color="gray" ml={4}>
+                      in archivio
+                    </Badge>
+                  )}
+                </Table.Td>
+                <Table.Td ta="right">{p.totale !== null ? formattaEuro(numero(p.totale)!) : ""}</Table.Td>
+                <Table.Td>{formattaData(p.creato_il)}</Table.Td>
+              </Table.Tr>
+            ))}
+            {!preventivi.length && !isFetching && (
+              <Table.Tr>
+                <Table.Td colSpan={6}>
+                  <Text c="dimmed">Nessun preventivo trovato.</Text>
+                </Table.Td>
+              </Table.Tr>
+            )}
+          </Table.Tbody>
+        </Table>
+      </Scorre>
 
-      <Group justify="center" mt="md">
+      <Group justify="center">
         <Button variant="default" size="xs" disabled={pagina === 0} onClick={() => setPagina(pagina - 1)}>
           ‹ Precedenti
         </Button>
@@ -222,6 +225,6 @@ export function Elenco() {
       <Modal opened={nuovo} onClose={() => setNuovo(false)} title="Nuovo preventivo" size="lg">
         {nuovo && <NuovoPreventivo onChiudi={() => setNuovo(false)} />}
       </Modal>
-    </>
+    </Pagina>
   );
 }

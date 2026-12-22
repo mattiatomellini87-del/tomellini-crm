@@ -1,4 +1,5 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   ActionIcon,
   Anchor,
@@ -9,7 +10,6 @@ import {
   Menu,
   Modal,
   NumberInput,
-  Paper,
   SegmentedControl,
   Select,
   Stack,
@@ -17,10 +17,10 @@ import {
   Text,
   TextInput,
   Textarea,
-  Title,
 } from "@mantine/core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearchParams } from "react-router-dom";
+import { immagineSvg } from "../../core/disegni";
 import { useUtente } from "../../core/autenticazione";
 import { formattaEuro } from "../../core/formati";
 import { avvisaErrore, avvisaOk } from "../../core/notifiche";
@@ -45,6 +45,7 @@ import {
 import { MiniaturaAllegato } from "./DaAllegati";
 import { ModificaInBlocco } from "./ModificaInBlocco";
 import { REGIMI_IVA, numero, opzioni } from "./etichette";
+import classi from "./preventivo.module.css";
 
 const nuovaRiga = (tipo: DatiRiga["tipo"]): DatiRiga => ({
   tipo,
@@ -114,9 +115,6 @@ function CostiRiga({ r }: { r: DatiRiga }) {
   );
 }
 
-// Il disegno arriva come testo SVG dal backend: si mostra come immagine (nessuno script viene eseguito).
-export const immagine = (svg: string) => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
-
 /** Anteprima della finestra della riga prodotto; cliccandola si apre in grande con vista interna ed esterna. */
 function AnteprimaFinestra({ configurazioneId, titolo, disegnoAllegato }: { configurazioneId: string; titolo: string; disegnoAllegato?: string | null }) {
   const [aperta, setAperta] = useState(false);
@@ -132,7 +130,7 @@ function AnteprimaFinestra({ configurazioneId, titolo, disegnoAllegato }: { conf
   return (
     <>
       <img
-        src={immagine(data.interno)}
+        src={immagineSvg(data.interno)}
         alt={`Anteprima ${titolo}`}
         title="Apri il disegno"
         style={{ width: 72, height: 72, objectFit: "contain", cursor: "zoom-in", flexShrink: 0 }}
@@ -148,7 +146,7 @@ function AnteprimaFinestra({ configurazioneId, titolo, disegnoAllegato }: { conf
             { value: "esterno", label: "Vista esterna" },
           ]}
         />
-        <img src={immagine(lato === "interno" ? data.interno : data.esterno)} alt={titolo} style={{ width: "100%", maxHeight: "70vh", objectFit: "contain" }} />
+        <img src={immagineSvg(lato === "interno" ? data.interno : data.esterno)} alt={titolo} style={{ width: "100%", maxHeight: "70vh", objectFit: "contain" }} />
       </Modal>
     </>
   );
@@ -348,7 +346,7 @@ const num = (v: string | number) => (v === "" ? null : Number(v));
 const CELLA = { paddingInline: 4 };
 
 /** Righe della versione (spec 04 §4.2, 4.2-bis, 4.2-ter). Modificabili solo in bozza; i totali li calcola il backend. */
-export function Righe({ versione, modificabile }: { versione: Versione; modificabile: boolean }) {
+export function Righe({ versione, modificabile, barra }: { versione: Versione; modificabile: boolean; barra: HTMLElement | null }) {
   const qc = useQueryClient();
   const naviga = useNavigate();
   const utente = useUtente();
@@ -539,12 +537,19 @@ export function Righe({ versione, modificabile }: { versione: Versione; modifica
     else if (ultimo?.tipo === "voci") ultimo.righe.push(i);
     else blocchi.push({ tipo: "voci", righe: [i] });
   });
-  const azioniRiga = (i: number) => (
+  const azioniRiga = (
+    i: number,
+    { su, giu, sposta: muovi }: { su: boolean; giu: boolean; sposta: (verso: -1 | 1) => void } = {
+      su: i > 0,
+      giu: i < righe.length - 1,
+      sposta: (verso) => sposta(i, verso),
+    },
+  ) => (
     <Group gap={0} wrap="nowrap" justify="flex-end">
-      <ActionIcon size="sm" variant="subtle" color="gray" aria-label="Su" title="Su" disabled={i === 0} onClick={() => sposta(i, -1)}>
+      <ActionIcon size="sm" variant="subtle" color="gray" aria-label="Su" title="Su" disabled={!su} onClick={() => muovi(-1)}>
         ▲
       </ActionIcon>
-      <ActionIcon size="sm" variant="subtle" color="gray" aria-label="Giù" title="Giù" disabled={i === righe.length - 1} onClick={() => sposta(i, 1)}>
+      <ActionIcon size="sm" variant="subtle" color="gray" aria-label="Giù" title="Giù" disabled={!giu} onClick={() => muovi(1)}>
         ▼
       </ActionIcon>
       <ActionIcon
@@ -562,11 +567,33 @@ export function Righe({ versione, modificabile }: { versione: Versione; modifica
       </ActionIcon>
     </Group>
   );
-  const importoRiga = (r: DatiRiga) => {
+  // Posizioni chiuse (solo il totale) e testi aperti, per configurazione: gli id delle righe cambiano a ogni salvataggio.
+  const [chiuse, setChiuse] = useState<Set<string>>(new Set());
+  const [testiAperti, setTestiAperti] = useState<Set<string>>(new Set());
+  const qualcunaChiusa = prodotti.some((id) => chiuse.has(id));
+  const cambiaInsieme = (s: Set<string>, k: string) => {
+    const n = new Set(s);
+    if (!n.delete(k)) n.add(k);
+    return n;
+  };
+  /** Sposta un'intera posizione (prodotto con le sue voci) prima o dopo il blocco vicino. */
+  const spostaBlocco = (indici: number[], verso: -1 | 1) => {
+    const n = blocchi.findIndex((b) => b.righe[0] === indici[0]);
+    if (n + verso < 0 || n + verso >= blocchi.length) return;
+    const ordine = [...blocchi];
+    [ordine[n], ordine[n + verso]] = [ordine[n + verso], ordine[n]];
+    setRighe(ordine.flatMap((b) => b.righe.map((i) => righe[i])));
+    setModificate(true);
+  };
+  const importoNumero = (r: DatiRiga) => {
     const q = numero(r.quantita);
     const p = numero(r.prezzo_unitario);
-    if (q === null || p === null) return "";
-    return formattaEuro(Math.round(q * p * (1 - (numero(r.sconto_percentuale) ?? 0) / 100) * 100) / 100);
+    if (q === null || p === null) return null;
+    return Math.round(q * p * (1 - (numero(r.sconto_percentuale) ?? 0) / 100) * 100) / 100;
+  };
+  const importoRiga = (r: DatiRiga) => {
+    const v = importoNumero(r);
+    return v === null ? "" : formattaEuro(v);
   };
   const rigaTabella = (i: number) => {
     const r = righe[i];
@@ -764,13 +791,33 @@ export function Righe({ versione, modificabile }: { versione: Versione; modifica
     );
   };
 
+  /** Posizione chiusa: una riga di sola lettura con il totale; le frecce spostano tutta la posizione. */
+  const rigaChiusa = (indici: number[]) => {
+    const r = righe[indici[0]];
+    const totale = indici.reduce((t, j) => t + (importoNumero(righe[j]) ?? 0), 0);
+    const n = blocchi.findIndex((b) => b.righe[0] === indici[0]);
+    return (
+      <Table.Tr bg="blue.0">
+        <Table.Td style={{ whiteSpace: "nowrap", overflow: "hidden" }} title={r.codice ?? ""}>
+          {r.codice}
+        </Table.Td>
+        <Table.Td fw={600}>{(r.descrizione ?? "").split("\n")[0] || "Prodotto"}</Table.Td>
+        <Table.Td ta="right">{numero(r.quantita)?.toLocaleString("it-IT")}</Table.Td>
+        <Table.Td>{r.unita_misura}</Table.Td>
+        <Table.Td colSpan={3} />
+        <Table.Td ta="right" fw={600}>
+          {formattaEuro(totale)}
+        </Table.Td>
+        <Table.Td colSpan={costi ? 5 : 2} />
+        <Table.Td>{azioniRiga(indici[0], { su: n > 0, giu: n < blocchi.length - 1, sposta: (verso) => spostaBlocco(indici, verso) })}</Table.Td>
+      </Table.Tr>
+    );
+  };
+
   if (!modificabile) {
     return (
-      <Paper withBorder p="md">
-        <Title order={4} mb="xs">
-          Righe
-        </Title>
-        <Table>
+      <div className={`${classi.scorre} ${classi.riquadro}`}>
+        <Table stickyHeader>
           <Table.Thead>
             <Table.Tr>
               <Table.Th>Descrizione</Table.Th>
@@ -825,212 +872,288 @@ export function Righe({ versione, modificabile }: { versione: Versione; modifica
             )}
           </Table.Tbody>
         </Table>
-      </Paper>
+      </div>
     );
   }
 
-  return (
-    <Paper withBorder p="md">
-      <Group justify="space-between" mb="xs">
-        <Group gap="md">
-          <Title order={4}>Righe</Title>
-          {configura && prodotti.length > 0 && (
-            <Checkbox
-              size="xs"
-              label="Seleziona tutte"
-              checked={scelteInBlocco.length === prodotti.length}
-              indeterminate={scelteInBlocco.length > 0 && scelteInBlocco.length < prodotti.length}
-              onChange={(e) => setSpuntate(e.currentTarget.checked ? prodotti : [])}
-            />
-          )}
-        </Group>
-        <Group gap="xs">
-          {configura && (
-            <Button size="xs" variant="default" disabled={!scelteInBlocco.length} loading={salva.isPending} onClick={apriInBlocco}>
-              Modifica selezionate{scelteInBlocco.length ? ` (${scelteInBlocco.length})` : ""}
-            </Button>
-          )}
-          <Button size="xs" variant="light" onClick={() => (setRighe([...righe, nuovaRiga("libera")]), setModificate(true))}>
-            + Voce
-          </Button>
-          <Button size="xs" variant="light" onClick={() => (setRighe([...righe, nuovaRiga("sezione")]), setModificate(true))}>
-            + Titolo
-          </Button>
-          <Button size="xs" variant="light" onClick={() => (setRighe([...righe, nuovaRiga("testo")]), setModificate(true))}>
-            + Testo
-          </Button>
-          <Menu position="bottom-end">
-            <Menu.Target>
-              <Button size="xs">+ Prodotto dal Configuratore</Button>
-            </Menu.Target>
-            <Menu.Dropdown>
-              <Menu.Item onClick={() => setScelta(true)}>Scegli tra le configurazioni salvate</Menu.Item>
-              {configura && (
-                <Menu.Item
-                  disabled={modificate}
-                  title={modificate ? "Salva prima le righe" : undefined}
-                  onClick={() => naviga(configuraNuovo(versione.preventivo_id, versione.id))}
-                >
-                  Configura un prodotto nuovo{modificate ? " (salva prima le righe)" : ""}
-                </Menu.Item>
-              )}
-            </Menu.Dropdown>
-          </Menu>
-        </Group>
-      </Group>
+  const larghezze = (
+    <colgroup>
+      <col style={{ width: 96 }} />
+      <col />
+      <col style={{ width: 52 }} />
+      <col style={{ width: 40 }} />
+      <col style={{ width: 92 }} />
+      <col style={{ width: 48 }} />
+      <col style={{ width: 68 }} />
+      <col style={{ width: 84 }} />
+      <col style={{ width: 50 }} />
+      <col style={{ width: 110 }} />
+      {costi && (
+        <>
+          <col style={{ width: 80 }} />
+          <col style={{ width: 62 }} />
+          <col style={{ width: 62 }} />
+        </>
+      )}
+      <col style={{ width: 92 }} />
+    </colgroup>
+  );
+  const intestazione = (
+    <div style={{ position: "sticky", top: 0, zIndex: 2, background: "var(--mantine-color-gray-1)", paddingLeft: 221, paddingRight: 4 }}>
+      {configura && prodotti.length > 0 && (
+        <Checkbox
+          style={{ position: "absolute", left: 6, top: 4 }}
+          label="Seleziona tutte"
+          checked={scelteInBlocco.length === prodotti.length}
+          indeterminate={scelteInBlocco.length > 0 && scelteInBlocco.length < prodotti.length}
+          onChange={(e) => setSpuntate(e.currentTarget.checked ? prodotti : [])}
+        />
+      )}
+      <Table horizontalSpacing={4} verticalSpacing={2} fz="xs" style={{ tableLayout: "fixed" }}>
+        {larghezze}
+        <Table.Thead>
+          <Table.Tr style={{ whiteSpace: "nowrap" }}>
+            <Table.Th w={96}>Codice</Table.Th>
+            <Table.Th>Descrizione</Table.Th>
+            <Table.Th w={52} ta="right">
+              Qtà
+            </Table.Th>
+            <Table.Th w={40}>U.m.</Table.Th>
+            <Table.Th w={92} ta="right">
+              Prezzo
+            </Table.Th>
+            <Table.Th w={48} ta="right">
+              Sc. %
+            </Table.Th>
+            <Table.Th w={68}>IVA</Table.Th>
+            <Table.Th w={84} ta="right">
+              Importo
+            </Table.Th>
+            <Table.Th w={50} ta="center" title="Nascondi nel PDF">
+              No PDF
+            </Table.Th>
+            <Table.Th w={110}>Compreso in</Table.Th>
+            {costi && (
+              <>
+                <Table.Th w={80} ta="right" title="Costo materiale per unità">
+                  Materiale
+                </Table.Th>
+                <Table.Th w={62} ta="right" title="Ore officina per unità">
+                  Ore off.
+                </Table.Th>
+                <Table.Th w={62} ta="right" title="Ore cantiere per unità">
+                  Ore cant.
+                </Table.Th>
+              </>
+            )}
+            <Table.Th w={92} />
+          </Table.Tr>
+        </Table.Thead>
+      </Table>
+    </div>
+  );
 
-      {/* Righe compatte come nel gestionale di Mattia (18/12/2026): per ogni prodotto disegno piccolo a sinistra e
-          tabella fitta delle voci, testo completo sotto; voci libere in tabella, titoli e testi su una riga. */}
-      <Stack gap={6}>
-        {!righe.length && (
-          <Text size="sm" c="dimmed">
-            Nessuna riga. Aggiungi un prodotto dal Configuratore, una voce, un titolo o un testo.
-          </Text>
+  return (
+    <div className={`${classi.scorre} ${classi.riquadro}`} style={{ gap: 0 }}>
+      {barra &&
+        createPortal(
+          <Group gap={4}>
+            <Button variant="default" disabled={!prodotti.length} onClick={() => setChiuse(new Set(qualcunaChiusa ? [] : prodotti))}>
+              {qualcunaChiusa ? "Apri tutte" : "Chiudi tutte"}
+            </Button>
+            {configura && (
+              <Button variant="default" disabled={!scelteInBlocco.length} loading={salva.isPending} onClick={apriInBlocco}>
+                Modifica selezionate{scelteInBlocco.length ? ` (${scelteInBlocco.length})` : ""}
+              </Button>
+            )}
+            <Button variant="light" onClick={() => (setRighe([...righe, nuovaRiga("libera")]), setModificate(true))}>
+              + Voce
+            </Button>
+            <Button variant="light" onClick={() => (setRighe([...righe, nuovaRiga("sezione")]), setModificate(true))}>
+              + Titolo
+            </Button>
+            <Button variant="light" onClick={() => (setRighe([...righe, nuovaRiga("testo")]), setModificate(true))}>
+              + Testo
+            </Button>
+            <Menu position="bottom-end">
+              <Menu.Target>
+                <Button>+ Prodotto dal Configuratore</Button>
+              </Menu.Target>
+              <Menu.Dropdown>
+                <Menu.Item onClick={() => setScelta(true)}>Scegli tra le configurazioni salvate</Menu.Item>
+                {configura && (
+                  <Menu.Item
+                    disabled={modificate}
+                    title={modificate ? "Salva prima le righe" : undefined}
+                    onClick={() => naviga(configuraNuovo(versione.preventivo_id, versione.id))}
+                  >
+                    Configura un prodotto nuovo{modificate ? " (salva prima le righe)" : ""}
+                  </Menu.Item>
+                )}
+              </Menu.Dropdown>
+            </Menu>
+            <Button disabled={!modificate} loading={salva.isPending} onClick={() => salva.mutate()}>
+              Salva righe
+            </Button>
+          </Group>,
+          barra,
         )}
-        {blocchi.map((b) => {
-          const i0 = b.righe[0];
-          const r0 = righe[i0];
-          if (b.tipo === "sezione" || b.tipo === "testo")
-            return (
-              <Group key={i0} gap={4} wrap="nowrap" align="flex-start" bg={b.tipo === "sezione" ? "gray.1" : undefined} p={2}>
-                <Text size="xs" c="dimmed" w={40} pt={4}>
-                  {b.tipo === "sezione" ? "Titolo" : "Testo"}
-                </Text>
-                {b.tipo === "sezione" ? (
-                  <TextInput
-                    size="xs"
-                    aria-label="Titolo"
-                    style={{ flex: 1 }}
-                    styles={{ input: { fontWeight: 700 } }}
-                    value={r0.descrizione ?? ""}
-                    onChange={(e) => cambia(i0, { descrizione: e.currentTarget.value })}
-                  />
-                ) : (
-                  <Textarea
-                    size="xs"
-                    aria-label="Testo"
-                    autosize
-                    minRows={1}
-                    style={{ flex: 1 }}
-                    value={r0.descrizione ?? ""}
-                    onChange={(e) => cambia(i0, { descrizione: e.currentTarget.value })}
-                  />
-                )}
-                {azioniRiga(i0)}
-              </Group>
-            );
-          const tabella = (
-            <Table.ScrollContainer minWidth={costi ? 1150 : 950} type="native">
-              <Table withTableBorder withColumnBorders verticalSpacing={2} horizontalSpacing={4} fz="xs" style={{ tableLayout: "fixed" }}>
-                <Table.Thead bg="gray.0">
-                  <Table.Tr>
-                    <Table.Th w={96}>Codice</Table.Th>
-                    <Table.Th>Descrizione</Table.Th>
-                    <Table.Th w={52} ta="right">
-                      Qtà
-                    </Table.Th>
-                    <Table.Th w={40}>U.m.</Table.Th>
-                    <Table.Th w={92} ta="right">
-                      Prezzo
-                    </Table.Th>
-                    <Table.Th w={48} ta="right">
-                      Sc. %
-                    </Table.Th>
-                    <Table.Th w={68}>IVA</Table.Th>
-                    <Table.Th w={84} ta="right">
-                      Importo
-                    </Table.Th>
-                    <Table.Th w={36} ta="center" title="Nascondi nel PDF">
-                      No PDF
-                    </Table.Th>
-                    <Table.Th w={110}>Compreso in</Table.Th>
-                    {costi && (
-                      <>
-                        <Table.Th w={80} ta="right" title="Costo materiale per unità">
-                          Materiale
-                        </Table.Th>
-                        <Table.Th w={48} ta="right" title="Ore officina per unità">
-                          Ore off.
-                        </Table.Th>
-                        <Table.Th w={48} ta="right" title="Ore cantiere per unità">
-                          Ore cant.
-                        </Table.Th>
-                      </>
-                    )}
-                    <Table.Th w={92} />
-                  </Table.Tr>
-                </Table.Thead>
-                <Table.Tbody>{b.righe.map((i) => rigaTabella(i))}</Table.Tbody>
-              </Table>
-            </Table.ScrollContainer>
-          );
-          if (b.tipo === "voci") return <div key={i0}>{tabella}</div>;
-          // Prodotto del Configuratore con le sue voci.
-          const completo = r0.configurazione_id ? configurazioni[r0.configurazione_id]?.descrizione : undefined;
-          const testo = (
-            <Textarea
-              size="xs"
-              aria-label="Descrizione del prodotto"
-              autosize
-              minRows={2}
-              styles={{ input: { background: "var(--mantine-color-gray-0)" } }}
-              value={r0.descrizione ?? ""}
-              onChange={(e) => cambia(i0, { descrizione: e.currentTarget.value })}
-            />
-          );
-          return (
-            <Paper key={i0} withBorder p={6}>
-              <Group align="flex-start" gap="xs" wrap="nowrap">
-                {configura && r0.configurazione_id && (
-                  <Checkbox
-                    size="xs"
-                    aria-label={`Seleziona ${r0.codice ?? "la posizione"}`}
-                    checked={spuntate.includes(r0.configurazione_id)}
-                    onChange={(e) => {
-                      const id = r0.configurazione_id!;
-                      const spunta = e.currentTarget.checked;
-                      setSpuntate((s) => (spunta ? [...s, id] : s.filter((x) => x !== id)));
-                    }}
-                  />
-                )}
-                <Stack gap={2} w={96} align="center" style={{ flexShrink: 0 }}>
-                  {r0.configurazione_id && (
-                    <AnteprimaFinestra configurazioneId={r0.configurazione_id} titolo={r0.codice ?? "Finestra"} disegnoAllegato={r0.disegno_documento_id} />
-                  )}
-                  <Text size="xs" c="dimmed" ta="center">
-                    {datiProdotto(r0)}
+      <div style={{ minWidth: costi ? 1440 : 1220 }}>
+        {intestazione}
+
+        {/* Righe compatte come nel gestionale di Mattia (18/12/2026): per ogni prodotto disegno piccolo a sinistra e
+          tabella fitta delle voci, testo completo sotto; voci libere in tabella, titoli e testi su una riga. */}
+        <Stack gap={3} p={3}>
+          {!righe.length && (
+            <Text size="sm" c="dimmed">
+              Nessuna riga. Aggiungi un prodotto dal Configuratore, una voce, un titolo o un testo.
+            </Text>
+          )}
+          {blocchi.map((b) => {
+            const i0 = b.righe[0];
+            const r0 = righe[i0];
+            if (b.tipo === "sezione" || b.tipo === "testo")
+              return (
+                <Group key={i0} gap={4} wrap="nowrap" align="flex-start" bg={b.tipo === "sezione" ? "gray.1" : undefined} p={2}>
+                  <Text size="xs" c="dimmed" w={40} pt={4}>
+                    {b.tipo === "sezione" ? "Titolo" : "Testo"}
                   </Text>
-                  {r0.configurazione_id && configurazioni[r0.configurazione_id]?.esito_tecnico === "fuori_standard" && (
-                    <Badge size="xs" color="orange" title="Prima dell'invio serve la validazione dell'Amministratore">
-                      fuori standard
-                    </Badge>
-                  )}
-                  {configura && r0.configurazione_id && (
-                    <Anchor size="xs" component="button" type="button" disabled={salva.isPending} onClick={() => modificaProdotto(r0.configurazione_id!)}>
-                      Modifica
-                    </Anchor>
-                  )}
-                  {r0.configurazione_id && (
-                    <Anchor size="xs" component="button" type="button" onClick={() => setMisureDi(i0)}>
-                      Modifica misure
-                    </Anchor>
-                  )}
-                </Stack>
-                <Stack gap={4} style={{ flex: 1, minWidth: 0 }}>
-                  {tabella}
-                  {completo ? (
-                    <TestoCompleto testo={completo} usa={() => cambia(i0, { descrizione: completo })}>
-                      {testo}
-                    </TestoCompleto>
+                  {b.tipo === "sezione" ? (
+                    <TextInput
+                      size="xs"
+                      aria-label="Titolo"
+                      style={{ flex: 1 }}
+                      styles={{ input: { fontWeight: 700 } }}
+                      value={r0.descrizione ?? ""}
+                      onChange={(e) => cambia(i0, { descrizione: e.currentTarget.value })}
+                    />
                   ) : (
-                    testo
+                    <Textarea
+                      size="xs"
+                      aria-label="Testo"
+                      autosize
+                      minRows={1}
+                      style={{ flex: 1 }}
+                      value={r0.descrizione ?? ""}
+                      onChange={(e) => cambia(i0, { descrizione: e.currentTarget.value })}
+                    />
                   )}
-                </Stack>
-              </Group>
-            </Paper>
-          );
-        })}
-      </Stack>
+                  {azioniRiga(i0)}
+                </Group>
+              );
+            const chiave = r0.configurazione_id ?? r0.chiave ?? "";
+            const chiusa = b.tipo === "prodotto" && chiuse.has(chiave);
+            const tabella = (
+              <div className={classi.cella}>
+                <Table withTableBorder verticalSpacing={0} horizontalSpacing={4} fz="xs" style={{ tableLayout: "fixed" }}>
+                  {larghezze}
+                  <Table.Tbody>{chiusa ? rigaChiusa(b.righe) : b.righe.map((i) => rigaTabella(i))}</Table.Tbody>
+                </Table>
+              </div>
+            );
+            if (b.tipo === "voci")
+              return (
+                <div key={i0} style={{ paddingLeft: 218 }}>
+                  {tabella}
+                </div>
+              );
+            // Prodotto del Configuratore con le sue voci.
+            const completo = r0.configurazione_id ? configurazioni[r0.configurazione_id]?.descrizione : undefined;
+            const testo = (
+              <Textarea
+                size="xs"
+                aria-label="Descrizione del prodotto"
+                autosize
+                minRows={2}
+                styles={{ input: { background: "var(--mantine-color-gray-0)" } }}
+                value={r0.descrizione ?? ""}
+                onChange={(e) => cambia(i0, { descrizione: e.currentTarget.value })}
+              />
+            );
+            return (
+              <div key={i0} style={{ borderBottom: "1px solid var(--mantine-color-gray-4)", paddingBottom: 3 }}>
+                <Group align="flex-start" gap={6} wrap="nowrap">
+                  <Group gap={6} w={212} wrap="nowrap" align="flex-start" style={{ flexShrink: 0 }}>
+                    {configura && r0.configurazione_id && (
+                      <Checkbox
+                        size="xs"
+                        aria-label={`Seleziona ${r0.codice ?? "la posizione"}`}
+                        checked={spuntate.includes(r0.configurazione_id)}
+                        onChange={(e) => {
+                          const id = r0.configurazione_id!;
+                          const spunta = e.currentTarget.checked;
+                          setSpuntate((s) => (spunta ? [...s, id] : s.filter((x) => x !== id)));
+                        }}
+                      />
+                    )}
+                    <ActionIcon
+                      size="xs"
+                      variant="subtle"
+                      color="gray"
+                      aria-label={chiusa ? "Apri la posizione" : "Chiudi la posizione"}
+                      onClick={() => setChiuse(cambiaInsieme(chiuse, chiave))}
+                    >
+                      {chiusa ? "▸" : "▾"}
+                    </ActionIcon>
+                    {!chiusa && r0.configurazione_id && (
+                      <div style={{ width: 66, flexShrink: 0 }}>
+                        <AnteprimaFinestra configurazioneId={r0.configurazione_id} titolo={r0.codice ?? "Finestra"} disegnoAllegato={r0.disegno_documento_id} />
+                      </div>
+                    )}
+                    <Stack gap={0} align="flex-start">
+                      <Text size="xs" fw={600}>
+                        {[r0.locale, misure(configurazioni[r0.configurazione_id ?? ""])].filter(Boolean).join(" · ")}
+                      </Text>
+                      {!chiusa && (
+                        <>
+                          {configurazioni[r0.configurazione_id ?? ""]?.esito_tecnico === "fuori_standard" && (
+                            <Badge size="xs" color="orange">
+                              fuori standard
+                            </Badge>
+                          )}
+                          {configura && r0.configurazione_id && (
+                            <Anchor
+                              size="xs"
+                              component="button"
+                              type="button"
+                              disabled={salva.isPending}
+                              onClick={() => modificaProdotto(r0.configurazione_id!)}
+                            >
+                              Modifica
+                            </Anchor>
+                          )}
+                          <Group gap={8}>
+                            {r0.configurazione_id && (
+                              <Anchor size="xs" component="button" type="button" onClick={() => setMisureDi(i0)}>
+                                Misure
+                              </Anchor>
+                            )}
+                            <Anchor size="xs" component="button" type="button" onClick={() => setTestiAperti(cambiaInsieme(testiAperti, chiave))}>
+                              Testo
+                            </Anchor>
+                          </Group>
+                        </>
+                      )}
+                    </Stack>
+                  </Group>
+                  <Stack gap={2} style={{ flex: 1, minWidth: 0 }}>
+                    {tabella}
+                    {!chiusa &&
+                      testiAperti.has(chiave) &&
+                      (completo ? (
+                        <TestoCompleto testo={completo} usa={() => cambia(i0, { descrizione: completo })}>
+                          {testo}
+                        </TestoCompleto>
+                      ) : (
+                        testo
+                      ))}
+                  </Stack>
+                </Group>
+              </div>
+            );
+          })}
+        </Stack>
+      </div>
 
       {inBlocco && (
         <ModificaInBlocco
@@ -1068,15 +1191,6 @@ export function Righe({ versione, modificabile }: { versione: Versione; modifica
         </Group>
       </Modal>
       <SceltaConfigurazione aperta={scelta} chiudi={() => setScelta(false)} scegli={aggiungiConfigurazione} />
-
-      <Group justify="space-between" mt="sm">
-        <Text size="xs" c="dimmed">
-          Sconto massimo 20% rispetto al prezzo di listino; oltre serve l'Amministratore.{costi && " Costi e ore in corsivo = stima automatica."}
-        </Text>
-        <Button disabled={!modificate} loading={salva.isPending} onClick={() => salva.mutate()}>
-          Salva righe
-        </Button>
-      </Group>
-    </Paper>
+    </div>
   );
 }

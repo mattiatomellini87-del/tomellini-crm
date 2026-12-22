@@ -1,0 +1,60 @@
+.schede {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+.pannello {
+  flex: 1;
+  min-height: 0;
+  padding-top: 6px;
+}
+.riepilogo {
+  display: grid;
+  gap: 6px;
+}
+.scorre {
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.riquadro {
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: 4px;
+  min-height: 0;
+}
+.lato {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 0;
+}
+.cella :global(input:not([type="checkbox"])),
+.cella :global(textarea) {
+  --input-height: 20px;
+  height: 20px;
+  min-height: 20px;
+  padding-block: 0;
+  border-color: transparent;
+  background: transparent;
+}
+.cella :global(textarea) {
+  padding-block: 1px;
+}
+.cella :global(input:not([type="checkbox"]):hover),
+.cella :global(textarea:hover),
+.cella :global(input:not([type="checkbox"]):focus),
+.cella :global(textarea:focus) {
+  border-color: var(--mantine-color-gray-5);
+  background: #fff;
+}
+@media (min-width: 1200px) {
+  .riepilogo {
+    grid-template-columns: minmax(0, 1fr) 460px;
+    height: 100%;
+  }
+  .scorre {
+    height: 100%;
+  }
+}
