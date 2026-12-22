@@ -9,7 +9,6 @@ import {
   CloseButton,
   Divider,
   ColorSwatch,
-  Grid,
   Group,
   Loader,
   Menu,
@@ -18,7 +17,6 @@ import {
   NumberInput,
   SegmentedControl,
   Select,
-  Paper,
   Stack,
   Switch,
   Table,
@@ -31,6 +29,8 @@ import {
 import { useDebouncedValue } from "@mantine/hooks";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { immagineSvg } from "../../core/disegni";
+import { Pagina, Scorre } from "../../core/Pagina";
 import { useUtente } from "../../core/autenticazione";
 import { formattaDataOra, formattaEuro } from "../../core/formati";
 import { avvisaErrore, avvisaOk } from "../../core/notifiche";
@@ -51,7 +51,6 @@ import {
   modificaConfigurazione,
   numero,
   nuovaVersione,
-  urlDisegno,
   validaFuoriStandard,
   type Anta,
   type ParapettoInfo,
@@ -69,6 +68,7 @@ import {
   type StatoConfigurazione,
 } from "./api";
 import classi from "./Configura.module.css";
+import layout from "./configura.module.css";
 
 const PER_PAGINA = 50;
 
@@ -104,10 +104,10 @@ export function Configurazioni() {
   });
 
   return (
-    <>
-      <Group justify="space-between" mb="md">
-        <Title order={2}>Configuratore</Title>
-        <Group gap="xs">
+    <Pagina
+      titolo={<Title order={2}>Configuratore</Title>}
+      azioni={
+        <>
           <Button variant="default" component={Link} to="/configuratore/articoli">
             Articoli
           </Button>
@@ -119,10 +119,10 @@ export function Configurazioni() {
           <Button component={Link} to="/configuratore/nuova">
             Nuova configurazione
           </Button>
-        </Group>
-      </Group>
-
-      <Group mb="md" align="flex-end">
+        </>
+      }
+    >
+      <Group align="flex-end">
         <TextInput
           label="Cerca"
           placeholder="Codice o descrizione"
@@ -148,8 +148,8 @@ export function Configurazioni() {
         {isFetching && <Loader size="sm" />}
       </Group>
 
-      <Table.ScrollContainer minWidth={900}>
-        <Table highlightOnHover>
+      <Scorre>
+        <Table highlightOnHover stickyHeader>
           <Table.Thead>
             <Table.Tr>
               <Table.Th>Codice</Table.Th>
@@ -189,13 +189,13 @@ export function Configurazioni() {
             ))}
           </Table.Tbody>
         </Table>
-      </Table.ScrollContainer>
-      {elenco.length === 0 && !isFetching && (
-        <Text c="dimmed" ta="center" mt="lg">
-          Nessuna configurazione. Crea la prima con "Nuova configurazione".
-        </Text>
-      )}
-      <Group justify="center" mt="md">
+        {elenco.length === 0 && !isFetching && (
+          <Text c="dimmed" ta="center" mt="lg">
+            Nessuna configurazione. Crea la prima con "Nuova configurazione".
+          </Text>
+        )}
+      </Scorre>
+      <Group justify="center">
         <Button variant="default" disabled={pagina === 0} onClick={() => setPagina(pagina - 1)}>
           Precedenti
         </Button>
@@ -203,7 +203,7 @@ export function Configurazioni() {
           Successive
         </Button>
       </Group>
-    </>
+    </Pagina>
   );
 }
 
@@ -496,7 +496,7 @@ function DisegnoCliccabile({
 
   return (
     <div style={{ position: "relative", width: "100%", maxWidth: (altezzaMassima * larghezzaVista) / altezzaVista, margin: "0 auto" }}>
-      <img src={urlDisegno(svg)} alt={`Disegno della finestra, vista ${vista}`} style={{ width: "100%", display: "block" }} />
+      <img src={immagineSvg(svg)} alt={`Disegno della finestra, vista ${vista}`} style={{ width: "100%", display: "block" }} />
       {!disabilitato &&
         zone.map((z) => (
           <Menu key={z.indice} withinPortal position="bottom" shadow="md">
@@ -1439,44 +1439,74 @@ export function Configura() {
   })();
 
   return (
-    <>
-      <Group justify="space-between" mb="md">
-        <Group gap="sm">
-          <Title order={2}>{salvata ? `${salvata.codice} · versione ${salvata.versione}` : "Nuovo articolo"}</Title>
+    <Pagina
+      titolo={
+        <>
+          <Title order={2}>{salvata ? `${salvata.codice} · v${salvata.versione}` : "Nuovo articolo"}</Title>
           {salvata && (
             <Badge color={STATI[salvata.stato].colore} variant="outline">
               {STATI[salvata.stato].nome}
             </Badge>
           )}
-        </Group>
-        <Group gap="xs">
-          <Button variant="default" component={Link} to="/configuratore">
-            Elenco
-          </Button>
+          {salvata && (
+            <Badge color={ESITI[salvata.esito_tecnico].colore} variant="light" title="Esito del controllo salvato">
+              {ESITI[salvata.esito_tecnico].nome}
+            </Badge>
+          )}
+          {ritorno && (
+            <Text size="xs" c="dimmed">
+              per il preventivo
+            </Text>
+          )}
+        </>
+      }
+      azioni={
+        <>
+          {calcolando && <Loader size="xs" />}
+          <Text size="md" fw={700} mr="sm">
+            Totale {euro(prezzo?.prezzo_totale)}
+          </Text>
+          {modificabile && (
+            <Button disabled={!dati || bloccante || calcolando} loading={salva.isPending || aggiungi.isPending} onClick={() => salva.mutate()}>
+              Registra
+            </Button>
+          )}
+          {ritorno && (
+            <Button
+              color="green"
+              disabled={modificabile && (!dati || bloccante || calcolando || salva.isPending)}
+              loading={aggiungi.isPending}
+              onClick={() => aggiungi.mutate()}
+            >
+              Aggiungi al preventivo
+            </Button>
+          )}
           {salvata && !modificabile && (
             <Button loading={versione.isPending} onClick={() => versione.mutate()}>
               Nuova versione
             </Button>
           )}
-        </Group>
-      </Group>
-
-      {ritorno && (
-        <Alert color="green" variant="light" mb="md" p="xs">
-          Stai preparando un articolo per un preventivo: "Aggiungi al preventivo" registra le modifiche e ti riporta al preventivo.
-        </Alert>
-      )}
-
+          <Button variant="default" component={Link} to={indietro}>
+            {ritorno ? "Annulla e torna al preventivo" : "Annulla"}
+          </Button>
+          {ritorno && (
+            <Button variant="default" component={Link} to="/configuratore">
+              Elenco
+            </Button>
+          )}
+        </>
+      }
+    >
       {salvata && !modificabile && (
-        <Alert color="blue" mb="md" p="xs">
+        <Alert color="blue" p={4}>
           Questa configurazione è già usata in un preventivo e non si modifica. Per cambiarla crea una nuova versione.
         </Alert>
       )}
 
-      <Grid>
+      <div className={layout.colonne}>
         {/* A sinistra l'articolo: voce, misure e disegno (Allegato O.1). */}
-        <Grid.Col span={{ base: 12, md: 4 }}>
-          <Card withBorder>
+        <div className={layout.colonna}>
+          <Card padding="xs" withBorder>
             <Stack gap="xs">
               <Select
                 size="xs"
@@ -1567,7 +1597,7 @@ export function Configura() {
                     <NumberInput
                       size="xs"
                       label={parapetto && !cancello ? "Lunghezza mm" : "Larghezza mm"}
-                      description={prodotto.larghezza_max_mm ? `max ${mm(prodotto.larghezza_max_mm)}` : "\u00a0"}
+                      description={prodotto.larghezza_max_mm ? `max ${mm(prodotto.larghezza_max_mm)}` : undefined}
                       min={1}
                       disabled={disabilitato}
                       value={larghezza}
@@ -1579,7 +1609,7 @@ export function Configura() {
                     <NumberInput
                       size="xs"
                       label="Altezza mm"
-                      description={prodotto.altezza_max_mm ? `max ${mm(prodotto.altezza_max_mm)}` : "\u00a0"}
+                      description={prodotto.altezza_max_mm ? `max ${mm(prodotto.altezza_max_mm)}` : undefined}
                       min={1}
                       disabled={disabilitato}
                       value={altezza}
@@ -1588,7 +1618,15 @@ export function Configura() {
                       decimalSeparator=","
                       allowDecimal={false}
                     />
-                    <NumberInput size="xs" label={`Qtà (${prodotto.unita_misura ?? "pz"})`} description={"\u00a0"} min={1} disabled={disabilitato} value={quantita} onChange={setQuantita} decimalSeparator="," />
+                    <NumberInput
+                      size="xs"
+                      label={`Qtà (${prodotto.unita_misura ?? "pz"})`}
+                      min={1}
+                      disabled={disabilitato}
+                      value={quantita}
+                      onChange={setQuantita}
+                      decimalSeparator=","
+                    />
                   </Group>
                   {ante.length > 1 && !formaPropria && (
                     <Switch
@@ -1648,122 +1686,114 @@ export function Configura() {
             </Stack>
           </Card>
           {conDisegno && (
-          <Card withBorder mt="md">
-            <Group justify="space-between" mb="xs">
-              <Text fw={600} size="sm">
-                Disegno
-              </Text>
-              <SegmentedControl
-                size="xs"
-                value={vista}
-                onChange={(v) => setVista(v as "interno" | "esterno")}
-                data={[
-                  { value: "interno", label: "Interno" },
-                  { value: "esterno", label: "Esterno" },
-                ]}
-              />
-            </Group>
-            {calcolo ? (
-              <>
-                <DisegnoCliccabile
-                  svg={vista === "interno" ? calcolo.disegno_interno : calcolo.disegno_esterno}
-                  larghezza={datiStabili?.larghezza_mm ?? (Number(larghezza) || 1)}
-                  altezza={datiStabili?.altezza_mm ?? (Number(altezza) || 1)}
-                  ante={ante}
-                  vista={vista}
-                  altezzaMassima={340}
-                  disabilitato={!modificabile || formaPropria}
-                  onScegli={(i, apertura, lato) => aggiornaAnta(i, { apertura, lato })}
+            <Card padding="xs" withBorder>
+              <Group justify="space-between" mb="xs">
+                <Text fw={600} size="sm">
+                  Disegno
+                </Text>
+                <SegmentedControl
+                  size="xs"
+                  value={vista}
+                  onChange={(v) => setVista(v as "interno" | "esterno")}
+                  data={[
+                    { value: "interno", label: "Interno" },
+                    { value: "esterno", label: "Esterno" },
+                  ]}
                 />
-                {modificabile && !formaPropria && (
-                  <Text size="xs" c="dimmed" ta="center" mt={4}>
-                    Clicca un'anta per cambiarne l'apertura.
-                  </Text>
-                )}
-                {/* Trasmittanza termica Uw (Allegato AA). */}
-                {calcolo.uw ? (
-                  <Text size="sm" ta="center" mt={4}>
-                    Trasmittanza Uw <b>{Number(calcolo.uw).toLocaleString("it-IT", { minimumFractionDigits: 2 })} W/m²K</b>
-                  </Text>
-                ) : calcolo.uw_nota ? (
-                  <Text size="xs" c="dimmed" ta="center" mt={4}>
-                    {calcolo.uw_nota}
-                  </Text>
-                ) : null}
-              </>
-            ) : (
-              <Text c="dimmed" size="sm">
-                Scegli materiale, tipo e profilo.
-              </Text>
-            )}
-          </Card>
+              </Group>
+              {calcolo ? (
+                <>
+                  <DisegnoCliccabile
+                    svg={vista === "interno" ? calcolo.disegno_interno : calcolo.disegno_esterno}
+                    larghezza={datiStabili?.larghezza_mm ?? (Number(larghezza) || 1)}
+                    altezza={datiStabili?.altezza_mm ?? (Number(altezza) || 1)}
+                    ante={ante}
+                    vista={vista}
+                    altezzaMassima={300}
+                    disabilitato={!modificabile || formaPropria}
+                    onScegli={(i, apertura, lato) => aggiornaAnta(i, { apertura, lato })}
+                  />
+                  {/* Trasmittanza termica Uw (Allegato AA). */}
+                  {calcolo.uw ? (
+                    <Text size="sm" ta="center" mt={4}>
+                      Trasmittanza Uw <b>{Number(calcolo.uw).toLocaleString("it-IT", { minimumFractionDigits: 2 })} W/m²K</b>
+                    </Text>
+                  ) : calcolo.uw_nota ? (
+                    <Text size="xs" c="dimmed" ta="center" mt={4}>
+                      {calcolo.uw_nota}
+                    </Text>
+                  ) : null}
+                </>
+              ) : (
+                <Text c="dimmed" size="sm">
+                  Scegli materiale, tipo e profilo.
+                </Text>
+              )}
+            </Card>
           )}
-          {calcolo && conDisegno && !formaPropria && ante.length > 0 && (
-            <TraversiInglesine ante={ante} disabilitato={disabilitato} onCambia={aggiornaAnta} />
-          )}
-        </Grid.Col>
+          {calcolo && conDisegno && !formaPropria && ante.length > 0 && <TraversiInglesine ante={ante} disabilitato={disabilitato} onCambia={aggiornaAnta} />}
+        </div>
 
-        {/* A destra le varianti con le maggiorazioni, il prezzo e la descrizione (Allegato O.1). */}
-        <Grid.Col span={{ base: 12, md: 8 }}>
-          <Stack gap="md">
-            {prodotto && pronto && (
-              <Card withBorder p={0}>
-                <Table.ScrollContainer minWidth={520}>
-                  <Table verticalSpacing={4} striped={false} withRowBorders layout="fixed">
-                    <Table.Thead bg="gray.0">
-                      <Table.Tr>
-                        <Table.Th w="28%">Variante</Table.Th>
-                        <Table.Th>Scelta</Table.Th>
-                        <Table.Th ta="right" w="22%">
-                          {prodotto.codice_esterno ? "Prezzo" : "Maggiorazione"}
-                        </Table.Th>
-                      </Table.Tr>
-                    </Table.Thead>
-                    <Table.Tbody>
-                      {!prodotto.codice_esterno && righe("prodotto")}
-                      {!prodotto.codice_esterno && righe("misure")}
-                      {conDisegno && (!parapetto || parapetto.inclinato || carraio) && (!portone || !!portone.scelta) && sezione("Apertura")}
-                      {parapetto?.inclinato && (
-                        <RigaVariante key="parapetto-sale" nome="Sale verso" aiuto="Vista di fronte">
-                          <SegmentedControl
-                            size="xs"
-                            disabled={disabilitato}
-                            value={ante[0]?.lato ?? "destra"}
-                            onChange={(v) => setAnte([{ larghezza_mm: null, apertura: "fissa", lato: v as Lato }])}
-                            data={[
-                              { value: "sinistra", label: "Sinistra" },
-                              { value: "destra", label: "Destra" },
-                            ]}
-                          />
-                        </RigaVariante>
-                      )}
-                      {carraio && (
-                        <RigaVariante key="cancello-apertura" nome="Apertura" aiuto="Vista dall'esterno">
-                          <Select
-                            size="xs"
-                            aria-label="Apertura del cancello"
-                            data={[
-                              { value: "battente|", label: "2 ante battenti" },
-                              { value: "scorrevole|sinistra", label: "Scorrevole verso sinistra" },
-                              { value: "scorrevole|destra", label: "Scorrevole verso destra" },
-                            ]}
-                            value={ante.length === 1 && ante[0].apertura === "scorrevole" ? `scorrevole|${ante[0].lato ?? "destra"}` : "battente|"}
-                            disabled={disabilitato}
-                            allowDeselect={false}
-                            onChange={(v) => {
-                              if (!v) return;
-                              const [apertura, lato] = v.split("|");
-                              setAnte(
-                                apertura === "scorrevole"
-                                  ? [{ larghezza_mm: null, apertura: "scorrevole", lato: lato as Lato }]
-                                  : anteParapetto(parapetto!),
-                              );
-                            }}
-                            comboboxProps={{ withinPortal: true }}
-                          />
-                        </RigaVariante>
-                      )}
-                      {conDisegno && !formaPropria && ante.map((a, i) => (
+        {/* Al centro le varianti, a destra prezzo, controlli e descrizione. */}
+        <div className={layout.colonna}>
+          {prodotto && pronto && (
+            <Card withBorder p={0} style={{ flexShrink: 0 }}>
+              <Table.ScrollContainer minWidth={420}>
+                <Table verticalSpacing={1} striped={false} withRowBorders layout="fixed">
+                  <Table.Thead bg="gray.0">
+                    <Table.Tr>
+                      <Table.Th w="28%">Variante</Table.Th>
+                      <Table.Th>Scelta</Table.Th>
+                      <Table.Th ta="right" w="22%">
+                        {prodotto.codice_esterno ? "Prezzo" : "Maggiorazione"}
+                      </Table.Th>
+                    </Table.Tr>
+                  </Table.Thead>
+                  <Table.Tbody>
+                    {!prodotto.codice_esterno && righe("prodotto")}
+                    {!prodotto.codice_esterno && righe("misure")}
+                    {conDisegno && (!parapetto || parapetto.inclinato || carraio) && (!portone || !!portone.scelta) && sezione("Apertura")}
+                    {parapetto?.inclinato && (
+                      <RigaVariante key="parapetto-sale" nome="Sale verso" aiuto="Vista di fronte">
+                        <SegmentedControl
+                          size="xs"
+                          disabled={disabilitato}
+                          value={ante[0]?.lato ?? "destra"}
+                          onChange={(v) => setAnte([{ larghezza_mm: null, apertura: "fissa", lato: v as Lato }])}
+                          data={[
+                            { value: "sinistra", label: "Sinistra" },
+                            { value: "destra", label: "Destra" },
+                          ]}
+                        />
+                      </RigaVariante>
+                    )}
+                    {carraio && (
+                      <RigaVariante key="cancello-apertura" nome="Apertura" aiuto="Vista dall'esterno">
+                        <Select
+                          size="xs"
+                          aria-label="Apertura del cancello"
+                          data={[
+                            { value: "battente|", label: "2 ante battenti" },
+                            { value: "scorrevole|sinistra", label: "Scorrevole verso sinistra" },
+                            { value: "scorrevole|destra", label: "Scorrevole verso destra" },
+                          ]}
+                          value={ante.length === 1 && ante[0].apertura === "scorrevole" ? `scorrevole|${ante[0].lato ?? "destra"}` : "battente|"}
+                          disabled={disabilitato}
+                          allowDeselect={false}
+                          onChange={(v) => {
+                            if (!v) return;
+                            const [apertura, lato] = v.split("|");
+                            setAnte(
+                              apertura === "scorrevole" ? [{ larghezza_mm: null, apertura: "scorrevole", lato: lato as Lato }] : anteParapetto(parapetto!),
+                            );
+                          }}
+                          comboboxProps={{ withinPortal: true }}
+                        />
+                      </RigaVariante>
+                    )}
+                    {conDisegno &&
+                      !formaPropria &&
+                      ante.map((a, i) => (
                         <RigaVariante key={`anta-${i}`} nome={`Anta ${i + 1}`} aiuto="Vista dall'interno, da sinistra">
                           <Select
                             size="xs"
@@ -1780,464 +1810,449 @@ export function Configura() {
                           />
                         </RigaVariante>
                       ))}
-                      {inferriata?.apribile && (
-                        <RigaVariante key="inferriata-ante" nome="Ante">
-                          <SegmentedControl
-                            size="xs"
-                            disabled={disabilitato}
-                            value={String(ante.length)}
-                            onChange={(v) =>
-                              setAnte(
-                                v === "2"
-                                  ? [
-                                      { larghezza_mm: null, apertura: "battente", lato: "sinistra" },
-                                      { larghezza_mm: null, apertura: "battente", lato: "destra" },
-                                    ]
-                                  : [{ larghezza_mm: null, apertura: "battente", lato: ante[0]?.lato ?? "sinistra" }],
-                              )
-                            }
-                            data={[
-                              { value: "1", label: "1 anta" },
-                              { value: "2", label: "2 ante" },
-                            ]}
-                          />
-                        </RigaVariante>
-                      )}
-                      {inferriata?.apribile && ante.length === 1 && (
-                        <RigaVariante key="inferriata-lato" nome="Cerniere" aiuto="Viste dall'esterno">
-                          <SegmentedControl
-                            size="xs"
-                            disabled={disabilitato}
-                            value={ante[0].lato ?? "sinistra"}
-                            onChange={(v) => aggiornaAnta(0, { lato: v as Lato })}
-                            data={[
-                              { value: "sinistra", label: "Sinistra" },
-                              { value: "destra", label: "Destra" },
-                            ]}
-                          />
-                        </RigaVariante>
-                      )}
-                      {zanzarieraOrizzontale && (
-                        <RigaVariante key="zanzariera-ante" nome="Ante">
-                          <SegmentedControl
-                            size="xs"
-                            disabled={disabilitato}
-                            value={String(ante.length)}
-                            onChange={(v) =>
-                              setAnte(
-                                v === "2"
-                                  ? [
-                                      { larghezza_mm: null, apertura: "scorrevole", lato: "sinistra" },
-                                      { larghezza_mm: null, apertura: "scorrevole", lato: "destra" },
-                                    ]
-                                  : [{ larghezza_mm: null, apertura: "scorrevole", lato: ante[0]?.lato ?? "sinistra" }],
-                              )
-                            }
-                            data={[
-                              { value: "1", label: "1 anta" },
-                              { value: "2", label: "2 ante, chiusura al centro" },
-                            ]}
-                          />
-                        </RigaVariante>
-                      )}
-                      {zanzarieraOrizzontale && ante.length === 1 && (
-                        <RigaVariante key="zanzariera-lato" nome="Cassonetto" aiuto="Visto dall'esterno">
-                          <SegmentedControl
-                            size="xs"
-                            disabled={disabilitato}
-                            value={ante[0].lato ?? "sinistra"}
-                            onChange={(v) => aggiornaAnta(0, { lato: v as Lato })}
-                            data={[
-                              { value: "sinistra", label: "Sinistra" },
-                              { value: "destra", label: "Destra" },
-                            ]}
-                          />
-                        </RigaVariante>
-                      )}
-                      {persiana?.con_lato && (
-                        <RigaVariante key="persiana-lato" nome="Lato persiana" aiuto="Dove stanno le ante in più, visto dall'esterno">
-                          <SegmentedControl
-                            size="xs"
-                            disabled={disabilitato}
-                            value={ante[0]?.lato ?? "sinistra"}
-                            onChange={(v) => setAnte([{ larghezza_mm: null, apertura: "fissa", lato: v as Lato }])}
-                            data={[
-                              { value: "sinistra", label: "Sinistra" },
-                              { value: "destra", label: "Destra" },
-                            ]}
-                          />
-                        </RigaVariante>
-                      )}
-                      {portone?.scelta === "porta_pedonale" && (
-                        <RigaVariante key="portone-porta" nome="Porta pedonale" aiuto="Vista dall'esterno">
-                          <SegmentedControl
-                            size="xs"
-                            disabled={disabilitato}
-                            value={ante[0]?.lato ?? "centro"}
-                            onChange={(v) =>
-                              setAnte([{ larghezza_mm: null, apertura: "fissa", lato: v === "centro" ? null : (v as Lato) }])
-                            }
-                            data={[
-                              { value: "sinistra", label: "Sinistra" },
-                              { value: "centro", label: "Centro" },
-                              { value: "destra", label: "Destra" },
-                            ]}
-                          />
-                        </RigaVariante>
-                      )}
-                      {(portone?.scelta === "verso" || portone?.scelta === "lato_motore") && (
-                        <RigaVariante
-                          key="portone-lato"
-                          nome={portone.scelta === "verso" ? "Scorre verso" : "Lato motore"}
-                          aiuto="Vista dall'esterno"
-                        >
-                          <SegmentedControl
-                            size="xs"
-                            disabled={disabilitato}
-                            value={ante[0]?.lato ?? (portone.scelta === "verso" ? "sinistra" : "destra")}
-                            onChange={(v) =>
-                              setAnte([
-                                { larghezza_mm: null, apertura: portone.scelta === "verso" ? "scorrevole" : "fissa", lato: v as Lato },
-                              ])
-                            }
-                            data={[
-                              { value: "sinistra", label: "Sinistra" },
-                              { value: "destra", label: "Destra" },
-                            ]}
-                          />
-                        </RigaVariante>
-                      )}
-                      {portone?.scelta === "battente" && (
-                        <RigaVariante key="portone-verso" nome="Si apre" aiuto="Verso l'interno = a tirare dall'esterno">
-                          <SegmentedControl
-                            size="xs"
-                            disabled={disabilitato}
-                            value={ante[0]?.apertura === "battente_esterna" ? "battente_esterna" : "battente"}
-                            onChange={(v) => setAnte(ante.map((a) => ({ ...a, apertura: v as AperturaAnta })))}
-                            data={[
-                              { value: "battente", label: "Verso l'interno" },
-                              { value: "battente_esterna", label: "Verso l'esterno" },
-                            ]}
-                          />
-                        </RigaVariante>
-                      )}
-                      {portone?.scelta === "battente" && portone.ante === 1 && (
-                        <RigaVariante key="portone-cerniere" nome="Cerniere" aiuto="Vista dall'esterno">
-                          <SegmentedControl
-                            size="xs"
-                            disabled={disabilitato}
-                            value={ante[0]?.lato ?? "sinistra"}
-                            onChange={(v) => setAnte([{ ...ante[0], lato: v as Lato }])}
-                            data={[
-                              { value: "sinistra", label: "Sinistra" },
-                              { value: "destra", label: "Destra" },
-                            ]}
-                          />
-                        </RigaVariante>
-                      )}
-                      {tapparella && (
-                        <RigaVariante key="tapparella-lato" nome="Lato comando" aiuto="Cinghia o motore, visto dall'interno">
-                          <SegmentedControl
-                            size="xs"
-                            disabled={disabilitato}
-                            value={ante[0]?.lato ?? "destra"}
-                            onChange={(v) => setAnte([{ larghezza_mm: null, apertura: "fissa", lato: v as Lato }])}
-                            data={[
-                              { value: "sinistra", label: "Sinistra" },
-                              { value: "destra", label: "Destra" },
-                            ]}
-                          />
-                        </RigaVariante>
-                      )}
-                      {porta &&
-                        (porta.ante === 2 && porta.tipo !== "battente" ? (
-                          <RigaVariante key="porta-ante" nome="Ante">
-                            <Text size="xs">Le due ante si aprono verso i lati</Text>
-                          </RigaVariante>
-                        ) : (
-                          ante.map((a, i) => (
-                            <RigaVariante key={`porta-${i}`} nome={porta.ante === 2 ? `Anta ${i + 1}` : "Apertura"} aiuto="Vista dal lato da cui si tira">
-                              <Select
-                                size="xs"
-                                aria-label={`Apertura anta ${i + 1}`}
-                                data={sceltePorta(porta, a).map((x) => ({ value: `${x.apertura}|${x.lato ?? ""}`, label: x.etichetta }))}
-                                value={chiaveAnta(a)}
-                                disabled={disabilitato}
-                                allowDeselect={false}
-                                onChange={(v) => {
-                                  const x = sceltePorta(porta, a).find((s) => `${s.apertura}|${s.lato ?? ""}` === v);
-                                  if (x) aggiornaAnta(i, { apertura: x.apertura, lato: x.lato });
-                                }}
-                                comboboxProps={{ withinPortal: true }}
-                              />
-                            </RigaVariante>
-                          ))
-                        ))}
-                      {porta && porta.ante === 2 && porta.tipo === "battente" && (
-                        <RigaVariante key="porta-principale" nome="Anta principale" aiuto="Con la maniglia; l'altra è semifissa">
-                          <SegmentedControl
-                            size="xs"
-                            disabled={disabilitato}
-                            value={ante[1]?.semifissa ? "1" : "2"}
-                            onChange={(v) => setAnte(ante.map((a, k) => ({ ...a, semifissa: k !== Number(v) - 1 })))}
-                            data={[
-                              { value: "1", label: "Sinistra" },
-                              { value: "2", label: "Destra" },
-                            ]}
-                          />
-                        </RigaVariante>
-                      )}
-                      {prodotto.codice_esterno ? (
-                        <>
-                          {sezione("Varianti")}
-                          {righeTomellini()}
-                        </>
-                      ) : (
-                      <>
-                      {righe("apertura")}
-                      {(finitura || opzioni.get("COLORE_INTERNO") || opzioniDelPasso("colori").length > 0) && sezione("Colori")}
-                      {finitura && (
-                        <RigaVariante
-                          nome="Finitura"
-                          obbligatoria={finitura.obbligatoria}
-                          maggiorazione={finitura.valori.find((v) => v.codice === finituraBase)?.maggiorazione}
-                        >
-                          <Select
-                            size="xs"
-                            aria-label="Finitura"
-                            data={finitura.valori.filter((v) => !monocolore(v.codice)).map((v) => ({ value: v.codice, label: v.nome.replace(" monocolore", "") }))}
-                            value={finituraBase}
-                            disabled={disabilitato}
-                            allowDeselect={false}
-                            onChange={(v) => v && setScelte({ ...scelte, FINITURA: [v] })}
-                            comboboxProps={{ withinPortal: true }}
-                          />
-                        </RigaVariante>
-                      )}
-                      {opzioni.get("COLORE_INTERNO") && (
-                      <RigaVariante nome="Stesso colore dentro e fuori" maggiorazione={!stessoColore ? bicoloreMaggiorazione : null}>
-                        <Switch
-                          size="sm"
-                          aria-label="Stesso colore dentro e fuori"
-                          label={stessoColore ? "Sì" : `No${bicoloreMaggiorazione ? ` (bicolore ${bicoloreMaggiorazione})` : ""}`}
+                    {inferriata?.apribile && (
+                      <RigaVariante key="inferriata-ante" nome="Ante">
+                        <SegmentedControl
+                          size="xs"
                           disabled={disabilitato}
-                          checked={stessoColore}
-                          onChange={(e) => setStessoColore(e.currentTarget.checked)}
+                          value={String(ante.length)}
+                          onChange={(v) =>
+                            setAnte(
+                              v === "2"
+                                ? [
+                                    { larghezza_mm: null, apertura: "battente", lato: "sinistra" },
+                                    { larghezza_mm: null, apertura: "battente", lato: "destra" },
+                                  ]
+                                : [{ larghezza_mm: null, apertura: "battente", lato: ante[0]?.lato ?? "sinistra" }],
+                            )
+                          }
+                          data={[
+                            { value: "1", label: "1 anta" },
+                            { value: "2", label: "2 ante" },
+                          ]}
                         />
                       </RigaVariante>
-                      )}
-                      {opzioni.get("COLORE_INTERNO") && (
-                        <RigaVariante nome={stessoColore ? "Colore" : "Colore interno"} obbligatoria={opzioni.get("COLORE_INTERNO")!.obbligatoria} maggiorazione={maggiorazioneDi(opzioni.get("COLORE_INTERNO")!, scelte)}>
-                          <SceltaVariante opzione={opzioni.get("COLORE_INTERNO")!} scelte={scelte} testi={testi} setScelte={setScelte} setTesti={setTesti} disabilitato={disabilitato} />
-                        </RigaVariante>
-                      )}
-                      {!stessoColore && opzioni.get("COLORE_ESTERNO") && (
-                        <RigaVariante nome="Colore esterno" obbligatoria={opzioni.get("COLORE_ESTERNO")!.obbligatoria} maggiorazione={maggiorazioneDi(opzioni.get("COLORE_ESTERNO")!, scelte)}>
-                          <SceltaVariante opzione={opzioni.get("COLORE_ESTERNO")!} scelte={scelte} testi={testi} setScelte={setScelte} setTesti={setTesti} disabilitato={disabilitato} />
-                        </RigaVariante>
-                      )}
-                      {(scelteInviate.COLORE_INTERNO?.[0] === "ALTRO" || scelteInviate.COLORE_ESTERNO?.[0] === "ALTRO") && (
-                        <RigaVariante nome="Codice RAL" rientrata>
-                          <TextInput size="xs" aria-label="Codice RAL" placeholder="es. RAL 3003" disabled={disabilitato} value={testi.COLORE_ALTRO ?? ""} onChange={(e) => setTesti({ ...testi, COLORE_ALTRO: e.currentTarget.value })} />
-                        </RigaVariante>
-                      )}
-                      {righe("colori")}
-                      {sezione("Vetri e accessori")}
-                      {righe("vetri_accessori", (c) => !COMPLEMENTI.has(c))}
-                      {/* Zanzariera, tapparella con cassonetto e scuro (Allegato G). */}
-                      {!tuttoFisso && (prodotto.opzioni ?? []).some((o) => COMPLEMENTI.has(o.codice)) && (
-                        <>
-                          {sezione("Complementi")}
-                          {righe("vetri_accessori", (c) => COMPLEMENTI.has(c))}
-                        </>
-                      )}
-                      </>
-                      )}
-                    </Table.Tbody>
-                  </Table>
-                </Table.ScrollContainer>
-              </Card>
-            )}
-
-            <Grid gap="md">
-              <Grid.Col span={{ base: 12, lg: 7 }}>
-                <Card withBorder h="100%">
-                  <Group justify="space-between" mb={4}>
-                    <Text fw={600} size="sm">
-                      Prezzo
-                    </Text>
-                    {calcolando && <Loader size="xs" />}
-                  </Group>
-                  {prezzo?.prezzo_totale ? (
-                    <>
-                    <Table fz="xs" verticalSpacing={3}>
-                      {conStime && (
-                        <Table.Thead>
-                          <Table.Tr>
-                            <Table.Th>Voce</Table.Th>
-                            <Table.Th ta="right">Listino Tomellini</Table.Th>
-                            <Table.Th ta="right">Consigliato</Table.Th>
-                          </Table.Tr>
-                        </Table.Thead>
-                      )}
-                      <Table.Tbody>
-                        {prezzo.voci.map((v, i) => (
-                          <Table.Tr key={i}>
-                            <Table.Td>
-                              {v.descrizione}
-                              <Text size="xs" c="dimmed">
-                                {v.calcolo}
-                              </Text>
-                            </Table.Td>
-                            <Table.Td ta="right" style={{ whiteSpace: "nowrap" }}>
-                              {euro(v.importo)}
-                            </Table.Td>
-                            {conStime && (
-                              <Table.Td ta="right" style={{ whiteSpace: "nowrap" }}>
-                                {v.stima ? (
-                                  <Text span size="xs" c="blue.7" fw={600}>
-                                    {euro(v.importo_consigliato)}
-                                  </Text>
-                                ) : (
-                                  <Text span size="xs" c="dimmed" title="Nessuna stima: si usa il prezzo di listino">
-                                    = listino
-                                  </Text>
-                                )}
-                              </Table.Td>
-                            )}
-                          </Table.Tr>
-                        ))}
-                      </Table.Tbody>
-                      <Table.Tfoot>
-                        <Table.Tr>
-                          <Table.Td>
-                            <Text size="sm" fw={700}>
-                              Totale articolo (IVA esclusa)
-                            </Text>
-                            <Text size="xs" c="dimmed">
-                              {euro(prezzo.prezzo_unitario)} a {prodotto?.unita_misura ?? "pz"} · {Number(prezzo.superficie_fatturata_mq).toLocaleString("it-IT")} m² fatturati
-                            </Text>
-                          </Table.Td>
-                          <Table.Td ta="right">
-                            <Text size="lg" fw={700} style={{ whiteSpace: "nowrap" }}>
-                              {euro(prezzo.prezzo_totale)}
-                            </Text>
-                          </Table.Td>
-                          {conStime && (
-                            <Table.Td ta="right">
-                              <Text size="md" fw={700} c="blue.7" style={{ whiteSpace: "nowrap" }}>
-                                {euro(prezzo.prezzo_totale_consigliato)}
-                              </Text>
-                              {differenza !== null && (
-                                <Text size="xs" c={differenza > 0 ? "orange.7" : "teal.7"}>
-                                  {differenza > 0 ? "+" : ""}
-                                  {differenza.toLocaleString("it-IT", { maximumFractionDigits: 1 })}% sul listino
-                                </Text>
-                              )}
-                            </Table.Td>
-                          )}
-                        </Table.Tr>
-                      </Table.Tfoot>
-                    </Table>
-                    {conStime && (
-                      <Text size="xs" c="dimmed" mt={6}>
-                        Il prezzo consigliato è una stima da prezzari regionali, fatture e ricerche sul web, solo per confronto: al
-                        preventivo va il prezzo del listino Tomellini.
-                      </Text>
                     )}
-                    </>
-                  ) : (
-                    <Text c="dimmed" size="sm">
-                      {prezzo?.avviso ?? "Il prezzo compare appena le scelte sono complete."}
-                    </Text>
-                  )}
-                </Card>
-              </Grid.Col>
-              <Grid.Col span={{ base: 12, lg: 5 }}>
-                <Stack gap="md" h="100%">
-                  <Card withBorder style={{ flex: 1 }}>
-                    <Text fw={600} size="sm" mb={4}>
-                      Descrizione
-                    </Text>
-                    <Text size="xs" style={{ whiteSpace: "pre-line" }}>
-                      {calcolo?.descrizione || "—"}
-                    </Text>
-                  </Card>
-                  {calcolo && (
-                    <Card withBorder>
-                      <Text fw={600} size="sm" mb={4}>
-                        Controlli
-                      </Text>
-                      {calcolo.validazione.problemi.length === 0 ? (
-                        <Text size="sm" c="green">
-                          Nessun problema trovato.
-                        </Text>
+                    {inferriata?.apribile && ante.length === 1 && (
+                      <RigaVariante key="inferriata-lato" nome="Cerniere" aiuto="Viste dall'esterno">
+                        <SegmentedControl
+                          size="xs"
+                          disabled={disabilitato}
+                          value={ante[0].lato ?? "sinistra"}
+                          onChange={(v) => aggiornaAnta(0, { lato: v as Lato })}
+                          data={[
+                            { value: "sinistra", label: "Sinistra" },
+                            { value: "destra", label: "Destra" },
+                          ]}
+                        />
+                      </RigaVariante>
+                    )}
+                    {zanzarieraOrizzontale && (
+                      <RigaVariante key="zanzariera-ante" nome="Ante">
+                        <SegmentedControl
+                          size="xs"
+                          disabled={disabilitato}
+                          value={String(ante.length)}
+                          onChange={(v) =>
+                            setAnte(
+                              v === "2"
+                                ? [
+                                    { larghezza_mm: null, apertura: "scorrevole", lato: "sinistra" },
+                                    { larghezza_mm: null, apertura: "scorrevole", lato: "destra" },
+                                  ]
+                                : [{ larghezza_mm: null, apertura: "scorrevole", lato: ante[0]?.lato ?? "sinistra" }],
+                            )
+                          }
+                          data={[
+                            { value: "1", label: "1 anta" },
+                            { value: "2", label: "2 ante, chiusura al centro" },
+                          ]}
+                        />
+                      </RigaVariante>
+                    )}
+                    {zanzarieraOrizzontale && ante.length === 1 && (
+                      <RigaVariante key="zanzariera-lato" nome="Cassonetto" aiuto="Visto dall'esterno">
+                        <SegmentedControl
+                          size="xs"
+                          disabled={disabilitato}
+                          value={ante[0].lato ?? "sinistra"}
+                          onChange={(v) => aggiornaAnta(0, { lato: v as Lato })}
+                          data={[
+                            { value: "sinistra", label: "Sinistra" },
+                            { value: "destra", label: "Destra" },
+                          ]}
+                        />
+                      </RigaVariante>
+                    )}
+                    {persiana?.con_lato && (
+                      <RigaVariante key="persiana-lato" nome="Lato persiana" aiuto="Dove stanno le ante in più, visto dall'esterno">
+                        <SegmentedControl
+                          size="xs"
+                          disabled={disabilitato}
+                          value={ante[0]?.lato ?? "sinistra"}
+                          onChange={(v) => setAnte([{ larghezza_mm: null, apertura: "fissa", lato: v as Lato }])}
+                          data={[
+                            { value: "sinistra", label: "Sinistra" },
+                            { value: "destra", label: "Destra" },
+                          ]}
+                        />
+                      </RigaVariante>
+                    )}
+                    {portone?.scelta === "porta_pedonale" && (
+                      <RigaVariante key="portone-porta" nome="Porta pedonale" aiuto="Vista dall'esterno">
+                        <SegmentedControl
+                          size="xs"
+                          disabled={disabilitato}
+                          value={ante[0]?.lato ?? "centro"}
+                          onChange={(v) => setAnte([{ larghezza_mm: null, apertura: "fissa", lato: v === "centro" ? null : (v as Lato) }])}
+                          data={[
+                            { value: "sinistra", label: "Sinistra" },
+                            { value: "centro", label: "Centro" },
+                            { value: "destra", label: "Destra" },
+                          ]}
+                        />
+                      </RigaVariante>
+                    )}
+                    {(portone?.scelta === "verso" || portone?.scelta === "lato_motore") && (
+                      <RigaVariante key="portone-lato" nome={portone.scelta === "verso" ? "Scorre verso" : "Lato motore"} aiuto="Vista dall'esterno">
+                        <SegmentedControl
+                          size="xs"
+                          disabled={disabilitato}
+                          value={ante[0]?.lato ?? (portone.scelta === "verso" ? "sinistra" : "destra")}
+                          onChange={(v) => setAnte([{ larghezza_mm: null, apertura: portone.scelta === "verso" ? "scorrevole" : "fissa", lato: v as Lato }])}
+                          data={[
+                            { value: "sinistra", label: "Sinistra" },
+                            { value: "destra", label: "Destra" },
+                          ]}
+                        />
+                      </RigaVariante>
+                    )}
+                    {portone?.scelta === "battente" && (
+                      <RigaVariante key="portone-verso" nome="Si apre" aiuto="Verso l'interno = a tirare dall'esterno">
+                        <SegmentedControl
+                          size="xs"
+                          disabled={disabilitato}
+                          value={ante[0]?.apertura === "battente_esterna" ? "battente_esterna" : "battente"}
+                          onChange={(v) => setAnte(ante.map((a) => ({ ...a, apertura: v as AperturaAnta })))}
+                          data={[
+                            { value: "battente", label: "Verso l'interno" },
+                            { value: "battente_esterna", label: "Verso l'esterno" },
+                          ]}
+                        />
+                      </RigaVariante>
+                    )}
+                    {portone?.scelta === "battente" && portone.ante === 1 && (
+                      <RigaVariante key="portone-cerniere" nome="Cerniere" aiuto="Vista dall'esterno">
+                        <SegmentedControl
+                          size="xs"
+                          disabled={disabilitato}
+                          value={ante[0]?.lato ?? "sinistra"}
+                          onChange={(v) => setAnte([{ ...ante[0], lato: v as Lato }])}
+                          data={[
+                            { value: "sinistra", label: "Sinistra" },
+                            { value: "destra", label: "Destra" },
+                          ]}
+                        />
+                      </RigaVariante>
+                    )}
+                    {tapparella && (
+                      <RigaVariante key="tapparella-lato" nome="Lato comando" aiuto="Cinghia o motore, visto dall'interno">
+                        <SegmentedControl
+                          size="xs"
+                          disabled={disabilitato}
+                          value={ante[0]?.lato ?? "destra"}
+                          onChange={(v) => setAnte([{ larghezza_mm: null, apertura: "fissa", lato: v as Lato }])}
+                          data={[
+                            { value: "sinistra", label: "Sinistra" },
+                            { value: "destra", label: "Destra" },
+                          ]}
+                        />
+                      </RigaVariante>
+                    )}
+                    {porta &&
+                      (porta.ante === 2 && porta.tipo !== "battente" ? (
+                        <RigaVariante key="porta-ante" nome="Ante">
+                          <Text size="xs">Le due ante si aprono verso i lati</Text>
+                        </RigaVariante>
                       ) : (
-                        <ElencoProblemi problemi={calcolo.validazione.problemi} />
+                        ante.map((a, i) => (
+                          <RigaVariante key={`porta-${i}`} nome={porta.ante === 2 ? `Anta ${i + 1}` : "Apertura"} aiuto="Vista dal lato da cui si tira">
+                            <Select
+                              size="xs"
+                              aria-label={`Apertura anta ${i + 1}`}
+                              data={sceltePorta(porta, a).map((x) => ({ value: `${x.apertura}|${x.lato ?? ""}`, label: x.etichetta }))}
+                              value={chiaveAnta(a)}
+                              disabled={disabilitato}
+                              allowDeselect={false}
+                              onChange={(v) => {
+                                const x = sceltePorta(porta, a).find((s) => `${s.apertura}|${s.lato ?? ""}` === v);
+                                if (x) aggiornaAnta(i, { apertura: x.apertura, lato: x.lato });
+                              }}
+                              comboboxProps={{ withinPortal: true }}
+                            />
+                          </RigaVariante>
+                        ))
+                      ))}
+                    {porta && porta.ante === 2 && porta.tipo === "battente" && (
+                      <RigaVariante key="porta-principale" nome="Anta principale" aiuto="Con la maniglia; l'altra è semifissa">
+                        <SegmentedControl
+                          size="xs"
+                          disabled={disabilitato}
+                          value={ante[1]?.semifissa ? "1" : "2"}
+                          onChange={(v) => setAnte(ante.map((a, k) => ({ ...a, semifissa: k !== Number(v) - 1 })))}
+                          data={[
+                            { value: "1", label: "Sinistra" },
+                            { value: "2", label: "Destra" },
+                          ]}
+                        />
+                      </RigaVariante>
+                    )}
+                    {prodotto.codice_esterno ? (
+                      <>
+                        {sezione("Varianti")}
+                        {righeTomellini()}
+                      </>
+                    ) : (
+                      <>
+                        {righe("apertura")}
+                        {(finitura || opzioni.get("COLORE_INTERNO") || opzioniDelPasso("colori").length > 0) && sezione("Colori")}
+                        {finitura && (
+                          <RigaVariante
+                            nome="Finitura"
+                            obbligatoria={finitura.obbligatoria}
+                            maggiorazione={finitura.valori.find((v) => v.codice === finituraBase)?.maggiorazione}
+                          >
+                            <Select
+                              size="xs"
+                              aria-label="Finitura"
+                              data={finitura.valori
+                                .filter((v) => !monocolore(v.codice))
+                                .map((v) => ({ value: v.codice, label: v.nome.replace(" monocolore", "") }))}
+                              value={finituraBase}
+                              disabled={disabilitato}
+                              allowDeselect={false}
+                              onChange={(v) => v && setScelte({ ...scelte, FINITURA: [v] })}
+                              comboboxProps={{ withinPortal: true }}
+                            />
+                          </RigaVariante>
+                        )}
+                        {opzioni.get("COLORE_INTERNO") && (
+                          <RigaVariante nome="Stesso colore dentro e fuori" maggiorazione={!stessoColore ? bicoloreMaggiorazione : null}>
+                            <Switch
+                              size="sm"
+                              aria-label="Stesso colore dentro e fuori"
+                              label={stessoColore ? "Sì" : `No${bicoloreMaggiorazione ? ` (bicolore ${bicoloreMaggiorazione})` : ""}`}
+                              disabled={disabilitato}
+                              checked={stessoColore}
+                              onChange={(e) => setStessoColore(e.currentTarget.checked)}
+                            />
+                          </RigaVariante>
+                        )}
+                        {opzioni.get("COLORE_INTERNO") && (
+                          <RigaVariante
+                            nome={stessoColore ? "Colore" : "Colore interno"}
+                            obbligatoria={opzioni.get("COLORE_INTERNO")!.obbligatoria}
+                            maggiorazione={maggiorazioneDi(opzioni.get("COLORE_INTERNO")!, scelte)}
+                          >
+                            <SceltaVariante
+                              opzione={opzioni.get("COLORE_INTERNO")!}
+                              scelte={scelte}
+                              testi={testi}
+                              setScelte={setScelte}
+                              setTesti={setTesti}
+                              disabilitato={disabilitato}
+                            />
+                          </RigaVariante>
+                        )}
+                        {!stessoColore && opzioni.get("COLORE_ESTERNO") && (
+                          <RigaVariante
+                            nome="Colore esterno"
+                            obbligatoria={opzioni.get("COLORE_ESTERNO")!.obbligatoria}
+                            maggiorazione={maggiorazioneDi(opzioni.get("COLORE_ESTERNO")!, scelte)}
+                          >
+                            <SceltaVariante
+                              opzione={opzioni.get("COLORE_ESTERNO")!}
+                              scelte={scelte}
+                              testi={testi}
+                              setScelte={setScelte}
+                              setTesti={setTesti}
+                              disabilitato={disabilitato}
+                            />
+                          </RigaVariante>
+                        )}
+                        {(scelteInviate.COLORE_INTERNO?.[0] === "ALTRO" || scelteInviate.COLORE_ESTERNO?.[0] === "ALTRO") && (
+                          <RigaVariante nome="Codice RAL" rientrata>
+                            <TextInput
+                              size="xs"
+                              aria-label="Codice RAL"
+                              placeholder="es. RAL 3003"
+                              disabled={disabilitato}
+                              value={testi.COLORE_ALTRO ?? ""}
+                              onChange={(e) => setTesti({ ...testi, COLORE_ALTRO: e.currentTarget.value })}
+                            />
+                          </RigaVariante>
+                        )}
+                        {righe("colori")}
+                        {sezione("Vetri e accessori")}
+                        {righe("vetri_accessori", (c) => !COMPLEMENTI.has(c))}
+                        {/* Zanzariera, tapparella con cassonetto e scuro (Allegato G). */}
+                        {!tuttoFisso && (prodotto.opzioni ?? []).some((o) => COMPLEMENTI.has(o.codice)) && (
+                          <>
+                            {sezione("Complementi")}
+                            {righe("vetri_accessori", (c) => COMPLEMENTI.has(c))}
+                          </>
+                        )}
+                      </>
+                    )}
+                  </Table.Tbody>
+                </Table>
+              </Table.ScrollContainer>
+            </Card>
+          )}
+        </div>
+        <div className={layout.colonna}>
+          <Card padding="xs" withBorder>
+            <Group justify="space-between" mb={4}>
+              <Text fw={600} size="sm">
+                Prezzo
+              </Text>
+              {calcolando && <Loader size="xs" />}
+            </Group>
+            {prezzo?.prezzo_totale ? (
+              <>
+                <Table fz="xs" verticalSpacing={3}>
+                  {conStime && (
+                    <Table.Thead>
+                      <Table.Tr>
+                        <Table.Th>Voce</Table.Th>
+                        <Table.Th ta="right">Listino</Table.Th>
+                        <Table.Th ta="right" title="Stima solo per confronto: al preventivo va il prezzo di listino">
+                          Consigliato
+                        </Table.Th>
+                      </Table.Tr>
+                    </Table.Thead>
+                  )}
+                  <Table.Tbody>
+                    {prezzo.voci.map((v, i) => (
+                      <Table.Tr key={i}>
+                        <Table.Td>
+                          {v.descrizione}
+                          <Text span size="xs" c="dimmed">
+                            {" · "}
+                            {v.calcolo}
+                          </Text>
+                        </Table.Td>
+                        <Table.Td ta="right" style={{ whiteSpace: "nowrap" }}>
+                          {euro(v.importo)}
+                        </Table.Td>
+                        {conStime && (
+                          <Table.Td ta="right" style={{ whiteSpace: "nowrap" }}>
+                            {v.stima ? (
+                              <Text span size="xs" c="blue.7" fw={600}>
+                                {euro(v.importo_consigliato)}
+                              </Text>
+                            ) : (
+                              <Text span size="xs" c="dimmed" title="Nessuna stima: si usa il prezzo di listino">
+                                = listino
+                              </Text>
+                            )}
+                          </Table.Td>
+                        )}
+                      </Table.Tr>
+                    ))}
+                  </Table.Tbody>
+                  <Table.Tfoot>
+                    <Table.Tr>
+                      <Table.Td>
+                        <Text size="sm" fw={700}>
+                          Totale articolo (IVA esclusa)
+                        </Text>
+                        <Text size="xs" c="dimmed">
+                          {euro(prezzo.prezzo_unitario)} a {prodotto?.unita_misura ?? "pz"} · {Number(prezzo.superficie_fatturata_mq).toLocaleString("it-IT")}{" "}
+                          m² fatturati
+                        </Text>
+                      </Table.Td>
+                      <Table.Td ta="right">
+                        <Text size="lg" fw={700} style={{ whiteSpace: "nowrap" }}>
+                          {euro(prezzo.prezzo_totale)}
+                        </Text>
+                      </Table.Td>
+                      {conStime && (
+                        <Table.Td ta="right">
+                          <Text size="md" fw={700} c="blue.7" style={{ whiteSpace: "nowrap" }}>
+                            {euro(prezzo.prezzo_totale_consigliato)}
+                          </Text>
+                          {differenza !== null && (
+                            <Text size="xs" c={differenza > 0 ? "orange.7" : "teal.7"}>
+                              {differenza > 0 ? "+" : ""}
+                              {differenza.toLocaleString("it-IT", { maximumFractionDigits: 1 })}% sul listino
+                            </Text>
+                          )}
+                        </Table.Td>
                       )}
-                    </Card>
-                  )}
-                </Stack>
-              </Grid.Col>
-            </Grid>
-
-            {salvata && (
-              <Card withBorder p="sm">
-                <Group justify="space-between">
-                  <Text fw={600} size="sm">
-                    Esito del controllo salvato
-                  </Text>
-                  <Badge color={ESITI[salvata.esito_tecnico].colore} variant="light">
-                    {ESITI[salvata.esito_tecnico].nome}
-                  </Badge>
-                </Group>
-                {salvata.esito_tecnico === "fuori_standard" && modificabile && (
-                  <Group justify="space-between" mt="xs">
-                    <Text size="sm">Serve la validazione dell'Amministratore per usarla in un preventivo.</Text>
-                    {amministratore && <Valida configurazione={salvata} onFatto={aggiorna} />}
-                  </Group>
-                )}
-                {salvata.nota_validazione && (
-                  <Text size="sm" mt="xs">
-                    Validata il {salvata.validata_il ? formattaDataOra(salvata.validata_il) : ""}: {salvata.nota_validazione}
-                  </Text>
-                )}
-                {salvata.prezzo_consigliato && (
-                  <Text size="sm" mt="xs">
-                    Prezzo consigliato dall'agente tecnico: <b>{euro(salvata.prezzo_consigliato)}</b> (solo un suggerimento: al preventivo passa il listino)
-                  </Text>
-                )}
-              </Card>
+                    </Table.Tr>
+                  </Table.Tfoot>
+                </Table>
+              </>
+            ) : (
+              <Text c="dimmed" size="sm">
+                {prezzo?.avviso ?? "Il prezzo compare appena le scelte sono complete."}
+              </Text>
             )}
+          </Card>
+          <Card padding="xs" withBorder>
+            <Text fw={600} size="sm" mb={4}>
+              Descrizione
+            </Text>
+            <Text size="xs" style={{ whiteSpace: "pre-line" }}>
+              {calcolo?.descrizione || "—"}
+            </Text>
+          </Card>
+          {calcolo && (
+            <Card padding="xs" withBorder>
+              <Text fw={600} size="sm" mb={4}>
+                Controlli
+              </Text>
+              {calcolo.validazione.problemi.length === 0 ? (
+                <Text size="sm" c="green">
+                  Nessun problema trovato.
+                </Text>
+              ) : (
+                <ElencoProblemi problemi={calcolo.validazione.problemi} />
+              )}
+            </Card>
+          )}
 
-            <Paper withBorder p="sm" radius="md">
+          {salvata && (salvata.esito_tecnico === "fuori_standard" || salvata.nota_validazione || salvata.prezzo_consigliato) && (
+            <Card padding="xs" withBorder>
               <Group justify="space-between">
-                <Group gap="xs">
-                  {modificabile && (
-                    <Button disabled={!dati || bloccante || calcolando} loading={salva.isPending || aggiungi.isPending} onClick={() => salva.mutate()}>
-                      Registra
-                    </Button>
-                  )}
-                  {ritorno && (
-                    <Button
-                      color="green"
-                      disabled={modificabile && (!dati || bloccante || calcolando || salva.isPending)}
-                      loading={aggiungi.isPending}
-                      onClick={() => aggiungi.mutate()}
-                    >
-                      Aggiungi al preventivo
-                    </Button>
-                  )}
-                  <Button variant="default" component={Link} to={indietro}>
-                    {ritorno ? "Annulla e torna al preventivo" : "Annulla"}
-                  </Button>
-                </Group>
-                <Text fw={700}>Totale articolo {euro(prezzo?.prezzo_totale)}</Text>
+                <Text fw={600} size="sm">
+                  Esito del controllo salvato
+                </Text>
+                <Badge color={ESITI[salvata.esito_tecnico].colore} variant="light">
+                  {ESITI[salvata.esito_tecnico].nome}
+                </Badge>
               </Group>
-            </Paper>
-          </Stack>
-        </Grid.Col>
-      </Grid>
-    </>
+              {salvata.esito_tecnico === "fuori_standard" && modificabile && (
+                <Group justify="space-between" mt="xs">
+                  <Text size="sm">Serve la validazione dell'Amministratore per usarla in un preventivo.</Text>
+                  {amministratore && <Valida configurazione={salvata} onFatto={aggiorna} />}
+                </Group>
+              )}
+              {salvata.nota_validazione && (
+                <Text size="sm" mt="xs">
+                  Validata il {salvata.validata_il ? formattaDataOra(salvata.validata_il) : ""}: {salvata.nota_validazione}
+                </Text>
+              )}
+              {salvata.prezzo_consigliato && (
+                <Text size="sm" mt="xs">
+                  Prezzo consigliato dall'agente tecnico: <b>{euro(salvata.prezzo_consigliato)}</b> (solo un suggerimento: al preventivo passa il listino)
+                </Text>
+              )}
+            </Card>
+          )}
+        </div>
+      </div>
+    </Pagina>
   );
 }

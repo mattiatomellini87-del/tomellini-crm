@@ -24,6 +24,7 @@ import { DateInput } from "@mantine/dates";
 import { useDebouncedValue } from "@mantine/hooks";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "react-router-dom";
+import { Pagina, Scorre } from "../../core/Pagina";
 import { useUtente } from "../../core/autenticazione";
 import { formattaData, formattaEuro } from "../../core/formati";
 import { avvisaErrore, avvisaOk } from "../../core/notifiche";
@@ -430,10 +431,10 @@ export function Articoli() {
   ].sort((x, y) => x.nome.localeCompare(y.nome, "it"));
 
   return (
-    <>
-      <Group justify="space-between" mb="md">
-        <Title order={2}>Articoli</Title>
-        <Group gap="xs">
+    <Pagina
+      titolo={<Title order={2}>Articoli</Title>}
+      azioni={
+        <>
           <Button variant="default" component={Link} to="/configuratore">
             Configurazioni
           </Button>
@@ -445,9 +446,10 @@ export function Articoli() {
                 Nuovo articolo
               </Button>
             ))}
-        </Group>
-      </Group>
-      <Group mb="md" align="flex-end">
+        </>
+      }
+    >
+      <Group align="flex-end">
         <TextInput label="Cerca" placeholder="Codice o descrizione" value={testo} onChange={(e) => setTesto(e.currentTarget.value)} w={280} />
         <Select label="Gruppo" placeholder="Tutti" data={gruppi} value={gruppo} onChange={setGruppo} clearable searchable w={260} />
         <Select
@@ -466,55 +468,64 @@ export function Articoli() {
           {isFetching || cercaVarianti ? "Ricerca…" : `${righe.length} articoli`}
         </Text>
       </Group>
-      <Table highlightOnHover striped>
-        <Table.Thead>
-          <Table.Tr>
-            <Table.Th>Codice</Table.Th>
-            <Table.Th>Nome</Table.Th>
-            <Table.Th>Gruppo</Table.Th>
-            <Table.Th>Unità</Table.Th>
-            <Table.Th>Note</Table.Th>
-          </Table.Tr>
-        </Table.Thead>
-        <Table.Tbody>
-          {righe.map((r) =>
-            r.tipo === "articolo" ? (
-              <Table.Tr key={r.articolo.id} style={{ cursor: "pointer" }} onClick={() => naviga(`/configuratore/articoli/${r.articolo.id}`)}>
-                <Table.Td>{r.articolo.codice_esterno ?? r.articolo.codice}</Table.Td>
-                <Table.Td>{r.articolo.nome}</Table.Td>
-                <Table.Td>{r.articolo.categoria_nome ?? "—"}</Table.Td>
-                <Table.Td>{nomeUnita(r.articolo.unita_misura)}</Table.Td>
-                <Table.Td>
-                  <Group gap={4}>
-                    {r.articolo.stato === "archiviato" && <Badge color="gray">Archiviato</Badge>}
-                    {r.articolo.nascondi_pdf && <Badge variant="light">Nascosto nel PDF</Badge>}
-                    {r.articolo.importo_compreso && <Badge variant="light" color="grape">Compreso in altro articolo</Badge>}
-                  </Group>
-                </Table.Td>
-              </Table.Tr>
-            ) : (
-              <Table.Tr key={`${r.variante.gruppo_codice}/${r.variante.codice}`} style={{ cursor: "pointer" }}
-                onClick={() => setVariante({ gruppo: r.variante.gruppo_codice, codice: r.variante.codice })}>
-                <Table.Td>{r.variante.codice}</Table.Td>
-                <Table.Td>{r.variante.nome}</Table.Td>
-                <Table.Td>{r.variante.gruppo_nome}</Table.Td>
-                <Table.Td>{r.variante.tipo ? nomeUnita(UNITA_DA_TIPO[r.variante.tipo] ?? r.variante.tipo) : "—"}</Table.Td>
-                <Table.Td>
-                  <Group gap={4}>
-                    {r.variante.stato === "archiviato" && <Badge color="gray">Archiviato</Badge>}
-                    <Badge variant="light" color="teal">
-                      {r.variante.articoli === 1 ? "Usato in 1 serramento" : `Usato in ${r.variante.articoli} serramenti`}
-                    </Badge>
-                    <Text size="sm" c="dimmed">
-                      {importoVariante(r.variante)}
-                    </Text>
-                  </Group>
-                </Table.Td>
-              </Table.Tr>
-            ),
-          )}
-        </Table.Tbody>
-      </Table>
+      <Scorre>
+        <Table highlightOnHover striped stickyHeader>
+          <Table.Thead>
+            <Table.Tr>
+              <Table.Th>Codice</Table.Th>
+              <Table.Th>Nome</Table.Th>
+              <Table.Th>Gruppo</Table.Th>
+              <Table.Th>Unità</Table.Th>
+              <Table.Th>Note</Table.Th>
+            </Table.Tr>
+          </Table.Thead>
+          <Table.Tbody>
+            {righe.map((r) =>
+              r.tipo === "articolo" ? (
+                <Table.Tr key={r.articolo.id} style={{ cursor: "pointer" }} onClick={() => naviga(`/configuratore/articoli/${r.articolo.id}`)}>
+                  <Table.Td>{r.articolo.codice_esterno ?? r.articolo.codice}</Table.Td>
+                  <Table.Td>{r.articolo.nome}</Table.Td>
+                  <Table.Td>{r.articolo.categoria_nome ?? "—"}</Table.Td>
+                  <Table.Td>{nomeUnita(r.articolo.unita_misura)}</Table.Td>
+                  <Table.Td>
+                    <Group gap={4}>
+                      {r.articolo.stato === "archiviato" && <Badge color="gray">Archiviato</Badge>}
+                      {r.articolo.nascondi_pdf && <Badge variant="light">Nascosto nel PDF</Badge>}
+                      {r.articolo.importo_compreso && (
+                        <Badge variant="light" color="grape">
+                          Compreso in altro articolo
+                        </Badge>
+                      )}
+                    </Group>
+                  </Table.Td>
+                </Table.Tr>
+              ) : (
+                <Table.Tr
+                  key={`${r.variante.gruppo_codice}/${r.variante.codice}`}
+                  style={{ cursor: "pointer" }}
+                  onClick={() => setVariante({ gruppo: r.variante.gruppo_codice, codice: r.variante.codice })}
+                >
+                  <Table.Td>{r.variante.codice}</Table.Td>
+                  <Table.Td>{r.variante.nome}</Table.Td>
+                  <Table.Td>{r.variante.gruppo_nome}</Table.Td>
+                  <Table.Td>{r.variante.tipo ? nomeUnita(UNITA_DA_TIPO[r.variante.tipo] ?? r.variante.tipo) : "—"}</Table.Td>
+                  <Table.Td>
+                    <Group gap={4}>
+                      {r.variante.stato === "archiviato" && <Badge color="gray">Archiviato</Badge>}
+                      <Badge variant="light" color="teal">
+                        {r.variante.articoli === 1 ? "Usato in 1 serramento" : `Usato in ${r.variante.articoli} serramenti`}
+                      </Badge>
+                      <Text size="sm" c="dimmed">
+                        {importoVariante(r.variante)}
+                      </Text>
+                    </Group>
+                  </Table.Td>
+                </Table.Tr>
+              ),
+            )}
+          </Table.Tbody>
+        </Table>
+      </Scorre>
       {variante && <SchedaVariante gruppo={variante.gruppo} codice={variante.codice} amministratore={amministratore} chiudi={() => setVariante(null)} />}
       {nuovaVariante && gruppoVarianti && (
         <FinestraNuovaVariante
@@ -525,7 +536,7 @@ export function Articoli() {
           }}
         />
       )}
-    </>
+    </Pagina>
   );
 }
 
@@ -624,35 +635,58 @@ export function NuovoArticoloPagina() {
   });
   if (!amministratore) return <Text>Solo l'Amministratore crea gli articoli.</Text>;
   return (
-    <>
-      <Group justify="space-between" mb="md">
-        <Title order={2}>Nuovo articolo</Title>
-        <Button variant="default" component={Link} to="/configuratore/articoli">
-          Articoli
-        </Button>
-      </Group>
-      <Paper withBorder p="md">
-        <Stack>
-          <TextInput label="Codice" description="Unico; dopo la creazione non cambia" value={codice} required w={280}
-            onChange={(e) => setCodice(e.currentTarget.value.toUpperCase())} />
-          <CampiArticolo d={d} setD={setD} solaLettura={false} />
-          <SimpleGrid cols={{ base: 1, sm: 3 }}>
-            <Select label="Tipo di calcolo del prezzo" data={TIPI_CALCOLO} value={tipo} allowDeselect={false} onChange={(v) => setTipo(v ?? "pezzo")} />
-            <NumberInput label="Prezzo nostro" suffix=" €" min={0} decimalScale={2} decimalSeparator="," thousandSeparator="."
-              value={importo} onChange={setImporto} />
-            {(tipo === "mq" || tipo === "ml_larghezza") && (
-              <NumberInput label={tipo === "mq" ? "Minimo fatturato (m²)" : "Minimo fatturato (m)"} min={0} decimalScale={3}
-                decimalSeparator="," value={minimo} onChange={setMinimo} />
-            )}
-          </SimpleGrid>
-          <Group justify="flex-end">
-            <Button onClick={() => crea.mutate()} loading={crea.isPending} disabled={!codice.trim() || !d.nome.trim() || !d.categoria_id}>
-              Crea articolo
-            </Button>
-          </Group>
-        </Stack>
-      </Paper>
-    </>
+    <Pagina
+      titolo={<Title order={2}>Nuovo articolo</Title>}
+      azioni={
+        <>
+          <Button variant="default" component={Link} to="/configuratore/articoli">
+            Articoli
+          </Button>
+          <Button onClick={() => crea.mutate()} loading={crea.isPending} disabled={!codice.trim() || !d.nome.trim() || !d.categoria_id}>
+            Crea articolo
+          </Button>
+        </>
+      }
+    >
+      <Scorre>
+        <Paper withBorder p="md">
+          <Stack>
+            <TextInput
+              label="Codice"
+              description="Unico; dopo la creazione non cambia"
+              value={codice}
+              required
+              w={280}
+              onChange={(e) => setCodice(e.currentTarget.value.toUpperCase())}
+            />
+            <CampiArticolo d={d} setD={setD} solaLettura={false} />
+            <SimpleGrid cols={{ base: 1, sm: 3 }}>
+              <Select label="Tipo di calcolo del prezzo" data={TIPI_CALCOLO} value={tipo} allowDeselect={false} onChange={(v) => setTipo(v ?? "pezzo")} />
+              <NumberInput
+                label="Prezzo nostro"
+                suffix=" €"
+                min={0}
+                decimalScale={2}
+                decimalSeparator=","
+                thousandSeparator="."
+                value={importo}
+                onChange={setImporto}
+              />
+              {(tipo === "mq" || tipo === "ml_larghezza") && (
+                <NumberInput
+                  label={tipo === "mq" ? "Minimo fatturato (m²)" : "Minimo fatturato (m)"}
+                  min={0}
+                  decimalScale={3}
+                  decimalSeparator=","
+                  value={minimo}
+                  onChange={setMinimo}
+                />
+              )}
+            </SimpleGrid>
+          </Stack>
+        </Paper>
+      </Scorre>
+    </Pagina>
   );
 }
 
@@ -884,14 +918,16 @@ export function SchedaArticolo() {
 
   if (isLoading || !articolo) return <Text>{isLoading ? "Caricamento…" : "Articolo non trovato"}</Text>;
   return (
-    <>
-      <Group justify="space-between" mb="md">
-        <Group gap="sm">
+    <Pagina
+      titolo={
+        <>
           <Title order={2}>{articolo.nome}</Title>
           <Text c="dimmed">{articolo.codice_esterno ?? articolo.codice}</Text>
           {articolo.stato === "archiviato" && <Badge color="gray">Archiviato</Badge>}
-        </Group>
-        <Group gap="xs">
+        </>
+      }
+      azioni={
+        <>
           <Button variant="default" component={Link} to="/configuratore/articoli">
             Articoli
           </Button>
@@ -909,21 +945,24 @@ export function SchedaArticolo() {
               </Button>
             </>
           )}
-        </Group>
-      </Group>
-      <Stack>
-        <Paper withBorder p="md">
-          <CampiArticolo
-            d={d}
-            setD={(x) => {
-              setD(x);
-              setModificato(true);
-            }}
-            solaLettura={!amministratore}
-          />
-        </Paper>
-        <PrezziArticolo articolo={articolo} amministratore={amministratore} />
-      </Stack>
+        </>
+      }
+    >
+      <Scorre>
+        <Stack>
+          <Paper withBorder p="md">
+            <CampiArticolo
+              d={d}
+              setD={(x) => {
+                setD(x);
+                setModificato(true);
+              }}
+              solaLettura={!amministratore}
+            />
+          </Paper>
+          <PrezziArticolo articolo={articolo} amministratore={amministratore} />
+        </Stack>
+      </Scorre>
       <Modal opened={copia !== null} onClose={() => setCopia(null)} title="Duplica articolo">
         <Stack>
           <Text size="sm">Si copiano campi, gruppi di varianti, regole e prezzi in vigore oggi.</Text>
@@ -937,6 +976,6 @@ export function SchedaArticolo() {
           </Group>
         </Stack>
       </Modal>
-    </>
+    </Pagina>
   );
 }
