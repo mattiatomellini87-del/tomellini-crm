@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Box, Button, Grid, Group, Menu, Modal, Paper, ScrollArea, Stack, Table, Text, TextInput } from "@mantine/core";
+import { Box, Button, Checkbox, Grid, Group, Menu, Modal, Paper, ScrollArea, Stack, Table, Text, TextInput } from "@mantine/core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import { useUtente } from "../../core/autenticazione";
@@ -19,6 +19,7 @@ import {
   type Versione,
 } from "./api";
 import { DaAllegati, ImmagineAllegato } from "./DaAllegati";
+import { ModificaInBlocco, type PosizioneScelta } from "./ModificaInBlocco";
 import { numero } from "./etichette";
 import { SceltaConfigurazione, conProdotto, datiDi, immagine } from "./Righe";
 
@@ -98,6 +99,16 @@ export function Riepilogo({ versione, modificabile, vaiAlleRighe }: { versione: 
   const [sceltaCfg, setSceltaCfg] = useState(false);
   const [daEliminare, setDaEliminare] = useState(false);
   const [daAllegati, setDaAllegati] = useState(false);
+  // Posizioni spuntate per la modifica in blocco (§4.2-septies): solo i prodotti del Configuratore.
+  const [spuntate, setSpuntate] = useState<string[]>([]);
+  const [inBlocco, setInBlocco] = useState(false);
+  const conCaselle = modificabile && configura;
+  const prodotti: PosizioneScelta[] = posizioni.flatMap(({ righe: [r] }) =>
+    r.tipo === "prodotto_configurato" && r.configurazione_id && r.configurazione_snapshot
+      ? [{ configurazione_id: r.configurazione_id, prodotto_id: r.configurazione_snapshot.prodotto_id }]
+      : [],
+  );
+  const scelte = prodotti.filter((p) => spuntate.includes(p.configurazione_id));
   const corrente = posizioni[Math.min(scelta, posizioni.length - 1)];
 
   const salva = useMutation({
@@ -201,6 +212,19 @@ export function Riepilogo({ versione, modificabile, vaiAlleRighe }: { versione: 
         <Table highlightOnHover verticalSpacing={4} miw={720}>
           <Table.Thead>
             <Table.Tr>
+              {conCaselle && (
+                <Table.Th w={32}>
+                  <Checkbox
+                    size="xs"
+                    aria-label="Seleziona tutte"
+                    title="Seleziona tutte"
+                    disabled={!prodotti.length}
+                    checked={prodotti.length > 0 && scelte.length === prodotti.length}
+                    indeterminate={scelte.length > 0 && scelte.length < prodotti.length}
+                    onChange={(e) => setSpuntate(e.currentTarget.checked ? prodotti.map((p) => p.configurazione_id) : [])}
+                  />
+                </Table.Th>
+              )}
               <Table.Th>Pos.</Table.Th>
               <Table.Th>Voce</Table.Th>
               <Table.Th>Locale</Table.Th>
@@ -214,7 +238,7 @@ export function Riepilogo({ versione, modificabile, vaiAlleRighe }: { versione: 
           <Table.Tbody>
             {!posizioni.length && (
               <Table.Tr>
-                <Table.Td colSpan={8} c="dimmed">
+                <Table.Td colSpan={conCaselle ? 9 : 8} c="dimmed">
                   Nessuna posizione. Aggiungi un prodotto dal Configuratore o una riga.
                 </Table.Td>
               </Table.Tr>
@@ -231,6 +255,22 @@ export function Riepilogo({ versione, modificabile, vaiAlleRighe }: { versione: 
                   onClick={() => setScelta(i)}
                   onDoubleClick={() => modificabile && (setScelta(i), modifica())}
                 >
+                  {conCaselle && (
+                    <Table.Td onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
+                      {r.tipo === "prodotto_configurato" && r.configurazione_id && (
+                        <Checkbox
+                          size="xs"
+                          aria-label={`Seleziona la posizione ${p.numero}`}
+                          checked={spuntate.includes(r.configurazione_id)}
+                          onChange={(e) => {
+                            const id = r.configurazione_id!;
+                            const spunta = e.currentTarget.checked;
+                            setSpuntate((s) => (spunta ? [...s, id] : s.filter((x) => x !== id)));
+                          }}
+                        />
+                      )}
+                    </Table.Td>
+                  )}
                   <Table.Td>{p.numero ?? ""}</Table.Td>
                   {p.numero === null ? (
                     <Table.Td colSpan={7} fw={r.tipo === "sezione" ? 700 : undefined} c={r.tipo === "testo" ? "dimmed" : undefined}>
@@ -258,7 +298,7 @@ export function Riepilogo({ versione, modificabile, vaiAlleRighe }: { versione: 
           {conImporto.length > 0 && (
             <Table.Tfoot>
               <Table.Tr fw={700}>
-                <Table.Td colSpan={3} />
+                <Table.Td colSpan={conCaselle ? 4 : 3} />
                 <Table.Td ta="right">{totQta.toLocaleString("it-IT")}</Table.Td>
                 <Table.Td ta="right">{mq(totMq)}</Table.Td>
                 <Table.Td />
@@ -336,6 +376,11 @@ export function Riepilogo({ versione, modificabile, vaiAlleRighe }: { versione: 
           <Button size="xs" variant="default" disabled={!corrente || occupato} onClick={modifica}>
             Modifica
           </Button>
+          {configura && (
+            <Button size="xs" variant="default" disabled={!scelte.length || occupato} onClick={() => setInBlocco(true)}>
+              Modifica selezionate{scelte.length ? ` (${scelte.length})` : ""}
+            </Button>
+          )}
           <Button size="xs" variant="default" disabled={!corrente || occupato} onClick={() => duplica.mutate()}>
             Duplica
           </Button>
@@ -351,6 +396,14 @@ export function Riepilogo({ versione, modificabile, vaiAlleRighe }: { versione: 
         </Group>
       )}
 
+      {inBlocco && (
+        <ModificaInBlocco
+          versioneId={versione.id}
+          posizioni={scelte}
+          chiudi={() => setInBlocco(false)}
+          fatto={() => (setInBlocco(false), setSpuntate([]))}
+        />
+      )}
       {daAllegati && <DaAllegati versioneId={versione.id} chiudi={() => setDaAllegati(false)} />}
       <SceltaConfigurazione aperta={sceltaCfg} chiudi={() => setSceltaCfg(false)} scegli={aggiungiConfigurazione} />
       <Modal opened={daEliminare} onClose={() => setDaEliminare(false)} title="Elimina riga">

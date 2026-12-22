@@ -171,8 +171,16 @@ def stima(listino: Decimal, officina: Decimal, montaggio: Decimal) -> dict:
     }
 
 
-def stima_voce(cfg: ConfigurazionePrezzata, voce: str | None, listino: Decimal) -> dict:
-    """Stima per una riga del gruppo. voce vuota: riga di prima, con tutto il prodotto in una riga sola."""
+# Articoli del listino Tomellini (.LST): niente ore né costo automatici (Mattia, 22/12/2026). Il costo materiale si
+# ricaverebbe togliendo le ore, quindi resta vuoto anche lui; si possono scrivere a mano.
+SENZA_STIMA = {"costo_materiale": None, "ore_officina": None, "ore_montaggio": None, "costi_stimati": False}
+
+
+def stima_voce(cfg: ConfigurazionePrezzata, voce: str | None, listino: Decimal, dal_listino: bool = False) -> dict:
+    """Stima per una riga del gruppo. voce vuota: riga di prima, con tutto il prodotto in una riga sola.
+    dal_listino: articolo del listino Tomellini, senza stime."""
+    if dal_listino:
+        return dict(SENZA_STIMA)
     if voce is None:
         officina, montaggio = ore_serramento(cfg)
         complementi = sum(
@@ -219,7 +227,8 @@ def _ordine_tomellini(o) -> tuple:
 
 
 def voci_prodotto(
-    cfg: ConfigurazionePrezzata, descrizione_serramento: str | None, ordine: list[str] | None = None
+    cfg: ConfigurazionePrezzata, descrizione_serramento: str | None, ordine: list[str] | None = None,
+    dal_listino: bool = False,
 ) -> list[DatiRiga]:
     """Righe di un prodotto appena aggiunto: articolo, una riga per anta e una voce per ogni variante scelta, anche
     a 0 € (Mattia, 19/12/2026), nell'ordine del Configuratore. Prezzi scorporati dal listino, stime di costo e ore.
@@ -239,19 +248,20 @@ def voci_prodotto(
     }
     righe = [DatiRiga(
         tipo=TipoRiga.PRODOTTO_CONFIGURATO, voce=ARTICOLO, codice=cfg.codice, descrizione=descrizione_serramento,
-        prezzo_listino=base, prezzo_unitario=base, **comuni, **stima_voce(cfg, ARTICOLO, base),
+        prezzo_listino=base, prezzo_unitario=base, **comuni, **stima_voce(cfg, ARTICOLO, base, dal_listino),
     )]
     zero = Decimal("0")
     for n, anta in enumerate(cfg.ante, start=1):
         righe.append(DatiRiga(
             tipo=TipoRiga.VOCE_PRODOTTO, voce=f"{PREFISSO_ANTA}{n}", codice=cfg.codice, descrizione=testo_anta(n, anta),
-            prezzo_listino=zero, prezzo_unitario=zero, **comuni, **stima(zero, zero, zero),
+            prezzo_listino=zero, prezzo_unitario=zero, **comuni,
+            **(SENZA_STIMA if dal_listino else stima(zero, zero, zero)),
         ))
     for chiave, o in voci:
         righe.append(DatiRiga(
             tipo=TipoRiga.VOCE_PRODOTTO, voce=chiave, codice=cfg.codice,
             descrizione=testo_voce(o), prezzo_listino=o.prezzo, prezzo_unitario=o.prezzo,
-            **comuni, **stima_voce(cfg, o.opzione_codice, o.prezzo),
+            **comuni, **stima_voce(cfg, o.opzione_codice, o.prezzo, dal_listino),
         ))
     return righe
 

@@ -43,6 +43,7 @@ import {
   type Versione,
 } from "./api";
 import { MiniaturaAllegato } from "./DaAllegati";
+import { ModificaInBlocco } from "./ModificaInBlocco";
 import { REGIMI_IVA, numero, opzioni } from "./etichette";
 
 const nuovaRiga = (tipo: DatiRiga["tipo"]): DatiRiga => ({
@@ -501,6 +502,15 @@ export function Righe({ versione, modificabile }: { versione: Versione; modifica
     if (modificate) salva.mutateAsync(righe).then(vai, () => undefined);
     else vai();
   };
+  // Modifica in blocco (§4.2-septies): posizioni spuntate; le modifiche non salvate si salvano prima di aprire la finestra.
+  const [spuntate, setSpuntate] = useState<string[]>([]);
+  const [inBlocco, setInBlocco] = useState(false);
+  const prodotti = [...new Set(righe.flatMap((r) => (r.tipo === "prodotto_configurato" && r.configurazione_id ? [r.configurazione_id] : [])))];
+  const scelteInBlocco = prodotti.filter((id) => spuntate.includes(id) && configurazioni[id]);
+  const apriInBlocco = () => {
+    if (modificate) salva.mutateAsync(righe).then(() => setInBlocco(true), () => undefined);
+    else setInBlocco(true);
+  };
   const duplica = (i: number) =>
     righe[i].tipo === "prodotto_configurato" && righe[i].configurazione_id ? duplicaProdotto.mutate(i) : inserisciDopo(i, { ...righe[i] });
   const aggiungiConfigurazione = (c: Configurazione) => {
@@ -822,8 +832,24 @@ export function Righe({ versione, modificabile }: { versione: Versione; modifica
   return (
     <Paper withBorder p="md">
       <Group justify="space-between" mb="xs">
-        <Title order={4}>Righe</Title>
+        <Group gap="md">
+          <Title order={4}>Righe</Title>
+          {configura && prodotti.length > 0 && (
+            <Checkbox
+              size="xs"
+              label="Seleziona tutte"
+              checked={scelteInBlocco.length === prodotti.length}
+              indeterminate={scelteInBlocco.length > 0 && scelteInBlocco.length < prodotti.length}
+              onChange={(e) => setSpuntate(e.currentTarget.checked ? prodotti : [])}
+            />
+          )}
+        </Group>
         <Group gap="xs">
+          {configura && (
+            <Button size="xs" variant="default" disabled={!scelteInBlocco.length} loading={salva.isPending} onClick={apriInBlocco}>
+              Modifica selezionate{scelteInBlocco.length ? ` (${scelteInBlocco.length})` : ""}
+            </Button>
+          )}
           <Button size="xs" variant="light" onClick={() => (setRighe([...righe, nuovaRiga("libera")]), setModificate(true))}>
             + Voce
           </Button>
@@ -955,6 +981,18 @@ export function Righe({ versione, modificabile }: { versione: Versione; modifica
           return (
             <Paper key={i0} withBorder p={6}>
               <Group align="flex-start" gap="xs" wrap="nowrap">
+                {configura && r0.configurazione_id && (
+                  <Checkbox
+                    size="xs"
+                    aria-label={`Seleziona ${r0.codice ?? "la posizione"}`}
+                    checked={spuntate.includes(r0.configurazione_id)}
+                    onChange={(e) => {
+                      const id = r0.configurazione_id!;
+                      const spunta = e.currentTarget.checked;
+                      setSpuntate((s) => (spunta ? [...s, id] : s.filter((x) => x !== id)));
+                    }}
+                  />
+                )}
                 <Stack gap={2} w={96} align="center" style={{ flexShrink: 0 }}>
                   {r0.configurazione_id && (
                     <AnteprimaFinestra configurazioneId={r0.configurazione_id} titolo={r0.codice ?? "Finestra"} disegnoAllegato={r0.disegno_documento_id} />
@@ -994,6 +1032,14 @@ export function Righe({ versione, modificabile }: { versione: Versione; modifica
         })}
       </Stack>
 
+      {inBlocco && (
+        <ModificaInBlocco
+          versioneId={versione.id}
+          posizioni={scelteInBlocco.map((id) => ({ configurazione_id: id, prodotto_id: configurazioni[id].prodotto_id }))}
+          chiudi={() => setInBlocco(false)}
+          fatto={() => (setInBlocco(false), setSpuntate([]))}
+        />
+      )}
       <FinestraMisure
         configurazione={misureDi !== null && righe[misureDi]?.configurazione_id ? (configurazioni[righe[misureDi].configurazione_id!] ?? null) : null}
         chiudi={() => setMisureDi(null)}

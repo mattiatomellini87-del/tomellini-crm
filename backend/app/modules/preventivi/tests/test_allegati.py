@@ -90,7 +90,7 @@ def _posizione(codice, larghezza=None, altezza=None, quantita=1, **altro) -> dic
     dati = {
         "descrizione": f"Voce {codice}", "articolo_codice": codice, "larghezza_mm": larghezza,
         "altezza_mm": altezza, "quantita": quantita, "locale": None, "varianti": [], "sicurezza": 90,
-        "domande": [], "disegno": None,
+        "ipotesi": [], "disegno": None,
     }
     return dati | altro
 
@@ -109,7 +109,7 @@ def test_proposta_con_prezzi_dal_listino(sessione, preventivo, modello):
     modello.posizioni = {"posizioni": [
         _posizione(POLICARBONATO, 1000, 2000, 2, locale="Garage",
                    disegno={"allegato": 1, "pagina": 1, "x0": 0.1, "y0": 0.1, "x1": 0.5, "y1": 0.9}),
-        _posizione(MOTORE, sicurezza=60, domande=["Quanti motori?"]),
+        _posizione(MOTORE, sicurezza=60, ipotesi=["Quantità non indicata: messo 1 pezzo"]),
         _posizione("CODICE-INVENTATO"),
     ], "domande": ["Il colore è da confermare?"], "note": None}
     proposta = allegati.proponi(sessione, v, RichiestaProposta(documenti=[c.documento_id for c in caricati]))
@@ -124,9 +124,9 @@ def test_proposta_con_prezzi_dal_listino(sessione, preventivo, modello):
         prodotto_id=_articolo(sessione, POLICARBONATO).id, larghezza_mm=1000, altezza_mm=2000, quantita=D(2)))
     assert poli.prezzo_unitario == atteso.prezzo_unitario and poli.prezzo_totale == atteso.prezzo_totale
     assert poli.locale == "Garage" and poli.disegno.allegato == 1 and not poli.problemi
-    assert mot.prezzo_unitario is not None and mot.sicurezza == 60 and mot.domande == ["Quanti motori?"]
+    assert mot.prezzo_unitario is not None and mot.sicurezza == 60 and mot.ipotesi == ["Quantità non indicata: messo 1 pezzo"]
     assert inventato.articolo_id is None and inventato.problemi == ["Scegli l'articolo"]
-    assert any("CODICE-INVENTATO" in d for d in inventato.domande)
+    assert any("CODICE-INVENTATO" in x for x in inventato.ipotesi)
     assert proposta.domande == ["Il colore è da confermare?"]
 
 
@@ -152,13 +152,15 @@ def test_varianti_solo_con_codici_esistenti(sessione, preventivo, modello):
     obbligatorie = [o for o in prodotto.opzioni if o.obbligatoria and o.visibile and o.valori]
     modello.posizioni = {"posizioni": [_posizione(REI, 900, 1200, varianti=["come da foto"])],
                          "domande": [], "note": None}
-    modello.varianti = {"posizioni": [{"numero": 1, "domande": [], "scelte": [
+    modello.varianti = {"posizioni": [{"numero": 1, "ipotesi": [], "non_trovate": ["vetro blindato"], "scelte": [
         {"opzione": o.codice, "valore": o.valori[-1].codice, "testo": None} for o in obbligatorie
     ] + [{"opzione": obbligatorie[0].codice, "valore": "NON-ESISTE", "testo": None},
          {"opzione": "OPZIONE-INVENTATA", "valore": "X", "testo": None}]}]}
     pos = allegati.proponi(sessione, v, RichiestaProposta(documenti=[caricati[0].documento_id])).posizioni[0]
-    assert [(x.opzione, x.valore) for x in pos.varianti] == [(o.codice, o.valori[-1].codice) for o in obbligatorie]
-    assert any(obbligatorie[0].nome in d for d in pos.domande)
+    chieste = [(x.opzione, x.valore) for x in pos.varianti if not x.di_base]
+    assert chieste == [(o.codice, o.valori[-1].codice) for o in obbligatorie]
+    assert any(obbligatorie[0].nome in x for x in pos.ipotesi)
+    assert "Non trovato nel listino: vetro blindato" in pos.ipotesi
     assert pos.prezzo_unitario is not None
 
 
@@ -245,3 +247,52 @@ def test_api_solo_ufficio_e_amministratore(client, token_di, preventivo, session
     assert client.get("/api/preventivi/allegati/articoli", headers=agente).status_code == 403
     articoli = client.get("/api/preventivi/allegati/articoli", headers=ufficio).json()
     assert any(a["codice"] == POLICARBONATO for a in articoli)
+
+
+# ---------- Meno domande, scelte di base (22/12/2026) ----------
+
+
+def _prezzata(sessione, codice, **altro):
+    return allegati.prezza_posizione(sessione, PosizioneProposta(
+        articolo_id=_articolo(sessione, codice).id, larghezza_mm=1200, altezza_mm=1400, **altro))
+
+
+def test_al_massimo_cinque_domande_e_istruzioni(sessione, preventivo, modello):
+    v = preventivo.versione_corrente_id
+    caricati = _carica(sessione, v, ("foto.jpg", _png()))
+    modello.posizioni = {"posizioni": [], "domande": [f"Domanda {i}?" for i in range(9)], "note": None}
+    proposta = allegati.proponi(sessione, v, RichiestaProposta(documenti=[caricati[0].documento_id]))
+    assert proposta.domande == [f"Domanda {i}?" for i in range(5)]
+    assert "Al massimo 5 in tutto" in modello.chiamate[0][1]
+
+
+def test_scelte_di_base_come_ipotesi_e_trasporto(sessione):
+    pos = _prezzata(sessione, "TOM-SERR-2-ANTE-DK-TEST")
+    di_base = {v.opzione for v in pos.varianti if v.di_base}
+    assert {"TOM_PROFILI_NEW", "TOM_VETRI", "TOM_TINTA_NEW", "TOM_TRASPORTO"} <= di_base
+    assert not pos.problemi and not pos.avvisi
+    # Il trasporto tolto dall'ufficio non torna; le obbligatorie sì.
+    senza = allegati.prezza_posizione(sessione, pos.model_copy(update={
+        "varianti": [v for v in pos.varianti if v.opzione not in ("TOM_TRASPORTO", "TOM_VETRI")]}))
+    opzioni = {v.opzione for v in senza.varianti}
+    assert "TOM_TRASPORTO" not in opzioni and "TOM_VETRI" in opzioni
+    assert pos.prezzo_unitario - senza.prezzo_unitario == D("10")
+
+
+def test_persiana_e_acciaio_dicono_cosa_scegliere(sessione):
+    persiana = _prezzata(sessione, "TOM-PERS-FIN-2-AN-LAM-FI")
+    assert persiana.problemi and persiana.da_scegliere == ["TOM_PROFILO_PERSIAN"]
+    acciaio = _prezzata(sessione, "TOM-SER-ACCI-FIN-1-ANTA")
+    assert acciaio.problemi and acciaio.da_scegliere == ["TOM_PROFILI_ACCIAIO"]
+
+
+def test_inserisce_le_ante_giuste(sessione, preventivo):
+    v = preventivo.versione_corrente_id
+    caricati = _carica(sessione, v, ("pianta.png", _png()))
+    versione = allegati.inserisci(sessione, v, RichiestaInserimento(
+        documenti=[caricati[0].documento_id],
+        posizioni=[_prezzata(sessione, "TOM-SERR-2-ANTE-DK-TEST"), _prezzata(sessione, "TOM-SERR-1-ANTA-FISSA")]))
+    ante = [[(a["apertura"], a["lato"]) for a in r.configurazione_snapshot["ante"]]
+            for r in versione.righe if r.tipo == TipoRiga.PRODOTTO_CONFIGURATO]
+    assert ante == [[("battente", "sinistra"), ("battente", "destra")], [("fissa", None)]]
+    assert any(r.voce == "TOM_TRASPORTO" for r in versione.righe)

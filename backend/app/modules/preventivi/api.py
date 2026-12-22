@@ -22,6 +22,7 @@ from app.modules.configuratore.schemas import ArticoloInfo, ConfigurazionePrezza
 from app.modules.preventivi import allegati, service
 from app.modules.preventivi.schemas import (
     AllegatoCaricato,
+    AnteprimaBlocco,
     DatiAccettazione,
     DatiRiga,
     DatiTestoModello,
@@ -38,6 +39,7 @@ from app.modules.preventivi.schemas import (
     PosizioneProposta,
     PreventivoInfo,
     PropostaAllegati,
+    RichiestaBlocco,
     RichiestaInserimento,
     RichiestaInvio,
     RichiestaProposta,
@@ -323,6 +325,21 @@ def articoli_da_allegati(sessione: Sessione, _u: Ufficio):
 def inserisci_da_allegati(versione_id: uuid.UUID, dati: RichiestaInserimento, sessione: Sessione, utente: Ufficio):
     """"Inserisci nel preventivo": una configurazione per posizione e le sue righe in fondo al preventivo."""
     return _esegui(allegati.inserisci, sessione, versione_id, dati, utente.id, vede_costi=_vede_costi(utente))
+
+
+# ---------- Modifica in blocco (§4.2-septies, 22/12/2026): solo Amministratore e Ufficio ----------
+
+
+@router.post("/versioni/{versione_id}/blocco/anteprima", response_model=AnteprimaBlocco)
+def anteprima_blocco(versione_id: uuid.UUID, dati: RichiestaBlocco, sessione: Sessione, _u: Ufficio):
+    """Prezzo di ora e nuovo di ogni posizione scelta, senza salvare nulla."""
+    return _esegui(service.anteprima_blocco, sessione, versione_id, dati)
+
+
+@router.post("/versioni/{versione_id}/blocco", response_model=VersioneInfo)
+def modifica_in_blocco(versione_id: uuid.UUID, dati: RichiestaBlocco, sessione: Sessione, utente: Ufficio):
+    """Cambia gruppo, voce e varianti delle posizioni scelte: tutte o nessuna."""
+    return _esegui(service.modifica_in_blocco, sessione, versione_id, dati, utente.id, _deroga(utente))
 
 
 @router.get("/disegni/{documento_id}", response_model=DisegnoAllegato)
