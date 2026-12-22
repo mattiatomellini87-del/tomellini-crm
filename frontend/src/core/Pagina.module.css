@@ -1,0 +1,32 @@
+/* Pagine a tutto schermo, pensate per 1920 × 900 utili (specifica 09, §4.5). */
+.pagina {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.barra {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 28px;
+  flex-wrap: wrap;
+}
+.corpo {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 0;
+  flex: 1;
+}
+.scorre {
+  min-height: 0;
+  flex: 1;
+}
+@media (min-width: 1200px) {
+  .pagina {
+    height: calc(100dvh - var(--app-shell-header-height) - 12px);
+  }
+  .scorre {
+    overflow: auto;
+  }
+}

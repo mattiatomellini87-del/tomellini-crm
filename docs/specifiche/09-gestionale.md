@@ -28,7 +28,7 @@ Nessuno. Il gestionale non ha tabelle e non salva dati sul server. Sul computer 
 - Pagina di accesso con email e password (API `POST /api/core/login`).
 - Dopo l'accesso il gestionale legge l'utente e il suo ruolo (`GET /api/core/me`).
 - Se il token scade o il backend risponde "non autorizzato", si torna alla pagina di accesso con un messaggio chiaro.
-- Pulsante "Esci" sempre visibile in alto, con il nome dell'utente.
+- Pulsante "Esci" sempre visibile in alto, con il nome dell'utente (il ruolo compare passando il mouse sul nome).
 
 ### 4.2 Menu per ruolo
 Il menu mostra solo le voci che il ruolo può usare. È solo una comodità: i permessi veri li controlla sempre il backend.
@@ -61,7 +61,10 @@ Ogni modulo ha le sue schermate in `frontend/src/modules/<modulo>/`, descritte n
 - Date e ore mostrate in ora italiana (Europe/Rome), formato `gg/mm/aaaa` e `hh:mm`.
 - Importi in euro con la virgola (es. `1.234,50 €`).
 - Numeri di telefono salvati in formato internazionale e mostrati in modo leggibile.
-- Menu laterale a sinistra, pensato per il computer; si usa anche da tablet.
+- Menu in una riga in alto, con "← Indietro", nome utente ed "Esci" (22/12/2026, prima era a sinistra). Sotto i 1200 px di larghezza diventa un menu a scomparsa.
+- **Schermate compatte** (22/12/2026): pensate per un monitor da 1920 × 1080 (Philips 273V), cioè circa 1920 × 900 utili nel browser al 100%. Titolo e pulsanti stanno in una barra fissa in alto (`core/Pagina.tsx`); la pagina non scorre, scorrono solo gli elenchi e i riquadri più lunghi dello spazio (`Scorre`). Sotto i 1200 px la pagina scorre normalmente. Preventivi e Configuratore sono già così; gli altri moduli si adeguano uno alla volta.
+- Carattere **Montserrat** ovunque, quote dei disegni comprese: testi 11-12 px, titoli 16 px. Il carattere è dentro il gestionale (pacchetto `@fontsource-variable/montserrat`, licenza OFL), non si scarica da siti esterni. Misure e carattere stanno in `core/tema.ts`.
+- Niente testi di spiegazione dove il pulsante o il campo si capisce da solo.
 - Logo e colori aziendali presi dal sito tomellini.com (logo: `https://www.tomellini.com/assets/images/logo.png`). Il file del logo si salva nel repository, in `frontend/public/`, e i colori del gestionale si ricavano dal logo: rosso `#E30613` per pulsanti e voci attive, nero per testi e intestazione.
 - Le cancellazioni sono sempre "archivia": il gestionale non offre mai una cancellazione definitiva.
 - I messaggi di errore del backend si mostrano così come arrivano, in italiano.
@@ -104,6 +107,7 @@ Nessuno.
 5. (06/12/2026) Specifica approvata da Mattia ("ok procedi").
 6. (06/12/2026) Una cartella di modulo può leggere le API dei moduli da cui il suo modulo dipende nel backend (§4.7), per esempio il nome del cliente nei Preventivi. Scelta di Mattia.
 7. (17/12/2026) Ogni schermata ha in alto a sinistra un tasto "← Indietro", messo nella cornice comune. Torna alla schermata precedente; se la pagina è stata aperta direttamente va alla pagina principale della sezione (es. dalla scheda preventivo all'elenco Preventivi); nelle pagine principali del menu senza pagina precedente resta grigio. Richiesta di Mattia.
+8. (22/12/2026) Schermate compatte: menu e tutti i pulsanti in alto, dati visibili senza scorrere la pagina su un monitor 1920 × 1080, carattere Montserrat ovunque, via i testi superflui (Mattia, approvato sulle anteprime). Il tasto "← Indietro" della decisione 7 sta ora nella riga del menu. Vedi §4.5.
 
 ## 9. Domande aperte
 
