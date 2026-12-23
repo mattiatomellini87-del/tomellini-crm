@@ -51,7 +51,7 @@ Il ruolo Cantiere lavora soprattutto dall'app sul telefono: nel gestionale vede 
 ### 4.3 Schermate del Core
 - **Accesso:** sezione 4.1.
 - **Utenti** (solo Amministratore): elenco, nuovo utente con ruolo, disattiva e riattiva.
-- **Calendario:** vista mese, settimana e giorno; nuovo appuntamento, modifica, annulla. Riquadro con il proprio link .ics personale da copiare nel telefono o in Outlook, e pulsante per rigenerarlo.
+- **Calendario:** vista mese, settimana e giorno; nuovo appuntamento, modifica, annulla. Tutti i comandi stanno in una riga in alto; la griglia riempie lo schermo e, se un giorno ha troppi appuntamenti, scorre solo quel giorno. In settimana ogni appuntamento mostra ora di inizio e fine, titolo e luogo. Il pulsante "Calendario sul telefono" apre il proprio link .ics personale, da copiare nel telefono o in Outlook e da rigenerare se serve.
 
 ### 4.4 Schermate dei moduli
 Ogni modulo ha le sue schermate in `frontend/src/modules/<modulo>/`, descritte nella sua specifica (per esempio Cantieri §4.1, Preventivi riquadro "Margine previsto"). Si fanno un modulo alla volta, con un commit per modulo. Ordine: Anagrafiche, poi Configuratore, Preventivi, Commesse, Cantieri, Proposte IA.
@@ -62,7 +62,7 @@ Ogni modulo ha le sue schermate in `frontend/src/modules/<modulo>/`, descritte n
 - Importi in euro con la virgola (es. `1.234,50 €`).
 - Numeri di telefono salvati in formato internazionale e mostrati in modo leggibile.
 - Menu in una riga in alto, con "← Indietro", nome utente ed "Esci" (22/12/2026, prima era a sinistra). Sotto i 1200 px di larghezza diventa un menu a scomparsa.
-- **Schermate compatte** (22/12/2026): pensate per un monitor da 1920 × 1080 (Philips 273V), cioè circa 1920 × 900 utili nel browser al 100%. Titolo e pulsanti stanno in una barra fissa in alto (`core/Pagina.tsx`); la pagina non scorre, scorrono solo gli elenchi e i riquadri più lunghi dello spazio (`Scorre`). Sotto i 1200 px la pagina scorre normalmente. Preventivi, Configuratore e Anagrafiche (23/12/2026) sono già così; gli altri moduli si adeguano uno alla volta.
+- **Schermate compatte** (22/12/2026): pensate per un monitor da 1920 × 1080 (Philips 273V), cioè circa 1920 × 900 utili nel browser al 100%. Titolo e pulsanti stanno in una barra fissa in alto (`core/Pagina.tsx`); la pagina non scorre, scorrono solo gli elenchi e i riquadri più lunghi dello spazio (`Scorre`). Sotto i 1200 px la pagina scorre normalmente. Preventivi, Configuratore, Anagrafiche e Calendario (23/12/2026) sono già così; gli altri moduli si adeguano uno alla volta.
 - Carattere **Montserrat** ovunque, quote dei disegni comprese: testi 11-12 px, titoli 16 px. Il carattere è dentro il gestionale (pacchetto `@fontsource-variable/montserrat`, licenza OFL), non si scarica da siti esterni. Misure e carattere stanno in `core/tema.ts`.
 - Niente testi di spiegazione dove il pulsante o il campo si capisce da solo.
 - Logo e colori aziendali presi dal sito tomellini.com (logo: `https://www.tomellini.com/assets/images/logo.png`). Il file del logo si salva nel repository, in `frontend/public/`, e i colori del gestionale si ricavano dal logo: rosso `#E30613` per pulsanti e voci attive, nero per testi e intestazione.
@@ -108,6 +108,7 @@ Nessuno.
 6. (06/12/2026) Una cartella di modulo può leggere le API dei moduli da cui il suo modulo dipende nel backend (§4.7), per esempio il nome del cliente nei Preventivi. Scelta di Mattia.
 7. (17/12/2026) Ogni schermata ha in alto a sinistra un tasto "← Indietro", messo nella cornice comune. Torna alla schermata precedente; se la pagina è stata aperta direttamente va alla pagina principale della sezione (es. dalla scheda preventivo all'elenco Preventivi); nelle pagine principali del menu senza pagina precedente resta grigio. Richiesta di Mattia.
 8. (22/12/2026) Schermate compatte: menu e tutti i pulsanti in alto, dati visibili senza scorrere la pagina su un monitor 1920 × 1080, carattere Montserrat ovunque, via i testi superflui (Mattia, approvato sulle anteprime). Il tasto "← Indietro" della decisione 7 sta ora nella riga del menu. Vedi §4.5.
+9. (23/12/2026) Calendario compatto, con il link personale in una finestra al posto del riquadro in fondo (§4.3): approvato da Mattia sulle anteprime.
 
 ## 9. Domande aperte
 
