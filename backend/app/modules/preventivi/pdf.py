@@ -403,7 +403,7 @@ def _intestazione(dati: DatiPdf, stili: dict) -> list:
     spett += [escape(cliente[k]) for k in ("telefono", "email") if cliente.get(k)]
 
     fascia = _griglia(
-        [[Paragraph("<br/>".join(dettagli), normale), Paragraph("<br/>".join(spett), normale)]],
+        [[Paragraph("<br/>".join(dettagli), stili["fascia"]), Paragraph("<br/>".join(spett), stili["fascia"])]],
         [110 * mm, 70 * mm],
         ("BACKGROUND", (0, 0), (-1, -1), FONDO_CHIARO), ("LEFTPADDING", (0, 0), (-1, -1), 3 * mm),
         ("RIGHTPADDING", (0, 0), (-1, -1), 3 * mm),
@@ -559,6 +559,7 @@ def _stili() -> dict:
     return {
         "normale": normale,
         "mini": mini,
+        "fascia": ParagraphStyle("fascia", parent=normale, leading=13),  # più interlinea (Mattia, 23/12/2026)
         "tenue": ParagraphStyle("tenue", parent=normale, textColor=GRIGIO_TESTO),
         "titolone": ParagraphStyle("titolone", parent=grassetto, fontSize=19, leading=23),
         "sottotitolone": ParagraphStyle("sottotitolone", parent=normale, fontSize=9, leading=13.5,

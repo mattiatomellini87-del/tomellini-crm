@@ -253,7 +253,7 @@ qualsiasi stato non firmato ──▶ archiviato (cancellazione logica)
   - *Privato*: prima pagina di presentazione (foto di realizzazioni Tomellini in `risorse/foto`, sei vantaggi, dati dell'azienda), offerta con saluto personale, "Cosa succede dopo la sua conferma" in cinque passi, invito a chiamare.
   - *Azienda*: nessun testo di marketing; formula di cortesia, P.IVA del cliente, "Distinti saluti".
   - In comune: intestazione compatta (azienda, loghi e numero SOA, fascia con numero, oggetto, cantiere, pagamento, validità e cliente), posizioni, totali, note in un solo paragrafo, condizioni in allegato con la firma. Sostituisce l'intestazione del 14/12/2026.
-  - Montserrat 7,5; condizioni 6,5; note 6,8; più grandi solo i titoli (sostituisce la dimensione 9 del 15/12/2026).
+  - Montserrat 7,5; condizioni 6,5; note 6,8; più grandi solo i titoli; interlinea più ampia nella fascia con i dati del preventivo e del cliente (sostituisce la dimensione 9 del 15/12/2026).
   - I testi stanno in `vendita.py`. Garanzie, tempi e percentuali si scrivono solo con una fonte certa. L'introduzione scritta nella versione sostituisce quella del layout.
 - Il PDF di una versione bloccata non si rigenera.
 - Il PDF firmato (o il file di accettazione del cliente) è un documento nuovo, salvato con `riferimento_id` = la versione; il collegamento sta in `pre_fir_cor_doc_id`. Non sostituisce mai il PDF originale (`pre_ver_cor_doc_id`).
