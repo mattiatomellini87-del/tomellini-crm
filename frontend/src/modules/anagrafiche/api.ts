@@ -1,5 +1,5 @@
 // Chiamate a /api/anagrafiche (vedi backend/app/modules/anagrafiche/schemas.py).
-import { chiamaApi, inviaFile, type Parametri } from "../../core/api";
+import { chiamaApi, inviaFile, inviaModulo, type Parametri } from "../../core/api";
 import type { Ruolo, Utente } from "../../core/tipi";
 
 export type TipoSoggetto = "azienda" | "privato";
@@ -165,12 +165,59 @@ export interface FiltriSoggetti extends Parametri {
   salta?: number;
 }
 
+export interface UltimoContatto {
+  canale: Canale;
+  direzione: Direzione | null;
+  data_ora: string;
+  oggetto: string | null;
+  testo: string | null;
+  durata_sec: number | null;
+  esito: string | null;
+}
+
+export interface Conversazione {
+  soggetto: Soggetto;
+  ultimo: UltimoContatto | null;
+  da_rispondere: boolean;
+  telefono: string | null;
+  email: string | null;
+  comune: string | null;
+}
+
+export interface ConteggiViste {
+  conversazioni: number;
+  da_rispondere: number;
+  da_abbinare: number;
+  canali: Record<Canale, number>;
+  contatti: number;
+  ruoli: Record<RuoloSoggetto, number>;
+  archiviati: number;
+}
+
+export interface FiltriConversazioni extends FiltriSoggetti {
+  canale?: Canale | null;
+  da_rispondere?: boolean;
+  tutti?: boolean;
+}
+
 export interface FiltriTimeline extends Parametri {
   canale?: Canale | null;
   direzione?: Direzione | null;
   dal?: string | null;
   al?: string | null;
   piu_recenti_prima: boolean;
+  operatore_id?: string | null;
+  limite?: number;
+}
+
+/** Un numero a cui si può rispondere su WhatsApp, e fino a quando (24 ore dal suo ultimo messaggio). */
+export interface FinestraWhatsApp {
+  numero: string;
+  referente_id: string | null;
+  scade_il: string;
+  aperta: boolean;
+  ultimo_contatto_id: string;
+  da_rispondere: boolean;
 }
 
 // Permessi (specifica 01 §10 e backend): Amministratore, Ufficio e Agente leggono tutto, Cantiere solo la scheda ridotta; scrivono Amministratore, Ufficio e Agente;
@@ -181,6 +228,8 @@ export const puoImportare = (r: Ruolo) => r === "amministratore" || r === "uffic
 const B = "/api/anagrafiche";
 
 export const cercaSoggetti = (filtri: FiltriSoggetti) => chiamaApi<Soggetto[]>(`${B}/soggetti`, { parametri: filtri });
+export const conversazioni = (filtri: FiltriConversazioni) => chiamaApi<Conversazione[]>(`${B}/conversazioni`, { parametri: filtri });
+export const conteggiViste = () => chiamaApi<ConteggiViste>(`${B}/viste`);
 export const creaSoggetto = (d: DatiSoggetto) => chiamaApi<SoggettoDettaglio>(`${B}/soggetti`, { corpo: d });
 export const leggiSoggetto = (id: string) => chiamaApi<SoggettoDettaglio>(`${B}/soggetti/${id}`);
 export const modificaSoggetto = (id: string, d: Partial<DatiSoggetto>) =>
@@ -207,9 +256,14 @@ export const registraContatto = (d: NuovoContatto) => chiamaApi<Contatto>(`${B}/
 export const fissaAppuntamento = (contattoId: string, d: DatiAppuntamento) =>
   chiamaApi<Contatto>(`${B}/contatti/${contattoId}/appuntamento`, { corpo: d });
 export const allegaAlContatto = (contattoId: string, file: File) => inviaFile<Contatto>(`${B}/contatti/${contattoId}/allegati`, file);
-export const contattiDaAbbinare = () => chiamaApi<Contatto[]>(`${B}/contatti/da-abbinare`);
+export const contattiDaAbbinare = () => chiamaApi<Contatto[]>(`${B}/contatti/da-abbinare`, { parametri: { limite: 1000 } });
 export const abbinaContatto = (contattoId: string, d: { soggetto_id: string; referente_id: string | null; salva_recapito: boolean }) =>
   chiamaApi<Contatto>(`${B}/contatti/${contattoId}/abbina`, { corpo: d });
+
+export const finestreWhatsApp = (di: { soggetto_id?: string; numero?: string | null }) =>
+  chiamaApi<FinestraWhatsApp[]>(`${B}/whatsapp/finestre`, { parametri: di });
+export const rispondiWhatsApp = (d: { numero: string; soggetto_id: string | null; testo: string; chiave: string }, file: File | null) =>
+  inviaModulo<{ invio_id: string }>(`${B}/whatsapp/risposte`, d, file);
 
 export const documentiSoggetto = (soggettoId: string) => chiamaApi<Documento[]>(`${B}/soggetti/${soggettoId}/documenti`);
 export const caricaDocumento = (soggettoId: string, file: File) =>

@@ -1,8 +1,9 @@
 import { useState } from "react";
-import { Alert, Anchor, Badge, Button, FileInput, Group, Paper, Stack, Table, Text, Title } from "@mantine/core";
+import { Alert, Anchor, Badge, Button, FileInput, Table, Text, Title } from "@mantine/core";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { avvisaErrore } from "../../core/notifiche";
+import { Pagina, Scorre } from "../../core/Pagina";
 import { importaExcel, type RisultatoImport } from "./api";
 
 /** Importazione iniziale dei soggetti da Excel (spec 01 §11). Solo Amministratore e Ufficio. */
@@ -21,48 +22,33 @@ export function Importa() {
   });
 
   return (
-    <>
-      <Anchor component={Link} to="/anagrafiche" size="sm">
-        ‹ Anagrafiche
-      </Anchor>
-      <Title order={2} mt="xs" mb="md">
-        Importa da Excel
-      </Title>
-
-      <Paper withBorder p="md" maw={720}>
-        <Stack>
-          <Text size="sm">
-            Carica un file Excel (.xlsx). La prima riga deve contenere le intestazioni delle colonne, per esempio:{" "}
-            <i>tipo, ragione sociale, nome, cognome, partita iva, codice fiscale, codice sdi, pec, telefono, cellulare, email, via, cap,
-            comune, provincia, nazione, ruoli, note</i>. Nessuna colonna è obbligatoria.
-          </Text>
-          <Text size="sm" c="dimmed">
-            Le righe che sembrano doppioni (stessa partita IVA, codice fiscale, email o telefono) non vengono importate e compaiono
-            nell'elenco da controllare. Il file originale resta salvato.
-          </Text>
-          <Group align="flex-end">
-            <FileInput
-              label="File Excel"
-              placeholder="Scegli il file"
-              accept=".xlsx"
-              value={file}
-              onChange={setFile}
-              style={{ flex: 1 }}
-            />
-            <Button disabled={!file} loading={importa.isPending} onClick={() => file && importa.mutate(file)}>
-              Importa
-            </Button>
-          </Group>
-        </Stack>
-      </Paper>
+    <Pagina
+      titolo={<Title order={2}>Importa da Excel</Title>}
+      azioni={
+        <>
+          <FileInput aria-label="File Excel" placeholder="Scegli il file .xlsx" accept=".xlsx" value={file} onChange={setFile} w={300} />
+          <Button disabled={!file} loading={importa.isPending} onClick={() => file && importa.mutate(file)}>
+            Importa
+          </Button>
+        </>
+      }
+    >
+      <Text size="sm">
+        Intestazioni della prima riga, nessuna obbligatoria:{" "}
+        <i>tipo, ragione sociale, nome, cognome, partita iva, codice fiscale, codice sdi, pec, telefono, cellulare, email, via, cap,
+        comune, provincia, nazione, ruoli, note</i>.
+      </Text>
+      <Text size="sm" c="dimmed">
+        I doppioni (stessa partita IVA, codice fiscale, email o telefono) non si importano: compaiono nell'elenco da controllare.
+      </Text>
 
       {esito && (
-        <Stack mt="lg" maw={720}>
+        <Scorre>
           <Alert color="green" title="Importazione completata">
             Soggetti creati: {esito.creati}. Righe da controllare: {esito.da_controllare.length}.
           </Alert>
           {esito.da_controllare.length > 0 && (
-            <Table striped>
+            <Table striped stickyHeader>
               <Table.Thead>
                 <Table.Tr>
                   <Table.Th>Riga</Table.Th>
@@ -93,8 +79,8 @@ export function Importa() {
               </Table.Tbody>
             </Table>
           )}
-        </Stack>
+        </Scorre>
       )}
-    </>
+    </Pagina>
   );
 }

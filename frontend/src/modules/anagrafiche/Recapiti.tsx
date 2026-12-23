@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { ActionIcon, Badge, Button, Checkbox, Group, Modal, Paper, SegmentedControl, Select, SimpleGrid, Stack, Table, Text, TextInput, Title } from "@mantine/core";
+import { type ReactNode, useState } from "react";
+import { ActionIcon, Badge, Button, Checkbox, FileButton, Group, Menu, Modal, SegmentedControl, Select, SimpleGrid, Stack, Text, TextInput, Title } from "@mantine/core";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { formattaTelefono } from "../../core/formati";
 import { avvisaErrore, avvisaOk } from "../../core/notifiche";
@@ -13,11 +13,15 @@ import {
   type DatiIndirizzo,
   type DatiRecapito,
   type DatiReferente,
+  type Recapito,
   type SoggettoDettaglio,
   type TipoIndirizzo,
   type TipoRecapito,
 } from "./api";
 import { TIPI_INDIRIZZO, TIPI_RECAPITO, opzioni, vuotoANull } from "./etichette";
+import { useCaricaFile } from "./Documenti";
+import { InAlto } from "./InAlto";
+import classi from "./anagrafiche.module.css";
 
 type Modifica<T> = { id: string | null; dati: T } | null;
 
@@ -33,20 +37,42 @@ interface NuoviRecapiti {
 
 const NUOVI_VUOTI: NuoviRecapiti = { email: "", telefono: "", tipoTelefono: "cellulare", whatsapp: false, referente_id: null, principale: false };
 
-/** Una sezione della scheda: titolo, pulsante "Aggiungi" e contenuto. */
-function Sezione(props: { titolo: string; onAggiungi?: () => void; children: React.ReactNode }) {
+function Sezione(props: { titolo: string; numero: number; children: ReactNode }) {
   return (
-    <Paper withBorder p="md">
-      <Group justify="space-between" mb="xs">
+    <div className={classi.riquadro}>
+      <Group justify="space-between">
         <Title order={4}>{props.titolo}</Title>
-        {props.onAggiungi && (
-          <Button size="xs" variant="light" onClick={props.onAggiungi}>
-            Aggiungi
-          </Button>
-        )}
+        <Text size="xs" c="dimmed">
+          {props.numero || ""}
+        </Text>
       </Group>
       {props.children}
-    </Paper>
+    </div>
+  );
+}
+
+/** Etichetta, valore e matita: una riga stretta per la colonna di destra. */
+function Riga({ etichetta, children, onModifica }: { etichetta: string; children: ReactNode; onModifica: (() => void) | null }) {
+  return (
+    <div className={classi.riga}>
+      <span className={classi.etichetta}>{etichetta}</span>
+      <span className={classi.valore}>{children}</span>
+      {onModifica && (
+        <ActionIcon size="xs" variant="subtle" color="gray" aria-label="Modifica" onClick={onModifica}>
+          ✎
+        </ActionIcon>
+      )}
+    </div>
+  );
+}
+
+function Valore({ r }: { r: Recapito }) {
+  return (
+    <>
+      {r.tipo === "email" ? r.valore : formattaTelefono(r.valore)}{" "}
+      {r.principale && <Badge size="xs" variant="light" color="gray">principale</Badge>}{" "}
+      {r.whatsapp && <Badge size="xs" variant="light" color="green">WhatsApp</Badge>}
+    </>
   );
 }
 
@@ -63,17 +89,8 @@ function useSalva<T>(salva: (id: string | null, dati: T) => Promise<unknown>, ch
   });
 }
 
-function PulsanteModifica({ onClick, visibile }: { onClick: () => void; visibile: boolean }) {
-  if (!visibile) return null;
-  return (
-    <ActionIcon variant="subtle" color="gray" aria-label="Modifica" onClick={onClick}>
-      ✎
-    </ActionIcon>
-  );
-}
-
 /** Referenti, indirizzi e recapiti del soggetto, ognuno con aggiungi e modifica (spec 01 §3). */
-export function Recapiti({ s, modificabile }: { s: SoggettoDettaglio; modificabile: boolean }) {
+export function Recapiti({ s, modificabile, barra }: { s: SoggettoDettaglio; modificabile: boolean; barra: HTMLElement | null }) {
   const [ref, setRef] = useState<Modifica<DatiReferente>>(null);
   const [ind, setInd] = useState<Modifica<DatiIndirizzo>>(null);
   const [rec, setRec] = useState<Modifica<DatiRecapito>>(null);
@@ -104,90 +121,78 @@ export function Recapiti({ s, modificabile }: { s: SoggettoDettaglio; modificabi
   };
   const opzioniReferenti = s.referenti.map((r) => ({ value: r.id, label: `${r.nome ?? ""} ${r.cognome ?? ""}`.trim() || "(senza nome)" }));
 
+  const carica = useCaricaFile(s.id);
+  const delSoggetto = s.recapiti.filter((r) => !r.referente_id || !s.referenti.some((x) => x.id === r.referente_id));
+  const conReferenti = s.tipo === "azienda" || s.referenti.length > 0;
+
   return (
-    <Stack>
-      <Sezione
-        titolo="Recapiti"
-        onAggiungi={modificabile ? () => setNuovi({ ...NUOVI_VUOTI }) : undefined}
-      >
-        {!s.recapiti.length && <Text c="dimmed" size="sm">Nessun recapito.</Text>}
-        <Table>
-          <Table.Tbody>
-            {s.recapiti.map((r) => (
-              <Table.Tr key={r.id}>
-                <Table.Td w={100}>{TIPI_RECAPITO[r.tipo]}</Table.Td>
-                <Table.Td>
-                  {r.tipo === "email" ? r.valore : formattaTelefono(r.valore)}{" "}
-                  {r.principale && <Badge size="xs" variant="light">principale</Badge>}{" "}
-                  {r.whatsapp && <Badge size="xs" variant="light" color="green">WhatsApp</Badge>}
-                </Table.Td>
-                <Table.Td c="dimmed">{nomeReferente(r.referente_id)}</Table.Td>
-                <Table.Td w={40}>
-                  <PulsanteModifica visibile={modificabile} onClick={() => setRec({ id: r.id, dati: r })} />
-                </Table.Td>
-              </Table.Tr>
-            ))}
-          </Table.Tbody>
-        </Table>
+    <>
+      {modificabile && (
+        <InAlto barra={barra}>
+          {/* keepMounted: la scelta del file deve restare viva quando il menu si chiude. */}
+          <Menu keepMounted position="bottom-start">
+            <Menu.Target>
+              <Button variant="default" loading={carica.isPending}>
+                + Aggiungi ▾
+              </Button>
+            </Menu.Target>
+            <Menu.Dropdown>
+              <Menu.Item onClick={() => setNuovi({ ...NUOVI_VUOTI })}>Recapito</Menu.Item>
+              <Menu.Item
+                onClick={() =>
+                  setInd({
+                    id: null,
+                    dati: { tipo: s.tipo === "azienda" ? "sede legale" : "residenza", via: null, cap: null, comune: null, provincia: null, nazione: "IT" },
+                  })
+                }
+              >
+                Indirizzo
+              </Menu.Item>
+              {conReferenti && (
+                <Menu.Item onClick={() => setRef({ id: null, dati: { nome: null, cognome: null, ruolo: null, note: null } })}>Referente</Menu.Item>
+              )}
+              <FileButton onChange={(f) => f && carica.mutate(f)}>{(props) => <Menu.Item {...props}>File</Menu.Item>}</FileButton>
+            </Menu.Dropdown>
+          </Menu>
+        </InAlto>
+      )}
+      <Sezione titolo="Recapiti" numero={delSoggetto.length}>
+        {!delSoggetto.length && <Text c="dimmed" size="sm">Nessun recapito.</Text>}
+        {delSoggetto.map((r) => (
+          <Riga key={r.id} etichetta={TIPI_RECAPITO[r.tipo]} onModifica={modificabile ? () => setRec({ id: r.id, dati: r }) : null}>
+            <Valore r={r} />
+          </Riga>
+        ))}
       </Sezione>
 
-      <Sezione
-        titolo="Indirizzi"
-        onAggiungi={
-          modificabile
-            ? () =>
-                setInd({
-                  id: null,
-                  dati: { tipo: s.tipo === "azienda" ? "sede legale" : "residenza", via: null, cap: null, comune: null, provincia: null, nazione: "IT" },
-                })
-            : undefined
-        }
-      >
-        {!s.indirizzi.length && <Text c="dimmed" size="sm">Nessun indirizzo.</Text>}
-        <Table>
-          <Table.Tbody>
-            {s.indirizzi.map((i) => (
-              <Table.Tr key={i.id}>
-                <Table.Td w={140}>{TIPI_INDIRIZZO[i.tipo]}</Table.Td>
-                <Table.Td>
-                  {[i.via, [i.cap, i.comune].filter(Boolean).join(" "), i.provincia && `(${i.provincia})`].filter(Boolean).join(", ")}
-                </Table.Td>
-                <Table.Td w={40}>
-                  <PulsanteModifica visibile={modificabile} onClick={() => setInd({ id: i.id, dati: i })} />
-                </Table.Td>
-              </Table.Tr>
-            ))}
-          </Table.Tbody>
-        </Table>
-      </Sezione>
-
-      {(s.tipo === "azienda" || s.referenti.length > 0) && (
-        <Sezione
-          titolo="Referenti"
-          onAggiungi={modificabile ? () => setRef({ id: null, dati: { nome: null, cognome: null, ruolo: null, note: null } }) : undefined}
-        >
+      {conReferenti && (
+        <Sezione titolo="Referenti" numero={s.referenti.length}>
           {!s.referenti.length && <Text c="dimmed" size="sm">Nessun referente.</Text>}
-          <Table>
-            <Table.Tbody>
-              {s.referenti.map((r) => (
-                <Table.Tr key={r.id}>
-                  <Table.Td fw={500}>{`${r.nome ?? ""} ${r.cognome ?? ""}`.trim() || "(senza nome)"}</Table.Td>
-                  <Table.Td c="dimmed">{r.ruolo}</Table.Td>
-                  <Table.Td>
-                    {s.recapiti
-                      .filter((x) => x.referente_id === r.id)
-                      .map((x) => (x.tipo === "email" ? x.valore : formattaTelefono(x.valore)))
-                      .join(" · ")}
-                  </Table.Td>
-                  <Table.Td w={40}>
-                    <PulsanteModifica visibile={modificabile} onClick={() => setRef({ id: r.id, dati: r })} />
-                  </Table.Td>
-                </Table.Tr>
-              ))}
-            </Table.Tbody>
-          </Table>
+          {s.referenti.map((r) => (
+            <div key={r.id}>
+              <Riga etichetta={nomeReferente(r.id) || "(senza nome)"} onModifica={modificabile ? () => setRef({ id: r.id, dati: r }) : null}>
+                {[r.ruolo, r.note].filter(Boolean).join(" · ")}
+              </Riga>
+              {s.recapiti
+                .filter((x) => x.referente_id === r.id)
+                .map((x) => (
+                  <Riga key={x.id} etichetta="" onModifica={modificabile ? () => setRec({ id: x.id, dati: x }) : null}>
+                    <Valore r={x} />
+                  </Riga>
+                ))}
+            </div>
+          ))}
         </Sezione>
       )}
+
+      <Sezione titolo="Indirizzi" numero={s.indirizzi.length}>
+        {!s.indirizzi.length && <Text c="dimmed" size="sm">Nessun indirizzo.</Text>}
+        {s.indirizzi.map((i) => (
+          <Riga key={i.id} etichetta={TIPI_INDIRIZZO[i.tipo]} onModifica={modificabile ? () => setInd({ id: i.id, dati: i }) : null}>
+            {[i.via, [i.cap, i.comune, i.provincia && `(${i.provincia})`].filter(Boolean).join(" ")].filter(Boolean).join(", ")}
+          </Riga>
+        ))}
+      </Sezione>
 
       <Modal opened={nuovi !== null} onClose={() => setNuovi(null)} title="Nuovo recapito">
         {nuovi && (
@@ -391,6 +396,6 @@ export function Recapiti({ s, modificabile }: { s: SoggettoDettaglio; modificabi
           </form>
         )}
       </Modal>
-    </Stack>
+    </>
   );
 }

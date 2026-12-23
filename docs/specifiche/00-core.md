@@ -162,7 +162,7 @@ Lavori a orario (sezione 4.10). Una riga per lavoro.
 
 ### 4.8 Messaggi e firma (interfacce per Integrazioni)
 - Invio: un modulo chiama `messaggi().invia_messaggio(RichiestaMessaggio)` e riceve subito l'id dell'invio registrato nel CRM (`int_inv_id`, come testo). L'id esterno (WhatsApp, posta) arriva dopo nell'evento `core.messaggio_aggiornato`.
-  `RichiestaMessaggio`: canale (email / whatsapp), destinatario, oggetto, testo, allegati (lista di `cor_doc_id`), modello_meta e parametri_modello (per i modelli WhatsApp approvati da Meta), modulo_origine, riferimento_id, chiave_idempotenza (facoltativa: la stessa chiave non genera un secondo invio).
+  `RichiestaMessaggio`: canale (email / whatsapp), destinatario, oggetto, testo, allegati (lista di `cor_doc_id`), modello_meta e parametri_modello (per i modelli WhatsApp approvati da Meta), modulo_origine, riferimento_id, chiave_idempotenza (facoltativa: la stessa chiave non genera un secondo invio), operatore_id (facoltativo: l'utente che ha premuto Invia).
 - Firma: un modulo chiama `firma().avvia_firma(RichiestaFirma)` e riceve l'id della richiesta di firma; `firma().annulla(id)` la annulla.
   `RichiestaFirma`: cor_doc_id del PDF, nome_firmatario, cellulare_firmatario (E.164), scadenza, modulo_origine, riferimento_id.
 - Gli esiti arrivano come eventi pubblicati da Integrazioni tramite `core.eventi` (vedi sezione 7).
@@ -277,6 +277,7 @@ Decisioni del 03/12/2026:
 18. (06/12/2026) Il gestionale (specifica 09) gira nello stesso servizio Railway del backend. Il `Dockerfile` nella radice compila `frontend/` e copia i file in `/app/gestionale` (variabile `CRM_CARTELLA_GESTIONALE`). Il backend li serve: `/api`, `/salute` e la documentazione restano alle API, ogni altra pagina riceve `index.html`. All'avvio si applicano le migrazioni di tutti i moduli. `railway.json` usa il Dockerfile e controlla `/salute`.
 19. (17/12/2026) Per il preventivo da allegati (Preventivi): `core.modello_ia` riceve `genera_json_da_documenti` con `DocumentoIA` e `FORMATI_DOCUMENTI_IA`, e nasce l'interfaccia `core.anteprima_documenti` (`pagina_come_immagine`), entrambe implementate da Integrazioni. Le funzioni esistenti non cambiano.
 20. (19/12/2026) Per ridurre il costo del preventivo da allegati (Mattia): le tre funzioni di `core.modello_ia` ricevono i parametri facoltativi `livello` (`LivelloIA`: `standard` di base, `leggero` per lavori semplici affidati a un modello più economico) e `uso` (lista in cui Integrazioni aggiunge un `UsoIA` per ogni chiamata: modello, token, costo stimato in dollari). `genera_json_da_documenti` riceve anche `testo`, la parte che cambia, letta dopo i documenti. Le `istruzioni` sono la parte fissa: Integrazioni può tenerle in memoria presso il fornitore (prompt caching) insieme ai documenti. Chi non usa i parametri nuovi non cambia nulla.
+21. (23/12/2026) Per rispondere ai clienti dal CRM (Anagrafiche, Mattia): `RichiestaMessaggio` ha il campo facoltativo `operatore_id`, così nella conversazione compare chi ha inviato il messaggio.
 
 ## 9. Domande aperte
 

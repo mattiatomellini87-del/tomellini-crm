@@ -20,6 +20,7 @@ export const tema = createTheme({
   colors: { tomellini: rossoTomellini },
   black: "#000000",
   fontFamily: "'Montserrat Variable', Montserrat, sans-serif",
+  fontFamilyMonospace: "'Montserrat Variable', Montserrat, sans-serif",
   headings: {
     fontFamily: "'Montserrat Variable', Montserrat, sans-serif",
     sizes: { h2: { fontSize: "16px" }, h3: { fontSize: "14px" }, h4: { fontSize: "13px" } },

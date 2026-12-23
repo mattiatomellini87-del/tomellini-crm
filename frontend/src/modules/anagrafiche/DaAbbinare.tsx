@@ -1,19 +1,28 @@
 import { useState } from "react";
-import { Anchor, Badge, Button, Checkbox, Group, Modal, Paper, Select, Stack, Text, Title } from "@mantine/core";
-import { useDebouncedValue } from "@mantine/hooks";
+import { Button, Checkbox, Group, Modal, Select, Stack, Text, Title, UnstyledButton } from "@mantine/core";
+import { useDebouncedValue, useMediaQuery } from "@mantine/hooks";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link } from "react-router-dom";
 import { useUtente } from "../../core/autenticazione";
-import { formattaDataOra, formattaTelefono } from "../../core/formati";
+import { formattaTelefono } from "../../core/formati";
 import { avvisaErrore, avvisaOk } from "../../core/notifiche";
 import { abbinaContatto, cercaSoggetti, contattiDaAbbinare, leggiSoggetto, puoModificare, type Contatto } from "./api";
-import { CANALI } from "./etichette";
+import { anteprima, Icona, Iniziali, quando } from "./Conversazioni";
+import { OGNI } from "./etichette";
+import { Risposta, usaFinestre } from "./Risposta";
+import { Messaggi } from "./Timeline";
+import classi from "./anagrafiche.module.css";
 
-/** Coda dei contatti da numeri o indirizzi sconosciuti, da collegare a un soggetto (spec 01 §5). */
+/** Coda dei contatti da numeri o indirizzi sconosciuti, raggruppati per mittente, da collegare a un soggetto (spec 01 §4 e §5). */
 export function DaAbbinare() {
   const utente = useUtente();
   const qc = useQueryClient();
-  const { data: contatti = [], isLoading } = useQuery({ queryKey: ["anagrafiche", "da-abbinare"], queryFn: contattiDaAbbinare });
+  const { data: contatti = [], isLoading, error } = useQuery({
+    queryKey: ["anagrafiche", "da-abbinare"],
+    queryFn: contattiDaAbbinare,
+    refetchInterval: OGNI,
+  });
+  const largo = useMediaQuery("(min-width: 1200px)", undefined, { getInitialValueInEffect: false });
+  const [aperto, setAperto] = useState<string | null>(null);
   const [scelto, setScelto] = useState<Contatto | null>(null);
   const [ricerca, setRicerca] = useState("");
   const [cerca] = useDebouncedValue(ricerca, 300);
@@ -50,50 +59,78 @@ export function DaAbbinare() {
     setSalvaRecapito(true);
   }
 
+  const modificabile = puoModificare(utente.ruolo);
   const mittente = (c: Contatto) => (c.mittente && c.mittente.startsWith("+") ? formattaTelefono(c.mittente) : c.mittente);
 
-  return (
-    <>
-      <Anchor component={Link} to="/anagrafiche" size="sm">
-        ‹ Anagrafiche
-      </Anchor>
-      <Title order={2} mt="xs" mb="md">
-        Contatti da abbinare
-      </Title>
-      <Text c="dimmed" size="sm" mb="md">
-        Chiamate, messaggi WhatsApp ed email arrivati da numeri o indirizzi che non sono in anagrafica.
-      </Text>
+  // Un mittente, una conversazione. Senza mittente ogni contatto sta da solo.
+  const gruppi = new Map<string, Contatto[]>();
+  for (const c of contatti) {
+    const chiave = c.mittente || c.id;
+    gruppi.set(chiave, [...(gruppi.get(chiave) ?? []), c]);
+  }
+  const chiavi = [...gruppi.keys()];
+  const attivo = aperto && gruppi.has(aperto) ? aperto : largo ? chiavi[0] : undefined;
+  const messaggi = attivo ? gruppi.get(attivo)! : [];
+  const nome = (c: Contatto) => mittente(c) || "(sconosciuto)";
+  const { data: finestre = [] } = usaFinestre(null, modificabile ? (messaggi[0]?.mittente ?? null) : null);
 
-      <Stack gap="xs">
-        {isLoading && <Text c="dimmed">Caricamento…</Text>}
-        {!isLoading && !contatti.length && <Text c="dimmed">Nessun contatto da abbinare.</Text>}
-        {contatti.map((c) => (
-          <Paper key={c.id} withBorder p="sm">
-            <Group justify="space-between" wrap="nowrap">
-              <Group gap="xs">
-                <Badge color={CANALI[c.canale].colore} variant="light" leftSection={CANALI[c.canale].icona}>
-                  {CANALI[c.canale].etichetta}
-                </Badge>
-                <Text fw={600}>{mittente(c) || "(sconosciuto)"}</Text>
-                {c.esito && <Badge variant="outline">{c.esito}</Badge>}
-                <Text size="sm" c="dimmed">
-                  {formattaDataOra(c.data_ora)}
-                </Text>
-              </Group>
-              {puoModificare(utente.ruolo) && (
-                <Button size="xs" variant="light" onClick={() => setScelto(c)}>
-                  Abbina
-                </Button>
-              )}
-            </Group>
-            {(c.oggetto || c.testo) && (
-              <Text size="sm" mt={4} lineClamp={2}>
-                {[c.oggetto, c.testo].filter(Boolean).join(" — ")}
-              </Text>
+  return (
+    <div className={`${classi.chat} ${classi.senzaScheda}`} data-aperta={attivo ? true : undefined}>
+      <div className={`${classi.colonna} ${classi.elenco}`}>
+        <div className={classi.scorre}>
+          {chiavi.map((k) => {
+            const c = gruppi.get(k)![0];
+            return (
+              <UnstyledButton key={k} className={classi.conversazione} aria-current={k === attivo ? "true" : undefined} onClick={() => setAperto(k)}>
+                <Iniziali nome="" size={34} />
+                <div className={classi.dentro}>
+                  <Group justify="space-between" wrap="nowrap" gap={6}>
+                    <Text size="sm" fw={600} truncate>
+                      {nome(c)}
+                    </Text>
+                    <Text size="xs" c="dimmed">
+                      {quando(c.data_ora)}
+                    </Text>
+                  </Group>
+                  <Group wrap="nowrap" gap={5}>
+                    <Icona u={c} />
+                    <Text size="xs" truncate>
+                      {anteprima(c)}
+                    </Text>
+                  </Group>
+                </div>
+              </UnstyledButton>
+            );
+          })}
+          {!contatti.length && (
+            <Text c={error ? "red" : "dimmed"} p={12}>
+              {isLoading ? "Caricamento…" : error ? error.message : "Nessun contatto da abbinare."}
+            </Text>
+          )}
+        </div>
+      </div>
+      <div className={classi.conversa}>
+        {attivo && (
+          <div className={classi.colonna}>
+            <div className={classi.testata}>
+              <Button variant="default" className={classi.soloStretto} onClick={() => setAperto(null)}>
+                Elenco
+              </Button>
+              <Title order={3} className={classi.nome}>
+                {nome(messaggi[0])}
+              </Title>
+              <span style={{ flex: 1 }} />
+              {modificabile && <Button onClick={() => setScelto(messaggi[0])}>Abbina</Button>}
+            </div>
+            <Messaggi key={attivo} contatti={messaggi} chi={(c) => (c.direzione === "uscita" ? "Noi" : nome(c))} />
+            {finestre.length > 0 && (
+              <div className={classi.scrivi}>
+                <Risposta key={attivo} soggettoId={null} finestre={finestre} />
+              </div>
             )}
-          </Paper>
-        ))}
-      </Stack>
+          </div>
+        )}
+      </div>
 
       <Modal opened={scelto !== null} onClose={chiudi} title="Abbina a un soggetto">
         <Stack>
@@ -135,6 +172,6 @@ export function DaAbbinare() {
           </Group>
         </Stack>
       </Modal>
-    </>
+    </div>
   );
 }

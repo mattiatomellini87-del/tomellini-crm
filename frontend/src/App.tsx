@@ -3,10 +3,9 @@ import { Navigate, Route, Routes } from "react-router-dom";
 import { useAccesso } from "./core/autenticazione";
 import { PaginaInArrivo } from "./core/PaginaInArrivo";
 import { Struttura } from "./core/Struttura";
-import { DaAbbinare } from "./modules/anagrafiche/DaAbbinare";
-import { Elenco as ElencoAnagrafiche } from "./modules/anagrafiche/Elenco";
+import { BozzaRisposta } from "./modules/agenti_ia/BozzaRisposta";
+import { Anagrafiche } from "./modules/anagrafiche/Conversazioni";
 import { Importa as ImportaAnagrafiche } from "./modules/anagrafiche/Importa";
-import { Scheda as SchedaSoggetto } from "./modules/anagrafiche/Scheda";
 import { Accesso } from "./modules/core/Accesso";
 import { Articoli, NuovoArticoloPagina, SchedaArticolo } from "./modules/configuratore/Articoli";
 import { Catalogo } from "./modules/configuratore/Catalogo";
@@ -16,7 +15,11 @@ import { Scheda as SchedaPreventivo } from "./modules/preventivi/Scheda";
 import { TestiModello } from "./modules/preventivi/TestiModello";
 import { Calendario } from "./modules/core/Calendario";
 import { CollegaWhatsApp } from "./modules/integrazioni/CollegaWhatsApp";
+import { StatoRisposte } from "./modules/integrazioni/StatoRisposte";
 import { Utenti } from "./modules/core/Utenti";
+
+// Parti di altri moduli nella casella di risposta di Anagrafiche: un modulo non importa da un altro (spec 09 §4.7).
+const insertiRisposta = { Bozza: BozzaRisposta, Stato: StatoRisposte };
 
 // Collega le pagine dei moduli al menu. Le schermate dei moduli si aggiungono qui,
 // una per volta, seguendo la specifica approvata di ogni modulo.
@@ -37,10 +40,9 @@ export function App() {
         <Route path="/calendario" element={<Calendario />} />
         <Route path="/utenti" element={<Utenti />} />
         <Route path="/whatsapp" element={<CollegaWhatsApp />} />
-        <Route path="/anagrafiche" element={<ElencoAnagrafiche />} />
-        <Route path="/anagrafiche/da-abbinare" element={<DaAbbinare />} />
+        <Route path="/anagrafiche/da-abbinare" element={<Anagrafiche vista="da-abbinare" inserti={insertiRisposta} />} />
         <Route path="/anagrafiche/importa" element={<ImportaAnagrafiche />} />
-        <Route path="/anagrafiche/:id" element={<SchedaSoggetto />} />
+        <Route path="/anagrafiche/:id?" element={<Anagrafiche inserti={insertiRisposta} />} />
         <Route path="/configuratore" element={<Configurazioni />} />
         <Route path="/configuratore/nuova" element={<Configura key="nuova" />} />
         <Route path="/configuratore/configurazioni/:id" element={<Configura />} />

@@ -1,7 +1,6 @@
 import { useMemo, useState } from "react";
 import {
   ActionIcon,
-  Badge,
   Button,
   CopyButton,
   Group,
@@ -9,7 +8,6 @@ import {
   MultiSelect,
   Paper,
   SegmentedControl,
-  SimpleGrid,
   Stack,
   Text,
   TextInput,
@@ -22,6 +20,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type Dayjs } from "dayjs";
 import { adessoInItalia, daOraItaliana, formattaOra, giornoItaliano, inOraItaliana } from "../../core/formati";
 import { avvisaErrore, avvisaOk } from "../../core/notifiche";
+import { Pagina, Scorre } from "../../core/Pagina";
 import {
   annullaAppuntamento,
   appuntamenti,
@@ -33,6 +32,7 @@ import {
   type Appuntamento,
   type DatiAppuntamento,
 } from "./api";
+import classi from "./calendario.module.css";
 
 type Vista = "mese" | "settimana" | "giorno";
 
@@ -145,23 +145,29 @@ export function Calendario() {
   function Evento({ e }: { e: Appuntamento }) {
     return (
       <UnstyledButton onClick={() => setBozza(bozzaDa(e))} w="100%">
-        <Text size="xs" truncate bg="tomellini.0" px={4} style={{ borderRadius: 4 }}>
-          <b>{formattaOra(e.inizio)}</b> {e.titolo}
-        </Text>
+        {vista === "mese" ? (
+          <Text size="xs" truncate bg="tomellini.0" px={4} style={{ borderRadius: 4 }}>
+            <b>{formattaOra(e.inizio)}</b> {e.titolo}
+          </Text>
+        ) : (
+          <Text component="div" size="xs" bg="tomellini.0" px={6} py={3} style={{ borderRadius: 4 }}>
+            <b>
+              {formattaOra(e.inizio)} – {formattaOra(e.fine)}
+            </b>
+            <div>{e.titolo}</div>
+            {e.luogo && <Text size="xs" c="dimmed">{e.luogo}</Text>}
+          </Text>
+        )}
       </UnstyledButton>
     );
   }
 
   return (
-    <>
-      <Group justify="space-between" mb="md">
-        <Title order={2}>Calendario</Title>
-        <Button onClick={() => setBozza(nuovaBozza(giorno))}>Nuovo appuntamento</Button>
-      </Group>
-
-      <Group justify="space-between" mb="sm">
-        <Group gap="xs">
-          <Button variant="default" size="xs" onClick={() => setGiorno(adessoInItalia())}>
+    <Pagina
+      titolo={
+        <>
+          <Title order={2}>Calendario</Title>
+          <Button variant="default" onClick={() => setGiorno(adessoInItalia())}>
             Oggi
           </Button>
           <ActionIcon variant="default" aria-label="Precedente" onClick={() => setGiorno(giorno.subtract(1, passo))}>
@@ -170,39 +176,47 @@ export function Calendario() {
           <ActionIcon variant="default" aria-label="Successivo" onClick={() => setGiorno(giorno.add(1, passo))}>
             ›
           </ActionIcon>
-          <Text fw={600} tt="capitalize">
+          <Text fw={600} size="lg" tt="capitalize">
             {titoloPeriodo(vista, giorno)}
           </Text>
-        </Group>
-        <SegmentedControl
-          size="xs"
-          value={vista}
-          onChange={(v) => setVista(v as Vista)}
-          data={[
-            { value: "mese", label: "Mese" },
-            { value: "settimana", label: "Settimana" },
-            { value: "giorno", label: "Giorno" },
-          ]}
-        />
-      </Group>
-
+        </>
+      }
+      azioni={
+        <>
+          <SegmentedControl
+            size="xs"
+            value={vista}
+            onChange={(v) => setVista(v as Vista)}
+            data={[
+              { value: "mese", label: "Mese" },
+              { value: "settimana", label: "Settimana" },
+              { value: "giorno", label: "Giorno" },
+            ]}
+          />
+          <LinkPersonale />
+          <Button onClick={() => setBozza(nuovaBozza(giorno))}>Nuovo appuntamento</Button>
+        </>
+      }
+    >
       {vista === "giorno" ? (
-        <Stack gap="xs">
-          {(perGiorno.get(giorno.format("YYYY-MM-DD")) ?? []).map((e) => (
-            <Paper key={e.id} withBorder p="sm" onClick={() => setBozza(bozzaDa(e))} style={{ cursor: "pointer" }}>
-              <Group justify="space-between">
-                <Text fw={600}>{e.titolo}</Text>
-                <Text size="sm" c="dimmed">
-                  {formattaOra(e.inizio)} – {formattaOra(e.fine)}
-                </Text>
-              </Group>
-              {e.luogo && <Text size="sm">{e.luogo}</Text>}
-            </Paper>
-          ))}
-          {!perGiorno.get(giorno.format("YYYY-MM-DD"))?.length && <Text c="dimmed">Nessun appuntamento.</Text>}
-        </Stack>
+        <Scorre>
+          <Stack gap="xs">
+            {(perGiorno.get(giorno.format("YYYY-MM-DD")) ?? []).map((e) => (
+              <Paper key={e.id} withBorder p="sm" onClick={() => setBozza(bozzaDa(e))} style={{ cursor: "pointer" }}>
+                <Group justify="space-between">
+                  <Text fw={600}>{e.titolo}</Text>
+                  <Text size="sm" c="dimmed">
+                    {formattaOra(e.inizio)} – {formattaOra(e.fine)}
+                  </Text>
+                </Group>
+                {e.luogo && <Text size="sm">{e.luogo}</Text>}
+              </Paper>
+            ))}
+            {!perGiorno.get(giorno.format("YYYY-MM-DD"))?.length && <Text c="dimmed">Nessun appuntamento.</Text>}
+          </Stack>
+        </Scorre>
       ) : (
-        <SimpleGrid cols={7} spacing={4} verticalSpacing={4}>
+        <div className={classi.griglia}>
           {NOMI_GIORNI.map((n) => (
             <Text key={n} size="xs" fw={700} c="dimmed" ta="center">
               {n}
@@ -217,7 +231,7 @@ export function Calendario() {
                 key={chiave}
                 withBorder
                 p={4}
-                mih={vista === "mese" ? 96 : 280}
+                className={classi.giorno}
                 bg={fuoriMese ? "gray.0" : undefined}
                 style={{ borderColor: oggi ? "var(--mantine-color-tomellini-6)" : undefined }}
               >
@@ -231,7 +245,7 @@ export function Calendario() {
                     {g.date()}
                   </Text>
                 </UnstyledButton>
-                <Stack gap={2}>
+                <Stack gap={2} className={classi.eventi}>
                   {(perGiorno.get(chiave) ?? []).map((e) => (
                     <Evento key={e.id} e={e} />
                   ))}
@@ -239,10 +253,8 @@ export function Calendario() {
               </Paper>
             );
           })}
-        </SimpleGrid>
+        </div>
       )}
-
-      <LinkPersonale />
 
       <Modal
         opened={bozza !== null}
@@ -321,15 +333,16 @@ export function Calendario() {
           </form>
         )}
       </Modal>
-    </>
+    </Pagina>
   );
 }
 
 /** Link .ics personale da aggiungere al telefono o a Outlook (sola lettura). */
 function LinkPersonale() {
   const qc = useQueryClient();
+  const [aperto, setAperto] = useState(false);
   const [conferma, setConferma] = useState(false);
-  const { data } = useQuery({ queryKey: ["core", "calendario-link"], queryFn: linkCalendario });
+  const { data } = useQuery({ queryKey: ["core", "calendario-link"], queryFn: linkCalendario, enabled: aperto });
   const rigenera = useMutation({
     mutationFn: rigeneraLinkCalendario,
     onSuccess: (nuovo) => {
@@ -341,30 +354,31 @@ function LinkPersonale() {
   });
 
   return (
-    <Paper withBorder p="md" mt="lg">
-      <Group justify="space-between" mb="xs">
-        <Text fw={600}>Il tuo calendario sul telefono o in Outlook</Text>
-        <Badge variant="light" color="gray">
-          sola lettura
-        </Badge>
-      </Group>
-      <Text size="sm" c="dimmed" mb="sm">
-        Copia il link e aggiungilo come "calendario da internet" sul telefono o in Outlook. Non condividerlo: chi ha
-        il link vede i tuoi appuntamenti.
-      </Text>
-      <Group>
-        <TextInput readOnly value={data?.url ?? ""} style={{ flex: 1 }} />
-        <CopyButton value={data?.url ?? ""}>
-          {({ copied, copy }) => (
-            <Button variant="default" onClick={copy} disabled={!data}>
-              {copied ? "Copiato" : "Copia"}
+    <>
+      <Button variant="default" onClick={() => setAperto(true)}>
+        Calendario sul telefono
+      </Button>
+
+      <Modal opened={aperto} onClose={() => setAperto(false)} title="Il tuo calendario sul telefono o in Outlook" size="lg">
+        <Stack>
+          <Text size="sm">
+            Aggiungi questo link come "calendario da internet" (sola lettura). Non condividerlo: chi ha il link vede i tuoi appuntamenti.
+          </Text>
+          <Group>
+            <TextInput aria-label="Link del calendario" readOnly value={data?.url ?? ""} style={{ flex: 1 }} />
+            <CopyButton value={data?.url ?? ""}>
+              {({ copied, copy }) => (
+                <Button variant="default" onClick={copy} disabled={!data}>
+                  {copied ? "Copiato" : "Copia"}
+                </Button>
+              )}
+            </CopyButton>
+            <Button variant="subtle" color="gray" onClick={() => setConferma(true)}>
+              Crea un nuovo link
             </Button>
-          )}
-        </CopyButton>
-        <Button variant="subtle" color="gray" onClick={() => setConferma(true)}>
-          Crea un nuovo link
-        </Button>
-      </Group>
+          </Group>
+        </Stack>
+      </Modal>
 
       <Modal opened={conferma} onClose={() => setConferma(false)} title="Creare un nuovo link?">
         <Text size="sm" mb="md">
@@ -379,6 +393,6 @@ function LinkPersonale() {
           </Button>
         </Group>
       </Modal>
-    </Paper>
+    </>
   );
 }

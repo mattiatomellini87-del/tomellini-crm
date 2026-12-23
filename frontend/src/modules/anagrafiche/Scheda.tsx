@@ -1,43 +1,37 @@
 import { useState } from "react";
-import { Alert, Anchor, Badge, Button, Grid, Group, Modal, Paper, Select, Stack, Text, TextInput, Title } from "@mantine/core";
+import { Anchor, Badge, Button, Group, Modal, Select, Stack, Text, TextInput, Title } from "@mantine/core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useParams } from "react-router-dom";
-import { useUtente } from "../../core/autenticazione";
-import { SchedaCantiere } from "./Cantiere";
+import { Link } from "react-router-dom";
 import { formattaDataOra } from "../../core/formati";
 import { avvisaErrore, avvisaOk } from "../../core/notifiche";
 import {
   archiviaSoggetto,
   impostaValidazione,
-  leggiSoggetto,
   modificaSoggetto,
   possibiliDuplicati,
-  puoModificare,
   ripristinaSoggetto,
   type SoggettoDettaglio,
   type StatoValidazione,
-  vedeSoloSchedaRidotta,
 } from "./api";
 import { Documenti } from "./Documenti";
-import { RUOLI, TIPI, VALIDAZIONE, vuotoANull } from "./etichette";
+import { VALIDAZIONE, vuotoANull } from "./etichette";
 import { FormSoggetto } from "./FormSoggetto";
 import { Recapiti } from "./Recapiti";
-import { Timeline } from "./Timeline";
+import { InAlto } from "./InAlto";
+import classi from "./anagrafiche.module.css";
 
 function Dato({ etichetta, valore }: { etichetta: string; valore: string | null | undefined }) {
   if (!valore) return null;
   return (
-    <Text size="sm">
-      <Text span c="dimmed">
-        {etichetta}:
-      </Text>{" "}
-      {valore}
-    </Text>
+    <div className={classi.riga}>
+      <span className={classi.etichetta}>{etichetta}</span>
+      <span className={classi.valore}>{valore}</span>
+    </div>
   );
 }
 
 /** Stato di validazione e possibili doppioni (spec 01 §11-bis). */
-function Validazione({ s, modificabile }: { s: SoggettoDettaglio; modificabile: boolean }) {
+function Validazione({ s, modificabile, barra }: { s: SoggettoDettaglio; modificabile: boolean; barra: HTMLElement | null }) {
   const qc = useQueryClient();
   const [aperta, setAperta] = useState(false);
   const [stato, setStato] = useState<StatoValidazione>(s.stato_validazione);
@@ -60,16 +54,16 @@ function Validazione({ s, modificabile }: { s: SoggettoDettaglio; modificabile: 
   const v = VALIDAZIONE[s.stato_validazione];
 
   return (
-    <Paper withBorder p="md">
-      <Group justify="space-between" mb="xs">
-        <Title order={4}>Validazione dati</Title>
-        {modificabile && (
-          <Button size="xs" variant="light" onClick={() => setAperta(true)}>
-            Cambia
+    <div className={classi.riquadro}>
+      {modificabile && (
+        <InAlto barra={barra}>
+          <Button variant="default" onClick={() => setAperta(true)}>
+            Validazione
           </Button>
-        )}
-      </Group>
+        </InAlto>
+      )}
       <Group gap="xs">
+        <Title order={4}>Validazione</Title>
         <Badge color={v.colore} variant="light">
           {v.etichetta}
         </Badge>
@@ -134,23 +128,17 @@ function Validazione({ s, modificabile }: { s: SoggettoDettaglio; modificabile: 
           </Group>
         </Stack>
       </Modal>
-    </Paper>
+    </div>
   );
 }
 
-/** Scheda del soggetto (spec 01 §4). */
-export function Scheda() {
-  const utente = useUtente();
-  return vedeSoloSchedaRidotta(utente.ruolo) ? <SchedaCantiere /> : <SchedaCompleto />;
-}
-
-function SchedaCompleto() {
-  const { id = "" } = useParams();
-  const utente = useUtente();
+/** Scheda del soggetto: la colonna a destra della conversazione, con i pulsanti in alto (spec 01 §4). */
+export function Scheda({ s, modificabile }: { s: SoggettoDettaglio; modificabile: boolean }) {
+  const { id } = s;
   const qc = useQueryClient();
   const [modifica, setModifica] = useState(false);
+  const [barra, setBarra] = useState<HTMLElement | null>(null);
   const [confermaArchivia, setConfermaArchivia] = useState(false);
-  const { data: s, error } = useQuery({ queryKey: ["anagrafiche", "soggetto", id], queryFn: () => leggiSoggetto(id) });
 
   const aggiorna = () => qc.invalidateQueries({ queryKey: ["anagrafiche"] });
   const salva = useMutation({
@@ -172,86 +160,45 @@ function SchedaCompleto() {
     onError: avvisaErrore,
   });
 
-  if (error) return <Alert color="red">{error.message}</Alert>;
-  if (!s) return <Text c="dimmed">Caricamento…</Text>;
-
-  const modificabile = puoModificare(utente.ruolo);
-
   return (
-    <>
-      <Anchor component={Link} to="/anagrafiche" size="sm">
-        ‹ Anagrafiche
-      </Anchor>
-      <Group justify="space-between" mt="xs" mb="md" align="flex-start">
-        <div>
-          <Group gap="xs">
-            <Title order={2}>{s.denominazione || "(senza nome)"}</Title>
-            {s.stato === "archiviato" && (
-              <Badge color="gray" variant="filled">
-                archiviato
-              </Badge>
-            )}
-          </Group>
-          <Group gap="xs" mt={4}>
-            <Badge variant="outline" color="dark">
-              {TIPI[s.tipo]}
-            </Badge>
-            {s.ruoli.map((r) => (
-              <Badge key={r} variant="light">
-                {RUOLI[r]}
-              </Badge>
-            ))}
-          </Group>
-        </div>
+    <div className={classi.colonna}>
+      <div className={classi.testata}>
         {modificabile && (
-          <Group gap="xs">
-            <Button variant="default" onClick={() => setModifica(true)}>
-              Modifica dati
-            </Button>
-            {s.stato === "attivo" ? (
-              <Button variant="subtle" color="gray" onClick={() => setConfermaArchivia(true)}>
-                Archivia
-              </Button>
-            ) : (
-              <Button variant="subtle" loading={archivio.isPending} onClick={() => archivio.mutate(false)}>
-                Ripristina
-              </Button>
-            )}
-          </Group>
+          <Button variant="default" onClick={() => setModifica(true)}>
+            Modifica
+          </Button>
         )}
-      </Group>
-
-      <Grid>
-        <Grid.Col span={{ base: 12, md: 5 }}>
-          <Stack>
-            <Paper withBorder p="md">
-              <Title order={4} mb="xs">
-                Dati
-              </Title>
-              <Dato etichetta="Partita IVA" valore={s.partita_iva} />
-              <Dato etichetta="Codice fiscale" valore={s.codice_fiscale} />
-              <Dato etichetta="PEC" valore={s.pec} />
-              <Dato etichetta="Codice SDI" valore={s.codice_sdi} />
-              {s.note && (
-                <Text size="sm" mt="xs" style={{ whiteSpace: "pre-wrap" }}>
-                  {s.note}
-                </Text>
-              )}
-              {!s.partita_iva && !s.codice_fiscale && !s.pec && !s.codice_sdi && !s.note && (
-                <Text size="sm" c="dimmed">
-                  Nessun dato inserito.
-                </Text>
-              )}
-            </Paper>
-            <Recapiti s={s} modificabile={modificabile} />
-            <Validazione key={`${s.stato_validazione}-${s.validato_il}`} s={s} modificabile={modificabile} />
-            <Documenti soggettoId={s.id} modificabile={modificabile} />
-          </Stack>
-        </Grid.Col>
-        <Grid.Col span={{ base: 12, md: 7 }}>
-          <Timeline s={s} modificabile={modificabile} />
-        </Grid.Col>
-      </Grid>
+        <Group gap={6} ref={setBarra} />
+        <span style={{ flex: 1 }} />
+        {modificabile &&
+          (s.stato === "attivo" ? (
+            <Button variant="subtle" color="gray" onClick={() => setConfermaArchivia(true)}>
+              Archivia
+            </Button>
+          ) : (
+            <Button variant="subtle" loading={archivio.isPending} onClick={() => archivio.mutate(false)}>
+              Ripristina
+            </Button>
+          ))}
+      </div>
+      <div className={classi.scorre}>
+        <Recapiti s={s} modificabile={modificabile} barra={barra} />
+        <div className={classi.riquadro}>
+          <Title order={4}>Dati</Title>
+          <Dato etichetta="Partita IVA" valore={s.partita_iva} />
+          <Dato etichetta="Codice fiscale" valore={s.codice_fiscale} />
+          <Dato etichetta="PEC" valore={s.pec} />
+          <Dato etichetta="Codice SDI" valore={s.codice_sdi} />
+          <Dato etichetta="Note" valore={s.note} />
+          {!s.partita_iva && !s.codice_fiscale && !s.pec && !s.codice_sdi && !s.note && (
+            <Text size="sm" c="dimmed">
+              Nessun dato inserito.
+            </Text>
+          )}
+        </div>
+        <Documenti soggettoId={s.id} />
+        <Validazione key={`${s.stato_validazione}-${s.validato_il}`} s={s} modificabile={modificabile} barra={barra} />
+      </div>
 
       <Modal opened={modifica} onClose={() => setModifica(false)} title="Modifica dati" size="lg">
         <FormSoggetto
@@ -276,6 +223,6 @@ function SchedaCompleto() {
           </Button>
         </Group>
       </Modal>
-    </>
+    </div>
   );
 }

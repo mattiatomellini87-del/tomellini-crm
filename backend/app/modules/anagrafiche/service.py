@@ -15,15 +15,15 @@ import re
 import unicodedata
 import uuid
 from difflib import SequenceMatcher
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Any, BinaryIO
 
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.core.schemas import AzioneAudit, DocumentoInfo
-from app.core.service import ErroreCore, audit, calendario, documenti, eventi
+from app.core.schemas import AzioneAudit, CanaleMessaggio, DocumentoInfo, RichiestaMessaggio
+from app.core.service import ErroreCore, audit, calendario, documenti, eventi, messaggi
 from app.modules.anagrafiche import events, repository
 from app.modules.anagrafiche.models import Contatto, ContattoDocumento, Indirizzo, Recapito, Referente, Soggetto
 from app.modules.anagrafiche.schemas import (
@@ -32,6 +32,8 @@ from app.modules.anagrafiche.schemas import (
     AllegatoInfo,
     Canale,
     ContattoInfo,
+    ConteggiViste,
+    ConversazioneInfo,
     DatiAppuntamento,
     DatiIndirizzo,
     DatiRecapito,
@@ -39,11 +41,14 @@ from app.modules.anagrafiche.schemas import (
     DatiSoggetto,
     DatiValidazione,
     Direzione,
+    FiltriConversazioni,
     FiltriSoggetti,
     FiltriSoggettiCantiere,
     FiltriTimeline,
+    FinestraWhatsApp,
     IndirizzoInfo,
     ModificaSoggetto,
+    NuovaRisposta,
     NuovoContatto,
     PossibileDuplicato,
     RecapitoInfo,
@@ -62,10 +67,14 @@ from app.modules.anagrafiche.schemas import (
     TipoIndirizzo,
     TipoRecapito,
     TipoSoggetto,
+    UltimoContatto,
 )
 
 MODULO = "anagrafiche"
 PREFISSO_PREDEFINITO = "+39"
+DURATA_FINESTRA_WHATSAPP = timedelta(hours=24)  # regola di Meta per il testo libero
+MAX_TESTO_WHATSAPP = 4096
+_DA_COMPLETARE = re.compile(r"\[[^\[\]\n]+\]")  # spazi lasciati dalla bozza dell'IA, es. [confermare giovedì alle 9]
 _TELEFONO_E164 = re.compile(r"^\+[1-9]\d{5,14}$")
 
 
@@ -421,16 +430,20 @@ def get_soggetto(sessione: Session, soggetto_id: uuid.UUID) -> SoggettoDettaglio
     )
 
 
+def _telefono_cercato(testo: str | None) -> str | None:
+    """Un numero di telefono si cerca anche nel formato E.164."""
+    if testo and re.fullmatch(r"[\d\s+\-./()]{6,}", testo):
+        try:
+            return normalizza_telefono(testo)
+        except ErroreAnagrafiche:
+            pass
+    return None
+
+
 def cerca_soggetti(sessione: Session, filtri: FiltriSoggetti | None = None) -> list[SoggettoInfo]:
     """Ricerca per nome, ragione sociale, codici, PEC, telefono o email. Per default solo i soggetti attivi."""
     f = filtri or FiltriSoggetti()
-    telefono = None
-    if f.testo and re.fullmatch(r"[\d\s+\-./()]{6,}", f.testo):
-        # Un numero di telefono si cerca anche nel formato E.164.
-        try:
-            telefono = normalizza_telefono(f.testo)
-        except ErroreAnagrafiche:
-            pass
+    telefono = _telefono_cercato(f.testo)
     trovati = repository.cerca_soggetti(
         sessione,
         testo=f.testo,
@@ -465,12 +478,7 @@ def cerca_soggetti_cantiere(
 ) -> list[SoggettoCantiere]:
     """Ricerca dei soggetti attivi per il ruolo Cantiere, con i soli dati che quel ruolo può vedere."""
     f = filtri or FiltriSoggettiCantiere()
-    telefono = None
-    if f.testo and re.fullmatch(r"[\d\s+\-./()]{6,}", f.testo):
-        try:
-            telefono = normalizza_telefono(f.testo)
-        except ErroreAnagrafiche:
-            pass
+    telefono = _telefono_cercato(f.testo)
     trovati = repository.cerca_soggetti(
         sessione,
         testo=f.testo,
@@ -1058,9 +1066,166 @@ def timeline(
     return _con_allegati(sessione, contatti)
 
 
-def coda_da_abbinare(sessione: Session, limite: int = 100, salta: int = 0) -> list[ContattoInfo]:
-    """Contatti arrivati da numeri o indirizzi sconosciuti, dal più recente."""
-    return _con_allegati(sessione, repository.timeline(sessione, None, limite=limite, salta=salta))
+def _accorcia(testo: str | None, massimo: int = 160) -> str | None:
+    return " ".join(testo[: massimo * 4].split())[:massimo] if testo else None
+
+
+def conversazioni(sessione: Session, filtri: FiltriConversazioni | None = None) -> list[ConversazioneInfo]:
+    """Un elemento per soggetto con il suo ultimo contatto, dal più recente (con `tutti` in ordine di nome).
+
+    `da_rispondere`: l'ultimo contatto, escluse le note, è un messaggio del cliente o una sua chiamata persa.
+    """
+    f = filtri or FiltriConversazioni()
+    righe = repository.conversazioni(
+        sessione,
+        canale=f.canale.value if f.canale else None,
+        da_rispondere=f.da_rispondere,
+        tutti=f.tutti,
+        testo=f.testo,
+        telefono=_telefono_cercato(f.testo),
+        tipo=f.tipo.value if f.tipo else None,
+        ruolo=f.ruolo.value if f.ruolo else None,
+        stato=f.stato.value if f.stato else None,
+        stato_validazione=f.stato_validazione.value if f.stato_validazione else None,
+        agente_id=f.agente_id,
+        limite=f.limite,
+        salta=f.salta,
+    )
+    ids = [s.ana_sog_id for s, _, _ in righe]
+    telefoni: dict[uuid.UUID, str] = {}
+    email: dict[uuid.UUID, str] = {}
+    comuni: dict[uuid.UUID, str] = {}
+    for r in repository.recapiti_di_molti(sessione, ids):  # prima i principali
+        (email if r.ana_rec_tipo == TipoRecapito.EMAIL.value else telefoni).setdefault(r.ana_rec_ana_sog_id, r.ana_rec_valore)
+    for i in repository.indirizzi_di_molti(sessione, ids):
+        if i.ana_ind_comune:
+            comuni.setdefault(i.ana_ind_ana_sog_id, i.ana_ind_comune)
+    return [
+        ConversazioneInfo(
+            soggetto=_info_soggetto(s),
+            ultimo=UltimoContatto(
+                canale=Canale(c.ana_con_canale),
+                direzione=Direzione(c.ana_con_direzione) if c.ana_con_direzione else None,
+                data_ora=c.ana_con_data_ora,
+                oggetto=_accorcia(c.ana_con_oggetto),
+                testo=_accorcia(c.ana_con_testo),
+                durata_sec=c.ana_con_durata_sec,
+                esito=c.ana_con_esito,
+            )
+            if c
+            else None,
+            da_rispondere=aspetta,
+            telefono=telefoni.get(s.ana_sog_id),
+            email=email.get(s.ana_sog_id),
+            comune=comuni.get(s.ana_sog_id),
+        )
+        for s, c, aspetta in righe
+    ]
+
+
+def conteggi_viste(sessione: Session) -> ConteggiViste:
+    """I numeri accanto alle viste di Anagrafiche."""
+    totale, da_rispondere, canali = repository.conta_conversazioni(sessione)
+    attivi, archiviati, ruoli = repository.conta_soggetti(sessione)
+    return ConteggiViste(
+        conversazioni=totale,
+        da_rispondere=da_rispondere,
+        da_abbinare=repository.conta_da_abbinare(sessione),
+        canali={c: canali.get(c.value, 0) for c in Canale},
+        contatti=attivi,
+        ruoli={r: ruoli.get(r.value, 0) for r in RuoloSoggetto},
+        archiviati=archiviati,
+    )
+
+
+def coda_da_abbinare(
+    sessione: Session, limite: int = 100, salta: int = 0, mittente: str | None = None
+) -> list[ContattoInfo]:
+    """Contatti arrivati da numeri o indirizzi sconosciuti, dal più recente. `mittente`: solo quel numero."""
+    return _con_allegati(
+        sessione, repository.timeline(sessione, None, limite=limite, salta=salta, mittente=mittente)
+    )
+
+
+# =====================================================================
+# Risposte WhatsApp (specifica 01, sezione 5.2)
+# =====================================================================
+
+
+def finestre_whatsapp(
+    sessione: Session, soggetto_id: uuid.UUID | None = None, numero: str | None = None
+) -> list[FinestraWhatsApp]:
+    """Numeri a cui si può rispondere su WhatsApp, prima chi ha scritto per ultimo.
+
+    Con `soggetto_id` i numeri che hanno scritto a quel soggetto; altrimenti il `numero` non ancora abbinato.
+    """
+    if soggetto_id is not None:
+        _soggetto_o_errore(sessione, soggetto_id)
+    elif not numero:
+        raise ErroreAnagrafiche("Indica il soggetto o il numero")
+    numero = normalizza_telefono(numero) if numero else None
+    ultimi: dict[str, Contatto] = {}  # ultimo WhatsApp scambiato con ogni numero
+    entrate: dict[str, Contatto] = {}  # ultimo scritto dal cliente
+    for c in repository.whatsapp_dal_piu_recente(sessione, soggetto_id, numero):
+        ultimi.setdefault(c.ana_con_mittente, c)
+        if c.ana_con_direzione == Direzione.ENTRATA:
+            entrate.setdefault(c.ana_con_mittente, c)
+    adesso = datetime.now(UTC)
+    return [
+        FinestraWhatsApp(
+            numero=n,
+            referente_id=entrata.ana_con_ana_ref_id,
+            scade_il=entrata.ana_con_data_ora + DURATA_FINESTRA_WHATSAPP,
+            aperta=adesso < entrata.ana_con_data_ora + DURATA_FINESTRA_WHATSAPP,
+            ultimo_contatto_id=ultimi[n].ana_con_id,
+            da_rispondere=ultimi[n].ana_con_id == entrata.ana_con_id,
+        )
+        for n, entrata in entrate.items()
+    ]
+
+
+def prepara_risposta(
+    sessione: Session,
+    dati: NuovaRisposta,
+    utente_id: uuid.UUID,
+    file: bytes | BinaryIO | None = None,
+    nome_file: str | None = None,
+) -> RichiestaMessaggio:
+    """Controlla la risposta e salva l'allegato. L'invio si fa con `invia_risposta`, dopo il commit:
+    la coda di Integrazioni legge l'allegato da un'altra sessione."""
+    messaggi()  # se WhatsApp non è configurato si dice subito
+    testo = dati.testo.strip()
+    if not testo and file is None:
+        raise ErroreAnagrafiche("Scrivi un messaggio o allega un file")
+    if len(testo) > MAX_TESTO_WHATSAPP:
+        raise ErroreAnagrafiche(f"Il messaggio è troppo lungo: al massimo {MAX_TESTO_WHATSAPP} caratteri")
+    if spazio := _DA_COMPLETARE.search(testo):
+        raise ErroreAnagrafiche(f"Completa la parte tra parentesi quadre prima di inviare: {spazio[0]}")
+    finestre = finestre_whatsapp(sessione, dati.soggetto_id, dati.numero)
+    if not finestre:
+        raise ErroreAnagrafiche("Questo numero non ha mai scritto su WhatsApp")
+    if not finestre[0].aperta:
+        raise ErroreAnagrafiche(
+            "Sono passate più di 24 ore dall'ultimo messaggio del cliente: telefona o scrivi dall'app WhatsApp"
+        )
+    allegati = []
+    if file is not None:
+        allegati = [documenti.salva(sessione, file, MODULO, nome_file or "file", dati.soggetto_id, utente_id)]
+    return RichiestaMessaggio(
+        canale=CanaleMessaggio.WHATSAPP,
+        destinatario=finestre[0].numero,
+        testo=testo,
+        allegati=allegati,
+        modulo_origine=MODULO,
+        riferimento_id=dati.soggetto_id,
+        chiave_idempotenza=f"anagrafiche:{utente_id}:{dati.chiave}",
+        operatore_id=utente_id,
+    )
+
+
+def invia_risposta(richiesta: RichiestaMessaggio) -> uuid.UUID:
+    """Consegna la risposta a Integrazioni, che la invia e la registra nella conversazione."""
+    return uuid.UUID(messaggi().invia_messaggio(richiesta))
 
 
 def abbina_contatto(

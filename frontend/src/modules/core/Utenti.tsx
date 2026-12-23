@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useUtente } from "../../core/autenticazione";
 import { formattaTelefono } from "../../core/formati";
 import { avvisaErrore, avvisaOk } from "../../core/notifiche";
+import { Pagina, Scorre } from "../../core/Pagina";
 import { NOMI_RUOLI, type Ruolo } from "../../core/tipi";
 import { creaUtente, disattivaUtente, elencoUtenti, riattivaUtente, type NuovoUtente } from "./api";
 
@@ -38,60 +39,56 @@ export function Utenti() {
   const ordinati = [...utenti].sort((a, b) => `${a.cognome} ${a.nome}`.localeCompare(`${b.cognome} ${b.nome}`));
 
   return (
-    <>
-      <Group justify="space-between" mb="md">
-        <Title order={2}>Utenti</Title>
-        <Button onClick={() => setNuovo(VUOTO)}>Nuovo utente</Button>
-      </Group>
-
-      <Table striped highlightOnHover>
-        <Table.Thead>
-          <Table.Tr>
-            <Table.Th>Nome</Table.Th>
-            <Table.Th>Email</Table.Th>
-            <Table.Th>Telefono</Table.Th>
-            <Table.Th>Ruolo</Table.Th>
-            <Table.Th>Stato</Table.Th>
-            <Table.Th />
-          </Table.Tr>
-        </Table.Thead>
-        <Table.Tbody>
-          {isLoading && (
+    <Pagina titolo={<Title order={2}>Utenti</Title>} azioni={<Button onClick={() => setNuovo(VUOTO)}>Nuovo utente</Button>}>
+      <Scorre>
+        <Table striped highlightOnHover stickyHeader>
+          <Table.Thead>
             <Table.Tr>
-              <Table.Td colSpan={6}>
-                <Text c="dimmed">Caricamento…</Text>
-              </Table.Td>
+              <Table.Th>Nome</Table.Th>
+              <Table.Th>Email</Table.Th>
+              <Table.Th>Telefono</Table.Th>
+              <Table.Th>Ruolo</Table.Th>
+              <Table.Th>Stato</Table.Th>
+              <Table.Th />
             </Table.Tr>
-          )}
-          {ordinati.map((u) => (
-            <Table.Tr key={u.id}>
-              <Table.Td>
-                {u.nome} {u.cognome}
-              </Table.Td>
-              <Table.Td>{u.email}</Table.Td>
-              <Table.Td>{formattaTelefono(u.telefono)}</Table.Td>
-              <Table.Td>{NOMI_RUOLI[u.ruolo] ?? u.ruolo}</Table.Td>
-              <Table.Td>
-                <Badge color={u.attivo ? "green" : "gray"} variant="light">
-                  {u.attivo ? "Attivo" : "Disattivato"}
-                </Badge>
-              </Table.Td>
-              <Table.Td ta="right">
-                {u.id !== io.id && (
-                  <Button
-                    size="xs"
-                    variant="default"
-                    loading={cambiaAttivo.isPending && cambiaAttivo.variables?.id === u.id}
-                    onClick={() => cambiaAttivo.mutate({ id: u.id, attivo: !u.attivo })}
-                  >
-                    {u.attivo ? "Disattiva" : "Riattiva"}
-                  </Button>
-                )}
-              </Table.Td>
-            </Table.Tr>
-          ))}
-        </Table.Tbody>
-      </Table>
+          </Table.Thead>
+          <Table.Tbody>
+            {isLoading && (
+              <Table.Tr>
+                <Table.Td colSpan={6}>
+                  <Text c="dimmed">Caricamento…</Text>
+                </Table.Td>
+              </Table.Tr>
+            )}
+            {ordinati.map((u) => (
+              <Table.Tr key={u.id}>
+                <Table.Td>
+                  {u.nome} {u.cognome}
+                </Table.Td>
+                <Table.Td>{u.email}</Table.Td>
+                <Table.Td>{formattaTelefono(u.telefono)}</Table.Td>
+                <Table.Td>{NOMI_RUOLI[u.ruolo] ?? u.ruolo}</Table.Td>
+                <Table.Td>
+                  <Badge color={u.attivo ? "green" : "gray"} variant="light">
+                    {u.attivo ? "Attivo" : "Disattivato"}
+                  </Badge>
+                </Table.Td>
+                <Table.Td ta="right">
+                  {u.id !== io.id && (
+                    <Button
+                      variant="default"
+                      loading={cambiaAttivo.isPending && cambiaAttivo.variables?.id === u.id}
+                      onClick={() => cambiaAttivo.mutate({ id: u.id, attivo: !u.attivo })}
+                    >
+                      {u.attivo ? "Disattiva" : "Riattiva"}
+                    </Button>
+                  )}
+                </Table.Td>
+              </Table.Tr>
+            ))}
+          </Table.Tbody>
+        </Table>
+      </Scorre>
 
       <Modal opened={nuovo !== null} onClose={() => setNuovo(null)} title="Nuovo utente">
         {nuovo && (
@@ -151,6 +148,6 @@ export function Utenti() {
           </form>
         )}
       </Modal>
-    </>
+    </Pagina>
   );
 }

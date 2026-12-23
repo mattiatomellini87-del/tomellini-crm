@@ -9,27 +9,32 @@ Possono modificare Amministratore, Ufficio e Agente; l'import da Excel è riserv
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
 from sqlalchemy.orm import Session
 
 from app.core.db import get_sessione
 from app.core.schemas import DocumentoInfo, Ruolo, UtenteInfo
-from app.core.service import ErroreCore, FileTroppoGrande, richiede_ruolo, utente_corrente
+from app.core.service import ErroreCore, FileTroppoGrande, ServizioNonDisponibile, richiede_ruolo, utente_corrente
 from app.modules.anagrafiche import service
 from app.modules.anagrafiche.schemas import (
     Abbinamento,
     ContattoInfo,
+    ConteggiViste,
+    ConversazioneInfo,
     DatiAppuntamento,
     DatiIndirizzo,
     DatiRecapito,
     DatiReferente,
     DatiSoggetto,
     DatiValidazione,
+    FiltriConversazioni,
     FiltriSoggetti,
     FiltriSoggettiCantiere,
     FiltriTimeline,
+    FinestraWhatsApp,
     IndirizzoInfo,
     ModificaSoggetto,
+    NuovaRisposta,
     NuovoContatto,
     PossibileDuplicato,
     RecapitoInfo,
@@ -58,6 +63,8 @@ def _esegui(funzione, *args, **kwargs):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e)) from e
     except FileTroppoGrande as e:
         raise HTTPException(status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, detail=str(e)) from e
+    except ServizioNonDisponibile as e:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(e)) from e
     except (service.ErroreAnagrafiche, ErroreCore) as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e)) from e
 
@@ -159,6 +166,16 @@ def timeline(soggetto_id: uuid.UUID, sessione: Sessione, _u: Lettura, filtri: An
     return _esegui(service.timeline, sessione, soggetto_id, filtri)
 
 
+@router.get("/conversazioni", response_model=list[ConversazioneInfo])
+def conversazioni(sessione: Sessione, _u: Lettura, filtri: Annotated[FiltriConversazioni, Query()]):
+    return service.conversazioni(sessione, filtri)
+
+
+@router.get("/viste", response_model=ConteggiViste)
+def viste(sessione: Sessione, _u: Lettura):
+    return service.conteggi_viste(sessione)
+
+
 @router.post("/contatti", response_model=ContattoInfo, status_code=201)
 def nuovo_contatto(dati: NuovoContatto, sessione: Sessione, utente: Scrittura):
     """Inserimento manuale di una telefonata, una nota o un altro contatto. L'operatore è chi lo inserisce."""
@@ -198,6 +215,35 @@ def appuntamento(contatto_id: uuid.UUID, dati: DatiAppuntamento, sessione: Sessi
 @router.post("/contatti/{contatto_id}/allegati", response_model=ContattoInfo, status_code=201)
 def allega(contatto_id: uuid.UUID, sessione: Sessione, utente: Scrittura, file: UploadFile = File(...)):
     return _esegui(service.allega_documento, sessione, contatto_id, file.file, file.filename or "file", utente.id)
+
+
+# ---------- Risposte WhatsApp ----------
+
+
+@router.get("/whatsapp/finestre", response_model=list[FinestraWhatsApp])
+def finestre_whatsapp(
+    sessione: Sessione, _u: Lettura, soggetto_id: uuid.UUID | None = None, numero: str | None = None
+):
+    return _esegui(service.finestre_whatsapp, sessione, soggetto_id, numero)
+
+
+@router.post("/whatsapp/risposte", status_code=status.HTTP_202_ACCEPTED)
+def rispondi(
+    sessione: Sessione,
+    utente: Scrittura,
+    numero: Annotated[str, Form()],
+    chiave: Annotated[str, Form(min_length=8, max_length=100)],
+    testo: Annotated[str, Form()] = "",
+    soggetto_id: Annotated[uuid.UUID | None, Form()] = None,
+    file: Annotated[UploadFile | None, File()] = None,
+) -> dict:
+    """Invia al cliente il messaggio scritto da chi ha premuto Invia. Parte entro pochi secondi."""
+    dati = NuovaRisposta(numero=numero, testo=testo, soggetto_id=soggetto_id, chiave=chiave)
+    richiesta = _esegui(
+        service.prepara_risposta, sessione, dati, utente.id, file.file if file else None, file.filename if file else None
+    )
+    sessione.commit()  # l'allegato deve essere già salvato quando parte la coda
+    return {"invio_id": _esegui(service.invia_risposta, richiesta)}
 
 
 # ---------- Documenti del soggetto ----------

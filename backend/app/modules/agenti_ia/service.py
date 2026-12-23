@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 
 from app.core import service as core
 from app.core.schemas import AzioneAudit
+from app.modules.agenti_ia import bozza_risposta as bozza_risposta_agente
 from app.modules.agenti_ia import data_quality, events, repository
 from app.modules.agenti_ia.models import (
     Duplicato,
@@ -22,10 +23,12 @@ from app.modules.agenti_ia.models import (
 )
 from app.modules.agenti_ia.schemas import (
     Agente,
+    BozzaRispostaInfo,
     DuplicatoInfo,
     EsecuzioneInfo,
     ModificaInfo,
     ProposteDaConfermare,
+    RichiestaBozza,
     StatoDuplicato,
     StatoModifica,
     StimaRicontrollo,
@@ -40,6 +43,7 @@ from app.modules.anagrafiche.schemas import (
 )
 
 MODULO = "agenti_ia"
+AGENTE_BOZZA_RISPOSTA = bozza_risposta_agente.AGENTE
 COSTO_STIMATO_PER_SCHEDA = 0.01  # euro, stima prudente: il modello IA si chiama solo per i casi dubbi
 PAGINA = 500
 
@@ -145,6 +149,18 @@ def proposte_da_confermare(sessione: Session, modulo: str | None = None, limite:
         if modulo is None or e.aia_ese_modulo == modulo:
             duplicati.append(_info_duplicato(d))
     return ProposteDaConfermare(modifiche=modifiche, duplicati=duplicati)
+
+
+# ---------------------------------------------------------------------
+# Bozza di risposta ai clienti (§4.4)
+# ---------------------------------------------------------------------
+
+
+def bozza_risposta(
+    sessione: Session, richiesta: RichiestaBozza, utente_id: uuid.UUID | None = None
+) -> BozzaRispostaInfo:
+    """Testo proposto per rispondere su WhatsApp. Lo invia sempre una persona, da Anagrafiche."""
+    return bozza_risposta_agente.prepara(sessione, richiesta, utente_id)
 
 
 # ---------------------------------------------------------------------

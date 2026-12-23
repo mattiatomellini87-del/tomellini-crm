@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { Alert, Button, Code, List, Loader, Stack, Text, Title } from "@mantine/core";
+import { Alert, Button, Code, List, Loader, Text, Title } from "@mantine/core";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { avvisaErrore } from "../../core/notifiche";
+import { Pagina } from "../../core/Pagina";
 import { completaCollegamento, statoCollegamento, type EsitoCollegamento } from "./api";
 
 // SDK JavaScript di Meta, caricato solo in questa pagina.
@@ -103,11 +104,19 @@ export function CollegaWhatsApp() {
   if (isLoading || !stato) return <Loader />;
 
   return (
-    <Stack maw={720}>
-      <Title order={2}>Collega WhatsApp</Title>
-      <Text>
-        Collega al CRM il numero che usate già sull'app WhatsApp Business: il numero resta anche sull'app del telefono. Tieni il
-        telefono a portata di mano: Meta chiede di confermare dall'app.
+    <Pagina
+      titolo={<Title order={2}>Collega WhatsApp</Title>}
+      azioni={
+        stato.pronto_per_collegare && (
+          <Button onClick={avvia} loading={inCorso}>
+            Avvia la procedura di Meta
+          </Button>
+        )
+      }
+    >
+      <Text size="sm">
+        Il numero resta anche sull'app WhatsApp Business del telefono. Tieni il telefono a portata di mano: Meta chiede di confermare
+        dall'app.
       </Text>
 
       {stato.attivo ? (
@@ -121,14 +130,10 @@ export function CollegaWhatsApp() {
         </Alert>
       )}
 
-      {!stato.pronto_per_collegare ? (
+      {!stato.pronto_per_collegare && (
         <Alert color="yellow" title="Mancano le impostazioni su Railway">
           Servono <Code>INT_WA_APP_ID</Code>, <Code>INT_WA_CONFIG_ID</Code> e <Code>INT_WA_APP_SECRET</Code>.
         </Alert>
-      ) : (
-        <Button onClick={avvia} loading={inCorso} w="fit-content">
-          Avvia la procedura di Meta
-        </Button>
       )}
 
       {esito && (
@@ -148,6 +153,6 @@ export function CollegaWhatsApp() {
           </List>
         </Alert>
       )}
-    </Stack>
+    </Pagina>
   );
 }

@@ -209,6 +209,15 @@ class FiltriSoggetti(BaseModel):
     salta: int = Field(default=0, ge=0)
 
 
+class FiltriConversazioni(FiltriSoggetti):
+    """Filtri dell'elenco delle conversazioni e della tabella dei contatti (specifica 01, §4)."""
+
+    stato: StatoSoggetto | None = None  # vuoto: gli attivi, più gli archiviati che hanno riscritto
+    canale: Canale | None = None
+    da_rispondere: bool = False
+    tutti: bool = False  # anche i soggetti senza contatti, in ordine di nome
+
+
 # ---------- Validazione dei dati (specifica 01, sezione 11-bis) ----------
 
 
@@ -275,6 +284,59 @@ class ContattoInfo(BaseModel):
     mittente: str | None
     appuntamento_id: uuid.UUID | None
     allegati: list[AllegatoInfo] = []
+
+
+class UltimoContatto(BaseModel):
+    """L'ultimo contatto di un soggetto, con il testo accorciato."""
+
+    canale: Canale
+    direzione: Direzione | None
+    data_ora: datetime
+    oggetto: str | None
+    testo: str | None
+    durata_sec: int | None
+    esito: str | None
+
+
+class ConversazioneInfo(BaseModel):
+    soggetto: SoggettoInfo
+    ultimo: UltimoContatto | None  # vuoto se il soggetto non ha contatti
+    da_rispondere: bool
+    telefono: str | None
+    email: str | None
+    comune: str | None
+
+
+class ConteggiViste(BaseModel):
+    """Quanti elementi ha ogni vista di Anagrafiche."""
+
+    conversazioni: int
+    da_rispondere: int
+    da_abbinare: int  # mittenti diversi, non singoli messaggi
+    canali: dict[Canale, int]
+    contatti: int
+    ruoli: dict[RuoloSoggetto, int]
+    archiviati: int
+
+
+class FinestraWhatsApp(BaseModel):
+    """Un numero che ha scritto su WhatsApp e fino a quando gli si può rispondere con un testo libero (24 ore)."""
+
+    numero: str
+    referente_id: uuid.UUID | None = None
+    scade_il: datetime
+    aperta: bool
+    ultimo_contatto_id: uuid.UUID  # ultimo WhatsApp scambiato con il numero, in entrata o in uscita
+    da_rispondere: bool  # l'ultimo l'ha scritto il cliente
+
+
+class NuovaRisposta(BaseModel):
+    """Risposta WhatsApp scritta e inviata da una persona. Senza soggetto: numero non ancora abbinato."""
+
+    numero: str
+    testo: str = ""
+    soggetto_id: uuid.UUID | None = None
+    chiave: str = Field(min_length=8, max_length=100)  # la stessa chiave non invia due volte (doppio clic)
 
 
 class FiltriTimeline(BaseModel):
