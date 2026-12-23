@@ -11,21 +11,23 @@ Regole principali:
 - i prodotti configurati arrivano da configuratore.service con il prezzo di listino; al primo invio
   le configurazioni si segnano "in uso" (segna_in_uso);
 - l'invio e la firma passano da core.messaggi e core.firma, implementati da Integrazioni;
-- il cliente accetta con il codice WhatsApp, con un'email scritta da lui o con il PDF firmato da lui.
+- il cliente accetta con un'email scritta da lui o con il PDF firmato da lui; dal 23/12/2026 non si aprono più firme
+  con codice WhatsApp, ma quelle già aperte arrivano ancora fino in fondo.
 """
 
 import logging
 import re
 import uuid
-from datetime import UTC, date, datetime, time, timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from zoneinfo import ZoneInfo
 
 from sqlalchemy.orm import Session
 
 from app.core import service as core
-from app.core.schemas import AzioneAudit, CanaleMessaggio, RichiestaFirma, RichiestaMessaggio, StatoMessaggio
+from app.core.schemas import AzioneAudit, CanaleMessaggio, RichiestaMessaggio, StatoMessaggio
 from app.modules.anagrafiche import service as anagrafiche
+from app.modules.anagrafiche.schemas import TipoSoggetto
 from app.modules.configuratore import service as configuratore
 from app.modules.configuratore.schemas import (
     Anta,
@@ -40,7 +42,7 @@ from app.modules.configuratore.schemas import (
     StatoConfigurazione,
     TipoOpzione,
 )
-from app.modules.preventivi import calcoli, descrizioni, events, pdf, repository, stime
+from app.modules.preventivi import calcoli, descrizioni, events, pdf, repository, stime, vendita
 from app.modules.preventivi.models import Firma, Invio, Preventivo, Riga, TestoModello, Versione
 from app.modules.preventivi.schemas import (
     AnteprimaBlocco,
@@ -51,6 +53,7 @@ from app.modules.preventivi.schemas import (
     DisegnoFinestra,
     FiltriPreventivi,
     FirmaInfo,
+    Layout,
     GIORNI_PROMEMORIA,
     InvioInfo,
     MetodoFirma,
@@ -315,6 +318,15 @@ def _info_firma(f: Firma) -> FirmaInfo:
     )
 
 
+def _layout(sessione: Session, v: Versione) -> Layout:
+    """Layout scelto sulla versione, altrimenti dal tipo di cliente in Anagrafiche (23/12/2026)."""
+    if v.pre_ver_layout:
+        return Layout(v.pre_ver_layout)
+    p = repository.preventivo(sessione, v.pre_ver_pre_pre_id)
+    s = anagrafiche.get_soggetto(sessione, p.pre_pre_ana_sog_id) if p else None
+    return Layout.AZIENDA if s is not None and s.tipo == TipoSoggetto.AZIENDA else Layout.PRIVATO
+
+
 def _info_versione(sessione: Session, v: Versione, completa: bool = True) -> VersioneInfo:
     return VersioneInfo(
         id=v.pre_ver_id,
@@ -337,6 +349,7 @@ def _info_versione(sessione: Session, v: Versione, completa: bool = True) -> Ver
         promemoria_inviato_il=v.pre_ver_promemoria_inviato_il,
         mostra_iva=v.pre_ver_mostra_iva,
         mostra_uw=v.pre_ver_mostra_uw,
+        layout=_layout(sessione, v),
         schema_iva_agevolata=v.pre_ver_schema_iva_agevolata,
         quota_manodopera=v.pre_ver_quota_manodopera,
         righe=_info_righe(repository.righe_di(sessione, v.pre_ver_id)) if completa else [],
@@ -681,6 +694,7 @@ def nuova_versione(sessione: Session, preventivo_id: uuid.UUID, utente_id: uuid.
     nuova.pre_ver_sconto_percentuale = vecchia.pre_ver_sconto_percentuale
     nuova.pre_ver_mostra_iva = vecchia.pre_ver_mostra_iva
     nuova.pre_ver_mostra_uw = vecchia.pre_ver_mostra_uw
+    nuova.pre_ver_layout = vecchia.pre_ver_layout
     nuova.pre_ver_schema_iva_agevolata = vecchia.pre_ver_schema_iva_agevolata
     nuova.pre_ver_quota_manodopera = vecchia.pre_ver_quota_manodopera
     vecchie = repository.righe_di(sessione, vecchia.pre_ver_id)
@@ -1384,6 +1398,7 @@ def modifica_versione(
         "valida_fino": "pre_ver_valida_fino",
         "mostra_iva": "pre_ver_mostra_iva",
         "mostra_uw": "pre_ver_mostra_uw",
+        "layout": "pre_ver_layout",
         "schema_iva_agevolata": "pre_ver_schema_iva_agevolata",
         "quota_manodopera": "pre_ver_quota_manodopera",
     }
@@ -1482,17 +1497,38 @@ def _importi_pdf(righe: list[Riga]) -> dict:
     return importi
 
 
+def _valida_fino(v: Versione) -> date:
+    return v.pre_ver_valida_fino or calcoli.scadenza_validita(v.pre_ver_data_emissione or _oggi(), VALIDITA_GIORNI)
+
+
+def _valori_testi(p: Preventivo, v: Versione, snapshot: dict | None) -> dict[str, str]:
+    """Valori delle parti tra graffe nei testi del preventivo e dei messaggi (23/12/2026)."""
+    cliente = (snapshot or {}).get("denominazione") or "cliente"
+    return {
+        "nome": (snapshot or {}).get("referente") or cliente,
+        "cliente": cliente,
+        "numero": p.pre_pre_numero + (f" rev. {v.pre_ver_numero}" if v.pre_ver_numero > 1 else ""),
+        "revisione": str(v.pre_ver_numero),
+        "scadenza": f"{_valida_fino(v):%d/%m/%Y}",
+        "oggetto": p.pre_pre_oggetto or "",
+    }
+
+
 def _genera_pdf(sessione: Session, p: Preventivo, v: Versione, snapshot: dict) -> bytes:
     righe = repository.righe_di(sessione, v.pre_ver_id)
     importi = _importi_pdf(righe)
+    layout = _layout(sessione, v)
     dati = pdf.DatiPdf(
         numero=p.pre_pre_numero,
         revisione=v.pre_ver_numero,
         data_emissione=v.pre_ver_data_emissione or _oggi(),
-        valida_fino=v.pre_ver_valida_fino or calcoli.scadenza_validita(v.pre_ver_data_emissione or _oggi(), VALIDITA_GIORNI),
+        valida_fino=_valida_fino(v),
+        layout=layout.value,
         oggetto=p.pre_pre_oggetto,
         cliente=snapshot,
-        testo_introduttivo=v.pre_ver_testo_introduttivo,
+        testo_introduttivo=vendita.riempi(
+            v.pre_ver_testo_introduttivo or vendita.INTRODUZIONE[layout.value], _valori_testi(p, v, snapshot)
+        ),
         condizioni=v.pre_ver_condizioni,
         pagamento=v.pre_ver_pagamento,
         righe=[
@@ -1560,6 +1596,7 @@ def _blocca(sessione: Session, p: Preventivo, v: Versione, utente_id) -> None:
     if v.pre_ver_valida_fino is None:
         v.pre_ver_valida_fino = calcoli.scadenza_validita(oggi, VALIDITA_GIORNI)
     v.pre_ver_cliente_snapshot = _snapshot_cliente(sessione, p)
+    v.pre_ver_layout = _layout(sessione, v).value  # da qui non segue più il tipo di cliente
     contenuto = _genera_pdf(sessione, p, v, v.pre_ver_cliente_snapshot)
     v.pre_ver_cor_doc_id = core.documenti.salva(
         sessione, contenuto, MODULO, _nome_file(p, v), riferimento_id=v.pre_ver_id, utente_id=utente_id,
@@ -1573,7 +1610,7 @@ def _blocca(sessione: Session, p: Preventivo, v: Versione, utente_id) -> None:
 
 
 # =====================================================================
-# Invio e firma con codice WhatsApp
+# Invio
 # =====================================================================
 
 
@@ -1594,16 +1631,22 @@ def _destinatario_normalizzato(canale: CanaleInvio, valore: str | None) -> str |
     return valore
 
 
-def _fine_giornata(giorno: date) -> datetime:
-    return datetime.combine(giorno, time(23, 59, 59), tzinfo=FUSO_ITALIA)
-
-
-def _testo_invio(sessione: Session, p: Preventivo, v: Versione) -> str:
-    testo = _testo_predefinito(sessione, TipoTesto.MESSAGGIO_INVIO)
-    return testo or (
-        f"Gentile cliente, le inviamo il preventivo n. {p.pre_pre_numero} rev. {v.pre_ver_numero}, "
-        f"valido fino al {v.pre_ver_valida_fino:%d/%m/%Y}."
+def _messaggio(
+    sessione: Session, p: Preventivo, v: Versione, tipo: TipoInvio, canale: CanaleInvio, scritto: str | None = None
+) -> tuple[str, str]:
+    """Oggetto e testo: il messaggio scritto a mano, il testo modello predefinito o quello del layout (23/12/2026)."""
+    promemoria = tipo == TipoInvio.PROMEMORIA_SCADENZA
+    layout = _layout(sessione, v).value
+    if canale == CanaleInvio.WHATSAPP:
+        del_layout = vendita.WHATSAPP_PROMEMORIA if promemoria else vendita.WHATSAPP_INVIO
+    else:
+        del_layout = (vendita.EMAIL_PROMEMORIA if promemoria else vendita.EMAIL_INVIO)[layout]
+    oggetto = (vendita.OGGETTO_PROMEMORIA if promemoria else vendita.OGGETTO_INVIO)[layout]
+    modello = _testo_predefinito(
+        sessione, TipoTesto.MESSAGGIO_PROMEMORIA if promemoria else TipoTesto.MESSAGGIO_INVIO
     )
+    valori = _valori_testi(p, v, v.pre_ver_cliente_snapshot)
+    return vendita.riempi(oggetto, valori), vendita.riempi(scritto or modello or del_layout, valori)
 
 
 def _spedisci(
@@ -1614,10 +1657,11 @@ def _spedisci(
     canale: CanaleInvio,
     destinatario: str | None,
     recapito_id,
-    testo: str,
+    messaggio: str | None,
     utente_id,
     chiave: str | None = None,
 ) -> Invio:
+    oggetto, testo = _messaggio(sessione, p, v, tipo, canale, messaggio)
     invio = Invio(
         pre_inv_id=uuid.uuid4(),
         pre_inv_pre_ver_id=v.pre_ver_id,
@@ -1639,7 +1683,7 @@ def _spedisci(
         richiesta = RichiestaMessaggio(
             canale=CanaleMessaggio(canale.value),
             destinatario=destinatario,
-            oggetto=f"Preventivo {p.pre_pre_numero} rev. {v.pre_ver_numero}",
+            oggetto=oggetto,
             testo=testo,
             allegati=[v.pre_ver_cor_doc_id] if v.pre_ver_cor_doc_id else [],
             modello_meta=(
@@ -1661,8 +1705,8 @@ def _spedisci(
 def invia(
     sessione: Session, versione_id: uuid.UUID, richiesta: RichiestaInvio, utente_id: uuid.UUID | None = None
 ) -> VersioneInfo:
-    """Invia la versione corrente per email, WhatsApp o "a mano" e, se c'è il cellulare del firmatario,
-    apre la richiesta di firma con codice WhatsApp. Il primo invio blocca la versione e crea il PDF."""
+    """Invia la versione corrente per email, WhatsApp o "a mano". Il primo invio blocca la versione e crea il PDF.
+    Dal 23/12/2026 non apre più la firma con codice WhatsApp (Mattia)."""
     v, p = _versione_e_preventivo(sessione, versione_id)
     _controlla_modificabile(p)
     if v.pre_ver_id != p.pre_pre_corrente_pre_ver_id:
@@ -1676,46 +1720,14 @@ def invia(
         (d.canale, _destinatario_normalizzato(d.canale, d.destinatario), d.recapito_id)
         for d in richiesta.destinatari
     ]
-    cellulare = None
-    if richiesta.firmatario_cellulare:
-        cellulare = _destinatario_normalizzato(CanaleInvio.WHATSAPP, richiesta.firmatario_cellulare)
-    firma_aperta = any(f.pre_fir_stato == StatoFirma.RICHIESTA for f in repository.firme_di(sessione, v.pre_ver_id))
     # Prima di bloccare la versione si controlla che i servizi esterni ci siano.
     if any(c != CanaleInvio.A_MANO for c, _, _ in destinatari):
         core.messaggi()
-    if cellulare and not firma_aperta:
-        core.firma()
 
     if v.pre_ver_bloccata_il is None:
         _blocca(sessione, p, v, utente_id)
-    testo = richiesta.messaggio or _testo_invio(sessione, p, v)
     for canale, destinatario, recapito_id in destinatari:
-        _spedisci(sessione, p, v, TipoInvio.PREVENTIVO, canale, destinatario, recapito_id, testo, utente_id)
-
-    if cellulare and not firma_aperta:
-        id_firma = core.firma().avvia_firma(RichiestaFirma(
-            cor_doc_id=v.pre_ver_cor_doc_id,
-            nome_firmatario=richiesta.firmatario_nome or "",
-            cellulare_firmatario=cellulare,
-            scadenza=_fine_giornata(v.pre_ver_valida_fino),
-            modulo_origine=MODULO,
-            riferimento_id=v.pre_ver_id,
-        ))
-        f = Firma(
-            pre_fir_id=uuid.uuid4(),
-            pre_fir_pre_ver_id=v.pre_ver_id,
-            pre_fir_metodo=MetodoFirma.CODICE_WHATSAPP.value,
-            pre_fir_stato=StatoFirma.RICHIESTA.value,
-            pre_fir_richiesta_il=_adesso(),
-            pre_fir_firmatario_nome=richiesta.firmatario_nome,
-            pre_fir_firmatario_recapito=cellulare,
-            pre_fir_id_esterno=str(id_firma),
-            pre_fir_creato_da=utente_id,
-            pre_fir_modificato_da=utente_id,
-        )
-        sessione.add(f)
-        sessione.flush()
-        _audit(sessione, "firme", f.pre_fir_id, AzioneAudit.CREA, None, _valori(f), utente_id)
+        _spedisci(sessione, p, v, TipoInvio.PREVENTIVO, canale, destinatario, recapito_id, richiesta.messaggio, utente_id)
 
     if p.pre_pre_stato != StatoPreventivo.INVIATO:
         prima = _valori(p)
@@ -1960,14 +1972,10 @@ def controlla_scadenze(sessione: Session) -> None:
             except core.ServizioNonDisponibile:
                 log.warning("Promemoria non inviati: servizio messaggi non disponibile")
                 return
-        testo = _testo_predefinito(sessione, TipoTesto.MESSAGGIO_PROMEMORIA) or (
-            f"Gentile cliente, le ricordiamo che il preventivo n. {p.pre_pre_numero} "
-            f"scade il {v.pre_ver_valida_fino:%d/%m/%Y}."
-        )
         for canale, destinatario, recapito_id in destinatari:
             _spedisci(
                 sessione, p, v, TipoInvio.PROMEMORIA_SCADENZA, CanaleInvio(canale), destinatario, recapito_id,
-                testo, None, chiave=f"promemoria:{v.pre_ver_id}:{canale}:{destinatario}",
+                None, None, chiave=f"promemoria:{v.pre_ver_id}:{canale}:{destinatario}",
             )
         v.pre_ver_promemoria_inviato_il = _adesso()
         sessione.flush()

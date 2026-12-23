@@ -72,6 +72,7 @@ Un **preventivo** è la pratica (numero, cliente, agente). Ha una o più **versi
 | `pre_ver_pagamento` | testo | condizioni di pagamento (es. acconto alla firma) |
 | `pre_ver_sconto_percentuale` | numerico | sconto sul totale, facoltativo |
 | `pre_ver_mostra_uw` | booleano | trasmittanza Uw delle posizioni nel PDF, di base no (18/12/2026) |
+| `pre_ver_layout` | testo | layout del PDF e dei messaggi: privato / azienda; vuoto = dal tipo di cliente in Anagrafiche, all'invio si salva quello usato (23/12/2026) |
 | `pre_ver_mostra_iva` | booleano | nel PDF anche IVA e totale IVA compresa; senza, solo imponibile con la nota "IVA esclusa" (14/12/2026) |
 | `pre_ver_schema_iva_agevolata` | booleano | IVA calcolata con lo schema dei beni significativi sul totale e schema nel PDF (14/12/2026) |
 | `pre_ver_quota_manodopera` | numerico(5,2) | quota di manodopera dello schema, % dell'imponibile, di partenza 20 (14/12/2026) |
@@ -248,6 +249,12 @@ qualsiasi stato non firmato ──▶ archiviato (cancellazione logica)
 - Le condizioni della versione vanno nel PDF come allegato, su una pagina a parte "CONDIZIONI GENERALI DI VENDITA", con la firma del cliente ("Il sottoscritto … Timbro, data e firma") (decisione 07/12/2026).
 - Generato dal modulo con la libreria reportlab (decisione 05/12/2026); salvato con `documenti.salva(file, modulo="preventivi", nome_originale, riferimento_id=pre_ver_id)` (`/data/documenti/preventivi/<anno>/<mese>/<uuid>.pdf`).
 - Layout aziendale Tomellini (decisione 14/12/2026, dal modello di Mattia): intestazione con logo, dati dell'azienda e certificazione SOA; "Spett." cliente con indirizzo, telefono ed email; data, numero (revisione solo dalla 2), cantiere, oggetto, pagamento e introduzione. Righe raggruppate in posizioni (prodotto con le sue voci, nell'ordine delle opzioni del Configuratore, e disegno), colonne Pos., disegno, Descrizione, Pz, Qtà, U.m., Prezzo, Totale, con "Totale posizione". Totali: sconto, imponibile e, con `pre_ver_mostra_iva`, IVA per aliquota e totale. Poi note ("IVA esclusa" se l'IVA non si mostra, IVA agevolata, immagini illustrative, validità, sopralluogo), firma dell'azienda e numero di pagina "Pagina x / y".
+- **Due layout** (Mattia, 23/12/2026), scelti in "Testi, sconto e PDF" finché la versione è in bozza (`pre_ver_layout`, migrazione 0011) e copiati nelle nuove versioni. Di partenza Azienda se in Anagrafiche il cliente è un'azienda, altrimenti Privato.
+  - *Privato*: prima pagina di presentazione (foto di realizzazioni Tomellini in `risorse/foto`, sei vantaggi, dati dell'azienda), offerta con saluto personale, "Cosa succede dopo la sua conferma" in cinque passi, invito a chiamare.
+  - *Azienda*: nessun testo di marketing; formula di cortesia, P.IVA del cliente, "Distinti saluti".
+  - In comune: intestazione compatta (azienda, loghi e numero SOA, fascia con numero, oggetto, cantiere, pagamento, validità e cliente), posizioni, totali, note in un solo paragrafo, condizioni in allegato con la firma. Sostituisce l'intestazione del 14/12/2026.
+  - Montserrat 7,5; condizioni 6,5; note 6,8; più grandi solo i titoli (sostituisce la dimensione 9 del 15/12/2026).
+  - I testi stanno in `vendita.py`. Garanzie, tempi e percentuali si scrivono solo con una fonte certa. L'introduzione scritta nella versione sostituisce quella del layout.
 - Il PDF di una versione bloccata non si rigenera.
 - Il PDF firmato (o il file di accettazione del cliente) è un documento nuovo, salvato con `riferimento_id` = la versione; il collegamento sta in `pre_fir_cor_doc_id`. Non sostituisce mai il PDF originale (`pre_ver_cor_doc_id`).
 - **Trasmittanza Uw** (18/12/2026): casella "Mostra trasmittanza Uw nel PDF" sulla versione (`pre_ver_mostra_uw`, migrazione 0010), spenta di base e copiata nelle nuove versioni. Accesa, sotto la descrizione di ogni posizione con la Uw calcolata dal Configuratore (spec 03, Allegato X; letta dalla copia della configurazione nella riga) si stampa "Trasmittanza termica Uw 1,19 W/m²K (UNI EN ISO 10077-1)". Le posizioni senza Uw non stampano nulla. Nessuna colonna per il valore.
@@ -255,12 +262,15 @@ qualsiasi stato non firmato ──▶ archiviato (cancellazione logica)
 ### 4.5 Invio
 - Dalla scheda: "Invia" → scelta del canale (email, WhatsApp o entrambi) e del recapito tra quelli del cliente.
 - L'invio passa da `core.service.messaggi().invia_messaggio(RichiestaMessaggio)` (schema in `core.schemas`: canale, destinatario, oggetto, testo, allegati come `cor_doc_id`, modello Meta e parametri, `modulo_origine="preventivi"`, `riferimento_id=pre_inv_id`, cioè il singolo invio), implementato da Integrazioni; restituisce l'id esterno salvato in `pre_inv_id_esterno`. Il modulo non parla mai direttamente con la posta o con WhatsApp.
-- Email: PDF in allegato più il link per firmare, inviata dalla casella `commerciale@tomellini.com` (Aruba).
-- WhatsApp: messaggio con il link per firmare **e** il PDF in allegato. Meta richiede un **modello di messaggio approvato** per scrivere a chi non ci ha scritto nelle ultime 24 ore: il modello va registrato da Integrazioni.
+- Email: PDF in allegato, inviata dalla casella `commerciale@tomellini.com` (Aruba).
+- WhatsApp: messaggio con il PDF in allegato. Meta richiede un **modello di messaggio approvato** per scrivere a chi non ci ha scritto nelle ultime 24 ore: il modello va registrato da Integrazioni.
 - Ogni invio resta nello storico con il suo stato (in coda, inviato, consegnato, letto, errore).
+- **Testi dei messaggi** (23/12/2026): vale il messaggio scritto a mano, poi il testo modello predefinito, poi quello del layout (`vendita.py`, privato o azienda, per invio e promemoria). In tutti, e nell'introduzione del PDF, il CRM riempie `{nome}`, `{cliente}`, `{numero}`, `{revisione}`, `{scadenza}`, `{oggetto}`. Il modello Meta `invio_preventivo` e i suoi tre parametri non cambiano.
 - "Consegnato a mano": si registra l'invio senza spedire nulla (es. preventivo stampato).
 
 ### 4.6 Firma
+> **Dal 23/12/2026 l'invio non apre più la firma con codice WhatsApp** (Mattia: "togli da tutto firma whatsapp"). Il cliente accetta rispondendo all'email o rimandando il PDF firmato. Le richieste già aperte e le firme raccolte restano valide e arrivano in fondo come descritto qui sotto; nessun dato si cancella. La pagina di firma resta nel modulo Integrazioni.
+
 - Insieme all'invio si apre una richiesta di firma con `core.service.firma().avvia_firma(RichiestaFirma)` (schema in `core.schemas`: `cor_doc_id` del PDF, nome e cellulare del firmatario, scadenza, `modulo_origine="preventivi"`, `riferimento_id=pre_ver_id`), implementata da Integrazioni; l'id restituito va in `pre_fir_id_esterno` (specifica 07, punto 4.6), con nome e cellulare del firmatario. La pagina di firma è del CRM, senza servizi esterni.
 - Il link personale arriva su WhatsApp e scade insieme alla validità della versione (`pre_ver_valida_fino`).
 - Il cliente apre il link, legge il PDF, preme "Ricevi il codice" e riceve su WhatsApp un **codice di 6 cifre** valido 10 minuti (massimo 5 tentativi); lo inserisce e conferma con "Accetto e firmo". Oppure rifiuta indicando un motivo.
@@ -269,7 +279,7 @@ qualsiasi stato non firmato ──▶ archiviato (cancellazione logica)
 - Ricevuto l'esito, il modulo collega il PDF firmato in `pre_fir_cor_doc_id`, segna versione e preventivo come firmati e pubblica `preventivi.preventivo_firmato`.
 - Quando si crea una nuova versione o si archivia il preventivo, una richiesta di firma ancora aperta viene annullata con `core.service.firma().annulla(pre_fir_id_esterno)`.
 
-Il cliente può accettare in tre modi, tutti validi allo stesso modo per il CRM:
+Modi di accettazione, tutti validi allo stesso modo per il CRM (`codice_whatsapp` solo per le richieste aperte prima del 23/12/2026):
 
 | Metodo | Come funziona | Cosa resta come prova |
 |---|---|---|
@@ -406,6 +416,8 @@ Costanti in `core.events`, pubblicati da Integrazioni per conto del Core. Preven
 - 22/12/2026 — Nessuna ora officina, ora cantiere o costo materiale automatico sugli articoli del listino caricato (.LST): solo nelle stime dell'IA (Mattia). Vedi §4.2-quater.
 - 22/12/2026 — Modifica in blocco di gruppo, voce e varianti dal Riepilogo e dalle Righe dettagliate (Mattia). Vedi §4.2-septies.
 - 22/12/2026 — Schermate compatte: pulsanti in alto, pagina che non scorre, terza scheda "Testi, sconto e PDF", posizioni che si chiudono a una riga (Mattia, approvato sulle anteprime). Vedi §4.2-octies.
+- 23/12/2026 — Nuova stampa con layout Privato (presentazione con foto, vantaggi, passi dopo la conferma) e Azienda (senza testi di marketing), proposto dal tipo di cliente e modificabile in bozza; caratteri 7,5 e condizioni 6,5; colonna `pre_ver_layout` (migrazione 0011). Testi di email e promemoria per i due layout, con le parti tra graffe riempite dal CRM (Mattia). Vedi §4.4 e §4.5.
+- 23/12/2026 — Tolta la firma con codice WhatsApp dall'invio (Mattia); sostituisce la decisione del 03/12/2026. Le richieste già aperte restano valide. Vedi §4.6.
 
 ## 9. Domande aperte
 

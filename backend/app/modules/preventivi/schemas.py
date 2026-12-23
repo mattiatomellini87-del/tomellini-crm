@@ -69,6 +69,13 @@ class StatoInvio(StrEnum):
     ERRORE = "errore"
 
 
+class Layout(StrEnum):
+    """Layout del PDF e dei messaggi (23/12/2026): privato con presentazione, azienda senza testi di marketing."""
+
+    PRIVATO = "privato"
+    AZIENDA = "azienda"
+
+
 class MetodoFirma(StrEnum):
     CODICE_WHATSAPP = "codice_whatsapp"
     EMAIL_CLIENTE = "email_cliente"
@@ -130,6 +137,7 @@ class ModificaVersione(BaseModel):
     sconto_percentuale: Decimal | None = Field(default=None, ge=0, le=100)
     valida_fino: date | None = None
     mostra_iva: bool | None = None  # IVA e totale nel PDF (14/12/2026)
+    layout: Layout | None = None  # vuoto = dal tipo di cliente (23/12/2026)
     mostra_uw: bool | None = None  # trasmittanza Uw delle posizioni nel PDF (18/12/2026)
     schema_iva_agevolata: bool | None = None  # schema IVA agevolata nel PDF e nei calcoli (14/12/2026)
     quota_manodopera: Decimal | None = Field(default=None, ge=0, le=100)
@@ -303,9 +311,7 @@ class Destinatario(BaseModel):
 
 class RichiestaInvio(BaseModel):
     destinatari: list[Destinatario] = Field(min_length=1)
-    messaggio: str | None = None  # se vuoto si usa il testo modello predefinito
-    firmatario_nome: str | None = None  # con il cellulare: si apre la firma con codice WhatsApp
-    firmatario_cellulare: str | None = None
+    messaggio: str | None = None  # se vuoto: testo modello predefinito, altrimenti quello del layout
 
 
 class DatiAccettazione(BaseModel):
@@ -414,6 +420,7 @@ class VersioneInfo(BaseModel):
     promemoria_inviato_il: datetime | None
     mostra_iva: bool = False
     mostra_uw: bool = False
+    layout: Layout = Layout.PRIVATO
     schema_iva_agevolata: bool = False
     quota_manodopera: Decimal = Decimal("20")
     righe: list[RigaInfo] = []

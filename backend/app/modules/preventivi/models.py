@@ -108,6 +108,8 @@ class Versione(Base):
     pre_ver_mostra_iva: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
     # Casella "Mostra trasmittanza Uw nel PDF" (18/12/2026), spenta di base: Uw dal Configuratore (spec 03 All. X).
     pre_ver_mostra_uw: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
+    # Layout del PDF e dei messaggi (23/12/2026): privato / azienda; vuoto = dal tipo di cliente in Anagrafiche.
+    pre_ver_layout: Mapped[str | None] = mapped_column(Text)
     pre_ver_schema_iva_agevolata: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=False, server_default="false"
     )

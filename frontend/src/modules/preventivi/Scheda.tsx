@@ -43,6 +43,7 @@ import {
   ripristinaPreventivo,
   testiModello,
   type TipoTesto,
+  type Layout,
   type Versione,
 } from "./api";
 import { descriviIndirizzo, useCliente, useRicercaClienti } from "./clienti";
@@ -155,7 +156,7 @@ function Condizioni({ versione, modificabile, barra }: { versione: Versione; mod
   });
 
   const mostraIva = useMutation({
-    mutationFn: (d: { mostra_iva?: boolean; mostra_uw?: boolean; schema_iva_agevolata?: boolean; quota_manodopera?: number }) =>
+    mutationFn: (d: { mostra_iva?: boolean; mostra_uw?: boolean; layout?: Layout; schema_iva_agevolata?: boolean; quota_manodopera?: number }) =>
       modificaVersione(versione.id, d),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["preventivi"] }),
     onError: avvisaErrore,
@@ -246,6 +247,18 @@ function Condizioni({ versione, modificabile, barra }: { versione: Versione; mod
               <b>Valido fino al:</b> {versione.valida_fino ? formattaData(versione.valida_fino) : validitaStandard(versione)}
             </Text>
           )}
+          <Select
+            label="Layout"
+            w={130}
+            allowDeselect={false}
+            data={[
+              { value: "privato", label: "Privato" },
+              { value: "azienda", label: "Azienda" },
+            ]}
+            value={versione.layout}
+            disabled={!modificabile || mostraIva.isPending}
+            onChange={(l) => l && mostraIva.mutate({ layout: l as Layout })}
+          />
           <Checkbox
             label="Mostra IVA e totale IVA compresa nel PDF"
             checked={versione.mostra_iva}

@@ -1,6 +1,9 @@
 """PDF del preventivo nel layout aziendale Tomellini (specifica 04, §4.4; modello di Mattia del 14/12/2026).
 
-Intestazione con logo e dati aziendali, cliente ("Spett."), riferimenti, numero, cantiere e oggetto; una tabella
+Due layout (Mattia, 23/12/2026): "privato", con pagina di presentazione, foto e passi dopo la conferma; "azienda",
+senza testi di marketing. I testi stanno in vendita.py.
+Intestazione compatta con logo, dati aziendali e certificazioni; fascia con numero, oggetto, cantiere, pagamento,
+validità e cliente ("Spett."); una tabella
 per posizione (prodotto con le sue voci, o riga libera) con "Totale posizione"; sconto e imponibile con la nota
 "IVA esclusa", oppure anche IVA e totale se la versione ha "Mostra IVA nel PDF"; note finali; condizioni generali
 di vendita in allegato con la firma del cliente; "Pagina x / y" in fondo a ogni pagina.
@@ -11,10 +14,13 @@ import logging
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
+from functools import lru_cache
 from io import BytesIO
 from pathlib import Path
 from xml.sax.saxutils import escape
 
+from PIL import Image as ImmaginePil
+from PIL import ImageOps
 from reportlab.lib import colors
 from reportlab.lib.enums import TA_RIGHT
 from reportlab.lib.pagesizes import A4
@@ -35,35 +41,36 @@ from reportlab.platypus import (
 )
 from svglib.svglib import svg2rlg
 
-from app.modules.preventivi import calcoli
+from app.modules.preventivi import calcoli, vendita
 
 log = logging.getLogger("crm.preventivi")
 
 RISORSE = Path(__file__).parent / "risorse"
 LOGO = RISORSE / "logo-tomellini.png"
 LOGO_SOA = RISORSE / "logo-soa.png"  # facoltativo: finché manca si mostra solo la scritta
-FONT = RISORSE / "font"  # Montserrat (SIL OFL, vedi OFL.txt), tutti i testi a 9 (Mattia, 15/12/2026)
-CARATTERE, CARATTERE_GRASSETTO, DIMENSIONE, INTERLINEA = "Montserrat", "Montserrat-Bold", 9, 11
+FOTO = RISORSE / "foto"  # presentazione: realizzazioni Tomellini; una foto che manca non si stampa
+FONT = RISORSE / "font"  # Montserrat (SIL OFL, vedi OFL.txt); testi a 7,5 e condizioni a 6,5 (Mattia, 23/12/2026)
+CARATTERE, CARATTERE_GRASSETTO, DIMENSIONE, INTERLINEA = "Montserrat", "Montserrat-Bold", 7.5, 9.6
 LOGO_ISO = RISORSE / "logo-iso9001.png"  # ISO 9001 TÜV, facoltativo: accanto al SOA dopo una barra
 
 AZIENDA = "Tomellini Corporation Srl"
 DATI_AZIENDA = [
-    'Mail: <font color="#1a5fb4">commerciale@tomellini.com</font>',
-    "",
-    "Sede: Via dei Castagni 23 - 37141 - Verona",
-    "P.IVA / C.F. : 04906740230",
-    "REA: VR-455129",
-    "SDI: USAL8PV",
-    "PEC: tomellinicorporation@legalmail.it",
+    "Via dei Castagni 23, 37141 Verona",
+    f"Tel. {vendita.TELEFONO} · commerciale@tomellini.com",
+    "P.IVA / C.F. 04906740230 · REA VR-455129",
+    "SDI USAL8PV · tomellinicorporation@legalmail.it",
 ]
-SOA = "Azienda certificata SOA n. 9673/57/01"
-INTRODUZIONE = "RingraziandoLa per la Sua gentile richiesta, Le sottoponiamo la nostra migliore offerta."
-FIRMA_AZIENDA = "Tomellini Corporation srl"
+SOA = "Certificazione SOA n. 9673/57/01"
 MESI = (
     "gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno",
     "luglio", "agosto", "settembre", "ottobre", "novembre", "dicembre",
 )
 GRIGIO_SCURO = colors.HexColor("#6b6b6b")
+GRIGIO_TESTO = colors.HexColor("#555555")
+FONDO_CHIARO = colors.HexColor("#F4F3F1")
+ROSSO = colors.HexColor("#E30613")
+LARGHEZZA = 180 * mm  # A4 meno due margini da 15 mm
+BORDO_CORNICE = 6  # spazio che reportlab aggiunge attorno al contenuto della pagina
 UNITA_A_PEZZI = {"pz", "nr", "n", "n.", "pezzi"}
 
 
@@ -106,12 +113,13 @@ class DatiPdf:
     mostra_iva: bool = False
     schema_iva_agevolata: bool = False
     quota_manodopera: Decimal = Decimal("20")
+    layout: str = vendita.PRIVATO
 
 
 DISEGNO_LARGHEZZA = 24 * mm
 DISEGNO_ALTEZZA = 28 * mm
-# Pos., disegno, Descrizione, Pz, Qtà, U.m., Prezzo, Totale: 174 mm (A4 meno margini e bordi del riquadro).
-LARGHEZZE = [12 * mm, 27 * mm, 58 * mm, 10 * mm, 12 * mm, 11 * mm, 22 * mm, 22 * mm]
+# Pos., disegno, Descrizione, Pz, Qtà, U.m., Prezzo, Totale: 180 mm come il resto della pagina.
+LARGHEZZE = [12 * mm, 27 * mm, 64 * mm, 10 * mm, 12 * mm, 11 * mm, 22 * mm, 22 * mm]
 INTESTAZIONE_TABELLA = ["Pos.", "", "Descrizione", "Pz", "Qtà", "U.m.", "Prezzo", "Totale"]
 
 
@@ -189,8 +197,8 @@ def _testo(valore: str | None) -> str:
     return escape(valore or "").replace("\n", "<br/>")
 
 
-def _blocco_condizioni(blocco: str) -> str:
-    """Un punto delle condizioni: la prima riga (il titolo, es. "1. TEMPI DI CONSEGNA") in grassetto."""
+def _titolo_in_grassetto(blocco: str) -> str:
+    """Prima riga in grassetto: nome del prodotto, titolo di un punto delle condizioni (es. "1. TEMPI DI CONSEGNA")."""
     titolo, _, resto = blocco.strip().partition("\n")
     return f"<b>{escape(titolo)}</b>" + (f"<br/>{_testo(resto)}" if resto else "")
 
@@ -251,7 +259,8 @@ def _tabella_posizione(numero: int, righe: list[RigaPdf], stili: dict) -> Table:
         dati.append([
             Paragraph(f"<b>{numero}</b>", cella) if i == 0 else "",
             disegno or "",
-            Paragraph(_testo(r.descrizione), descrizione),
+            Paragraph(_titolo_in_grassetto(r.descrizione or "") if r.tipo == "prodotto_configurato"
+                      else _testo(r.descrizione), descrizione),
             Paragraph(_numero(r.quantita) if a_pezzi and not solo_testo else "", cella),
             Paragraph("" if solo_testo else _numero(r.quantita), cella),
             Paragraph("" if solo_testo else escape(r.unita_misura or ""), cella),
@@ -288,55 +297,121 @@ def _tabella_posizione(numero: int, righe: list[RigaPdf], stili: dict) -> Table:
     return tabella
 
 
-def _intestazione(dati: DatiPdf, stili: dict) -> list:
-    normale, piccolo = stili["normale"], stili["piccolo"]
-    cliente = dati.cliente or {}
-    logo = _immagine(LOGO, 62 * mm) or Paragraph("<b>TOMELLINI</b>", stili["titolo"])
-    azienda = Paragraph(f"{escape(AZIENDA)}<br/><br/>" + "<br/>".join(DATI_AZIENDA), piccolo)
-
-    soa = [Paragraph(escape(SOA), piccolo)]
-    loghi = [x for x in (_immagine(LOGO_SOA, 30 * mm), _immagine(LOGO_ISO, 30 * mm, altezza_max=10 * mm)) if x]
-    if loghi:
-        riga = Table([loghi], hAlign="LEFT")
-        stile = [("VALIGN", (0, 0), (-1, -1), "MIDDLE"), ("LEFTPADDING", (0, 0), (0, 0), 0),
-                 ("LEFTPADDING", (1, 0), (-1, 0), 3 * mm), ("RIGHTPADDING", (0, 0), (-1, -1), 3 * mm)]
-        if len(loghi) == 2:  # barra verticale tra i due loghi (15/12/2026)
-            stile.append(("LINEBEFORE", (1, 0), (1, 0), 0.8, colors.HexColor("#9a9a9a")))
-        riga.setStyle(TableStyle(stile))
-        soa += [Spacer(1, 2 * mm), riga]
-
-    spett = ["Spett.", escape(cliente.get("denominazione") or "")]
-    if cliente.get("indirizzo"):
-        spett += [escape(x) for x in cliente["indirizzo"].split("\n") if x]
-    riferimento = [f"Rif. {escape(cliente.get('referente') or cliente.get('denominazione') or '')}"]
-    riferimento += [escape(cliente[k]) for k in ("telefono", "email") if cliente.get(k)]
-
-    testata = Table(
-        [
-            [logo, azienda],
-            [soa, Paragraph("<br/>".join(spett), normale)],
-            [Paragraph(f"Data: {_data_estesa(dati.data_emissione)}", normale),
-             Paragraph("<br/>".join(riferimento), normale)],
-        ],
-        colWidths=[92 * mm, 82 * mm],
-    )
-    testata.setStyle(TableStyle([
+def _griglia(celle: list[list], larghezze: list[float], *stile) -> Table:
+    """Tabella senza bordi per affiancare testi e immagini."""
+    tabella = Table(celle, colWidths=larghezze)
+    tabella.setStyle(TableStyle([
         ("VALIGN", (0, 0), (-1, -1), "TOP"),
         ("LEFTPADDING", (0, 0), (-1, -1), 0),
-        ("BOTTOMPADDING", (0, 0), (-1, -1), 6 * mm),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 0),
+        ("TOPPADDING", (0, 0), (-1, -1), 0),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 0),
+        *stile,
     ]))
-    parti = [testata]
-    dettagli = [f"<b>Preventivo N.</b>&nbsp; {escape(dati.numero)}"
-                + (f" &nbsp;rev. {dati.revisione}" if dati.revisione > 1 else "")]
-    if cliente.get("indirizzo_lavoro"):
-        dettagli.append(f"<b>Cantiere:</b> {escape(cliente['indirizzo_lavoro'])}")
+    return tabella
+
+
+@lru_cache(maxsize=16)
+def _ritaglio(percorso: Path, larghezza: float, altezza: float) -> bytes | None:
+    """Foto ritagliata al centro nelle proporzioni date, al massimo a 220 punti per pollice (PDF leggero)."""
+    try:
+        with ImmaginePil.open(percorso) as originale:
+            foto = ImageOps.exif_transpose(originale).convert("RGB")
+    except OSError:
+        log.warning("Foto %s mancante o non leggibile", percorso.name)
+        return None
+    scala = min(foto.width / larghezza, foto.height / altezza, 220 / 72)
+    foto = ImageOps.fit(foto, (round(larghezza * scala), round(altezza * scala)))
+    uscita = BytesIO()
+    foto.save(uscita, "JPEG", quality=85)
+    return uscita.getvalue()
+
+
+def _foto(nome: str, larghezza: float, altezza: float):
+    contenuto = _ritaglio(FOTO / nome, larghezza, altezza)
+    return Image(BytesIO(contenuto), width=larghezza, height=altezza) if contenuto else None
+
+
+def _presentazione(dati: DatiPdf, stili: dict) -> list:
+    """Prima pagina del layout privato: foto, vantaggi e dati dell'azienda."""
+    meta = LARGHEZZA / 2
+    cliente = (dati.cliente or {}).get("denominazione")
+    logo = _immagine(LOGO, 50 * mm) or Paragraph("<b>TOMELLINI</b>", stili["titolo"])
+    parti = [
+        _griglia([[logo, Paragraph(f"Proposta per <b>{escape(cliente)}</b>" if cliente else "", stili["importo"])]],
+                 [meta, meta], ("VALIGN", (0, 0), (-1, -1), "MIDDLE")),
+        Spacer(1, 5 * mm),
+    ]
+    grande = _foto(vendita.FOTO_GRANDE, LARGHEZZA, 72 * mm)
+    if grande:
+        parti += [grande, Spacer(1, 6 * mm)]
+    parti += [
+        Paragraph(_testo(vendita.TITOLO), stili["titolone"]), Spacer(1, 2.5 * mm),
+        Paragraph(_testo(vendita.SOTTOTITOLO), stili["sottotitolone"]), Spacer(1, 6 * mm),
+    ]
+    vantaggi = [[Paragraph(_testo(t), stili["capitolo"]), Spacer(1, 1 * mm), Paragraph(_testo(x), stili["corpo"]),
+                 Spacer(1, 5 * mm)] for t, x in vendita.VANTAGGI]
+    parti.append(_griglia([vantaggi[i:i + 2] for i in range(0, len(vantaggi), 2)], [meta, meta],
+                          ("RIGHTPADDING", (0, 0), (-1, -1), 5 * mm)))
+    spazio = 4 * mm
+    larga = (LARGHEZZA - 2 * spazio) / 3
+    piccole = [_foto(nome, larga, 34 * mm) for nome in vendita.FOTO_PICCOLE]
+    if all(piccole):
+        parti += [_griglia([piccole], [larga + spazio, larga + spazio, larga], ("ALIGN", (0, 0), (-1, -1), "LEFT")),
+                  Spacer(1, 5 * mm)]
+    fatti = _griglia(
+        [[[Paragraph(a, stili["numerone"]), Paragraph(b, stili["mini"])] for a, b in vendita.FATTI]],
+        [LARGHEZZA / len(vendita.FATTI)] * len(vendita.FATTI),
+        ("BACKGROUND", (0, 0), (-1, -1), FONDO_CHIARO), ("LEFTPADDING", (0, 0), (-1, -1), 4 * mm),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 2 * mm),
+        ("TOPPADDING", (0, 0), (-1, -1), 3 * mm), ("BOTTOMPADDING", (0, 0), (-1, -1), 3 * mm),
+    )
+    return parti + [fatti, PageBreak()]
+
+
+def _intestazione(dati: DatiPdf, stili: dict) -> list:
+    normale = stili["normale"]
+    cliente = dati.cliente or {}
+    logo = _immagine(LOGO, 48 * mm) or Paragraph("<b>TOMELLINI</b>", stili["titolo"])
+    azienda = Paragraph(f"<b>{escape(AZIENDA)}</b><br/>" + "<br/>".join(DATI_AZIENDA), stili["tenue"])
+    loghi = [x for x in (_immagine(LOGO_SOA, 24 * mm), _immagine(LOGO_ISO, 24 * mm, altezza_max=9 * mm)) if x]
+    certificazioni = [Paragraph(escape(SOA), stili["mini"])]
+    if loghi:
+        certificazioni = [_griglia([loghi], [28 * mm, 14 * mm][:len(loghi)], ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+                                   ("ALIGN", (0, 0), (-1, -1), "LEFT")), Spacer(1, 1 * mm), *certificazioni]
+    testata = _griglia([[logo, azienda, certificazioni]], [58 * mm, 78 * mm, 44 * mm])
+
+    dettagli = [f"<b>Preventivo N. {escape(dati.numero)}</b>"
+                + (f" rev. {dati.revisione}" if dati.revisione > 1 else "")
+                + (f" del {_data_estesa(dati.data_emissione)}" if dati.data_emissione else "")]
     if dati.oggetto:
         dettagli.append(f"<b>Oggetto:</b> {escape(dati.oggetto)}")
-    if dati.pagamento:  # in alto, sotto l'oggetto (decisione 09/12/2026)
+    if cliente.get("indirizzo_lavoro"):
+        dettagli.append(f"<b>Cantiere:</b> {escape(cliente['indirizzo_lavoro'])}")
+    if dati.pagamento:  # in alto (decisione 09/12/2026)
         dettagli.append(f"<b>Pagamento:</b> {_testo(dati.pagamento)}")
-    parti += [Paragraph("<br/>".join(dettagli), normale), Spacer(1, 5 * mm)]
-    parti += [Paragraph(_testo(dati.testo_introduttivo) or INTRODUZIONE, normale), Spacer(1, 5 * mm)]
-    return parti
+    if dati.valida_fino:
+        dettagli.append(f"<b>Valido fino al:</b> {_data(dati.valida_fino)}")
+
+    spett = [f"Spett. <b>{escape(cliente.get('denominazione') or '')}</b>"]
+    if cliente.get("indirizzo"):
+        spett += [escape(x) for x in cliente["indirizzo"].split("\n") if x]
+    if dati.layout == vendita.AZIENDA and cliente.get("partita_iva"):
+        spett.append(f"P.IVA {escape(cliente['partita_iva'])}")
+    if cliente.get("referente") and cliente["referente"] != cliente.get("denominazione"):
+        spett.append(f"Rif. {escape(cliente['referente'])}")
+    spett += [escape(cliente[k]) for k in ("telefono", "email") if cliente.get(k)]
+
+    fascia = _griglia(
+        [[Paragraph("<br/>".join(dettagli), normale), Paragraph("<br/>".join(spett), normale)]],
+        [110 * mm, 70 * mm],
+        ("BACKGROUND", (0, 0), (-1, -1), FONDO_CHIARO), ("LEFTPADDING", (0, 0), (-1, -1), 3 * mm),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 3 * mm),
+        ("TOPPADDING", (0, 0), (-1, -1), 2.5 * mm), ("BOTTOMPADDING", (0, 0), (-1, -1), 2.5 * mm),
+    )
+    introduzione = dati.testo_introduttivo or vendita.INTRODUZIONE[vendita.AZIENDA]
+    return [testata, Spacer(1, 4 * mm), fascia, Spacer(1, 4 * mm), Paragraph(_testo(introduzione), normale),
+            Spacer(1, 3 * mm)]
 
 
 def _totali(dati: DatiPdf, stili: dict) -> list:
@@ -410,24 +485,35 @@ def _schema_iva(dati: DatiPdf, stili: dict) -> list:
     return [KeepTogether([tabella, Spacer(1, 2 * mm), nota])]
 
 
+def _passi(stili: dict) -> list:
+    """Cosa succede dopo la conferma (solo layout privato)."""
+    passi = [[Paragraph(str(i), stili["numerone"]), Paragraph(f"<b>{_testo(t)}</b>", stili["normale"]),
+              Paragraph(_testo(x), stili["mini"])] for i, (t, x) in enumerate(vendita.PASSI, start=1)]
+    tabella = _griglia(
+        [passi], [LARGHEZZA / len(passi)] * len(passi),
+        ("LINEABOVE", (0, 0), (-1, 0), 1, ROSSO), ("TOPPADDING", (0, 0), (-1, -1), 2 * mm),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 3 * mm),
+    )
+    return [KeepTogether([Paragraph("Cosa succede dopo la sua conferma", stili["capitolo"]), Spacer(1, 2 * mm),
+                          tabella, Spacer(1, 5 * mm)])]
+
+
 def _note(dati: DatiPdf, stili: dict) -> list:
-    normale = stili["normale"]
-    note = []
+    parti = []
     if not dati.mostra_iva and not dati.schema_iva_agevolata:
-        note.append("<b>NB. Tutti gli importi sono da considerarsi IVA esclusa</b>")
-    note += [
+        parti += [Paragraph("<b>NB. Tutti gli importi sono da considerarsi IVA esclusa</b>", stili["normale"]),
+                  Spacer(1, 1.5 * mm)]
+    note = [
         "Contestualmente alla conferma d'ordine dovranno essere forniti i dati anagrafici per intestazione documenti "
         "fiscali, nonché eventuale documentazione attestante il diritto all'applicazione aliquota IVA agevolata.",
         "Le immagini hanno solo scopo illustrativo.",
         f"Il preventivo è valido fino al {_data(dati.valida_fino)}." if dati.valida_fino
         else "Il preventivo ha durata 30 giorni dalla data di intestazione.",
         "Ci riserviamo la facoltà di eventuale modifica al preventivo dopo sopralluogo.",
-        "In attesa di vostro cortese riscontro, inviamo distinti saluti.",
     ]
-    parti = []
-    for testo in note:
-        parti += [Paragraph(testo, normale), Spacer(1, 3 * mm)]
-    parti.append(Paragraph(escape(FIRMA_AZIENDA), ParagraphStyle("firma", parent=normale, alignment=TA_RIGHT)))
+    chiusura = (f"{vendita.CHIUSURA_AZIENDA}<br/><b>{escape(AZIENDA)}</b>" if dati.layout == vendita.AZIENDA
+                else vendita.CHIUSURA_PRIVATO)
+    parti += [Paragraph(" ".join(note), stili["mini"]), Spacer(1, 3 * mm), Paragraph(chiusura, stili["normale"])]
     return [KeepTogether(parti)]
 
 
@@ -440,12 +526,12 @@ def _condizioni(dati: DatiPdf, stili: dict) -> list:
     if not dati.condizioni:
         return [Spacer(1, 12 * mm), firma]
     # Allegato: condizioni generali di vendita su pagina a parte, con la firma del cliente (decisione 07/12/2026).
-    condizioni = ParagraphStyle("condizioni", parent=normale, spaceAfter=4)
+    condizioni = ParagraphStyle("condizioni", parent=normale, fontSize=6.5, leading=8.2, spaceAfter=4)
     return [
         PageBreak(),
         Paragraph(f"Allegato al preventivo N. {escape(dati.numero)} — rev. {dati.revisione}", piccolo),
         Paragraph("CONDIZIONI GENERALI DI VENDITA", stili["sottotitolo"]),
-        *[Paragraph(_blocco_condizioni(b), condizioni) for b in dati.condizioni.split("\n\n") if b.strip()],
+        *[Paragraph(_titolo_in_grassetto(b), condizioni) for b in dati.condizioni.split("\n\n") if b.strip()],
         Spacer(1, 12 * mm),
         firma,
     ]
@@ -462,15 +548,24 @@ def _registra_caratteri() -> None:
 
 
 def _stili() -> dict:
-    """Tutti i testi in Montserrat a dimensione 9 (decisione di Mattia del 15/12/2026)."""
+    """Tutti i testi in Montserrat (Mattia, 15/12/2026), a 7,5; più grandi solo i titoli della presentazione."""
     _registra_caratteri()
     base = getSampleStyleSheet()
     normale = ParagraphStyle(
         "normale", parent=base["Normal"], fontName=CARATTERE, fontSize=DIMENSIONE, leading=INTERLINEA
     )
     grassetto = ParagraphStyle("grassetto", parent=normale, fontName=CARATTERE_GRASSETTO)
+    mini = ParagraphStyle("mini", parent=normale, fontSize=6.8, leading=9, textColor=GRIGIO_TESTO)
     return {
         "normale": normale,
+        "mini": mini,
+        "tenue": ParagraphStyle("tenue", parent=normale, textColor=GRIGIO_TESTO),
+        "titolone": ParagraphStyle("titolone", parent=grassetto, fontSize=19, leading=23),
+        "sottotitolone": ParagraphStyle("sottotitolone", parent=normale, fontSize=9, leading=13.5,
+                                        textColor=GRIGIO_TESTO),
+        "capitolo": ParagraphStyle("capitolo", parent=grassetto, fontSize=9.5, leading=12),
+        "corpo": ParagraphStyle("corpo", parent=normale, fontSize=7.8, leading=11),
+        "numerone": ParagraphStyle("numerone", parent=grassetto, fontSize=14, leading=17, textColor=ROSSO),
         "piccolo": normale,
         "titolo": grassetto,
         "sottotitolo": ParagraphStyle("sottotitolo", parent=grassetto, spaceBefore=6, spaceAfter=6),
@@ -487,10 +582,12 @@ def genera(dati: DatiPdf) -> bytes:
     stili = _stili()
     buffer = BytesIO()
     documento = SimpleDocTemplate(
-        buffer, pagesize=A4, leftMargin=15 * mm, rightMargin=15 * mm, topMargin=12 * mm, bottomMargin=16 * mm,
+        buffer, pagesize=A4, topMargin=11 * mm, bottomMargin=14 * mm,
+        leftMargin=15 * mm - BORDO_CORNICE, rightMargin=15 * mm - BORDO_CORNICE,
         title=f"Preventivo {dati.numero} rev. {dati.revisione}",
     )
-    parti = _intestazione(dati, stili)
+    privato = dati.layout != vendita.AZIENDA
+    parti = (_presentazione(dati, stili) if privato else []) + _intestazione(dati, stili)
     numero = 0
     for tipo, righe in _posizioni(dati.righe):
         if all(r.nascosta for r in righe):
@@ -505,6 +602,8 @@ def genera(dati: DatiPdf) -> bytes:
         parti.append(Spacer(1, 2 * mm))
     parti.append(Spacer(1, 4 * mm))
     parti += _totali(dati, stili)
+    if privato:
+        parti += _passi(stili)
     parti += _note(dati, stili)
     parti += _condizioni(dati, stili)
     documento.build(parti, canvasmaker=_CanvasNumerato)
