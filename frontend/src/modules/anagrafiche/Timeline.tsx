@@ -42,6 +42,7 @@ import {
 } from "./api";
 import { CANALI, ESITO_APPUNTAMENTO, ESITO_PERSA, OGNI, RUOLI, TIPI, dimensioneLeggibile, vuotoANull } from "./etichette";
 import { Miniatura } from "./Cantiere";
+import { Risposta, usaFinestre } from "./Risposta";
 import classi from "./anagrafiche.module.css";
 
 const FORMATO = "YYYY-MM-DD HH:mm:ss";
@@ -250,7 +251,12 @@ export function Timeline({ s, modificabile, onScheda }: { s: SoggettoDettaglio; 
   const chiaveNota = `${utente.id}/${s.id}`;
   const [nota, setNotaStato] = useState(noteInSospeso.get(chiaveNota) ?? "");
   const [fileNota, setFileNota] = useState<File | null>(null);
+  // Si apre su WhatsApp quando si può rispondere, ma mai sopra una nota già iniziata.
+  const [voceScelta, setVoce] = useState<"whatsapp" | "nota" | null>(nota ? "nota" : null);
+  const { data: finestre = [] } = usaFinestre(modificabile ? s.id : null, null);
+  const voce = !finestre.length ? "nota" : (voceScelta ?? (finestre[0].aperta ? "whatsapp" : "nota"));
   const setNota = (t: string) => {
+    setVoce("nota");
     if (t) noteInSospeso.set(chiaveNota, t);
     else noteInSospeso.delete(chiaveNota);
     setNotaStato(t);
@@ -332,6 +338,21 @@ export function Timeline({ s, modificabile, onScheda }: { s: SoggettoDettaglio; 
   };
   const attivi = [canale, direzione, operatore, periodo[0]].filter(Boolean).length;
   const conNota = (): Bozza => ({ ...bozzaNuova("nota", s.denominazione), testo: nota, file: fileNota });
+
+  const scheda = (v: "whatsapp" | "nota", etichetta: string) => (
+    <Button variant="subtle" color={voce === v ? undefined : "gray"} aria-pressed={voce === v} onClick={() => setVoce(v)}>
+      {etichetta}
+    </Button>
+  );
+  const voci = (
+    <Group gap={0} wrap="nowrap" style={{ flex: "none" }}>
+      {finestre.length > 0 && scheda("whatsapp", "WhatsApp")}
+      {scheda("nota", "Nota")}
+      <Button variant="subtle" color="gray" onClick={() => setBozza(bozzaNuova("telefono", s.denominazione))}>
+        Telefonata
+      </Button>
+    </Group>
+  );
 
   return (
     <div className={classi.colonna}>
@@ -423,15 +444,15 @@ export function Timeline({ s, modificabile, onScheda }: { s: SoggettoDettaglio; 
         )}
       </Messaggi>
 
-      {modificabile && (
+      {modificabile && voce === "whatsapp" && (
+        <div className={classi.scrivi}>
+          <Risposta soggettoId={s.id} finestre={finestre} nome={(f) => nomeReferente(f.referente_id)} voci={voci} />
+        </div>
+      )}
+      {modificabile && voce === "nota" && (
         <div className={classi.scrivi}>
           <Group gap={6}>
-            <Text fw={700} size="sm" c="tomellini">
-              Nota
-            </Text>
-            <Button variant="subtle" color="gray" onClick={() => setBozza(bozzaNuova("telefono", s.denominazione))}>
-              Telefonata
-            </Button>
+            {voci}
             <span style={{ flex: 1 }} />
             <Button variant="subtle" color="gray" onClick={() => setBozza(conNota())}>
               Altri dati

@@ -8,6 +8,7 @@ import { avvisaErrore, avvisaOk } from "../../core/notifiche";
 import { abbinaContatto, cercaSoggetti, contattiDaAbbinare, leggiSoggetto, puoModificare, type Contatto } from "./api";
 import { anteprima, Icona, Iniziali, quando } from "./Conversazioni";
 import { OGNI } from "./etichette";
+import { Risposta, usaFinestre } from "./Risposta";
 import { Messaggi } from "./Timeline";
 import classi from "./anagrafiche.module.css";
 
@@ -71,6 +72,7 @@ export function DaAbbinare() {
   const attivo = aperto && gruppi.has(aperto) ? aperto : largo ? chiavi[0] : undefined;
   const messaggi = attivo ? gruppi.get(attivo)! : [];
   const nome = (c: Contatto) => mittente(c) || "(sconosciuto)";
+  const { data: finestre = [] } = usaFinestre(null, modificabile ? (messaggi[0]?.mittente ?? null) : null);
 
   return (
     <div className={`${classi.chat} ${classi.senzaScheda}`} data-aperta={attivo ? true : undefined}>
@@ -120,7 +122,12 @@ export function DaAbbinare() {
               <span style={{ flex: 1 }} />
               {modificabile && <Button onClick={() => setScelto(messaggi[0])}>Abbina</Button>}
             </div>
-            <Messaggi key={attivo} contatti={messaggi} chi={nome} />
+            <Messaggi key={attivo} contatti={messaggi} chi={(c) => (c.direzione === "uscita" ? "Noi" : nome(c))} />
+            {finestre.length > 0 && (
+              <div className={classi.scrivi}>
+                <Risposta key={attivo} soggettoId={null} finestre={finestre} />
+              </div>
+            )}
           </div>
         )}
       </div>

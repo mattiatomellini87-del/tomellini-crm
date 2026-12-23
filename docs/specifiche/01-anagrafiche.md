@@ -127,7 +127,7 @@ Disposizione a colonne come un programma di messaggistica (approvata il 23/12/20
 - Un soggetto archiviato non compare nelle conversazioni, ma ritorna se scrive o chiama dopo l'archiviazione.
 - Tasti in alto e niente scorrimento della pagina su un monitor 1920 × 1080 (specifica 09 §4.5): scorrono solo le colonne. Sotto i 1200 px si vede una colonna alla volta.
 - Importazione e vista ridotta del ruolo Cantiere (sezione 10) restano pagine a parte.
-- Rispondere al cliente dal CRM non è compreso: è una funzione da specificare con Integrazioni.
+- Sotto la conversazione si risponde anche su WhatsApp (sezione 5.2).
 
 ## 5. Canali
 
@@ -142,6 +142,12 @@ Disposizione a colonne come un programma di messaggistica (approvata il 23/12/20
 - Si salvano i messaggi in entrata e in uscita e le foto (le foto vanno in `core.documenti`).
 - Fonte: **un solo numero aziendale** su WhatsApp Business Platform, l'API ufficiale di Meta, tramite il modulo Integrazioni.
 - Il soggetto si riconosce dal numero; i numeri sconosciuti vanno nella coda "da abbinare".
+- **Rispondere dal CRM** (23/12/2026): sotto la conversazione, anche di un numero non abbinato, la voce **WhatsApp** permette di scrivere al cliente. **Invia lo preme sempre una persona** (Amministratore, Ufficio, Agente).
+  - Si risponde con un testo libero solo entro **24 ore** dall'ultimo messaggio del cliente (regola di Meta). La casella mostra fino a quando; dopo si spegne e consiglia di telefonare o di scrivere dall'app.
+  - Il messaggio va al numero che ha scritto per ultimo; se hanno scritto più numeri si sceglie.
+  - La bozza la prepara Agenti IA (specifica 08 §4.4). Le parti da completare sono tra parentesi quadre: finché ce n'è una non si invia, nemmeno tramite le API.
+  - Si può allegare un file. Un doppio clic non invia due volte.
+  - Il messaggio parte tramite `core.messaggi`; lo registra nella conversazione Integrazioni, con il nome di chi l'ha inviato. I messaggi in attesa o non riusciti si vedono sopra la casella, con "Riprova".
 
 ### 5.3 Email
 - Si salvano le email in entrata e in uscita con i loro allegati.
@@ -173,7 +179,7 @@ Disposizione a colonne come un programma di messaggistica (approvata il 23/12/20
 - `trova_soggetto_da_telefono(numero)`
 - `trova_soggetto_da_email(indirizzo)`
 - `registra_contatto(dati)` — idempotente su `ana_con_id_esterno`
-- `get_soggetto(id)`, `cerca_soggetti(filtri)`, `conversazioni(filtri)`, `conteggi_viste()`
+- `get_soggetto(id)`, `cerca_soggetti(filtri)`, `conversazioni(filtri)`, `conteggi_viste()`, `finestre_whatsapp(soggetto_id o numero)`, `prepara_risposta(...)`, `invia_risposta(...)`
 - `cerca_possibili_duplicati(soggetto_id)`, `compila_campi_vuoti(soggetto_id, campi, autore)`, `imposta_stato_validazione(soggetto_id, stato, nota, autore)` (sezione 11-bis)
 
 ## 9. Eventi pubblicati
@@ -223,6 +229,7 @@ Richiesta dal modulo Agenti IA (agente "Data Quality", specifica 08), approvata 
 11. Validazione dei dati per l'agente Data Quality (sezione 11-bis): 4 nuove colonne su `soggetti`, 3 funzioni, eventi `email_modificata` e `soggetto_verificato`.
 12. (23/12/2026) Schermate compatte con tutti i pulsanti in alto (sezione 4): approvate da Mattia sulle anteprime. Dati, permessi e database non cambiano.
 13. (23/12/2026) Disposizione delle schermate come Superchat (sezione 4): viste, conversazioni, conversazione, scheda. Approvata da Mattia sulle anteprime. Nessuna modifica al database. Sostituisce la disposizione della decisione 12.
+14. (23/12/2026) Risposte WhatsApp dal CRM con bozza dell'IA e invio sempre di una persona (sezione 5.2), approvate da Mattia. Nessuna modifica al database. Le email restano fuori finché la posta non è collegata.
 
 ## 13. Domande aperte
 

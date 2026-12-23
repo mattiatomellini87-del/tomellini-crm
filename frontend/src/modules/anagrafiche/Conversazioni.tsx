@@ -22,6 +22,7 @@ import { DaAbbinare } from "./DaAbbinare";
 import { Elenco } from "./Elenco";
 import { CANALI, ESITO_PERSA, OGNI } from "./etichette";
 import { FormSoggetto, SOGGETTO_VUOTO } from "./FormSoggetto";
+import { Inserti, type InsertiRisposta } from "./Risposta";
 import { Scheda } from "./Scheda";
 import { Timeline } from "./Timeline";
 import { DA_ABBINARE, trovaVista, Viste, type Vista } from "./Viste";
@@ -31,11 +32,15 @@ const PER_VOLTA = 50;
 
 /** Anagrafiche: viste, conversazioni, conversazione aperta e scheda, oppure la tabella dei contatti (spec 01 §4).
  *  Il ruolo Cantiere ha la sua vista ridotta (§10). */
-export function Anagrafiche({ vista }: { vista?: string }) {
+export function Anagrafiche({ vista, inserti = null }: { vista?: string; inserti?: InsertiRisposta | null }) {
   const { ruolo } = useUtente();
   const { id } = useParams();
   if (vedeSoloSchedaRidotta(ruolo)) return id ? <SchedaCantiere /> : <ElencoCantiere />;
-  return <Completa vistaFissa={vista} id={id} />;
+  return (
+    <Inserti.Provider value={inserti}>
+      <Completa vistaFissa={vista} id={id} />
+    </Inserti.Provider>
+  );
 }
 
 function Completa({ vistaFissa, id }: { vistaFissa?: string; id?: string }) {

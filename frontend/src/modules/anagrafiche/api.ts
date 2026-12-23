@@ -1,5 +1,5 @@
 // Chiamate a /api/anagrafiche (vedi backend/app/modules/anagrafiche/schemas.py).
-import { chiamaApi, inviaFile, type Parametri } from "../../core/api";
+import { chiamaApi, inviaFile, inviaModulo, type Parametri } from "../../core/api";
 import type { Ruolo, Utente } from "../../core/tipi";
 
 export type TipoSoggetto = "azienda" | "privato";
@@ -210,6 +210,16 @@ export interface FiltriTimeline extends Parametri {
   limite?: number;
 }
 
+/** Un numero a cui si può rispondere su WhatsApp, e fino a quando (24 ore dal suo ultimo messaggio). */
+export interface FinestraWhatsApp {
+  numero: string;
+  referente_id: string | null;
+  scade_il: string;
+  aperta: boolean;
+  ultimo_contatto_id: string;
+  da_rispondere: boolean;
+}
+
 // Permessi (specifica 01 §10 e backend): Amministratore, Ufficio e Agente leggono tutto, Cantiere solo la scheda ridotta; scrivono Amministratore, Ufficio e Agente;
 // l'import da Excel è solo per Amministratore e Ufficio.
 export const puoModificare = (r: Ruolo) => r === "amministratore" || r === "ufficio" || r === "agente";
@@ -249,6 +259,11 @@ export const allegaAlContatto = (contattoId: string, file: File) => inviaFile<Co
 export const contattiDaAbbinare = () => chiamaApi<Contatto[]>(`${B}/contatti/da-abbinare`, { parametri: { limite: 1000 } });
 export const abbinaContatto = (contattoId: string, d: { soggetto_id: string; referente_id: string | null; salva_recapito: boolean }) =>
   chiamaApi<Contatto>(`${B}/contatti/${contattoId}/abbina`, { corpo: d });
+
+export const finestreWhatsApp = (di: { soggetto_id?: string; numero?: string | null }) =>
+  chiamaApi<FinestraWhatsApp[]>(`${B}/whatsapp/finestre`, { parametri: di });
+export const rispondiWhatsApp = (d: { numero: string; soggetto_id: string | null; testo: string; chiave: string }, file: File | null) =>
+  inviaModulo<{ invio_id: string }>(`${B}/whatsapp/risposte`, d, file);
 
 export const documentiSoggetto = (soggettoId: string) => chiamaApi<Documento[]>(`${B}/soggetti/${soggettoId}/documenti`);
 export const caricaDocumento = (soggettoId: string, file: File) =>

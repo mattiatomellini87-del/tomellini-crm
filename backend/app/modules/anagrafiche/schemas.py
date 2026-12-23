@@ -319,6 +319,26 @@ class ConteggiViste(BaseModel):
     archiviati: int
 
 
+class FinestraWhatsApp(BaseModel):
+    """Un numero che ha scritto su WhatsApp e fino a quando gli si può rispondere con un testo libero (24 ore)."""
+
+    numero: str
+    referente_id: uuid.UUID | None = None
+    scade_il: datetime
+    aperta: bool
+    ultimo_contatto_id: uuid.UUID  # ultimo WhatsApp scambiato con il numero, in entrata o in uscita
+    da_rispondere: bool  # l'ultimo l'ha scritto il cliente
+
+
+class NuovaRisposta(BaseModel):
+    """Risposta WhatsApp scritta e inviata da una persona. Senza soggetto: numero non ancora abbinato."""
+
+    numero: str
+    testo: str = ""
+    soggetto_id: uuid.UUID | None = None
+    chiave: str = Field(min_length=8, max_length=100)  # la stessa chiave non invia due volte (doppio clic)
+
+
 class FiltriTimeline(BaseModel):
     canale: Canale | None = None
     direzione: Direzione | None = None
