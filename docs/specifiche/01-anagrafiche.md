@@ -118,6 +118,8 @@ Collega un contatto ai suoi allegati (un contatto può averne molti).
 - **Timeline unica in ordine cronologico, dal più recente in alto**, con un pulsante per invertire l'ordine; contiene tutte le comunicazioni, con filtri per canale, direzione, periodo, operatore.
 - Accanto a ogni elemento: icona del canale, freccia entrata/uscita, allegati scaricabili.
 - Sezione documenti con tutti i file del soggetto.
+- **Schermate compatte (23/12/2026, specifica 09 §4.5):** nome, etichette e tutti i pulsanti (Modifica dati, + Recapito, + Indirizzo, + Referente, Carica file, Validazione, Aggiungi nota, Registra telefonata, Archivia) stanno in una riga fissa in alto. Sotto, dati, recapiti, indirizzi, referenti, documenti e validazione a sinistra; storico contatti a destra, con i filtri su una riga. Su un monitor 1920 × 1080 la pagina non scorre: scorrono solo i due riquadri, quando serve.
+- Elenco, contatti da abbinare, importazione e vista del ruolo Cantiere seguono la stessa impostazione; negli elenchi "Precedenti" e "Successivi" stanno in alto. I contatti da abbinare sono una tabella.
 
 ## 5. Canali
 
@@ -211,6 +213,7 @@ Richiesta dal modulo Agenti IA (agente "Data Quality", specifica 08), approvata 
 9. Dati per tipo: azienda (ragione sociale, partita IVA, PEC, sede legale, referenti con nome, cognome, email, cellulare); privato (nome, cognome, codice fiscale, residenza, email, cellulare). Nessun dato è obbligatorio.
 10. Correzioni allo schema: nuova colonna `ana_con_mittente`; indice unico su canale + id esterno; PEC solo in `ana_sog_pec`; tipo di indirizzo "residenza".
 11. Validazione dei dati per l'agente Data Quality (sezione 11-bis): 4 nuove colonne su `soggetti`, 3 funzioni, eventi `email_modificata` e `soggetto_verificato`.
+12. (23/12/2026) Schermate compatte con tutti i pulsanti in alto (sezione 4): approvate da Mattia sulle anteprime. Dati, permessi e database non cambiano.
 
 ## 13. Domande aperte
 

@@ -1,13 +1,15 @@
-import { Anchor, Badge, FileButton, Button, Group, Paper, Table, Text, Title } from "@mantine/core";
+import { Anchor, Badge, FileButton, Button, Table, Text, Title } from "@mantine/core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apriDocumento, scaricaDocumento } from "../../core/api";
 import { formattaData } from "../../core/formati";
 import { avvisaErrore, avvisaOk } from "../../core/notifiche";
 import { caricaDocumento, documentiSoggetto } from "./api";
 import { dimensioneLeggibile } from "./etichette";
+import { InAlto } from "./InAlto";
+import classi from "./anagrafiche.module.css";
 
 /** Tutti i file del soggetto (spec 01 §6). I PDF convertiti (es. da DWG) si aprono accanto all'originale. */
-export function Documenti({ soggettoId, modificabile }: { soggettoId: string; modificabile: boolean }) {
+export function Documenti({ soggettoId, modificabile, barra }: { soggettoId: string; modificabile: boolean; barra: HTMLElement | null }) {
   const qc = useQueryClient();
   const { data: documenti = [] } = useQuery({
     queryKey: ["anagrafiche", "documenti", soggettoId],
@@ -27,19 +29,19 @@ export function Documenti({ soggettoId, modificabile }: { soggettoId: string; mo
   const pdfDi = (id: string) => documenti.find((d) => d.origine_id === id);
 
   return (
-    <Paper withBorder p="md">
-      <Group justify="space-between" mb="xs">
-        <Title order={4}>Documenti</Title>
-        {modificabile && (
+    <div className={classi.riquadro}>
+      {modificabile && (
+        <InAlto barra={barra}>
           <FileButton onChange={(f) => f && carica.mutate(f)}>
             {(props) => (
-              <Button size="xs" variant="light" loading={carica.isPending} {...props}>
+              <Button variant="default" loading={carica.isPending} {...props}>
                 Carica file
               </Button>
             )}
           </FileButton>
-        )}
-      </Group>
+        </InAlto>
+      )}
+      <Title order={4}>Documenti</Title>
       {!originali.length && (
         <Text size="sm" c="dimmed">
           Nessun documento.
@@ -52,13 +54,13 @@ export function Documenti({ soggettoId, modificabile }: { soggettoId: string; mo
             return (
               <Table.Tr key={d.id}>
                 <Table.Td>
-                  <Anchor size="sm" onClick={() => scaricaDocumento(d.id, d.nome_originale).catch(avvisaErrore)}>
+                  <Anchor size="xs" onClick={() => scaricaDocumento(d.id, d.nome_originale).catch(avvisaErrore)}>
                     {d.nome_originale}
                   </Anchor>
                 </Table.Td>
                 <Table.Td>
                   {pdf && (
-                    <Anchor size="sm" onClick={() => apriDocumento(pdf.id).catch(avvisaErrore)}>
+                    <Anchor size="xs" onClick={() => apriDocumento(pdf.id).catch(avvisaErrore)}>
                       apri PDF
                     </Anchor>
                   )}
@@ -80,6 +82,6 @@ export function Documenti({ soggettoId, modificabile }: { soggettoId: string; mo
           })}
         </Table.Tbody>
       </Table>
-    </Paper>
+    </div>
   );
 }

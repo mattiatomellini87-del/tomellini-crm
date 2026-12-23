@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { ActionIcon, Badge, Button, Checkbox, Group, Modal, Paper, SegmentedControl, Select, SimpleGrid, Stack, Table, Text, TextInput, Title } from "@mantine/core";
+import { type ReactNode, useState } from "react";
+import { ActionIcon, Badge, Button, Checkbox, Group, Modal, SegmentedControl, Select, SimpleGrid, Stack, Table, Text, TextInput, Title } from "@mantine/core";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { formattaTelefono } from "../../core/formati";
 import { avvisaErrore, avvisaOk } from "../../core/notifiche";
@@ -18,6 +18,8 @@ import {
   type TipoRecapito,
 } from "./api";
 import { TIPI_INDIRIZZO, TIPI_RECAPITO, opzioni, vuotoANull } from "./etichette";
+import { InAlto } from "./InAlto";
+import classi from "./anagrafiche.module.css";
 
 type Modifica<T> = { id: string | null; dati: T } | null;
 
@@ -33,20 +35,13 @@ interface NuoviRecapiti {
 
 const NUOVI_VUOTI: NuoviRecapiti = { email: "", telefono: "", tipoTelefono: "cellulare", whatsapp: false, referente_id: null, principale: false };
 
-/** Una sezione della scheda: titolo, pulsante "Aggiungi" e contenuto. */
-function Sezione(props: { titolo: string; onAggiungi?: () => void; children: React.ReactNode }) {
+/** Un riquadro della scheda: i pulsanti "+ …" stanno nella barra in alto. */
+function Sezione(props: { titolo: string; children: ReactNode }) {
   return (
-    <Paper withBorder p="md">
-      <Group justify="space-between" mb="xs">
-        <Title order={4}>{props.titolo}</Title>
-        {props.onAggiungi && (
-          <Button size="xs" variant="light" onClick={props.onAggiungi}>
-            Aggiungi
-          </Button>
-        )}
-      </Group>
+    <div className={classi.riquadro}>
+      <Title order={4}>{props.titolo}</Title>
       {props.children}
-    </Paper>
+    </div>
   );
 }
 
@@ -66,14 +61,14 @@ function useSalva<T>(salva: (id: string | null, dati: T) => Promise<unknown>, ch
 function PulsanteModifica({ onClick, visibile }: { onClick: () => void; visibile: boolean }) {
   if (!visibile) return null;
   return (
-    <ActionIcon variant="subtle" color="gray" aria-label="Modifica" onClick={onClick}>
+    <ActionIcon size="xs" variant="subtle" color="gray" aria-label="Modifica" onClick={onClick}>
       ✎
     </ActionIcon>
   );
 }
 
 /** Referenti, indirizzi e recapiti del soggetto, ognuno con aggiungi e modifica (spec 01 §3). */
-export function Recapiti({ s, modificabile }: { s: SoggettoDettaglio; modificabile: boolean }) {
+export function Recapiti({ s, modificabile, barra }: { s: SoggettoDettaglio; modificabile: boolean; barra: HTMLElement | null }) {
   const [ref, setRef] = useState<Modifica<DatiReferente>>(null);
   const [ind, setInd] = useState<Modifica<DatiIndirizzo>>(null);
   const [rec, setRec] = useState<Modifica<DatiRecapito>>(null);
@@ -104,12 +99,34 @@ export function Recapiti({ s, modificabile }: { s: SoggettoDettaglio; modificabi
   };
   const opzioniReferenti = s.referenti.map((r) => ({ value: r.id, label: `${r.nome ?? ""} ${r.cognome ?? ""}`.trim() || "(senza nome)" }));
 
+  const conReferenti = s.tipo === "azienda" || s.referenti.length > 0;
+
   return (
-    <Stack>
-      <Sezione
-        titolo="Recapiti"
-        onAggiungi={modificabile ? () => setNuovi({ ...NUOVI_VUOTI }) : undefined}
-      >
+    <>
+      {modificabile && (
+        <InAlto barra={barra}>
+          <Button variant="default" onClick={() => setNuovi({ ...NUOVI_VUOTI })}>
+            + Recapito
+          </Button>
+          <Button
+            variant="default"
+            onClick={() =>
+              setInd({
+                id: null,
+                dati: { tipo: s.tipo === "azienda" ? "sede legale" : "residenza", via: null, cap: null, comune: null, provincia: null, nazione: "IT" },
+              })
+            }
+          >
+            + Indirizzo
+          </Button>
+          {conReferenti && (
+            <Button variant="default" onClick={() => setRef({ id: null, dati: { nome: null, cognome: null, ruolo: null, note: null } })}>
+              + Referente
+            </Button>
+          )}
+        </InAlto>
+      )}
+      <Sezione titolo="Recapiti">
         {!s.recapiti.length && <Text c="dimmed" size="sm">Nessun recapito.</Text>}
         <Table>
           <Table.Tbody>
@@ -131,18 +148,7 @@ export function Recapiti({ s, modificabile }: { s: SoggettoDettaglio; modificabi
         </Table>
       </Sezione>
 
-      <Sezione
-        titolo="Indirizzi"
-        onAggiungi={
-          modificabile
-            ? () =>
-                setInd({
-                  id: null,
-                  dati: { tipo: s.tipo === "azienda" ? "sede legale" : "residenza", via: null, cap: null, comune: null, provincia: null, nazione: "IT" },
-                })
-            : undefined
-        }
-      >
+      <Sezione titolo="Indirizzi">
         {!s.indirizzi.length && <Text c="dimmed" size="sm">Nessun indirizzo.</Text>}
         <Table>
           <Table.Tbody>
@@ -161,11 +167,8 @@ export function Recapiti({ s, modificabile }: { s: SoggettoDettaglio; modificabi
         </Table>
       </Sezione>
 
-      {(s.tipo === "azienda" || s.referenti.length > 0) && (
-        <Sezione
-          titolo="Referenti"
-          onAggiungi={modificabile ? () => setRef({ id: null, dati: { nome: null, cognome: null, ruolo: null, note: null } }) : undefined}
-        >
+      {conReferenti && (
+        <Sezione titolo="Referenti">
           {!s.referenti.length && <Text c="dimmed" size="sm">Nessun referente.</Text>}
           <Table>
             <Table.Tbody>
@@ -391,6 +394,6 @@ export function Recapiti({ s, modificabile }: { s: SoggettoDettaglio; modificabi
           </form>
         )}
       </Modal>
-    </Stack>
+    </>
   );
 }

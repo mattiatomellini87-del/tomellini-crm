@@ -1,13 +1,14 @@
 import { useState } from "react";
-import { Anchor, Badge, Button, Checkbox, Group, Modal, Paper, Select, Stack, Text, Title } from "@mantine/core";
+import { Badge, Button, Checkbox, Group, Modal, Select, Stack, Table, Text, Title } from "@mantine/core";
 import { useDebouncedValue } from "@mantine/hooks";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link } from "react-router-dom";
 import { useUtente } from "../../core/autenticazione";
 import { formattaDataOra, formattaTelefono } from "../../core/formati";
 import { avvisaErrore, avvisaOk } from "../../core/notifiche";
+import { Pagina, Scorre } from "../../core/Pagina";
 import { abbinaContatto, cercaSoggetti, contattiDaAbbinare, leggiSoggetto, puoModificare, type Contatto } from "./api";
 import { CANALI } from "./etichette";
+import classi from "./anagrafiche.module.css";
 
 /** Coda dei contatti da numeri o indirizzi sconosciuti, da collegare a un soggetto (spec 01 §5). */
 export function DaAbbinare() {
@@ -50,50 +51,60 @@ export function DaAbbinare() {
     setSalvaRecapito(true);
   }
 
+  const modificabile = puoModificare(utente.ruolo);
   const mittente = (c: Contatto) => (c.mittente && c.mittente.startsWith("+") ? formattaTelefono(c.mittente) : c.mittente);
 
   return (
-    <>
-      <Anchor component={Link} to="/anagrafiche" size="sm">
-        ‹ Anagrafiche
-      </Anchor>
-      <Title order={2} mt="xs" mb="md">
-        Contatti da abbinare
-      </Title>
-      <Text c="dimmed" size="sm" mb="md">
-        Chiamate, messaggi WhatsApp ed email arrivati da numeri o indirizzi che non sono in anagrafica.
-      </Text>
-
-      <Stack gap="xs">
+    <Pagina titolo={<Title order={2}>Contatti da abbinare{contatti.length ? ` (${contatti.length})` : ""}</Title>}>
+      <Scorre>
         {isLoading && <Text c="dimmed">Caricamento…</Text>}
         {!isLoading && !contatti.length && <Text c="dimmed">Nessun contatto da abbinare.</Text>}
-        {contatti.map((c) => (
-          <Paper key={c.id} withBorder p="sm">
-            <Group justify="space-between" wrap="nowrap">
-              <Group gap="xs">
-                <Badge color={CANALI[c.canale].colore} variant="light" leftSection={CANALI[c.canale].icona}>
-                  {CANALI[c.canale].etichetta}
-                </Badge>
-                <Text fw={600}>{mittente(c) || "(sconosciuto)"}</Text>
-                {c.esito && <Badge variant="outline">{c.esito}</Badge>}
-                <Text size="sm" c="dimmed">
-                  {formattaDataOra(c.data_ora)}
-                </Text>
-              </Group>
-              {puoModificare(utente.ruolo) && (
-                <Button size="xs" variant="light" onClick={() => setScelto(c)}>
-                  Abbina
-                </Button>
-              )}
-            </Group>
-            {(c.oggetto || c.testo) && (
-              <Text size="sm" mt={4} lineClamp={2}>
-                {[c.oggetto, c.testo].filter(Boolean).join(" — ")}
-              </Text>
-            )}
-          </Paper>
-        ))}
-      </Stack>
+        {contatti.length > 0 && (
+          <div className={classi.larga}>
+            <Table striped highlightOnHover stickyHeader>
+              <Table.Thead>
+                <Table.Tr>
+                  <Table.Th w={130}>Data</Table.Th>
+                  <Table.Th w={150}>Canale</Table.Th>
+                  <Table.Th w={230}>Da</Table.Th>
+                  <Table.Th>Messaggio</Table.Th>
+                  {modificabile && <Table.Th w={90} />}
+                </Table.Tr>
+              </Table.Thead>
+              <Table.Tbody>
+                {contatti.map((c) => (
+                  <Table.Tr key={c.id}>
+                    <Table.Td>{formattaDataOra(c.data_ora)}</Table.Td>
+                    <Table.Td>
+                      <Badge color={CANALI[c.canale].colore} variant="light" leftSection={CANALI[c.canale].icona}>
+                        {CANALI[c.canale].etichetta}
+                      </Badge>
+                    </Table.Td>
+                    <Table.Td fw={600}>{mittente(c) || "(sconosciuto)"}</Table.Td>
+                    <Table.Td>
+                      {c.esito && (
+                        <Badge variant="outline" mr={6}>
+                          {c.esito}
+                        </Badge>
+                      )}
+                      <Text span size="xs" lineClamp={2}>
+                        {[c.oggetto, c.testo].filter(Boolean).join(" · ")}
+                      </Text>
+                    </Table.Td>
+                    {modificabile && (
+                      <Table.Td>
+                        <Button variant="light" onClick={() => setScelto(c)}>
+                          Abbina
+                        </Button>
+                      </Table.Td>
+                    )}
+                  </Table.Tr>
+                ))}
+              </Table.Tbody>
+            </Table>
+          </div>
+        )}
+      </Scorre>
 
       <Modal opened={scelto !== null} onClose={chiudi} title="Abbina a un soggetto">
         <Stack>
@@ -135,6 +146,6 @@ export function DaAbbinare() {
           </Group>
         </Stack>
       </Modal>
-    </>
+    </Pagina>
   );
 }

@@ -1,0 +1,40 @@
+/* Scheda del soggetto a tutto schermo (specifica 01 §4, specifica 09 §4.5): dati a sinistra, storico a destra. */
+.scheda {
+  display: grid;
+  gap: 6px;
+  min-height: 0;
+  flex: 1;
+}
+.colonna {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 0;
+}
+.riquadro {
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: 4px;
+  padding: 6px 8px;
+}
+.storico {
+  composes: riquadro;
+  composes: colonna;
+}
+@media (min-width: 1200px) {
+  .scheda {
+    grid-template-columns: minmax(480px, 2fr) 3fr;
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .colonna:not(.storico) {
+    overflow: auto;
+  }
+}
+.voce {
+  border-top: 1px solid var(--mantine-color-default-border);
+  padding: 4px 2px;
+}
+@media (max-width: 1199px) {
+  .larga {
+    overflow-x: auto;
+  }
+}
