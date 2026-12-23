@@ -4,6 +4,7 @@ import { useDebouncedValue } from "@mantine/hooks";
 import { keepPreviousData, useMutation, useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "react-router-dom";
 import { useUtente } from "../../core/autenticazione";
+import { Pagina, Scorre } from "../../core/Pagina";
 import { ElencoCantiere } from "./Cantiere";
 import { avvisaErrore, avvisaOk } from "../../core/notifiche";
 import {
@@ -19,6 +20,7 @@ import {
 } from "./api";
 import { RUOLI, TIPI, VALIDAZIONE, opzioni } from "./etichette";
 import { FormSoggetto, SOGGETTO_VUOTO } from "./FormSoggetto";
+import { Pagine } from "./Pagine";
 
 const PER_PAGINA = 50;
 
@@ -70,10 +72,10 @@ function ElencoCompleto() {
   };
 
   return (
-    <>
-      <Group justify="space-between" mb="md">
-        <Title order={2}>Anagrafiche</Title>
-        <Group gap="xs">
+    <Pagina
+      titolo={<Title order={2}>Anagrafiche</Title>}
+      azioni={
+        <>
           <Button variant="default" component={Link} to="/anagrafiche/da-abbinare">
             Da abbinare
           </Button>
@@ -83,10 +85,10 @@ function ElencoCompleto() {
             </Button>
           )}
           {puoModificare(utente.ruolo) && <Button onClick={() => setNuovo(true)}>Nuovo soggetto</Button>}
-        </Group>
-      </Group>
-
-      <Group mb="md" align="flex-end">
+        </>
+      }
+    >
+      <Group align="flex-end">
         <TextInput
           label="Cerca"
           placeholder="Nome, ragione sociale, partita IVA, telefono, email…"
@@ -116,51 +118,44 @@ function ElencoCompleto() {
           onChange={cambiaFiltro(setValidazione)}
           w={160}
         />
+        <Pagine pagina={pagina} altre={soggetti.length === PER_PAGINA} onCambia={setPagina} />
       </Group>
 
-      <Table striped highlightOnHover>
-        <Table.Thead>
-          <Table.Tr>
-            <Table.Th>Nome</Table.Th>
-            <Table.Th>Tipo</Table.Th>
-            <Table.Th>Ruoli</Table.Th>
-            <Table.Th>P. IVA / C. F.</Table.Th>
-            <Table.Th>Validazione</Table.Th>
-          </Table.Tr>
-        </Table.Thead>
-        <Table.Tbody>
-          {soggetti.map((s) => (
-            <Table.Tr key={s.id} style={{ cursor: "pointer" }} onClick={() => naviga(`/anagrafiche/${s.id}`)}>
-              <Table.Td fw={500}>{s.denominazione || <Text c="dimmed">(senza nome)</Text>}</Table.Td>
-              <Table.Td>{TIPI[s.tipo]}</Table.Td>
-              <Table.Td>{s.ruoli.map((r) => RUOLI[r]).join(", ")}</Table.Td>
-              <Table.Td>{s.partita_iva || s.codice_fiscale}</Table.Td>
-              <Table.Td>
-                <Badge variant="light" color={VALIDAZIONE[s.stato_validazione].colore}>
-                  {VALIDAZIONE[s.stato_validazione].etichetta}
-                </Badge>
-              </Table.Td>
-            </Table.Tr>
-          ))}
-          {!soggetti.length && !isFetching && (
+      <Scorre>
+        <Table striped highlightOnHover stickyHeader>
+          <Table.Thead>
             <Table.Tr>
-              <Table.Td colSpan={5}>
-                <Text c="dimmed">Nessun soggetto trovato.</Text>
-              </Table.Td>
+              <Table.Th>Nome</Table.Th>
+              <Table.Th>Tipo</Table.Th>
+              <Table.Th>Ruoli</Table.Th>
+              <Table.Th>P. IVA / C. F.</Table.Th>
+              <Table.Th>Validazione</Table.Th>
             </Table.Tr>
-          )}
-        </Table.Tbody>
-      </Table>
-
-      <Group justify="center" mt="md">
-        <Button variant="default" size="xs" disabled={pagina === 0} onClick={() => setPagina(pagina - 1)}>
-          ‹ Precedenti
-        </Button>
-        <Text size="sm">Pagina {pagina + 1}</Text>
-        <Button variant="default" size="xs" disabled={soggetti.length < PER_PAGINA} onClick={() => setPagina(pagina + 1)}>
-          Successivi ›
-        </Button>
-      </Group>
+          </Table.Thead>
+          <Table.Tbody>
+            {soggetti.map((s) => (
+              <Table.Tr key={s.id} style={{ cursor: "pointer" }} onClick={() => naviga(`/anagrafiche/${s.id}`)}>
+                <Table.Td fw={500}>{s.denominazione || <Text c="dimmed">(senza nome)</Text>}</Table.Td>
+                <Table.Td>{TIPI[s.tipo]}</Table.Td>
+                <Table.Td>{s.ruoli.map((r) => RUOLI[r]).join(", ")}</Table.Td>
+                <Table.Td>{s.partita_iva || s.codice_fiscale}</Table.Td>
+                <Table.Td>
+                  <Badge variant="light" color={VALIDAZIONE[s.stato_validazione].colore}>
+                    {VALIDAZIONE[s.stato_validazione].etichetta}
+                  </Badge>
+                </Table.Td>
+              </Table.Tr>
+            ))}
+            {!soggetti.length && !isFetching && (
+              <Table.Tr>
+                <Table.Td colSpan={5}>
+                  <Text c="dimmed">Nessun soggetto trovato.</Text>
+                </Table.Td>
+              </Table.Tr>
+            )}
+          </Table.Tbody>
+        </Table>
+      </Scorre>
 
       <Modal opened={nuovo} onClose={() => setNuovo(false)} title="Nuovo soggetto" size="lg">
         <FormSoggetto
@@ -171,6 +166,6 @@ function ElencoCompleto() {
           onAnnulla={() => setNuovo(false)}
         />
       </Modal>
-    </>
+    </Pagina>
   );
 }

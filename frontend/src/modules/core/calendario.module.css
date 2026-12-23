@@ -1,0 +1,25 @@
+/* Griglia di mese e settimana: riempie l'altezza dello schermo (specifica 09 §4.5). */
+.griglia {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  grid-template-rows: auto;
+  grid-auto-rows: minmax(96px, auto);
+  gap: 4px;
+  flex: 1;
+  min-height: 0;
+}
+.giorno {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+@media (min-width: 1200px) {
+  .griglia {
+    grid-auto-rows: minmax(0, 1fr);
+  }
+  .eventi {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+  }
+}

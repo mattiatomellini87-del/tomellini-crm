@@ -1,10 +1,34 @@
 import type { ReactNode } from "react";
-import { Group } from "@mantine/core";
+import { ActionIcon, Group } from "@mantine/core";
+import { useLocation, useNavigate } from "react-router-dom";
+import { useUtente } from "./autenticazione";
+import { vociPerRuolo } from "./menu";
 import classi from "./Pagina.module.css";
 
 /** Riquadro che occupa lo spazio rimasto e scorre da solo: pulsanti e filtri restano fermi. */
 export function Scorre({ children }: { children: ReactNode }) {
   return <div className={classi.scorre}>{children}</div>;
+}
+
+/** Tasto Indietro accanto al titolo (specifica 09, decisione 10): torna alla schermata precedente; se la pagina è stata aperta
+ *  direttamente va alla pagina principale della sezione. Nelle pagine principali del menu non compare. */
+function Indietro() {
+  const { ruolo } = useUtente();
+  const { pathname, key } = useLocation();
+  const naviga = useNavigate();
+  const sezione = vociPerRuolo(ruolo).find((v) => pathname.startsWith(v.percorso + "/"));
+  if (!sezione) return null;
+  return (
+    <ActionIcon
+      variant="default"
+      size={26}
+      aria-label="Indietro"
+      title="Indietro"
+      onClick={() => (key !== "default" ? naviga(-1) : naviga(sezione.percorso))}
+    >
+      ←
+    </ActionIcon>
+  );
 }
 
 /** Pagina a tutto schermo: barra con titolo e pulsanti sempre visibile in alto, sotto il contenuto che riempie lo
@@ -14,6 +38,7 @@ export function Pagina({ titolo, azioni, children }: { titolo: ReactNode; azioni
     <div className={classi.pagina}>
       <div className={classi.barra}>
         <Group gap={8} style={{ flex: 1, minWidth: 0 }}>
+          <Indietro />
           {titolo}
         </Group>
         <Group gap={6}>{azioni}</Group>

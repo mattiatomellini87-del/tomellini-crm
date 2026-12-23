@@ -20,8 +20,9 @@ import {
 import { DatePickerInput, DateTimePicker } from "@mantine/dates";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apriDocumento, scaricaDocumento } from "../../core/api";
-import { adessoInItalia, daOraItaliana, formattaDataOra } from "../../core/formati";
+import { adessoInItalia, daOraItaliana, formattaDataOra, formattaTelefono } from "../../core/formati";
 import { avvisaErrore, avvisaOk } from "../../core/notifiche";
+import { Scorre } from "../../core/Pagina";
 import {
   allegaAlContatto,
   elencoUtenti,
@@ -35,6 +36,8 @@ import {
   type SoggettoDettaglio,
 } from "./api";
 import { CANALI, ESITO_APPUNTAMENTO, ESITO_PERSA, dimensioneLeggibile, vuotoANull } from "./etichette";
+import { InAlto } from "./InAlto";
+import classi from "./anagrafiche.module.css";
 
 const FORMATO = "YYYY-MM-DD HH:mm:ss";
 
@@ -105,15 +108,20 @@ function VoceAllegato({ a }: { a: Allegato }) {
 
 function Voce({ c, nomeOperatore, nomeReferente }: { c: Contatto; nomeOperatore: string; nomeReferente: string }) {
   const canale = CANALI[c.canale];
+  const dettagli = [
+    c.durata_sec ? `${Math.floor(c.durata_sec / 60)}:${String(c.durata_sec % 60).padStart(2, "0")} min` : null,
+    c.mittente && c.mittente.startsWith("+") ? formattaTelefono(c.mittente) : c.mittente,
+    nomeReferente,
+  ].filter(Boolean);
   return (
-    <Paper withBorder p="sm">
+    <div className={classi.voce}>
       <Group justify="space-between" wrap="nowrap" align="flex-start">
-        <Group gap="xs">
+        <Group gap={6}>
           <Badge color={canale.colore} variant="light" leftSection={canale.icona}>
             {canale.etichetta}
           </Badge>
           {c.direzione && (
-            <Text size="sm" c="dimmed" title={c.direzione === "entrata" ? "In entrata" : "In uscita"}>
+            <Text size="xs" c="dimmed">
               {c.direzione === "entrata" ? "↓ entrata" : "↑ uscita"}
             </Text>
           )}
@@ -123,57 +131,37 @@ function Voce({ c, nomeOperatore, nomeReferente }: { c: Contatto; nomeOperatore:
             </Badge>
           )}
           {c.esito && c.esito !== ESITO_PERSA && <Badge variant="outline">{c.esito}</Badge>}
-          {c.appuntamento_id && <Badge color="tomellini" variant="light">appuntamento in calendario</Badge>}
+          {c.appuntamento_id && <Badge variant="light">appuntamento in calendario</Badge>}
+          {dettagli.length > 0 && (
+            <Text size="xs" c="dimmed">
+              {dettagli.join(" · ")}
+            </Text>
+          )}
         </Group>
-        <Text size="sm" c="dimmed" style={{ whiteSpace: "nowrap" }}>
-          {formattaDataOra(c.data_ora)}
+        <Text size="xs" c="dimmed" style={{ whiteSpace: "nowrap" }}>
+          {[nomeOperatore, formattaDataOra(c.data_ora)].filter(Boolean).join(" · ")}
         </Text>
       </Group>
-      {c.oggetto && (
-        <Text fw={600} mt={4}>
-          {c.oggetto}
-        </Text>
-      )}
-      {c.testo && (
-        <Text size="sm" mt={4} style={{ whiteSpace: "pre-wrap" }}>
+      {(c.oggetto || c.testo) && (
+        <Text size="sm" style={{ whiteSpace: "pre-wrap" }}>
+          {c.oggetto && (
+            <Text span size="sm" fw={600}>
+              {c.oggetto}
+              {c.testo ? " · " : ""}
+            </Text>
+          )}
           {c.testo}
         </Text>
       )}
-      <Group gap="md" mt={4}>
-        {c.durata_sec != null && c.durata_sec > 0 && (
-          <Text size="xs" c="dimmed">
-            Durata {Math.floor(c.durata_sec / 60)}:{String(c.durata_sec % 60).padStart(2, "0")}
-          </Text>
-        )}
-        {c.mittente && (
-          <Text size="xs" c="dimmed">
-            {c.mittente}
-          </Text>
-        )}
-        {nomeReferente && (
-          <Text size="xs" c="dimmed">
-            Referente: {nomeReferente}
-          </Text>
-        )}
-        {nomeOperatore && (
-          <Text size="xs" c="dimmed">
-            Operatore: {nomeOperatore}
-          </Text>
-        )}
-      </Group>
-      {c.allegati.length > 0 && (
-        <Stack gap={2} mt="xs">
-          {c.allegati.map((a) => (
-            <VoceAllegato key={a.documento_id} a={a} />
-          ))}
-        </Stack>
-      )}
-    </Paper>
+      {c.allegati.map((a) => (
+        <VoceAllegato key={a.documento_id} a={a} />
+      ))}
+    </div>
   );
 }
 
 /** Timeline del soggetto (spec 01 §4 e §5): dal più recente in alto, con filtri e inserimento manuale. */
-export function Timeline({ s, modificabile }: { s: SoggettoDettaglio; modificabile: boolean }) {
+export function Timeline({ s, modificabile, barra }: { s: SoggettoDettaglio; modificabile: boolean; barra: HTMLElement | null }) {
   const qc = useQueryClient();
   const [recentiPrima, setRecentiPrima] = useState(true);
   const [canale, setCanale] = useState<string | null>(null);
@@ -244,37 +232,34 @@ export function Timeline({ s, modificabile }: { s: SoggettoDettaglio; modificabi
   const opzioniUtenti = utenti.filter((u) => u.attivo).map((u) => ({ value: u.id, label: `${u.nome} ${u.cognome}`.trim() || u.email }));
 
   return (
-    <Paper withBorder p="md">
-      <Group justify="space-between" mb="sm">
-        <Title order={4}>Storico contatti</Title>
-        {modificabile && (
-          <Group gap="xs">
-            <Button size="xs" variant="light" onClick={() => setBozza(bozzaNuova("nota", s.denominazione))}>
-              Aggiungi nota
-            </Button>
-            <Button size="xs" variant="light" onClick={() => setBozza(bozzaNuova("telefono", s.denominazione))}>
-              Registra telefonata
-            </Button>
-          </Group>
-        )}
-      </Group>
-
-      <Group mb="sm" align="flex-end" gap="xs">
+    <div className={classi.storico}>
+      {modificabile && (
+        <InAlto barra={barra}>
+          <Button variant="light" onClick={() => setBozza(bozzaNuova("nota", s.denominazione))}>
+            Aggiungi nota
+          </Button>
+          <Button variant="light" onClick={() => setBozza(bozzaNuova("telefono", s.denominazione))}>
+            Registra telefonata
+          </Button>
+        </InAlto>
+      )}
+      <Group gap="xs">
+        <Title order={4} style={{ flex: 1 }}>
+          Storico contatti
+        </Title>
         <Select
-          size="xs"
-          label="Canale"
+          aria-label="Canale"
           clearable
-          placeholder="Tutti"
+          placeholder="Canale"
           w={130}
           data={Object.entries(CANALI).map(([value, c]) => ({ value, label: c.etichetta }))}
           value={canale}
           onChange={setCanale}
         />
         <Select
-          size="xs"
-          label="Direzione"
+          aria-label="Direzione"
           clearable
-          placeholder="Tutte"
+          placeholder="Direzione"
           w={120}
           data={[
             { value: "entrata", label: "Entrata" },
@@ -283,30 +268,29 @@ export function Timeline({ s, modificabile }: { s: SoggettoDettaglio; modificabi
           value={direzione}
           onChange={setDirezione}
         />
-        <Select size="xs" label="Operatore" clearable placeholder="Tutti" w={160} data={opzioniUtenti} value={operatore} onChange={setOperatore} />
+        <Select aria-label="Operatore" clearable placeholder="Operatore" w={160} data={opzioniUtenti} value={operatore} onChange={setOperatore} />
         <DatePickerInput
-          size="xs"
           type="range"
-          label="Periodo"
-          placeholder="Sempre"
+          aria-label="Periodo"
+          placeholder="Periodo"
           clearable
           valueFormat="DD/MM/YYYY"
           w={210}
           value={periodo}
           onChange={(v) => setPeriodo(v as [string | null, string | null])}
         />
-        <Button size="xs" variant="default" onClick={() => setRecentiPrima(!recentiPrima)}>
+        <Button variant="default" onClick={() => setRecentiPrima(!recentiPrima)}>
           {recentiPrima ? "↓ Più recenti in alto" : "↑ Più vecchi in alto"}
         </Button>
       </Group>
 
-      <Stack gap="xs">
+      <Scorre>
         {isLoading && <Text c="dimmed">Caricamento…</Text>}
         {!isLoading && !contatti.length && <Text c="dimmed">Nessun contatto.</Text>}
         {contatti.map((c) => (
           <Voce key={c.id} c={c} nomeOperatore={nomeUtente(c.operatore_id)} nomeReferente={nomeReferente(c.referente_id)} />
         ))}
-      </Stack>
+      </Scorre>
 
       <Modal
         opened={bozza !== null}
@@ -429,6 +413,6 @@ export function Timeline({ s, modificabile }: { s: SoggettoDettaglio; modificabi
           </form>
         )}
       </Modal>
-    </Paper>
+    </div>
   );
 }
