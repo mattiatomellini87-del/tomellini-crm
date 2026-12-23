@@ -16,6 +16,8 @@ import { Scheda as SchedaPreventivo } from "./modules/preventivi/Scheda";
 import { TestiModello } from "./modules/preventivi/TestiModello";
 import { Calendario } from "./modules/core/Calendario";
 import { CollegaWhatsApp } from "./modules/integrazioni/CollegaWhatsApp";
+import { FinestraChiamata } from "./modules/integrazioni/FinestraChiamata";
+import { Interni } from "./modules/integrazioni/Interni";
 import { Utenti } from "./modules/core/Utenti";
 
 // Collega le pagine dei moduli al menu. Le schermate dei moduli si aggiungono qui,
@@ -32,30 +34,35 @@ export function App() {
   if (!utente) return <Accesso />;
 
   return (
-    <Routes>
-      <Route element={<Struttura />}>
-        <Route path="/calendario" element={<Calendario />} />
-        <Route path="/utenti" element={<Utenti />} />
-        <Route path="/whatsapp" element={<CollegaWhatsApp />} />
-        <Route path="/anagrafiche" element={<ElencoAnagrafiche />} />
-        <Route path="/anagrafiche/da-abbinare" element={<DaAbbinare />} />
-        <Route path="/anagrafiche/importa" element={<ImportaAnagrafiche />} />
-        <Route path="/anagrafiche/:id" element={<SchedaSoggetto />} />
-        <Route path="/configuratore" element={<Configurazioni />} />
-        <Route path="/configuratore/nuova" element={<Configura key="nuova" />} />
-        <Route path="/configuratore/configurazioni/:id" element={<Configura />} />
-        <Route path="/configuratore/catalogo" element={<Catalogo />} />
-        <Route path="/configuratore/articoli" element={<Articoli />} />
-        <Route path="/configuratore/articoli/nuovo" element={<NuovoArticoloPagina />} />
-        <Route path="/configuratore/articoli/:id" element={<SchedaArticolo />} />
-        <Route path="/preventivi" element={<ElencoPreventivi />} />
-        <Route path="/preventivi/testi-modello" element={<TestiModello />} />
-        <Route path="/preventivi/:id" element={<SchedaPreventivo />} />
-        <Route path="/commesse/*" element={<PaginaInArrivo titolo="Commesse" />} />
-        <Route path="/cantieri/*" element={<PaginaInArrivo titolo="Cantieri" />} />
-        <Route path="/proposte-ia/*" element={<PaginaInArrivo titolo="Proposte IA" />} />
-        <Route path="*" element={<Navigate to="/calendario" replace />} />
-      </Route>
-    </Routes>
+    <>
+      <Routes>
+        <Route element={<Struttura />}>
+          <Route path="/calendario" element={<Calendario />} />
+          <Route path="/utenti" element={<Utenti />} />
+          <Route path="/whatsapp" element={<CollegaWhatsApp />} />
+          <Route path="/interni" element={<Interni />} />
+          <Route path="/anagrafiche" element={<ElencoAnagrafiche />} />
+          <Route path="/anagrafiche/da-abbinare" element={<DaAbbinare />} />
+          <Route path="/anagrafiche/importa" element={<ImportaAnagrafiche />} />
+          <Route path="/anagrafiche/:id" element={<SchedaSoggetto />} />
+          <Route path="/configuratore" element={<Configurazioni />} />
+          <Route path="/configuratore/nuova" element={<Configura key="nuova" />} />
+          <Route path="/configuratore/configurazioni/:id" element={<Configura />} />
+          <Route path="/configuratore/catalogo" element={<Catalogo />} />
+          <Route path="/configuratore/articoli" element={<Articoli />} />
+          <Route path="/configuratore/articoli/nuovo" element={<NuovoArticoloPagina />} />
+          <Route path="/configuratore/articoli/:id" element={<SchedaArticolo />} />
+          <Route path="/preventivi" element={<ElencoPreventivi />} />
+          <Route path="/preventivi/testi-modello" element={<TestiModello />} />
+          <Route path="/preventivi/:id" element={<SchedaPreventivo />} />
+          <Route path="/commesse/*" element={<PaginaInArrivo titolo="Commesse" />} />
+          <Route path="/cantieri/*" element={<PaginaInArrivo titolo="Cantieri" />} />
+          <Route path="/proposte-ia/*" element={<PaginaInArrivo titolo="Proposte IA" />} />
+          <Route path="*" element={<Navigate to="/calendario" replace />} />
+        </Route>
+      </Routes>
+      {/* Finestra delle chiamate del centralino, su tutte le pagine (specifica 07 §4.2) */}
+      <FinestraChiamata />
+    </>
   );
 }

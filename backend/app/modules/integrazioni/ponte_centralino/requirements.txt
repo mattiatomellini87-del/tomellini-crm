@@ -1,0 +1,3 @@
+# Il ponte usa solo la libreria standard di Python 3.12.
+# Serve solo se REGISTRAZIONE_ATTIVA=si (trascrizione in ufficio):
+faster-whisper>=1.1
