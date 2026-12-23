@@ -3,7 +3,12 @@
 Solo dati già pubblici sul sito: niente prezzi, tempi o dati interni. Si aggiornano qui.
 """
 
-ORARI: str | None = None  # es. "lunedì-venerdì 8:00-12:00 e 14:00-18:00"; finché mancano la bozza lascia [orari]
+# Dal profilo Google dell'azienda (Mattia, 23/12/2026). L'IA li copia parola per parola: solo queste frasi intere
+# passano il controllo, così un giorno o un'ora da soli ("passiamo lunedì") restano da confermare.
+ORARI = (
+    "dal lunedì al venerdì 8:00-12:00 e 13:30-17:30",
+    "sabato e domenica chiuso",
+)
 
 INFORMAZIONI = f"""Azienda: Tomellini Corporation Srl
 Sede: Via dei Castagni 23, 37141 Verona
@@ -12,4 +17,4 @@ Email: commerciale@tomellini.com
 Sito: www.tomellini.com
 Prodotti: finestre e serramenti, porte, persiane, scuri, tapparelle, zanzariere, inferriate, parapetti, \
 recinzioni, cancelli, portoni e serrande
-Orari dell'ufficio: {ORARI or "non indicati: se il cliente li chiede scrivi [orari]"}"""
+Orari dell'ufficio: {", ".join(ORARI)}"""

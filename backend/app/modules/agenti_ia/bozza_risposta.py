@@ -21,7 +21,7 @@ from sqlalchemy.orm import Session
 from app.core import service as core
 from app.core.schemas import ErroreModelloIA, UsoIA
 from app.modules.agenti_ia import events, repository
-from app.modules.agenti_ia.informazioni_azienda import INFORMAZIONI
+from app.modules.agenti_ia.informazioni_azienda import INFORMAZIONI, ORARI
 from app.modules.agenti_ia.models import Esecuzione
 from app.modules.agenti_ia.schemas import (
     SCHEMA_BOZZA_RISPOSTA,
@@ -67,6 +67,8 @@ Regole:
    tra parentesi quadre che dica alla persona cosa scrivere, per esempio [confermare giovedì alle 9] o
    [data di consegna]. Fanno eccezione i dati che abbiamo già scritto noi in questa conversazione e quelli
    nelle indicazioni dell'operatore.
+   Se il cliente chiede gli orari dell'ufficio copiali parola per parola come sono scritti sopra. Per festività,
+   ponti e ferie non li conosci: scrivi [verificare apertura].
 3. Se serve per aiutarlo, chiedi al massimo due informazioni mancanti (es. comune del lavoro, misure
    indicative, foto). Non chiedere ciò che ha già detto.
 4. Le foto e i file ci sono ma non li hai visti: ringrazia, non descriverli.
@@ -110,7 +112,8 @@ _IMPEGNO = "|".join(
 # Più impegni di seguito ("giovedì 7 gennaio alle 9") diventano uno spazio solo.
 _IMPEGNI = re.compile(rf"(?:{_IMPEGNO})(?:(?:\s|,)+(?:{_IMPEGNO}))*", re.IGNORECASE)
 _SINGOLO = re.compile(_IMPEGNO, re.IGNORECASE)
-_SPAZIO = re.compile(r"\[[^\[\]\n]*\]")
+# Non si toccano: ciò che è già tra parentesi e gli orari dell'ufficio, solo come frase intera.
+_INTATTO = re.compile("|".join([r"\[[^\[\]\n]*\]", *(rf"\b{re.escape(o)}(?![\w:])" for o in ORARI)]), re.IGNORECASE)
 
 
 def _piano(testo: str) -> str:
@@ -131,7 +134,7 @@ def metti_da_confermare(testo: str, detto_da_noi: str) -> str:
         return f"[confermare {m[0]}]"
 
     pezzi, fine = [], 0
-    for spazio in _SPAZIO.finditer(testo):  # ciò che è già tra parentesi non si tocca
+    for spazio in _INTATTO.finditer(testo):
         pezzi += [_IMPEGNI.sub(controlla, testo[fine : spazio.start()]), spazio[0]]
         fine = spazio.end()
     return "".join([*pezzi, _IMPEGNI.sub(controlla, testo[fine:])])
@@ -269,7 +272,7 @@ def prepara(sessione: Session, richiesta: RichiestaBozza, utente_id: uuid.UUID |
     else:
         # Una frase detta da noi, oppure scritta ora dall'operatore: il resto va confermato.
         noi = [x for c in contatti if c.direzione == Direzione.USCITA for x in (c.oggetto, c.testo) if x]
-        testo = metti_da_confermare(r.testo, "\n".join([*noi, richiesta.istruzioni or "", INFORMAZIONI]))
+        testo = metti_da_confermare(r.testo, "\n".join([*noi, richiesta.istruzioni or ""]))
         ese.aia_ese_stato = StatoEsecuzione.COMPLETATA.value
         ese.aia_ese_esito = r.esito.value
         ese.aia_ese_uscita = {

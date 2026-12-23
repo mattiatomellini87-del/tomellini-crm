@@ -267,7 +267,8 @@ Esempio: materia 4.000 €, 30 h officina, 40 h cantiere → costo diretto 6.450
 **Cosa legge**: ultimi 20 tra WhatsApp, email e telefonate annotate; nome del contatto e del referente; informazioni pubbliche dell'azienda (`informazioni_azienda.py`). **Non legge** note interne, preventivi e dati fiscali. Delle foto sa solo che ci sono.
 
 **Regole**
-- Prezzi, sconti, date, orari, appuntamenti, tempi e stato dei lavori non si inventano né si confermano: restano tra parentesi quadre, es. `[confermare giovedì alle 9]`. Dopo la risposta del modello il **codice ricontrolla**: importi, percentuali, date, giorni, orari e tempi che non compaiono nei nostri messaggi, nelle indicazioni dell'operatore o nelle informazioni pubbliche finiscono tra parentesi quadre.
+- Prezzi, sconti, date, orari, appuntamenti, tempi e stato dei lavori non si inventano né si confermano: restano tra parentesi quadre, es. `[confermare giovedì alle 9]`. Dopo la risposta del modello il **codice ricontrolla**: importi, percentuali, date, giorni, orari e tempi che non compaiono nei nostri messaggi, nelle indicazioni dell'operatore finiscono tra parentesi quadre.
+- Orari dell'ufficio (dal profilo Google dell'azienda): dal lunedì al venerdì 8:00-12:00 e 13:30-17:30, sabato e domenica chiuso. La bozza li può dare solo con queste parole; un giorno o un'ora da soli restano da confermare. Per festività e ferie scrive `[verificare apertura]`.
 - Reclami e urgenze: il testo dice solo che un collega richiama, e la schermata avvisa "Meglio telefonare".
 - Se il modello non è sicuro di aver capito (`non_sicura`) non c'è bozza, ma il motivo. Qui non si usa la certezza dell'80%: la bozza non cambia dati e la controlla sempre una persona.
 - Lingua del cliente; in italiano si dà del Lei.
@@ -371,6 +372,7 @@ Ascoltati
 20. (14/12/2026) Tempi di montaggio di tutti gli accessori e complementi, in ore-uomo per finestra (officina / cantiere), STIMA approvata da Mattia, caricata con la migrazione 0006 nella categoria «Complementi». I prezzari regionali non danno tempi di posa degli accessori: le stime sono tarate su un caso reale di posa (finestra 2 ante: 1,5 h con squadra di 2, cioè 3 ore-uomo). Zanzariera verticale 0,5 / 1,0; zanzariera orizzontale 0,5 / 1,2; tapparella Seraplastic alluminio coibentato 1,0 / 2,0; tapparella Seraplastic PVC 0,8 / 2,0; cassonetto in legno, fatto e verniciato in officina, 4,0 / 1,5; scuro alluminio T34 (profili tagliati e assemblati in officina) 1 anta 3,0 / 1,5, 2 ante 5,0 / 2,5, a libro 2+2 8,0 / 3,5; lamelle fisse +0,5 officina; lamelle orientabili +1,0 officina; scuro in legno 2 ante, fatto in officina, 10,0 / 2,5; veneziana 0,3 / 0,5; ferramenta RC2 1,5 / 0,5; cerniere a scomparsa 0,8 / 0. Le 3 righe della decisione 18 (zanzariera 0,5, tapparella 1,0, scuro 1,5, solo cantiere) sono archiviate.
 21. (14/12/2026) Tempi del monoblocco con cassonetto Alpac (specifica 03, Allegato L.5), STIMA approvata da Mattia, caricata con la migrazione 0007 nella categoria «Complementi», in ore-uomo a pezzo (officina / cantiere): montaggio Tomellini 0 / 1,5; posa Alpac, con nostra assistenza, 0 / 0,5. Officina 0 perché il monoblocco arriva assemblato.
 23. (23/12/2026) Quarto agente: Bozza di risposta (§4.4), approvato da Mattia. L'IA prepara, l'invio è sempre di una persona. La risposta automatica (proposta del 21/12/2026) resta fuori. Nessuna modifica al database.
+24. (23/12/2026) Orari dell'ufficio nella bozza di risposta, dati da Mattia (profilo Google).
 
 ## 11. Domande aperte
 
