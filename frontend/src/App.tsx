@@ -3,10 +3,8 @@ import { Navigate, Route, Routes } from "react-router-dom";
 import { useAccesso } from "./core/autenticazione";
 import { PaginaInArrivo } from "./core/PaginaInArrivo";
 import { Struttura } from "./core/Struttura";
-import { DaAbbinare } from "./modules/anagrafiche/DaAbbinare";
-import { Elenco as ElencoAnagrafiche } from "./modules/anagrafiche/Elenco";
+import { Anagrafiche } from "./modules/anagrafiche/Conversazioni";
 import { Importa as ImportaAnagrafiche } from "./modules/anagrafiche/Importa";
-import { Scheda as SchedaSoggetto } from "./modules/anagrafiche/Scheda";
 import { Accesso } from "./modules/core/Accesso";
 import { Articoli, NuovoArticoloPagina, SchedaArticolo } from "./modules/configuratore/Articoli";
 import { Catalogo } from "./modules/configuratore/Catalogo";
@@ -37,10 +35,9 @@ export function App() {
         <Route path="/calendario" element={<Calendario />} />
         <Route path="/utenti" element={<Utenti />} />
         <Route path="/whatsapp" element={<CollegaWhatsApp />} />
-        <Route path="/anagrafiche" element={<ElencoAnagrafiche />} />
-        <Route path="/anagrafiche/da-abbinare" element={<DaAbbinare />} />
+        <Route path="/anagrafiche/da-abbinare" element={<Anagrafiche vista="da-abbinare" />} />
         <Route path="/anagrafiche/importa" element={<ImportaAnagrafiche />} />
-        <Route path="/anagrafiche/:id" element={<SchedaSoggetto />} />
+        <Route path="/anagrafiche/:id?" element={<Anagrafiche />} />
         <Route path="/configuratore" element={<Configurazioni />} />
         <Route path="/configuratore/nuova" element={<Configura key="nuova" />} />
         <Route path="/configuratore/configurazioni/:id" element={<Configura />} />
