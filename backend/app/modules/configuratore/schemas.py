@@ -351,7 +351,7 @@ class ComposizioneConsigliato(BaseModel):
     costo_materiale: Decimal | None = None
     ore_officina: Decimal | None = None
     ore_montaggio: Decimal | None = None
-    manodopera: Decimal | None = None  # ore × 35 €
+    manodopera: Decimal | None = None  # ore × 30 €
     costi_generali: Decimal | None = None
     utile: Decimal | None = None
     composizione_stimata: bool = False

@@ -24,7 +24,7 @@ def _anteprima(sessione):
 
 def test_nuova_stima_non_tocca_il_prezzo_nostro(sessione):
     prima, totale_prima = _anteprima(sessione)
-    assert prima.importo_consigliato == Decimal("1042.50")  # 695 €/m² × 1,5 m² (tornata 2026-12)
+    assert prima.importo_consigliato == Decimal("988.50")  # 659 €/m² × 1,5 m² (tornata 2026-12-d)
     conn = sessione.connection()
     esito = stime.applica_stime(conn, {"C77K TEST": (Decimal("600"), FONTE), "NON ESISTE": (Decimal("1"), FONTE)},
                                 date.today())
@@ -55,7 +55,7 @@ def test_stima_futura_vale_dalla_sua_data(sessione):
     stime.applica_stime(sessione.connection(), {"C77K TEST": (Decimal("600"), FONTE)}, date(2099, 1, 1))
     sessione.expire_all()
     voce, _ = _anteprima(sessione)
-    assert voce.importo_consigliato == Decimal("1042.50")
+    assert voce.importo_consigliato == Decimal("988.50")
 
 
 def test_file_non_valido(tmp_path):
@@ -75,13 +75,13 @@ def _somma(v):
 
 
 def test_componi_torna_al_centesimo():
-    parti = prezzi.componi(Decimal("695"), Decimal("2.98"), Decimal("2.47"))
+    parti = prezzi.componi(Decimal("659"), Decimal("2.98"), Decimal("2.47"))
     assert parti == {
-        "costo_materiale": Decimal("335.77"), "ore_officina": Decimal("2.98"), "ore_montaggio": Decimal("2.47"),
-        "manodopera": Decimal("190.75"), "costi_generali": Decimal("52.65"), "utile": Decimal("115.83"),
+        "costo_materiale": Decimal("335.74"), "ore_officina": Decimal("2.98"), "ore_montaggio": Decimal("2.47"),
+        "manodopera": Decimal("163.50"), "costi_generali": Decimal("49.92"), "utile": Decimal("109.84"),
     }
     assert prezzi.componi(Decimal("0"), Decimal(0), Decimal(0)) is None
-    assert prezzi.componi(Decimal("40"), Decimal(1), Decimal(0)) is None  # le ore costano più del prezzo
+    assert prezzi.componi(Decimal("35"), Decimal(1), Decimal(0)) is None  # le ore costano più del prezzo
 
 
 def test_voce_con_fonte_e_composizione(sessione):
@@ -89,7 +89,7 @@ def test_voce_con_fonte_e_composizione(sessione):
     assert (voce.tipo_fonte, voce.fonte_breve) == ("listino_fornitore", "Listino AluK profili 06/2026")
     assert voce.fonte.startswith("Listino AluK profili B")
     assert (voce.opzione_codice, voce.ore_officina, voce.ore_montaggio) == ("TOM_PROFILI_NEW", Decimal("4.47"), Decimal("3.71"))
-    assert _somma(voce) == voce.importo_consigliato == Decimal("1042.50")
+    assert _somma(voce) == voce.importo_consigliato == Decimal("988.50")
     for v in prezzo.voci:
         assert v.stima or (v.tipo_fonte is None and v.costo_materiale is None)
         if v.costo_materiale is not None:
@@ -153,7 +153,7 @@ def test_fonti_consigliate_per_la_stampa(sessione):
     p, c = _salva(sessione)
     fonti = service.fonti_consigliate(sessione, c.id)
     profilo = next(f for f in fonti if f.opzione_codice == "TOM_PROFILI_NEW")
-    assert profilo.valore_codice and profilo.importo_consigliato == Decimal("1042.50")  # per un'unità
+    assert profilo.valore_codice and profilo.importo_consigliato == Decimal("988.50")  # per un'unità
     assert profilo.fonte_breve == "Listino AluK profili 06/2026" and _somma(profilo) == profilo.importo_consigliato
     trasporto = [f for f in fonti if f.importo_consigliato is None]
     assert all(f.tipo_fonte is None and f.costo_materiale is None for f in trasporto)
@@ -163,7 +163,7 @@ def test_fonti_consigliate_per_la_stampa(sessione):
 
 def _riga_profilo(sessione, p):
     return next(r for r in service.get_articolo(sessione, p.id).prezzi if "C77K" in (r.valore_nome or "")
-                and r.importo_consigliato == Decimal("695"))
+                and r.importo_consigliato == Decimal("659"))
 
 
 def test_prezzo_a_mano_tiene_o_cambia_la_composizione(sessione):
@@ -185,7 +185,7 @@ def test_prezzo_a_mano_tiene_o_cambia_la_composizione(sessione):
     # Consigliato nuovo con le ore.
     x = cambia(importo_consigliato=Decimal("500"), tipo_fonte="internet", fonte_breve="Internet: prova.it",
                ore_officina=Decimal(2), ore_montaggio=Decimal(1))
-    assert x.composizione_stimata and x.manodopera == Decimal("105.00") and _somma(x) == Decimal("500")
+    assert x.composizione_stimata and x.manodopera == Decimal("90.00") and _somma(x) == Decimal("500")
     with pytest.raises(service.ErroreConfiguratore):
         cambia(importo_consigliato=Decimal("50"), ore_officina=Decimal(2))
 

@@ -49,7 +49,7 @@ def euro(valore: Decimal) -> Decimal:
 
 
 # Composizione dei prezzi consigliati (Allegato P.13): (materiale + ore × tariffa) + 10% generali, poi + 20% utile.
-TARIFFA_ORARIA = Decimal(35)
+TARIFFA_ORARIA = Decimal(30)  # Mattia, 23/12/2026 (prima 35)
 COSTI_GENERALI = Decimal("0.10")
 UTILE = Decimal("0.20")
 

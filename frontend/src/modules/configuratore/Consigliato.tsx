@@ -12,7 +12,7 @@ const TIPI: Record<TipoFonte, { nome: string; colore: string }> = {
 
 const euro = (v: string | null) => formattaEuro(Number(v ?? 0));
 const ore = (v: string | null) => `${Number(v ?? 0).toLocaleString("it-IT", { maximumFractionDigits: 2 })} h`;
-const TARIFFA = 35;
+const TARIFFA = 30; // €/h, come prezzi.py (Allegato P.14)
 const costoOre = (v: string | null) => formattaEuro(Number(v ?? 0) * TARIFFA);
 
 function testoFonte(c: ComposizioneConsigliato): string {
