@@ -10,7 +10,7 @@ from app.core import service as core
 from app.modules.anagrafiche import service as anagrafiche
 from app.modules.anagrafiche.schemas import Canale, Direzione, NuovoContatto
 from app.modules.preventivi import ascoltatori, calcoli, events, service
-from app.modules.preventivi.models import Versione
+from app.modules.preventivi.models import Firma, Versione
 from app.modules.preventivi.schemas import (
     CanaleInvio,
     DatiAccettazione,
@@ -31,10 +31,18 @@ from app.modules.preventivi.tests.conftest import riga
 
 INVIO_WHATSAPP = RichiestaInvio(
     destinatari=[Destinatario(canale=CanaleInvio.WHATSAPP, destinatario="333 000 0000")],
-    firmatario_nome="Mario Prova",
-    firmatario_cellulare="333 000 0000",
 )
 INVIO_EMAIL = RichiestaInvio(destinatari=[Destinatario(canale=CanaleInvio.EMAIL, destinatario="cliente@esempio.test")])
+
+
+def firma_gia_aperta(sessione, versione):
+    """Richiesta con codice WhatsApp aperta prima del 23/12/2026: oggi l'invio non ne apre più."""
+    sessione.add(Firma(
+        pre_fir_id=uuid.uuid4(), pre_fir_pre_ver_id=versione.id, pre_fir_metodo=MetodoFirma.CODICE_WHATSAPP.value,
+        pre_fir_stato=StatoFirma.RICHIESTA.value, pre_fir_id_esterno="firma-1",
+    ))
+    sessione.flush()
+    return versione
 
 
 @pytest.fixture(autouse=True)
@@ -91,8 +99,7 @@ def test_invio_blocca_la_versione(sessione, pubblicati, preventivo, messaggi, fi
     assert messaggi.inviati[0].destinatario == "+393330000000"
     assert messaggi.inviati[0].riferimento_id == v.invii[0].id
     assert messaggi.inviati[0].allegati == [v.documento_id]
-    assert firma.richieste[0].riferimento_id == v.id
-    assert v.firme[0].stato == StatoFirma.RICHIESTA
+    assert firma.richieste == [] and v.firme == []  # niente firma con codice WhatsApp (23/12/2026)
     assert service.get_preventivo(sessione, preventivo.id).stato == StatoPreventivo.INVIATO
     with pytest.raises(service.ErrorePreventivi, match="nuova versione"):
         service.imposta_righe(sessione, v.id, [riga(5)])
@@ -113,7 +120,7 @@ def test_invio_a_mano_senza_servizi(sessione, preventivo, senza_servizi):
 
 
 def test_nuova_versione_copia_righe_e_annulla_firma(sessione, preventivo, messaggi, firma):
-    service.invia(sessione, preventivo.versione_corrente_id, INVIO_WHATSAPP)
+    firma_gia_aperta(sessione, service.invia(sessione, preventivo.versione_corrente_id, INVIO_WHATSAPP))
     p = service.nuova_versione(sessione, preventivo.id)
     assert p.revisione == 2 and p.stato == StatoPreventivo.BOZZA
     assert p.versione_corrente.righe[0].prezzo_unitario == D("1000.00")
@@ -149,7 +156,7 @@ def test_totali_e_iva_mista(sessione, preventivo):
 
 
 def test_firma_completata_e_ripetuta(sessione, pubblicati, preventivo, messaggi, firma):
-    v = service.invia(sessione, preventivo.versione_corrente_id, INVIO_WHATSAPP)
+    v = firma_gia_aperta(sessione, service.invia(sessione, preventivo.versione_corrente_id, INVIO_WHATSAPP))
     documento = uuid.uuid4()
     dati = {"firma_id": "firma-1", "cor_doc_id_firmato": str(documento), "modulo_origine": "preventivi",
             "riferimento_id": str(v.id)}
@@ -164,7 +171,7 @@ def test_firma_completata_e_ripetuta(sessione, pubblicati, preventivo, messaggi,
 
 
 def test_firma_rifiutata(sessione, pubblicati, preventivo, messaggi, firma):
-    v = service.invia(sessione, preventivo.versione_corrente_id, INVIO_WHATSAPP)
+    v = firma_gia_aperta(sessione, service.invia(sessione, preventivo.versione_corrente_id, INVIO_WHATSAPP))
     service.firma_rifiutata(sessione, {"firma_id": "firma-1", "motivo": "Prezzo", "modulo_origine": "preventivi",
                                        "riferimento_id": str(v.id)})
     assert service.get_preventivo(sessione, preventivo.id).stato == StatoPreventivo.RIFIUTATO
@@ -172,7 +179,7 @@ def test_firma_rifiutata(sessione, pubblicati, preventivo, messaggi, firma):
 
 
 def test_accettazione_con_email_del_cliente(sessione, preventivo, cliente, messaggi, firma):
-    v = service.invia(sessione, preventivo.versione_corrente_id, INVIO_WHATSAPP)
+    v = firma_gia_aperta(sessione, service.invia(sessione, preventivo.versione_corrente_id, INVIO_WHATSAPP))
     email = anagrafiche.registra_contatto(sessione, NuovoContatto(
         canale=Canale.EMAIL, direzione=Direzione.ENTRATA, data_ora=v.bloccata_il, soggetto_id=cliente["id"],
         oggetto="Accetto", testo="Accetto il preventivo",
@@ -256,7 +263,7 @@ def test_promemoria_3_giorni_prima(sessione, preventivo, messaggi):
 
 
 def test_scadenza(sessione, pubblicati, preventivo, messaggi, firma):
-    v = service.invia(sessione, preventivo.versione_corrente_id, INVIO_WHATSAPP)
+    v = firma_gia_aperta(sessione, service.invia(sessione, preventivo.versione_corrente_id, INVIO_WHATSAPP))
     _valida_fino(sessione, v.id, -1)
     service.controlla_scadenze(sessione)
     v = service.get_versione(sessione, v.id)

@@ -1,12 +1,12 @@
 import { useState } from "react";
-import { Alert, Button, Checkbox, Group, Modal, Select, Stack, Text, TextInput, Textarea } from "@mantine/core";
+import { Alert, Button, Checkbox, Group, Modal, Select, Stack, Text, Textarea } from "@mantine/core";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { formattaTelefono } from "../../core/formati";
 import { avvisaErrore, avvisaOk } from "../../core/notifiche";
 import { inviaVersione, type Cliente, type Destinatario, type Versione } from "./api";
 import { vuotoANull } from "./etichette";
 
-/** Invio della versione al cliente (spec 04 §4.5) con richiesta di firma via WhatsApp (§4.6). */
+/** Invio della versione al cliente (spec 04 §4.5). */
 export function Invio({ versione, cliente, aperto, onChiudi }: { versione: Versione; cliente: Cliente; aperto: boolean; onChiudi: () => void }) {
   const qc = useQueryClient();
   const email = cliente.recapiti.filter((r) => r.tipo === "email");
@@ -19,8 +19,6 @@ export function Invio({ versione, cliente, aperto, onChiudi }: { versione: Versi
   const [cellId, setCellId] = useState<string | null>((cellulari.find((r) => r.whatsapp) ?? principale(cellulari))?.id ?? null);
   const [aMano, setAMano] = useState(false);
   const [messaggio, setMessaggio] = useState("");
-  const [firma, setFirma] = useState(true);
-  const [firmatario, setFirmatario] = useState(cliente.denominazione);
 
   const cell = cellulari.find((r) => r.id === cellId);
 
@@ -33,12 +31,9 @@ export function Invio({ versione, cliente, aperto, onChiudi }: { versione: Versi
         if (conEmail && e) destinatari.push({ canale: "email", destinatario: e.valore, recapito_id: e.id });
         if (conWhatsapp && cell) destinatari.push({ canale: "whatsapp", destinatario: cell.valore, recapito_id: cell.id });
       }
-      const conFirma = !aMano && firma && cell;
       return inviaVersione(versione.id, {
         destinatari,
         messaggio: vuotoANull(messaggio),
-        firmatario_nome: conFirma ? vuotoANull(firmatario) : null,
-        firmatario_cellulare: conFirma ? cell.valore : null,
       });
     },
     onSuccess: () => {
@@ -81,26 +76,12 @@ export function Invio({ versione, cliente, aperto, onChiudi }: { versione: Versi
             </Group>
             <Textarea
               label="Messaggio"
-              description="Se lo lasci vuoto si usa il testo modello predefinito"
+              description="Se lo lasci vuoto si usa il testo modello predefinito, altrimenti quello del layout (privato o azienda)"
               autosize
               minRows={2}
               value={messaggio}
               onChange={(e) => setMessaggio(e.currentTarget.value)}
             />
-            <Checkbox
-              label="Chiedi la firma con codice WhatsApp"
-              checked={firma && !!cell}
-              disabled={!cell}
-              onChange={(e) => setFirma(e.currentTarget.checked)}
-            />
-            {firma && cell && (
-              <TextInput
-                label="Nome del firmatario"
-                description={`Il codice arriva su WhatsApp al ${formattaTelefono(cell.valore)}`}
-                value={firmatario}
-                onChange={(e) => setFirmatario(e.currentTarget.value)}
-              />
-            )}
           </>
         )}
         <Alert color="yellow" variant="light">

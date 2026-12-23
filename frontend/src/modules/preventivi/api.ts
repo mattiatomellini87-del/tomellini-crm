@@ -9,6 +9,7 @@ export type StatoVersione = "bozza" | "inviata" | "firmata" | "rifiutata" | "sca
 export type TipoRiga = "prodotto_configurato" | "voce_prodotto" | "libera" | "sezione" | "testo" | "sconto";
 export type RegimeIva = "ordinaria_22" | "ridotta_10" | "mista_10_22";
 export type CanaleInvio = "email" | "whatsapp" | "a_mano";
+export type Layout = "privato" | "azienda"; // PDF e messaggi (spec 04 §4.4, 23/12/2026)
 export type MetodoFirma = "codice_whatsapp" | "email_cliente" | "pdf_firmato_cliente";
 export type TipoTesto = "introduzione" | "condizioni" | "pagamento" | "messaggio_invio" | "messaggio_promemoria";
 
@@ -112,6 +113,7 @@ export interface Versione {
   pagamento: string | null;
   sconto_percentuale: string | null;
   mostra_iva: boolean;
+  layout: Layout;
   mostra_uw: boolean; // trasmittanza Uw nel PDF (spec 04 §4.4, 18/12/2026)
   schema_iva_agevolata: boolean;
   quota_manodopera: string;
@@ -208,7 +210,7 @@ export const nuovaVariante = (id: string) => chiamaApi<PreventivoDettaglio>(`${B
 export const leggiVersione = (id: string) => chiamaApi<Versione>(`${B}/versioni/${id}`);
 export const modificaVersione = (
   id: string,
-  d: { testo_introduttivo?: string | null; condizioni?: string | null; pagamento?: string | null; sconto_percentuale?: Importo | null; valida_fino?: string | null; mostra_iva?: boolean; mostra_uw?: boolean; schema_iva_agevolata?: boolean; quota_manodopera?: Importo },
+  d: { testo_introduttivo?: string | null; condizioni?: string | null; pagamento?: string | null; sconto_percentuale?: Importo | null; valida_fino?: string | null; mostra_iva?: boolean; mostra_uw?: boolean; layout?: Layout; schema_iva_agevolata?: boolean; quota_manodopera?: Importo },
 ) => chiamaApi<Versione>(`${B}/versioni/${id}`, { metodo: "PATCH", corpo: d });
 export const salvaRighe = (id: string, righe: DatiRiga[]) => {
   const posizioni = new Map<string, number>();
@@ -221,7 +223,7 @@ export const salvaRighe = (id: string, righe: DatiRiga[]) => {
   return chiamaApi<Versione>(`${B}/versioni/${id}/righe`, { metodo: "PUT", corpo });
 };
 export const anteprimaPdf = (id: string) => `${B}/versioni/${id}/anteprima-pdf`;
-export const inviaVersione = (id: string, d: { destinatari: Destinatario[]; messaggio: string | null; firmatario_nome: string | null; firmatario_cellulare: string | null }) =>
+export const inviaVersione = (id: string, d: { destinatari: Destinatario[]; messaggio: string | null }) =>
   chiamaApi<Versione>(`${B}/versioni/${id}/invia`, { corpo: d });
 export const registraAccettazione = (
   id: string,

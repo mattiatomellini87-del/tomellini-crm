@@ -53,9 +53,9 @@ def test_pdf_con_condizioni_in_allegato(sessione, preventivo):
     def pagine(contenuto: bytes) -> int:
         return max(int(n) for n in re.findall(rb"/Count (\d+)", contenuto))
 
-    # Con le condizioni generali: pagina del preventivo + allegato (le condizioni occupano più di una pagina).
+    # Con le condizioni generali: presentazione, preventivo e allegato.
     con = service.anteprima_pdf(sessione, preventivo.versione_corrente_id)
-    assert pagine(con) >= 2
+    assert pagine(con) >= 3
     service.modifica_versione(sessione, preventivo.versione_corrente_id, ModificaVersione(condizioni=None))
     senza = service.anteprima_pdf(sessione, preventivo.versione_corrente_id)
-    assert pagine(senza) == 1
+    assert pagine(senza) == 2  # presentazione (layout privato, 23/12/2026) e offerta
