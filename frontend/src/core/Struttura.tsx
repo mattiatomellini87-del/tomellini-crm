@@ -1,6 +1,6 @@
 import { AppShell, Burger, Button, Group, Image, NavLink, Text } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
-import { NavLink as LinkRouter, Navigate, Outlet, useLocation, useNavigate } from "react-router-dom";
+import { NavLink as LinkRouter, Navigate, Outlet, useLocation } from "react-router-dom";
 import { useAccesso, useUtente } from "./autenticazione";
 import { puoAprire, vociPerRuolo } from "./menu";
 import { NOMI_RUOLI } from "./tipi";
@@ -12,17 +12,6 @@ export function Struttura() {
   const [aperto, { toggle, close }] = useDisclosure();
   const { pathname } = useLocation();
   const voci = vociPerRuolo(utente.ruolo);
-  const naviga = useNavigate();
-  const { key } = useLocation();
-
-  // Tasto Indietro (specifica 09, decisione 7): torna alla schermata precedente;
-  // se la pagina è stata aperta direttamente va alla pagina principale della sezione.
-  const conStorico = key !== "default";
-  const sezione = voci.find((v) => pathname.startsWith(v.percorso + "/"));
-  const indietro = () => {
-    if (conStorico) naviga(-1);
-    else if (sezione) naviga(sezione.percorso);
-  };
 
   // Una pagina fuori dal proprio ruolo riporta alla prima voce del menu.
   if (!puoAprire(utente.ruolo, pathname)) return <Navigate to={voci[0].percorso} replace />;
@@ -34,9 +23,6 @@ export function Struttura() {
           <Group gap="sm">
             <Burger opened={aperto} onClick={toggle} hiddenFrom="lg" size="sm" />
             <Image src="/logo-tomellini.png" alt="Tomellini" h={22} w="auto" />
-            <Button variant="subtle" color="gray" size="compact-xs" onClick={indietro} disabled={!conStorico && !sezione}>
-              ← Indietro
-            </Button>
             <Group gap={2} visibleFrom="lg">
               {voci.map((v) => {
                 const attiva = pathname === v.percorso || pathname.startsWith(v.percorso + "/");
