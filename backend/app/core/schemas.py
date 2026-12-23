@@ -166,6 +166,7 @@ class RichiestaMessaggio(BaseModel):
     modulo_origine: str
     riferimento_id: uuid.UUID | None = None
     chiave_idempotenza: str | None = None  # la stessa chiave non genera un secondo invio
+    operatore_id: uuid.UUID | None = None  # utente che ha premuto Invia, se il messaggio lo scrive una persona
 
 
 class RichiestaFirma(BaseModel):
