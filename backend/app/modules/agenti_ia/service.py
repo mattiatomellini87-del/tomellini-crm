@@ -35,6 +35,7 @@ from app.modules.anagrafiche import service as anagrafiche
 from app.modules.anagrafiche.schemas import (
     FiltriSoggetti,
     ModificaSoggetto,
+    SoggettoInfo,
     StatoValidazione,
 )
 
@@ -255,17 +256,21 @@ def rilancia(sessione: Session, agente: Agente, riferimento_id: uuid.UUID) -> Es
     return _info_esecuzione(e)
 
 
-def _schede_da_verificare(sessione: Session) -> list[uuid.UUID]:
-    ids: list[uuid.UUID] = []
+def _schede_con_stato(sessione: Session, stato: StatoValidazione) -> list[SoggettoInfo]:
+    schede: list[SoggettoInfo] = []
     salta = 0
     while True:
         pagina = anagrafiche.cerca_soggetti(
-            sessione, FiltriSoggetti(stato_validazione=StatoValidazione.DA_VERIFICARE, limite=PAGINA, salta=salta)
+            sessione, FiltriSoggetti(stato_validazione=stato, limite=PAGINA, salta=salta)
         )
-        ids.extend(s.id for s in pagina)
+        schede.extend(pagina)
         if len(pagina) < PAGINA:
-            return ids
+            return schede
         salta += PAGINA
+
+
+def _schede_da_verificare(sessione: Session) -> list[uuid.UUID]:
+    return [s.id for s in _schede_con_stato(sessione, StatoValidazione.DA_VERIFICARE)]
 
 
 def stima_ricontrollo(sessione: Session, agente: Agente = Agente.DATA_QUALITY_ANAGRAFICHE) -> StimaRicontrollo:
@@ -288,6 +293,43 @@ def ricontrolla_tutti(sessione: Session, agente: Agente = Agente.DATA_QUALITY_AN
             {"agente": agente.value, "riferimento_id": soggetto_id, "origine": "ricontrollo una tantum"},
         )
     return stima
+
+
+def _stato_messo_da(sessione: Session, soggetto_id: uuid.UUID) -> uuid.UUID | None:
+    """Chi ha impostato per ultimo lo stato di validazione della scheda, dallo storico delle modifiche."""
+    cambi = [
+        r
+        for r in core.audit.storico(sessione, soggetto_id)
+        if (r["dopo"] or {}).get("ana_sog_validato_il")
+        and (r["prima"] or {}).get("ana_sog_validato_il") != r["dopo"]["ana_sog_validato_il"]
+    ]
+    return max(cambi, key=lambda r: r["data_ora"])["utente_id"] if cambi else None
+
+
+def ricontrolla_dati_non_obbligatori(sessione: Session) -> int:
+    """Rimette in coda le schede "da rivedere" perché mancava la P.IVA o il codice fiscale.
+
+    Dal 23/12/2026 non sono obbligatori. Dopo il ricontrollo il motivo sparisce dalla nota, quindi ogni scheda
+    si rimette in coda una volta sola. Gli stati messi a mano dall'operatore non si toccano.
+    """
+    superati = {data_quality.PARTITA_IVA_MANCANTE, data_quality.CODICE_FISCALE_MANCANTE}
+    agente_ia = core.utente_tecnico(sessione, "agente_ia")
+    schede = [
+        s.id
+        for s in _schede_con_stato(sessione, StatoValidazione.RICHIEDE_REVISIONE)
+        if superati.intersection((s.validazione_nota or "").split("; ")) and _stato_messo_da(sessione, s.id) == agente_ia
+    ]
+    for soggetto_id in schede:
+        core.eventi.pubblica(
+            sessione,
+            events.RICONTROLLO_RICHIESTO,
+            {
+                "agente": Agente.DATA_QUALITY_ANAGRAFICHE.value,
+                "riferimento_id": soggetto_id,
+                "origine": "P.IVA e codice fiscale non più obbligatori",
+            },
+        )
+    return len(schede)
 
 
 # ---------------------------------------------------------------------

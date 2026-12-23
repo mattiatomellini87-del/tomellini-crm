@@ -1,4 +1,4 @@
-"""Iscrizione degli agenti agli eventi degli altri moduli (specifica 08, §9).
+"""Iscrizione degli agenti agli eventi degli altri moduli e lavoro notturno (specifica 08, §9).
 
 Si importa da events.py, che app/main.py carica all'avvio.
 Gli ascoltatori ricevono i dati dell'evento in JSON: gli id arrivano come testo.
@@ -16,6 +16,9 @@ from app.modules.anagrafiche import service as anagrafiche
 
 # Campi della scheda che fanno ripartire il controllo (specifica 08, §4.1).
 CAMPI_DA_CONTROLLARE = {"partita_iva", "codice_fiscale", "ragione_sociale"}
+
+LAVORO_DATI_NON_OBBLIGATORI = "agenti_ia.dati_non_obbligatori"
+ORARIO_DATI_NON_OBBLIGATORI = "03:00"
 
 
 def _id(valore) -> uuid.UUID:
@@ -67,7 +70,14 @@ def ricontrollo_richiesto(sessione: Session, dati: dict) -> None:
         data_quality.esegui(sessione, _id(dati["riferimento_id"]), dati.get("origine") or "ricontrollo")
 
 
+def ricontrolla_dati_non_obbligatori(sessione: Session) -> None:
+    from app.modules.agenti_ia import service  # qui e non in alto: service dipende da events, che carica questo file
+
+    service.ricontrolla_dati_non_obbligatori(sessione)
+
+
 core.eventi.ascolta(anagrafiche_events.SOGGETTO_CREATO, soggetto_creato)
 core.eventi.ascolta(anagrafiche_events.SOGGETTO_MODIFICATO, soggetto_modificato)
 core.eventi.ascolta(anagrafiche_events.EMAIL_MODIFICATA, email_modificata)
 core.eventi.ascolta(events.RICONTROLLO_RICHIESTO, ricontrollo_richiesto)
+core.lavori.pianifica(LAVORO_DATI_NON_OBBLIGATORI, ORARIO_DATI_NON_OBBLIGATORI, ricontrolla_dati_non_obbligatori)
