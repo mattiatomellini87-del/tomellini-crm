@@ -1,7 +1,8 @@
 """Endpoint HTTP del modulo Agenti IA (prefisso /api/agenti-ia).
 
 Permessi:
-- log delle esecuzioni: tutti i ruoli (come la scheda del soggetto);
+- log delle esecuzioni: tutti i ruoli (come la scheda del soggetto); il ruolo Cantiere non vede le bozze di risposta;
+- bozza di risposta: Amministratore, Ufficio e Agente;
 - proposte, doppioni e rilancio: Amministratore, Ufficio e Agente (chi può modificare le anagrafiche);
 - ricontrollo una tantum di tutte le schede: solo Amministratore;
 - tempi di riferimento: Amministratore e Ufficio, in sola lettura.
@@ -19,10 +20,12 @@ from app.core.service import ErroreCore, richiede_ruolo, utente_corrente
 from app.modules.agenti_ia import service
 from app.modules.agenti_ia.schemas import (
     Agente,
+    BozzaRispostaInfo,
     DuplicatoInfo,
     EsecuzioneInfo,
     ModificaInfo,
     ProposteDaConfermare,
+    RichiestaBozza,
     RichiestaRilancio,
     StimaRicontrollo,
     TempoRiferimentoInfo,
@@ -49,8 +52,17 @@ def _esegui(funzione, *args, **kwargs):
 
 
 @router.get("/esecuzioni/{modulo}/{riferimento_id}", response_model=list[EsecuzioneInfo])
-def esecuzioni(modulo: str, riferimento_id: uuid.UUID, sessione: Sessione, _u: Lettura):
-    return service.esecuzioni_di(sessione, modulo, riferimento_id)
+def esecuzioni(modulo: str, riferimento_id: uuid.UUID, sessione: Sessione, utente: Lettura):
+    trovate = service.esecuzioni_di(sessione, modulo, riferimento_id)
+    if utente.ruolo == Ruolo.CANTIERE:  # non vede le conversazioni con i clienti (specifica 01, sezione 10)
+        trovate = [e for e in trovate if e.agente != service.AGENTE_BOZZA_RISPOSTA]
+    return trovate
+
+
+@router.post("/bozze-risposta", response_model=BozzaRispostaInfo)
+def bozza_risposta(richiesta: RichiestaBozza, sessione: Sessione, utente: Operatore):
+    """Bozza per rispondere a un cliente su WhatsApp. Non invia niente."""
+    return _esegui(service.bozza_risposta, sessione, richiesta, utente.id)
 
 
 @router.get("/proposte", response_model=ProposteDaConfermare)

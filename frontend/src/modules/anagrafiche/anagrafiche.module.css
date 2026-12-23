@@ -274,3 +274,38 @@
     border: 0;
   }
 }
+
+/* Risposta WhatsApp: il testo sta in una casella trasparente, dietro lo stesso testo con le parti da completare in giallo. */
+.evidenzia {
+  position: relative;
+}
+.sfondo {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  color: transparent;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  pointer-events: none;
+}
+/* Stesse misure nelle due copie, altrimenti il giallo non cade sotto le parole. */
+.sfondo,
+.evidenzia .campoRisposta {
+  font-size: 12px;
+  line-height: 1.55;
+  padding: 5px 10px;
+  border-width: 1px;
+  scrollbar-gutter: stable;
+}
+.sfondo {
+  border: 1px solid transparent;
+}
+.sfondo mark {
+  color: transparent;
+  background: var(--mantine-color-yellow-3);
+  border-radius: 3px;
+}
+.campoRisposta {
+  position: relative;
+  background: transparent;
+}

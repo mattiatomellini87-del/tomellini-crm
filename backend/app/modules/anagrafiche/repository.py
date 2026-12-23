@@ -290,6 +290,7 @@ def timeline(
     piu_recenti_prima: bool = True,
     limite: int = 100,
     salta: int = 0,
+    mittente: str | None = None,
 ) -> list[Contatto]:
     """Contatti di un soggetto (o della coda "da abbinare" se soggetto_id è None), ordinati su data_ora."""
     if soggetto_id is None:
@@ -306,11 +307,28 @@ def timeline(
         q = q.where(Contatto.ana_con_data_ora <= al)
     if operatore_id:
         q = q.where(Contatto.ana_con_cor_ute_id == operatore_id)
+    if mittente:
+        q = q.where(Contatto.ana_con_mittente == mittente)
     if piu_recenti_prima:
         q = q.order_by(Contatto.ana_con_data_ora.desc(), Contatto.ana_con_id)
     else:
         q = q.order_by(Contatto.ana_con_data_ora.asc(), Contatto.ana_con_id)
     return list(sessione.scalars(q.limit(limite).offset(salta)))
+
+
+def whatsapp_dal_piu_recente(
+    sessione: Session, soggetto_id: uuid.UUID | None, numero: str | None = None, limite: int = 1000
+) -> list[Contatto]:
+    """WhatsApp di un soggetto (o della coda "da abbinare"), solo con un numero valido come mittente."""
+    q = select(Contatto).where(
+        Contatto.ana_con_canale == "whatsapp",
+        Contatto.ana_con_mittente.like("+%"),
+        Contatto.ana_con_ana_sog_id.is_(None) if soggetto_id is None else Contatto.ana_con_ana_sog_id == soggetto_id,
+    )
+    if numero:
+        q = q.where(Contatto.ana_con_mittente == numero)
+    q = q.order_by(Contatto.ana_con_data_ora.desc(), Contatto.ana_con_creato_il.desc())
+    return list(sessione.scalars(q.limit(limite)))
 
 
 def allegati_di(sessione: Session, contatti_id: Iterable[uuid.UUID]) -> list[ContattoDocumento]:

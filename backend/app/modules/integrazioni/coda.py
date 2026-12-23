@@ -29,6 +29,7 @@ from app.modules.integrazioni.whatsapp import (
 log = logging.getLogger("crm.integrazioni.coda")
 
 MODULO = "integrazioni"
+MODULO_ANAGRAFICHE = "anagrafiche"
 CODA_DA_ELABORARE = "integrazioni.coda_da_elaborare"  # evento interno, senza dati (vedi events.py)
 CANALE_WHATSAPP = "whatsapp"
 ATTESE = [timedelta(minutes=1), timedelta(minutes=5), timedelta(minutes=30), timedelta(hours=2)]
@@ -281,7 +282,11 @@ def _elabora_invio(sessione: Session, i: Invio, client: ClientWhatsApp | None) -
             testo=testo,
             id_esterno=id_esterno,
             allegati=list(i.int_inv_allegati_cor_doc_id or []),
+            operatore_id=i.int_inv_creato_da,
+            # Le risposte scritte in Anagrafiche portano il soggetto: vale anche se il numero non è tra i suoi recapiti.
+            soggetto_id=i.int_inv_riferimento_id if i.int_inv_modulo_origine == MODULO_ANAGRAFICHE else None,
         ),
+        i.int_inv_creato_da,
     )
     i.int_inv_ana_con_id = contatto.id
 
@@ -303,6 +308,21 @@ def _pubblica_stato(
             "riferimento_id": str(i.int_inv_riferimento_id) if i.int_inv_riferimento_id else None,
         },
     )
+
+
+def riprova_invio(sessione: Session, invio_id: uuid.UUID, utente_id: uuid.UUID | None = None) -> Invio | None:
+    """Rimette in coda un messaggio non riuscito. None se non esiste o non è in errore."""
+    i = repository.invio(sessione, invio_id, blocca=True)
+    if i is None or i.int_inv_stato != StatoMessaggio.ERRORE.value:
+        return None
+    i.int_inv_stato = "in_coda"
+    i.int_inv_tentativi = 0
+    i.int_inv_prossimo_tentativo_il = None
+    i.int_inv_errore = None
+    i.int_inv_modificato_da = utente_id
+    sessione.flush()
+    core.eventi.pubblica(sessione, CODA_DA_ELABORARE, {})
+    return i
 
 
 # =====================================================================
@@ -347,6 +367,8 @@ class MessaggiIntegrazioni:
                 int_inv_chiave_idempotenza=chiave,
                 int_inv_stato="in_coda",
                 int_inv_tentativi=0,
+                int_inv_creato_da=richiesta.operatore_id,
+                int_inv_modificato_da=richiesta.operatore_id,
             )
             sessione.add(invio)
             sessione.flush()

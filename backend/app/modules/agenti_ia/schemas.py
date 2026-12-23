@@ -174,3 +174,52 @@ SCHEMA_RISPOSTA_DATA_QUALITY: dict = {
         },
     },
 }
+
+
+# ---------- Bozza di risposta (specifica 08, §4.4) ----------
+
+
+class EsitoBozza(StrEnum):
+    BOZZA = "bozza"
+    NON_SICURA = "non_sicura"  # l'IA non ha capito cosa vuole il cliente
+    NON_SERVE = "non_serve"  # abbiamo già risposto, o sono passate 24 ore
+    NON_DISPONIBILE = "non_disponibile"  # modello IA spento o in errore
+
+
+class RichiestaBozza(BaseModel):
+    """Il soggetto, oppure solo il numero se non è ancora abbinato."""
+
+    numero: str
+    soggetto_id: uuid.UUID | None = None
+    rifai: bool = False
+    istruzioni: str | None = Field(default=None, max_length=1000)
+    bozza_attuale: str | None = Field(default=None, max_length=4096)
+
+
+class BozzaRispostaInfo(BaseModel):
+    esecuzione_id: uuid.UUID | None = None
+    esito: EsitoBozza
+    testo: str = ""
+    motivo: str = ""
+    telefonare: bool = False
+    riusata: bool = False
+
+
+class RispostaBozzaIA(BaseModel):
+    esito: EsitoBozza
+    testo: str
+    motivo: str
+    telefonare: bool
+
+
+SCHEMA_BOZZA_RISPOSTA: dict = {
+    "type": "object",
+    "additionalProperties": False,
+    "required": ["esito", "testo", "motivo", "telefonare"],
+    "properties": {
+        "esito": {"type": "string", "enum": ["bozza", "non_sicura"]},
+        "testo": {"type": "string"},
+        "motivo": {"type": "string"},
+        "telefonare": {"type": "boolean"},
+    },
+}

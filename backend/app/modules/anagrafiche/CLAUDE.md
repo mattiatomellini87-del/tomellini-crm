@@ -10,7 +10,7 @@
 - Collegamento di appuntamenti (tramite `core.calendario`) e documenti (tramite `core.documenti`)
 
 ## Di cosa NON si occupa
-- Non si collega a WhatsApp, posta o centralino: riceve i dati da Integrazioni tramite `registra_contatto`.
+- Non si collega a WhatsApp, posta o centralino: riceve i dati da Integrazioni tramite `registra_contatto` e invia le risposte tramite `core.messaggi`. Non registra da sé i messaggi inviati: lo fa Integrazioni quando partono.
 - Non converte file (DWG/DXF): lo chiede a `core.documenti`.
 - Non gestisce agenti, preventivi, commesse: salva solo l'id dell'agente (`ana_sog_age_age_id`).
 
@@ -33,7 +33,9 @@ Tutte ricevono la `sessione` SQLAlchemy come primo argomento (il commit lo fa ch
 - `trova_soggetto_da_email(indirizzo)` — cerca nei recapiti e poi nella PEC
 - `registra_contatto(dati)` — idempotente su `ana_con_canale` + `ana_con_id_esterno`; riconosce il soggetto dal mittente, altrimenti il contatto va nella coda "da abbinare"
 - `get_soggetto(id)`, `cerca_soggetti(filtri)`
-- `get_contatto(id)`, `timeline(soggetto_id, filtri)`, `coda_da_abbinare()`
+- `get_contatto(id)`, `timeline(soggetto_id, filtri)`, `coda_da_abbinare(mittente=...)`
+- `finestre_whatsapp(soggetto_id o numero)` — a chi si può rispondere su WhatsApp e fino a quando (24 ore)
+- `prepara_risposta(dati, utente_id, file)` e `invia_risposta(richiesta)` — risposta WhatsApp scritta da una persona, tramite `core.messaggi`; tra le due serve il commit
 - `conversazioni(filtri)` (un elemento per soggetto, con l'ultimo contatto e "da rispondere"), `conteggi_viste()`
 - `crea_soggetto`, `modifica_soggetto`, `archivia_soggetto`, `ripristina_soggetto`
 - `aggiungi_referente` / `modifica_referente`, `aggiungi_indirizzo` / `modifica_indirizzo`, `aggiungi_recapito` / `modifica_recapito`

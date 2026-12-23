@@ -5,6 +5,8 @@ L'indirizzo del webhook di Meta non ha login: ogni chiamata si verifica con la f
 
 import json
 import os
+import uuid
+from datetime import UTC, datetime, timedelta
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
@@ -13,9 +15,10 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.core.db import get_sessione
-from app.core.schemas import UtenteInfo
+from app.core.schemas import Ruolo, UtenteInfo
 from app.core.service import richiede_ruolo
-from app.modules.integrazioni import coda
+from app.modules.integrazioni import coda, repository
+from app.modules.integrazioni.models import Invio
 from app.modules.integrazioni.whatsapp import (
     VERSIONE_API_PREDEFINITA,
     ConfigurazioneWhatsApp,
@@ -25,6 +28,7 @@ from app.modules.integrazioni.whatsapp import (
 )
 
 Amministratore = Annotated[UtenteInfo, Depends(richiede_ruolo())]
+Operatore = Annotated[UtenteInfo, Depends(richiede_ruolo(Ruolo.UFFICIO, Ruolo.AGENTE))]
 
 router = APIRouter(prefix="/api/integrazioni", tags=["integrazioni"])
 
@@ -122,3 +126,53 @@ def collega(dati: DatiCollegamento, _utente: Amministratore) -> EsitoCollegament
     except ErroreWhatsApp as e:
         raise HTTPException(status.HTTP_502_BAD_GATEWAY, str(e)) from e
     return EsitoCollegamentoInfo(**esito.__dict__)
+
+
+# ---------------------------------------------------------------------------
+# Risposte ai clienti scritte dal CRM: a che punto sono (specifica 07 §4.3)
+# ---------------------------------------------------------------------------
+
+GIORNI_RISPOSTE = 1  # dopo 24 ore Meta non accetta più il testo libero: riprovare non serve
+
+
+class RispostaInviata(BaseModel):
+    id: uuid.UUID
+    testo: str | None
+    allegati: int
+    stato: str  # in_coda / inviato / consegnato / letto / errore
+    errore: str | None
+    creato_il: datetime
+
+
+def _info_risposta(i: Invio) -> RispostaInviata:
+    return RispostaInviata(
+        id=i.int_inv_id,
+        testo=i.int_inv_testo,
+        allegati=len(i.int_inv_allegati_cor_doc_id or []),
+        stato=i.int_inv_stato,
+        errore=(i.int_inv_errore or "").removeprefix("ErroreWhatsApp: ") or None,
+        creato_il=i.int_inv_creato_il,
+    )
+
+
+@router.get("/whatsapp/risposte", response_model=list[RispostaInviata])
+def risposte_whatsapp(
+    _utente: Operatore,
+    numero: Annotated[str, Query(pattern=r"^\+[1-9][0-9]{5,14}$")],
+    sessione: Session = Depends(get_sessione),
+):
+    """Risposte dell'ultimo giorno a un numero, dalla più recente, con lo stato di consegna."""
+    dal = datetime.now(UTC) - timedelta(days=GIORNI_RISPOSTE)
+    return [_info_risposta(i) for i in repository.risposte_whatsapp(sessione, numero, dal)]
+
+
+@router.post("/whatsapp/risposte/{invio_id}/riprova", response_model=RispostaInviata)
+def riprova_risposta(invio_id: uuid.UUID, utente: Operatore, sessione: Session = Depends(get_sessione)):
+    i = repository.invio(sessione, invio_id)
+    if i is None or i.int_inv_modulo_origine != coda.MODULO_ANAGRAFICHE:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Messaggio non trovato")
+    if datetime.now(UTC) - i.int_inv_creato_il > timedelta(days=GIORNI_RISPOSTE):
+        raise HTTPException(status.HTTP_409_CONFLICT, "Il messaggio è troppo vecchio: scrivilo di nuovo")
+    if coda.riprova_invio(sessione, invio_id, utente.id) is None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Questo messaggio non è da riprovare")
+    return _info_risposta(i)
