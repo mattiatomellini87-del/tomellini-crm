@@ -112,14 +112,22 @@ Collega un contatto ai suoi allegati (un contatto può averne molti).
 | `ana_cdo_ana_con_id` | uuid | contatto |
 | `ana_cdo_cor_doc_id` | uuid | documento in core |
 
-## 4. Scheda del soggetto
+## 4. Schermate
 
-- Intestazione con dati principali, recapiti, agente.
-- **Timeline unica in ordine cronologico, dal più recente in alto**, con un pulsante per invertire l'ordine; contiene tutte le comunicazioni, con filtri per canale, direzione, periodo, operatore.
-- Accanto a ogni elemento: icona del canale, freccia entrata/uscita, allegati scaricabili.
-- Sezione documenti con tutti i file del soggetto.
-- **Schermate compatte (23/12/2026, specifica 09 §4.5):** nome, etichette e tutti i pulsanti (Modifica dati, + Recapito, + Indirizzo, + Referente, Carica file, Validazione, Aggiungi nota, Registra telefonata, Archivia) stanno in una riga fissa in alto. Sotto, dati, recapiti, indirizzi, referenti, documenti e validazione a sinistra; storico contatti a destra, con i filtri su una riga. Su un monitor 1920 × 1080 la pagina non scorre: scorrono solo i due riquadri, quando serve.
-- Elenco, contatti da abbinare, importazione e vista del ruolo Cantiere seguono la stessa impostazione; negli elenchi "Precedenti" e "Successivi" stanno in alto. I contatti da abbinare sono una tabella.
+Disposizione a colonne come un programma di messaggistica (approvata il 23/12/2026, decisione 13). Da sinistra a destra:
+
+1. **Viste**, con il numero di elementi: Tutte, Da rispondere, Da abbinare; WhatsApp, Email, Telefonate, Note; tutti i contatti, Clienti, Potenziali, Fornitori, Progettisti, Archiviati.
+2. **Elenco delle conversazioni**: un elemento per soggetto con il suo ultimo contatto; in cima chi ha scritto o chiamato per ultimo. La ricerca trova anche i soggetti senza contatti.
+3. **Conversazione**: tutte le comunicazioni del soggetto in ordine cronologico, **la più recente in basso**. Il cliente a sinistra, noi a destra, le note in giallo al centro, con icona del canale e allegati scaricabili; le foto si vedono in piccolo. "Filtri" contiene canale, direzione, operatore, periodo e il pulsante per invertire l'ordine. Sotto si scrive una nota o si registra una telefonata.
+4. **Scheda del soggetto**: recapiti, referenti, indirizzi, dati, documenti, validazione. In alto Modifica, Aggiungi (recapito, indirizzo, referente, file), Validazione, Archivia.
+
+- Le viste dei contatti mostrano al posto delle colonne 2, 3 e 4 una **tabella**: nome, ruoli, telefono, email, comune, ultimo contatto, validazione. Un clic apre la conversazione.
+- **Da rispondere** (pallino rosso): l'ultimo contatto, escluse le note, è un messaggio in entrata o una chiamata persa in entrata. Si calcola dai contatti, non si salva. Una telefonata con risposta non conta.
+- **Da abbinare**: i contatti sconosciuti sono raggruppati per mittente e si aprono come una conversazione, con il pulsante "Abbina".
+- Un soggetto archiviato non compare nelle conversazioni, ma ritorna se scrive o chiama dopo l'archiviazione.
+- Tasti in alto e niente scorrimento della pagina su un monitor 1920 × 1080 (specifica 09 §4.5): scorrono solo le colonne. Sotto i 1200 px si vede una colonna alla volta.
+- Importazione e vista ridotta del ruolo Cantiere (sezione 10) restano pagine a parte.
+- Rispondere al cliente dal CRM non è compreso: è una funzione da specificare con Integrazioni.
 
 ## 5. Canali
 
@@ -165,7 +173,7 @@ Collega un contatto ai suoi allegati (un contatto può averne molti).
 - `trova_soggetto_da_telefono(numero)`
 - `trova_soggetto_da_email(indirizzo)`
 - `registra_contatto(dati)` — idempotente su `ana_con_id_esterno`
-- `get_soggetto(id)`, `cerca_soggetti(filtri)`
+- `get_soggetto(id)`, `cerca_soggetti(filtri)`, `conversazioni(filtri)`, `conteggi_viste()`
 - `cerca_possibili_duplicati(soggetto_id)`, `compila_campi_vuoti(soggetto_id, campi, autore)`, `imposta_stato_validazione(soggetto_id, stato, nota, autore)` (sezione 11-bis)
 
 ## 9. Eventi pubblicati
@@ -202,7 +210,7 @@ Richiesta dal modulo Agenti IA (agente "Data Quality", specifica 08), approvata 
 
 ## 12. Decisioni prese (03/12/2026)
 
-1. Timeline: dal più recente in alto, con pulsante per invertire l'ordine.
+1. Timeline: dal più recente in basso, come in una chat, con pulsante per invertire l'ordine (aggiornato il 23/12/2026; prima era in alto).
 2. Telefonate: centralino Yeastar serie S (app Linkus); si registrano anche le chiamate perse in entrata, con esito "persa".
 3. Calendario: nel CRM, con link .ics personale per ogni utente (aggiornato il 04/12/2026).
 4. WhatsApp: un solo numero aziendale su WhatsApp Business Platform.
@@ -214,6 +222,7 @@ Richiesta dal modulo Agenti IA (agente "Data Quality", specifica 08), approvata 
 10. Correzioni allo schema: nuova colonna `ana_con_mittente`; indice unico su canale + id esterno; PEC solo in `ana_sog_pec`; tipo di indirizzo "residenza".
 11. Validazione dei dati per l'agente Data Quality (sezione 11-bis): 4 nuove colonne su `soggetti`, 3 funzioni, eventi `email_modificata` e `soggetto_verificato`.
 12. (23/12/2026) Schermate compatte con tutti i pulsanti in alto (sezione 4): approvate da Mattia sulle anteprime. Dati, permessi e database non cambiano.
+13. (23/12/2026) Disposizione delle schermate come Superchat (sezione 4): viste, conversazioni, conversazione, scheda. Approvata da Mattia sulle anteprime. Nessuna modifica al database. Sostituisce la disposizione della decisione 12.
 
 ## 13. Domande aperte
 

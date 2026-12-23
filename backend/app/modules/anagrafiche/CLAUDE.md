@@ -34,6 +34,7 @@ Tutte ricevono la `sessione` SQLAlchemy come primo argomento (il commit lo fa ch
 - `registra_contatto(dati)` — idempotente su `ana_con_canale` + `ana_con_id_esterno`; riconosce il soggetto dal mittente, altrimenti il contatto va nella coda "da abbinare"
 - `get_soggetto(id)`, `cerca_soggetti(filtri)`
 - `get_contatto(id)`, `timeline(soggetto_id, filtri)`, `coda_da_abbinare()`
+- `conversazioni(filtri)` (un elemento per soggetto, con l'ultimo contatto e "da rispondere"), `conteggi_viste()`
 - `crea_soggetto`, `modifica_soggetto`, `archivia_soggetto`, `ripristina_soggetto`
 - `aggiungi_referente` / `modifica_referente`, `aggiungi_indirizzo` / `modifica_indirizzo`, `aggiungi_recapito` / `modifica_recapito`
 - `aggiungi_nota`, `abbina_contatto`, `fissa_appuntamento` (tramite `core.calendario`)

@@ -33,6 +33,9 @@ export const CANALI: Record<Canale, { etichetta: string; colore: string; icona: 
   nota: { etichetta: "Nota", colore: "gray", icona: "✎" },
 };
 
+/** Ogni quanto si cercano messaggi nuovi mentre la pagina è aperta. */
+export const OGNI = 60_000;
+
 export const ESITO_PERSA = "persa";
 export const ESITO_APPUNTAMENTO = "appuntamento fissato";
 

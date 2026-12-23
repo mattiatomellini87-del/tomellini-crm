@@ -1,14 +1,18 @@
-import { useState } from "react";
+import { type ComponentPropsWithRef, Fragment, type ReactNode, type Ref, useRef, useState } from "react";
 import {
   Anchor,
   Badge,
   Button,
+  type ButtonProps,
+  CloseButton,
+  FileButton,
   FileInput,
   Group,
   Modal,
   MultiSelect,
   NumberInput,
   Paper,
+  Popover,
   SegmentedControl,
   Select,
   Stack,
@@ -18,11 +22,12 @@ import {
   Title,
 } from "@mantine/core";
 import { DatePickerInput, DateTimePicker } from "@mantine/dates";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInViewport } from "@mantine/hooks";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apriDocumento, scaricaDocumento } from "../../core/api";
-import { adessoInItalia, daOraItaliana, formattaDataOra, formattaTelefono } from "../../core/formati";
+import { useUtente } from "../../core/autenticazione";
+import { adessoInItalia, daOraItaliana, formattaData, formattaOra, formattaTelefono, giornoItaliano } from "../../core/formati";
 import { avvisaErrore, avvisaOk } from "../../core/notifiche";
-import { Scorre } from "../../core/Pagina";
 import {
   allegaAlContatto,
   elencoUtenti,
@@ -35,8 +40,8 @@ import {
   type Direzione,
   type SoggettoDettaglio,
 } from "./api";
-import { CANALI, ESITO_APPUNTAMENTO, ESITO_PERSA, dimensioneLeggibile, vuotoANull } from "./etichette";
-import { InAlto } from "./InAlto";
+import { CANALI, ESITO_APPUNTAMENTO, ESITO_PERSA, OGNI, RUOLI, TIPI, dimensioneLeggibile, vuotoANull } from "./etichette";
+import { Miniatura } from "./Cantiere";
 import classi from "./anagrafiche.module.css";
 
 const FORMATO = "YYYY-MM-DD HH:mm:ss";
@@ -106,69 +111,151 @@ function VoceAllegato({ a }: { a: Allegato }) {
   );
 }
 
-function Voce({ c, nomeOperatore, nomeReferente }: { c: Contatto; nomeOperatore: string; nomeReferente: string }) {
-  const canale = CANALI[c.canale];
-  const dettagli = [
-    c.durata_sec ? `${Math.floor(c.durata_sec / 60)}:${String(c.durata_sec % 60).padStart(2, "0")} min` : null,
-    c.mittente && c.mittente.startsWith("+") ? formattaTelefono(c.mittente) : c.mittente,
-    nomeReferente,
-  ].filter(Boolean);
+const FOTO = new Set(["jpg", "jpeg", "png", "webp", "gif"]);
+
+/** Pulsante dei filtri: evidenziato quando ce n'è almeno uno, perché la conversazione non è intera. */
+function FiltriPulsante({ attivi, ...props }: { attivi: number } & ButtonProps & ComponentPropsWithRef<"button">) {
   return (
-    <div className={classi.voce}>
-      <Group justify="space-between" wrap="nowrap" align="flex-start">
-        <Group gap={6}>
-          <Badge color={canale.colore} variant="light" leftSection={canale.icona}>
-            {canale.etichetta}
-          </Badge>
-          {c.direzione && (
-            <Text size="xs" c="dimmed">
-              {c.direzione === "entrata" ? "↓ entrata" : "↑ uscita"}
-            </Text>
-          )}
-          {c.esito === ESITO_PERSA && (
-            <Badge color="red" variant="light">
-              persa
-            </Badge>
-          )}
-          {c.esito && c.esito !== ESITO_PERSA && <Badge variant="outline">{c.esito}</Badge>}
-          {c.appuntamento_id && <Badge variant="light">appuntamento in calendario</Badge>}
-          {dettagli.length > 0 && (
-            <Text size="xs" c="dimmed">
-              {dettagli.join(" · ")}
-            </Text>
-          )}
-        </Group>
-        <Text size="xs" c="dimmed" style={{ whiteSpace: "nowrap" }}>
-          {[nomeOperatore, formattaDataOra(c.data_ora)].filter(Boolean).join(" · ")}
-        </Text>
-      </Group>
-      {(c.oggetto || c.testo) && (
-        <Text size="sm" style={{ whiteSpace: "pre-wrap" }}>
-          {c.oggetto && (
-            <Text span size="sm" fw={600}>
-              {c.oggetto}
-              {c.testo ? " · " : ""}
-            </Text>
-          )}
-          {c.testo}
-        </Text>
-      )}
-      {c.allegati.map((a) => (
-        <VoceAllegato key={a.documento_id} a={a} />
-      ))}
+    <Button variant={attivi ? "light" : "default"} {...props}>
+      {attivi ? `Filtri (${attivi})` : "Filtri"}
+    </Button>
+  );
+}
+
+/** Una foto si scarica solo quando entra nello schermo: una chat può averne molte. */
+function Foto({ a }: { a: Allegato }) {
+  const { ref, inViewport } = useInViewport();
+  const [vista, setVista] = useState(false);
+  if (inViewport && !vista) setVista(true);
+  return (
+    <div ref={ref} className={classi.foto}>
+      {vista && <Miniatura foto={{ id: a.documento_id, nome_originale: a.nome_originale }} />}
     </div>
   );
 }
 
-/** Timeline del soggetto (spec 01 §4 e §5): dal più recente in alto, con filtri e inserimento manuale. */
-export function Timeline({ s, modificabile, barra }: { s: SoggettoDettaglio; modificabile: boolean; barra: HTMLElement | null }) {
+/** Le prime righe di un testo lungo (le email arrivano intere). */
+const inizio = (testo: string) => testo.split("\n").slice(0, 8).join("\n").slice(0, 600);
+
+/** Un contatto della conversazione: il cliente a sinistra, noi a destra, le note al centro. */
+export function Fumetto({ c, chi }: { c: Contatto; chi: string }) {
+  const [tutto, setTutto] = useState(false);
+  const breve = inizio(c.testo ?? "");
+  const lungo = breve.length < (c.testo?.length ?? 0);
+  const persa = c.esito === ESITO_PERSA;
+  const lato = c.canale === "nota" ? classi.nota : c.direzione === "uscita" ? classi.uscita : classi.entrata;
+  return (
+    <div className={`${classi.fumetto} ${lato}`}>
+      {c.canale === "telefono" && (
+        <Text size="sm" fw={600} c={persa ? "red" : undefined}>
+          {[
+            persa ? "Chiamata persa" : "Telefonata",
+            c.durata_sec ? `${Math.floor(c.durata_sec / 60)}:${String(c.durata_sec % 60).padStart(2, "0")} min` : null,
+            persa ? null : c.esito,
+          ]
+            .filter(Boolean)
+            .join(" · ")}
+        </Text>
+      )}
+      {c.oggetto && (
+        <Text size="sm" fw={600}>
+          {c.oggetto}
+        </Text>
+      )}
+      {c.testo && (
+        <Text size="sm" className={classi.testo}>
+          {lungo && !tutto ? `${breve}…` : c.testo}
+        </Text>
+      )}
+      {lungo && (
+        <Anchor size="xs" component="button" type="button" onClick={() => setTutto(!tutto)}>
+          {tutto ? "Mostra meno" : "Mostra tutto"}
+        </Anchor>
+      )}
+      {c.allegati.map((a) => (FOTO.has(a.estensione.toLowerCase()) ? <Foto key={a.documento_id} a={a} /> : <VoceAllegato key={a.documento_id} a={a} />))}
+      {c.appuntamento_id && (
+        <Badge variant="light" size="xs">
+          appuntamento in calendario
+        </Badge>
+      )}
+      <Text size="xs" c="dimmed">
+        <Text span size="xs" c={CANALI[c.canale].colore} title={CANALI[c.canale].etichetta}>
+          {CANALI[c.canale].icona}
+        </Text>{" "}
+        {[chi, formattaOra(c.data_ora)].filter(Boolean).join(" · ")}
+      </Text>
+    </div>
+  );
+}
+
+const nomeGiorno = (d: string) => {
+  const oggi = adessoInItalia();
+  const g = giornoItaliano(d);
+  if (g === oggi.format("YYYY-MM-DD")) return "Oggi";
+  if (g === oggi.subtract(1, "day").format("YYYY-MM-DD")) return "Ieri";
+  return formattaData(d);
+};
+
+/** Messaggi divisi per giorno. `contatti` arriva dal più recente: con `recentiInBasso` la colonna è rovesciata dal CSS,
+ *  così si apre già in fondo e non si sposta quando si caricano i messaggi più vecchi. */
+export function Messaggi({
+  contatti,
+  chi,
+  recentiInBasso = true,
+  children,
+  riferimento,
+}: {
+  contatti: Contatto[];
+  chi: (c: Contatto) => string;
+  recentiInBasso?: boolean;
+  children?: ReactNode;
+  riferimento?: Ref<HTMLDivElement>;
+}) {
+  return (
+    <div ref={riferimento} className={`${classi.messaggi} ${recentiInBasso ? classi.rovesciata : ""}`}>
+      {contatti.map((c, i) => {
+        const giorno = giornoItaliano(c.data_ora);
+        const vicino = contatti[recentiInBasso ? i + 1 : i - 1];
+        const etichetta = (!vicino || giornoItaliano(vicino.data_ora) !== giorno) && <div className={classi.giorno}>{nomeGiorno(c.data_ora)}</div>;
+        return (
+          <Fragment key={c.id}>
+            {!recentiInBasso && etichetta}
+            <Fumetto c={c} chi={chi(c)} />
+            {recentiInBasso && etichetta}
+          </Fragment>
+        );
+      })}
+      {children}
+    </div>
+  );
+}
+
+// Le note non ancora salvate restano finché il gestionale è aperto, anche se si passa a un'altra conversazione.
+const noteInSospeso = new Map<string, string>();
+
+const PER_VOLTA = 100;
+const MASSIMO = 1000; // limite dell'API
+
+/** Conversazione con il soggetto (spec 01 §4 e §5): il più recente in basso, con filtri, note e telefonate. */
+export function Timeline({ s, modificabile, onScheda }: { s: SoggettoDettaglio; modificabile: boolean; onScheda: () => void }) {
+  const utente = useUtente();
   const qc = useQueryClient();
-  const [recentiPrima, setRecentiPrima] = useState(true);
+  const [recentiInBasso, setRecentiInBasso] = useState(true);
+  const [limite, setLimite] = useState(PER_VOLTA);
   const [canale, setCanale] = useState<string | null>(null);
   const [direzione, setDirezione] = useState<string | null>(null);
   const [operatore, setOperatore] = useState<string | null>(null);
   const [periodo, setPeriodo] = useState<[string | null, string | null]>([null, null]);
   const [bozza, setBozza] = useState<Bozza | null>(null);
+  const chiaveNota = `${utente.id}/${s.id}`;
+  const [nota, setNotaStato] = useState(noteInSospeso.get(chiaveNota) ?? "");
+  const [fileNota, setFileNota] = useState<File | null>(null);
+  const setNota = (t: string) => {
+    if (t) noteInSospeso.set(chiaveNota, t);
+    else noteInSospeso.delete(chiaveNota);
+    setNotaStato(t);
+  };
+  const colonna = useRef<HTMLDivElement>(null);
 
   const filtri = {
     canale: canale as Canale | null,
@@ -176,11 +263,14 @@ export function Timeline({ s, modificabile, barra }: { s: SoggettoDettaglio; mod
     operatore_id: operatore,
     dal: periodo[0] ? daOraItaliana(`${periodo[0]} 00:00:00`) : null,
     al: periodo[1] ? daOraItaliana(`${periodo[1]} 23:59:59`) : null,
-    piu_recenti_prima: recentiPrima,
+    piu_recenti_prima: true,
+    limite,
   };
-  const { data: contatti = [], isLoading } = useQuery({
+  const { data: contatti = [], isLoading, isFetching, error } = useQuery({
     queryKey: ["anagrafiche", "timeline", s.id, filtri],
     queryFn: () => timeline(s.id, filtri),
+    placeholderData: keepPreviousData,
+    refetchInterval: OGNI,
   });
   const { data: utenti = [] } = useQuery({ queryKey: ["core", "utenti"], queryFn: elencoUtenti });
   const nomeUtente = (id: string | null) => {
@@ -220,7 +310,12 @@ export function Timeline({ s, modificabile, barra }: { s: SoggettoDettaglio; mod
       if (b.file) c = await allegaAlContatto(c.id, b.file);
       return c;
     },
-    onSuccess: (c) => {
+    onSuccess: (c, b) => {
+      if (b.canale === "nota") {
+        setNota("");
+        setFileNota(null);
+      }
+      colonna.current?.scrollTo({ top: 0 }); // il più recente è a 0 in tutti e due i versi
       avvisaOk(c.appuntamento_id ? "Salvato e appuntamento messo in calendario" : "Salvato nella timeline");
       setBozza(null);
       qc.invalidateQueries({ queryKey: ["anagrafiche"] });
@@ -231,66 +326,142 @@ export function Timeline({ s, modificabile, barra }: { s: SoggettoDettaglio; mod
 
   const opzioniUtenti = utenti.filter((u) => u.attivo).map((u) => ({ value: u.id, label: `${u.nome} ${u.cognome}`.trim() || u.email }));
 
-  return (
-    <div className={classi.storico}>
-      {modificabile && (
-        <InAlto barra={barra}>
-          <Button variant="light" onClick={() => setBozza(bozzaNuova("nota", s.denominazione))}>
-            Aggiungi nota
-          </Button>
-          <Button variant="light" onClick={() => setBozza(bozzaNuova("telefono", s.denominazione))}>
-            Registra telefonata
-          </Button>
-        </InAlto>
-      )}
-      <Group gap="xs">
-        <Title order={4} style={{ flex: 1 }}>
-          Storico contatti
-        </Title>
-        <Select
-          aria-label="Canale"
-          clearable
-          placeholder="Canale"
-          w={130}
-          data={Object.entries(CANALI).map(([value, c]) => ({ value, label: c.etichetta }))}
-          value={canale}
-          onChange={setCanale}
-        />
-        <Select
-          aria-label="Direzione"
-          clearable
-          placeholder="Direzione"
-          w={120}
-          data={[
-            { value: "entrata", label: "Entrata" },
-            { value: "uscita", label: "Uscita" },
-          ]}
-          value={direzione}
-          onChange={setDirezione}
-        />
-        <Select aria-label="Operatore" clearable placeholder="Operatore" w={160} data={opzioniUtenti} value={operatore} onChange={setOperatore} />
-        <DatePickerInput
-          type="range"
-          aria-label="Periodo"
-          placeholder="Periodo"
-          clearable
-          valueFormat="DD/MM/YYYY"
-          w={210}
-          value={periodo}
-          onChange={(v) => setPeriodo(v as [string | null, string | null])}
-        />
-        <Button variant="default" onClick={() => setRecentiPrima(!recentiPrima)}>
-          {recentiPrima ? "↓ Più recenti in alto" : "↑ Più vecchi in alto"}
-        </Button>
-      </Group>
+  const chi = (c: Contatto) => {
+    if (c.canale === "nota" || c.direzione === "uscita") return nomeUtente(c.operatore_id);
+    return nomeReferente(c.referente_id) || (c.mittente?.startsWith("+") ? formattaTelefono(c.mittente) : (c.mittente ?? ""));
+  };
+  const attivi = [canale, direzione, operatore, periodo[0]].filter(Boolean).length;
+  const conNota = (): Bozza => ({ ...bozzaNuova("nota", s.denominazione), testo: nota, file: fileNota });
 
-      <Scorre>
-        {isLoading && <Text c="dimmed">Caricamento…</Text>}
-        {!isLoading && !contatti.length && <Text c="dimmed">Nessun contatto.</Text>}
-        {contatti.map((c) => (
-          <Voce key={c.id} c={c} nomeOperatore={nomeUtente(c.operatore_id)} nomeReferente={nomeReferente(c.referente_id)} />
+  return (
+    <div className={classi.colonna}>
+      <div className={classi.testata}>
+        <Title order={3} className={classi.nome} title={s.denominazione}>
+          {s.denominazione || "(senza nome)"}
+        </Title>
+        <Badge variant="light" color="gray">
+          {TIPI[s.tipo]}
+        </Badge>
+        {s.ruoli.map((r) => (
+          <Badge key={r} variant="light" color="gray">
+            {RUOLI[r]}
+          </Badge>
         ))}
-      </Scorre>
+        {s.stato === "archiviato" && (
+          <Badge color="gray" variant="filled">
+            archiviato
+          </Badge>
+        )}
+        <span style={{ flex: 1 }} />
+        <Popover position="bottom-end" withinPortal>
+          <Popover.Target>
+            <FiltriPulsante attivi={attivi} />
+          </Popover.Target>
+          <Popover.Dropdown>
+            <Stack gap="xs" w={240}>
+              <Select
+                label="Canale"
+                clearable
+                placeholder="Tutti"
+                comboboxProps={{ withinPortal: false }}
+                data={Object.entries(CANALI).map(([value, c]) => ({ value, label: c.etichetta }))}
+                value={canale}
+                onChange={setCanale}
+              />
+              <Select
+                label="Direzione"
+                clearable
+                placeholder="Tutte"
+                comboboxProps={{ withinPortal: false }}
+                data={[
+                  { value: "entrata", label: "Entrata" },
+                  { value: "uscita", label: "Uscita" },
+                ]}
+                value={direzione}
+                onChange={setDirezione}
+              />
+              <Select
+                label="Operatore"
+                clearable
+                placeholder="Tutti"
+                comboboxProps={{ withinPortal: false }}
+                data={opzioniUtenti}
+                value={operatore}
+                onChange={setOperatore}
+              />
+              <DatePickerInput
+                type="range"
+                label="Periodo"
+                placeholder="Tutto"
+                clearable
+                valueFormat="DD/MM/YYYY"
+                popoverProps={{ withinPortal: false }}
+                value={periodo}
+                onChange={(v) => setPeriodo(v as [string | null, string | null])}
+              />
+              <Button variant="default" onClick={() => setRecentiInBasso(!recentiInBasso)}>
+                {recentiInBasso ? "Più recenti in alto" : "Più recenti in basso"}
+              </Button>
+            </Stack>
+          </Popover.Dropdown>
+        </Popover>
+        <Button variant="default" className={classi.soloStretto} onClick={onScheda}>
+          Scheda
+        </Button>
+      </div>
+
+      <Messaggi riferimento={colonna} contatti={contatti} chi={chi} recentiInBasso={recentiInBasso}>
+        {contatti.length === limite && limite < MASSIMO && (
+          <Button variant="subtle" className={classi.altri} loading={isFetching} onClick={() => setLimite(Math.min(limite + 200, MASSIMO))}>
+            Mostra precedenti
+          </Button>
+        )}
+        {!contatti.length && (
+          <Text c={error ? "red" : "dimmed"} ta="center">
+            {isLoading ? "Caricamento…" : error ? error.message : "Nessun contatto."}
+          </Text>
+        )}
+      </Messaggi>
+
+      {modificabile && (
+        <div className={classi.scrivi}>
+          <Group gap={6}>
+            <Text fw={700} size="sm" c="tomellini">
+              Nota
+            </Text>
+            <Button variant="subtle" color="gray" onClick={() => setBozza(bozzaNuova("telefono", s.denominazione))}>
+              Telefonata
+            </Button>
+            <span style={{ flex: 1 }} />
+            <Button variant="subtle" color="gray" onClick={() => setBozza(conNota())}>
+              Altri dati
+            </Button>
+            <FileButton onChange={setFileNota}>
+              {(props) => (
+                <Button variant="default" maw={220} {...props}>
+                  {fileNota ? fileNota.name : "Allega file"}
+                </Button>
+              )}
+            </FileButton>
+            {fileNota && (
+              <CloseButton size="xs" aria-label="Togli il file" onClick={() => setFileNota(null)} />
+            )}
+            <Button disabled={!nota.trim() && !fileNota} loading={salva.isPending} onClick={() => salva.mutate(conNota())}>
+              Salva nota
+            </Button>
+          </Group>
+          <Textarea
+            aria-label="Nota"
+            placeholder="Scrivi una nota interna…"
+            autosize
+            minRows={2}
+            maxRows={6}
+            classNames={{ input: classi.campoNota }}
+            value={nota}
+            onChange={(e) => setNota(e.currentTarget.value)}
+          />
+        </div>
+      )}
 
       <Modal
         opened={bozza !== null}

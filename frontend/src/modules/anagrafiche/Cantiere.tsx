@@ -95,7 +95,7 @@ function Telefoni({ telefoni }: { telefoni: TelefonoCantiere[] }) {
 const nomeReferente = (r: ReferenteCantiere) => [r.nome, r.cognome].filter(Boolean).join(" ") || "(senza nome)";
 
 /** Miniatura di una foto: il file si scarica col token, poi si mostra dalla memoria del browser. */
-function Miniatura({ foto }: { foto: Documento }) {
+export function Miniatura({ foto }: { foto: Pick<Documento, "id" | "nome_originale"> }) {
   const [url, setUrl] = useState<string | null>(null);
   useEffect(() => {
     let annullato = false;

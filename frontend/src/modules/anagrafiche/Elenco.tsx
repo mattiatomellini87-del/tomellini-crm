@@ -1,69 +1,41 @@
 import { useState } from "react";
-import { Badge, Button, Group, Modal, Select, Table, Text, TextInput, Title } from "@mantine/core";
+import { Badge, Group, Select, Table, Text, TextInput } from "@mantine/core";
 import { useDebouncedValue } from "@mantine/hooks";
-import { keepPreviousData, useMutation, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "react-router-dom";
-import { useUtente } from "../../core/autenticazione";
-import { Pagina, Scorre } from "../../core/Pagina";
-import { ElencoCantiere } from "./Cantiere";
-import { avvisaErrore, avvisaOk } from "../../core/notifiche";
-import {
-  cercaSoggetti,
-  creaSoggetto,
-  puoImportare,
-  puoModificare,
-  type RuoloSoggetto,
-  type StatoSoggetto,
-  type StatoValidazione,
-  type TipoSoggetto,
-  vedeSoloSchedaRidotta,
-} from "./api";
+import { formattaTelefono } from "../../core/formati";
+import { conversazioni, type RuoloSoggetto, type StatoValidazione, type TipoSoggetto } from "./api";
+import { anteprima, Icona, Iniziali, quando } from "./Conversazioni";
 import { RUOLI, TIPI, VALIDAZIONE, opzioni } from "./etichette";
-import { FormSoggetto, SOGGETTO_VUOTO } from "./FormSoggetto";
 import { Pagine } from "./Pagine";
+import type { Vista } from "./Viste";
+import classi from "./anagrafiche.module.css";
 
 const PER_PAGINA = 50;
 
-/** Elenco dei soggetti con ricerca e filtri (spec 01). */
-export function Elenco() {
-  const utente = useUtente();
-  return vedeSoloSchedaRidotta(utente.ruolo) ? <ElencoCantiere /> : <ElencoCompleto />;
-}
-
-function ElencoCompleto() {
-  const utente = useUtente();
+/** Tabella dei contatti con ricerca e filtri (spec 01 §4). Un clic apre la conversazione. */
+export function Elenco({ vista }: { vista: Vista }) {
   const naviga = useNavigate();
   const [testo, setTesto] = useState("");
   const [cerca] = useDebouncedValue(testo, 300);
   const [tipo, setTipo] = useState<string | null>(null);
   const [ruolo, setRuolo] = useState<string | null>(null);
-  const [stato, setStato] = useState<string | null>("attivo");
   const [validazione, setValidazione] = useState<string | null>(null);
   const [pagina, setPagina] = useState(0);
-  const [nuovo, setNuovo] = useState(false);
 
   const filtri = {
+    ...vista.filtri,
     testo: cerca.trim() || undefined,
     tipo: tipo as TipoSoggetto | null,
-    ruolo: ruolo as RuoloSoggetto | null,
-    stato: (stato ?? "attivo") as StatoSoggetto,
+    ruolo: vista.filtri.ruolo ?? (ruolo as RuoloSoggetto | null),
     stato_validazione: validazione as StatoValidazione | null,
     limite: PER_PAGINA,
     salta: pagina * PER_PAGINA,
   };
-  const { data: soggetti = [], isFetching } = useQuery({
-    queryKey: ["anagrafiche", "soggetti", filtri],
-    queryFn: () => cercaSoggetti(filtri),
+  const { data: contatti = [], isFetching, error } = useQuery({
+    queryKey: ["anagrafiche", "conversazioni", filtri],
+    queryFn: () => conversazioni(filtri),
     placeholderData: keepPreviousData,
-  });
-
-  const crea = useMutation({
-    mutationFn: creaSoggetto,
-    onSuccess: (s) => {
-      avvisaOk("Soggetto creato");
-      naviga(`/anagrafiche/${s.id}`);
-    },
-    onError: avvisaErrore,
   });
 
   const cambiaFiltro = <T,>(set: (v: T) => void) => (v: T) => {
@@ -72,100 +44,88 @@ function ElencoCompleto() {
   };
 
   return (
-    <Pagina
-      titolo={<Title order={2}>Anagrafiche</Title>}
-      azioni={
-        <>
-          <Button variant="default" component={Link} to="/anagrafiche/da-abbinare">
-            Da abbinare
-          </Button>
-          {puoImportare(utente.ruolo) && (
-            <Button variant="default" component={Link} to="/anagrafiche/importa">
-              Importa da Excel
-            </Button>
-          )}
-          {puoModificare(utente.ruolo) && <Button onClick={() => setNuovo(true)}>Nuovo soggetto</Button>}
-        </>
-      }
-    >
-      <Group align="flex-end">
+    <div className={`${classi.colonna} ${classi.tabella}`}>
+      <Group gap={6} p={8}>
         <TextInput
-          label="Cerca"
-          placeholder="Nome, ragione sociale, partita IVA, telefono, email…"
+          aria-label="Cerca"
+          placeholder="Cerca nome, partita IVA, telefono, email…"
           value={testo}
           onChange={(e) => cambiaFiltro(setTesto)(e.currentTarget.value)}
-          style={{ flex: 1 }}
+          style={{ flex: 1, minWidth: 220 }}
         />
-        <Select label="Tipo" clearable placeholder="Tutti" data={opzioni(TIPI)} value={tipo} onChange={cambiaFiltro(setTipo)} w={140} />
-        <Select label="Ruolo" clearable placeholder="Tutti" data={opzioni(RUOLI)} value={ruolo} onChange={cambiaFiltro(setRuolo)} w={150} />
+        <Select aria-label="Tipo" clearable placeholder="Tipo" data={opzioni(TIPI)} value={tipo} onChange={cambiaFiltro(setTipo)} w={120} />
+        {!vista.filtri.ruolo && (
+          <Select aria-label="Ruolo" clearable placeholder="Ruolo" data={opzioni(RUOLI)} value={ruolo} onChange={cambiaFiltro(setRuolo)} w={130} />
+        )}
         <Select
-          label="Stato"
-          allowDeselect={false}
-          data={[
-            { value: "attivo", label: "Attivi" },
-            { value: "archiviato", label: "Archiviati" },
-          ]}
-          value={stato}
-          onChange={cambiaFiltro(setStato)}
-          w={140}
-        />
-        <Select
-          label="Validazione"
+          aria-label="Validazione"
           clearable
-          placeholder="Tutte"
+          placeholder="Validazione"
           data={Object.entries(VALIDAZIONE).map(([value, v]) => ({ value, label: v.etichetta }))}
           value={validazione}
           onChange={cambiaFiltro(setValidazione)}
-          w={160}
+          w={140}
         />
-        <Pagine pagina={pagina} altre={soggetti.length === PER_PAGINA} onCambia={setPagina} />
+        <Pagine pagina={pagina} altre={contatti.length === PER_PAGINA} onCambia={setPagina} />
       </Group>
-
-      <Scorre>
-        <Table striped highlightOnHover stickyHeader>
+      <div className={classi.scorre}>
+        <Table highlightOnHover stickyHeader miw={1000}>
           <Table.Thead>
             <Table.Tr>
               <Table.Th>Nome</Table.Th>
-              <Table.Th>Tipo</Table.Th>
               <Table.Th>Ruoli</Table.Th>
-              <Table.Th>P. IVA / C. F.</Table.Th>
+              <Table.Th>Telefono</Table.Th>
+              <Table.Th>Email</Table.Th>
+              <Table.Th>Comune</Table.Th>
+              <Table.Th>Ultimo contatto</Table.Th>
+              <Table.Th />
               <Table.Th>Validazione</Table.Th>
             </Table.Tr>
           </Table.Thead>
           <Table.Tbody>
-            {soggetti.map((s) => (
-              <Table.Tr key={s.id} style={{ cursor: "pointer" }} onClick={() => naviga(`/anagrafiche/${s.id}`)}>
-                <Table.Td fw={500}>{s.denominazione || <Text c="dimmed">(senza nome)</Text>}</Table.Td>
-                <Table.Td>{TIPI[s.tipo]}</Table.Td>
-                <Table.Td>{s.ruoli.map((r) => RUOLI[r]).join(", ")}</Table.Td>
-                <Table.Td>{s.partita_iva || s.codice_fiscale}</Table.Td>
-                <Table.Td>
-                  <Badge variant="light" color={VALIDAZIONE[s.stato_validazione].colore}>
-                    {VALIDAZIONE[s.stato_validazione].etichetta}
-                  </Badge>
-                </Table.Td>
-              </Table.Tr>
-            ))}
-            {!soggetti.length && !isFetching && (
-              <Table.Tr>
-                <Table.Td colSpan={5}>
-                  <Text c="dimmed">Nessun soggetto trovato.</Text>
-                </Table.Td>
-              </Table.Tr>
-            )}
+            {contatti.map(({ soggetto: s, ultimo, telefono, email, comune }) => {
+              const percorso = `/anagrafiche/${s.id}?vista=${vista.chiave}`;
+              return (
+                <Table.Tr key={s.id} style={{ cursor: "pointer" }} onClick={() => naviga(percorso)}>
+                  <Table.Td>
+                    <Group gap={8} wrap="nowrap">
+                      <Iniziali nome={s.denominazione} size={24} />
+                      <Link to={percorso} className={classi.link} onClick={(e) => e.stopPropagation()}>
+                        {s.denominazione || "(senza nome)"}
+                      </Link>
+                    </Group>
+                  </Table.Td>
+                  <Table.Td>{s.ruoli.map((r) => RUOLI[r]).join(", ")}</Table.Td>
+                  <Table.Td style={{ whiteSpace: "nowrap" }}>{formattaTelefono(telefono)}</Table.Td>
+                  <Table.Td>{email}</Table.Td>
+                  <Table.Td>{comune}</Table.Td>
+                  <Table.Td maw={320}>
+                    {ultimo && (
+                      <Group gap={6} wrap="nowrap">
+                        <Icona u={ultimo} />
+                        <Text size="xs" truncate>
+                          {anteprima(ultimo)}
+                        </Text>
+                      </Group>
+                    )}
+                  </Table.Td>
+                  <Table.Td c="dimmed">{ultimo && quando(ultimo.data_ora)}</Table.Td>
+                  <Table.Td>
+                    <Badge variant="light" color={VALIDAZIONE[s.stato_validazione].colore}>
+                      {VALIDAZIONE[s.stato_validazione].etichetta}
+                    </Badge>
+                  </Table.Td>
+                </Table.Tr>
+              );
+            })}
           </Table.Tbody>
         </Table>
-      </Scorre>
-
-      <Modal opened={nuovo} onClose={() => setNuovo(false)} title="Nuovo soggetto" size="lg">
-        <FormSoggetto
-          iniziale={SOGGETTO_VUOTO}
-          inSalvataggio={crea.isPending}
-          etichettaSalva="Crea"
-          onSalva={(d) => crea.mutate(d)}
-          onAnnulla={() => setNuovo(false)}
-        />
-      </Modal>
-    </Pagina>
+        {!contatti.length && !isFetching && (
+          <Text c={error ? "red" : "dimmed"} p={8}>
+            {error ? error.message : "Nessun soggetto trovato."}
+          </Text>
+        )}
+      </div>
+    </div>
   );
 }
