@@ -242,6 +242,13 @@ class Prezzo(Base):
     # Allegato P: prezzo consigliato (stima da prezzari e web) con la fonte; quantità da formula (L, H in mm).
     cfg_prz_importo_consigliato: Mapped[Decimal | None] = mapped_column(IMPORTO)
     cfg_prz_fonte_consigliato: Mapped[str | None] = mapped_column(Text)
+    # Allegato P.13: da dove viene il consigliato e come è composto (per unità di prezzo). Vuote = non registrate.
+    cfg_prz_tipo_fonte_consigliato: Mapped[str | None] = mapped_column(Text)  # listino_fornitore, internet, stima_ia
+    cfg_prz_fonte_breve_consigliato: Mapped[str | None] = mapped_column(Text)
+    cfg_prz_costo_materiale_consigliato: Mapped[Decimal | None] = mapped_column(IMPORTO)
+    cfg_prz_ore_officina_consigliato: Mapped[Decimal | None] = mapped_column(Numeric(8, 2))
+    cfg_prz_ore_montaggio_consigliato: Mapped[Decimal | None] = mapped_column(Numeric(8, 2))
+    cfg_prz_composizione_consigliato: Mapped[str | None] = mapped_column(Text)  # calcolata, stimata
     cfg_prz_formula_quantita: Mapped[str | None] = mapped_column(Text)
     cfg_prz_minimo_quantita: Mapped[Decimal | None] = mapped_column(QUANTITA)
     # Allegato R: data da cui vale la riga (vuota = da inizio listino). Un prezzo nuovo è una riga nuova.

@@ -1,7 +1,7 @@
 // Sezione Articoli del Configuratore (spec 03, Allegato R): chiamate a /api/configuratore/articoli.
 // L'Ufficio vede, solo l'Amministratore modifica. Gli importi arrivano come testo decimale.
 import { chiamaApi, type Parametri } from "../../core/api";
-import type { Opzione, Prodotto } from "./api";
+import type { ComposizioneConsigliato, Opzione, Prodotto, TipoFonte } from "./api";
 
 export interface Articolo extends Prodotto {
   stato: "attivo" | "archiviato";
@@ -11,7 +11,7 @@ export interface Articolo extends Prodotto {
   importo_compreso: boolean;
 }
 
-export interface PrezzoArticolo {
+export interface PrezzoArticolo extends ComposizioneConsigliato {
   id: string;
   listino_id: string;
   listino_codice: string;
@@ -60,7 +60,15 @@ export interface NuovoArticolo extends DatiArticolo {
   minimo: string | null;
 }
 
-export interface NuovoPrezzo {
+/** Provenienza e ore di un prezzo consigliato nuovo (Allegato P.13); null = come nel prezzo di oggi. */
+export interface FonteNuovoPrezzo {
+  tipo_fonte: TipoFonte | null;
+  fonte_breve: string | null;
+  ore_officina: string | null;
+  ore_montaggio: string | null;
+}
+
+export interface NuovoPrezzo extends FonteNuovoPrezzo {
   valore_id: string | null;
   tipo: string;
   importo: string;
@@ -148,7 +156,7 @@ export interface VarianteListino {
   stato: "attivo" | "archiviato";
 }
 
-export interface UsoVariante {
+export interface UsoVariante extends ComposizioneConsigliato {
   articolo_id: string;
   articolo_codice: string;
   articolo_nome: string;
@@ -233,6 +241,6 @@ export const nuovoPrezzoVariante = (
     minimo: string | null;
     importo_consigliato: string | null;
     fonte_consigliato: string | null;
-  },
+  } & FonteNuovoPrezzo,
 ) =>
   chiamaApi<VarianteDettaglio>(`${percorsoVariante(gruppo, codice)}/prezzi`, { metodo: "POST", corpo: dati });

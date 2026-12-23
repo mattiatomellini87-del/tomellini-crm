@@ -263,6 +263,7 @@ Il PDF dell'offerta lo compone Preventivi. Il Configuratore gli consegna ogni co
 - `calcola_prezzo(dati, data=oggi)` → prezzo di listino con dettaglio
 - `salva_configurazione(dati)` → `cfg_cnf_id` (crea o aggiorna una bozza)
 - `get_configurazione(cfg_cnf_id)` → schema `ConfigurazionePrezzata`: codice, versione, descrizione, unità di misura, quantità, misure, prezzo di listino, opzioni scelte, esito tecnico, alert, immagine
+- `fonti_consigliate(cfg_cnf_id)` → elenco `FonteConsigliata`: prezzo consigliato, fonte e composizione di ogni voce (Allegato P.13)
 - `calcola_distinta(cfg_cnf_id)` → righe di materiale valorizzate con il prezziario (vuota se il prodotto non ha distinta)
 - `distinta_configurazione(cfg_cnf_id)` → distinta salvata, ore officina e cantiere, costi (per l'agente di controllo economico)
 - `elenca_materiali(filtro)` → codici materiale esistenti (per l'agente tecnico)
@@ -1148,6 +1149,18 @@ Nuovo listino **`LIS-TOM-2026`** in vigore dal 16/12/2026, con i prezzi del file
 - Non ricevono le maggiorazioni in percentuale della finestra e non hanno la nota "stima da internet". Non si ripetono nel testo dell'articolo: nel preventivo arrivano come **voci a sé** della posizione ("Trasporto", "Smaltimento").
 - Prezzi nel listino `LIS-TOM-2026`, validi dal 18/12/2026, senza stima (consigliato "= listino"). Le configurazioni già salvate non cambiano.
 - Migrazione `0030_trasporto_smaltimento`: solo inserimenti (opzioni, valori, prezzi). Nessuna colonna e nessuna tabella nuova.
+
+### P.13 Fonte e composizione del prezzo consigliato (23/12/2026, Mattia)
+- Richieste di Mattia: "a schermo nella colonna dei prezzi consigliati dobbiamo sapere tu da dove hai ricavato quel prezzo" e "nel consigliato vogliamo vedere costo materiale, ore officina, ore montaggio, 10% costi generali e 20% utile". Approvata con "Ok, composizione su tutti".
+- **Fonte breve**, sempre visibile sotto ogni prezzo consigliato: verde = listino o fattura caricati da Mattia, blu = prezzario o sito internet, arancione = "Stima IA: …". Il testo completo della fonte si legge passando con il mouse. Senza dato si legge "Fonte non indicata": non si deduce mai. Il listino interno del CRM (`LIS-…`) non è un listino fornitore.
+- **Composizione**: (costo materiale + ore × 35 €) + 10% costi generali, poi + 20% utile. Il costo materiale comprende il +20% sui fornitori (Allegato M). Si salvano le ore per unità di prezzo; materiale = consigliato ÷ 1,32 − ore × 35 €, così la somma torna sempre al centesimo. Le ore a zero non si scrivono. "(stima)" = ore stimate dall'IA su un prezzo già finito.
+- **Riepilogo** sotto la tabella dei prezzi del Configuratore, per tutta la quantità: materiale, ore, generali, utile e, a parte, le voci senza stima o in percentuale.
+- Dove si vede: Configuratore, scheda articolo, scheda variante. **I prezzi non cambiano.** Le ore stanno solo nel prezzo consigliato, mai nel prezzo Tomellini (Mattia, 22/12/2026). In stampa solo nel layout "Interno" di Preventivi.
+- Colonne nuove in `configuratore.prezzi`, tutte facoltative: `cfg_prz_tipo_fonte_consigliato` (`listino_fornitore`, `internet`, `stima_ia`), `cfg_prz_fonte_breve_consigliato`, `cfg_prz_costo_materiale_consigliato`, `cfg_prz_ore_officina_consigliato`, `cfg_prz_ore_montaggio_consigliato`, `cfg_prz_composizione_consigliato` (`calcolata`, `stimata`).
+- Migrazione `0036_fonte_composizione_consigliato`: aggiunge le colonne e le compila per i 377 articoli stimati (file `migrations/dati/fonti_composizioni.csv`), solo dove stima e fonte sono ancora quelle delle tornate del 2026.
+- Prezzo consigliato cambiato a mano: si indicano provenienza, fonte breve e ore. Se il consigliato non cambia, resta tutto com'era.
+- Tornate mensili (P.8) dal 2027: tipo di fonte, fonte breve, ore e composizione sono obbligatori nel file CSV (`migrations/dati/stime/LEGGIMI.md`); senza, la migrazione si ferma.
+- Funzione pubblica in sola lettura `fonti_consigliate(sessione, cfg_cnf_id)`: per ogni voce della configurazione, per un'unità e con i prezzi di oggi, restituisce importo consigliato, fonte e composizione. Lista vuota se il prezzo non si può calcolare.
 
 ## Allegato Q — Disegno e aperture (Revisione 15)
 

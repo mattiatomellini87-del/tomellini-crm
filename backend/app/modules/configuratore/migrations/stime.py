@@ -1,7 +1,8 @@
 """Aggiornamento mensile dei prezzi consigliati (specifica 03, Allegato P.8).
 
 Ogni mese una migrazione di soli dati chiama `applica_stime` con il file della tornata
-(`migrations/dati/stime/AAAA-MM.csv`, colonne `codice_articolo;importo;fonte`, separatore `;`).
+(`migrations/dati/stime/AAAA-MM.csv`, separatore `;`, colonne in `dati/stime/LEGGIMI.md`). Dalla migrazione 0036
+(Allegato P.13) ogni stima ha anche tipo di fonte, fonte breve e composizione.
 
 Per ogni articolo del file si prendono le righe di prezzo in vigore nel listino Tomellini
 (`LIS-TOM-2026`): quella della voce (articolo venduto da solo) e quelle dove l'articolo è una variante
@@ -21,9 +22,12 @@ from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from pathlib import Path
+from typing import NamedTuple
 
 import sqlalchemy as sa
 from sqlalchemy.engine import Connection
+
+from app.modules.configuratore.prezzi import componi
 
 S = 'configuratore'
 LISTINO = 'LIS-TOM-2026'
@@ -34,6 +38,32 @@ COLONNE = (
     'cfg_prz_larghezza_da_mm', 'cfg_prz_importo_consigliato', 'cfg_prz_fonte_consigliato',
     'cfg_prz_formula_quantita', 'cfg_prz_minimo_quantita', 'cfg_prz_valido_dal',
 )
+# Colonne aggiunte dalla migrazione 0036: le tornate precedenti girano quando non esistono ancora.
+COLONNE_PROVENIENZA = (
+    'cfg_prz_tipo_fonte_consigliato', 'cfg_prz_fonte_breve_consigliato', 'cfg_prz_costo_materiale_consigliato',
+    'cfg_prz_ore_officina_consigliato', 'cfg_prz_ore_montaggio_consigliato', 'cfg_prz_composizione_consigliato',
+)
+TIPI_FONTE = ('listino_fornitore', 'internet', 'stima_ia')
+COMPOSIZIONI = ('calcolata', 'stimata')
+
+
+class Stima(NamedTuple):
+    importo: Decimal
+    fonte: str
+    tipo_fonte: str | None = None
+    fonte_breve: str | None = None
+    ore_officina: Decimal | None = None
+    ore_montaggio: Decimal | None = None
+    composizione: str | None = None
+
+    def colonne(self) -> dict:
+        """Valori di COLONNE_PROVENIENZA."""
+        parti = componi(self.importo, self.ore_officina or Decimal(0), self.ore_montaggio or Decimal(0)) \
+            if self.composizione else None
+        return dict(zip(COLONNE_PROVENIENZA, (
+            self.tipo_fonte, self.fonte_breve, parti['costo_materiale'] if parti else None,
+            self.ore_officina if parti else None, self.ore_montaggio if parti else None,
+            self.composizione if parti else None)))
 
 
 @dataclass
@@ -43,9 +73,26 @@ class Esito:
     non_trovati: list[str] = field(default_factory=list)
 
 
-def leggi_file(percorso: Path) -> dict[str, tuple[Decimal, str]]:
-    """codice articolo → (stima, fonte). Righe ripetute: vale l'ultima."""
-    stime: dict[str, tuple[Decimal, str]] = {}
+def _numero(testo: str | None) -> Decimal | None:
+    testo = (testo or '').strip().replace(',', '.')
+    return Decimal(testo).quantize(Decimal('0.01')) if testo else None
+
+
+def _controlla(codice: str, s: Stima) -> None:
+    """Dal 2027 ogni stima dichiara da dove viene e come è composta (Allegato P.13)."""
+    if s.tipo_fonte not in TIPI_FONTE or not s.fonte_breve:
+        raise ValueError(f"{codice}: servono tipo_fonte ({', '.join(TIPI_FONTE)}) e fonte_breve")
+    if s.importo == 0:
+        return
+    if s.composizione not in COMPOSIZIONI or s.ore_officina is None or s.ore_montaggio is None:
+        raise ValueError(f"{codice}: servono ore_officina, ore_montaggio e composizione ({', '.join(COMPOSIZIONI)})")
+    if min(s.ore_officina, s.ore_montaggio) < 0 or componi(s.importo, s.ore_officina, s.ore_montaggio) is None:
+        raise ValueError(f"{codice}: ore non valide o più care del prezzo")
+
+
+def leggi_file(percorso: Path) -> dict[str, Stima]:
+    """codice articolo → stima. Righe ripetute: vale l'ultima."""
+    stime: dict[str, Stima] = {}
     with percorso.open(encoding='utf-8', newline='') as f:
         for r in csv.DictReader(f, delimiter=';'):
             codice = (r.get('codice_articolo') or '').strip()
@@ -55,7 +102,10 @@ def leggi_file(percorso: Path) -> dict[str, tuple[Decimal, str]]:
             fonte = (r.get('fonte') or '').strip()
             if importo < 0 or not fonte:
                 raise ValueError(f"Stima non valida per {codice}: importo >= 0 e fonte obbligatoria")
-            stime[codice] = (importo.quantize(Decimal('0.01')), fonte)
+            stime[codice] = Stima(
+                importo.quantize(Decimal('0.01')), fonte, (r.get('tipo_fonte') or '').strip() or None,
+                (r.get('fonte_breve') or '').strip() or None, _numero(r.get('ore_officina')),
+                _numero(r.get('ore_montaggio')), (r.get('composizione') or '').strip() or None)
     return stime
 
 
@@ -63,7 +113,13 @@ def _ordine(r) -> tuple:
     return (r.cfg_prz_valido_dal or date.min, r.cfg_prz_creato_il or datetime.min.replace(tzinfo=UTC))
 
 
-def applica_stime(conn: Connection, stime: dict[str, tuple[Decimal, str]], valido_dal: date) -> Esito:
+def _ha_provenienza(conn: Connection) -> bool:
+    return conn.execute(sa.text(
+        "SELECT 1 FROM information_schema.columns WHERE table_schema = :s AND table_name = 'prezzi' "
+        "AND column_name = :c"), {'s': S, 'c': COLONNE_PROVENIENZA[0]}).scalar() is not None
+
+
+def applica_stime(conn: Connection, stime: dict[str, Stima | tuple[Decimal, str]], valido_dal: date) -> Esito:
     """Aggiunge le righe con le nuove stime. Idempotente: una stima uguale non aggiunge nulla."""
     esito = Esito()
     listino = conn.execute(sa.text(f"SELECT cfg_lis_id FROM {S}.listini WHERE cfg_lis_codice = :c"),
@@ -72,6 +128,8 @@ def applica_stime(conn: Connection, stime: dict[str, tuple[Decimal, str]], valid
         esito.non_trovati = sorted(stime)
         return esito
     codici = list(stime)
+    con_provenienza = _ha_provenienza(conn)
+    colonne = COLONNE + (COLONNE_PROVENIENZA if con_provenienza else ())
     # Righe del listino Tomellini che riguardano gli articoli del file, come voce o come variante.
     righe = conn.execute(sa.text(f"""
         SELECT z.*, p.cfg_prd_codice_esterno AS codice_voce, v.cfg_val_codice_esterno AS codice_variante
@@ -94,7 +152,7 @@ def applica_stime(conn: Connection, stime: dict[str, tuple[Decimal, str]], valid
     trovati: set[str] = set()
     cambiati: set[str] = set()
     t_prezzi = sa.table('prezzi', *(sa.column(c) for c in ('cfg_prz_id', 'cfg_prz_creato_il', 'cfg_prz_modificato_il',
-                                                           *COLONNE)), schema=S)
+                                                           *colonne)), schema=S)
     # Ora esplicita (non now() della transazione): a parità di data la stima vince sulle righe inserite prima.
     adesso = datetime.now(UTC)
     nuove = []
@@ -102,15 +160,17 @@ def applica_stime(conn: Connection, stime: dict[str, tuple[Decimal, str]], valid
         if r.cfg_prz_tipo == 'tabella':
             continue
         codice = r.codice_variante if r.cfg_prz_cfg_val_id is not None else r.codice_voce
-        importo, fonte = stime[codice]
+        s = Stima(*stime[codice])
+        nuovi = {'cfg_prz_importo_consigliato': s.importo, 'cfg_prz_fonte_consigliato': s.fonte}
+        if con_provenienza:
+            nuovi |= s.colonne()
         trovati.add(codice)
-        if r.cfg_prz_importo_consigliato == importo and r.cfg_prz_fonte_consigliato == fonte:
+        if all(getattr(r, c) == v for c, v in nuovi.items()):
             continue
         cambiati.add(codice)
-        riga = {c: getattr(r, c) for c in COLONNE}
+        riga = {c: getattr(r, c) for c in colonne}
         riga.update(cfg_prz_id=uuid.uuid4(), cfg_prz_creato_il=adesso, cfg_prz_modificato_il=adesso,
-                    cfg_prz_importo_consigliato=importo,
-                    cfg_prz_fonte_consigliato=fonte, cfg_prz_valido_dal=valido_dal)
+                    cfg_prz_valido_dal=valido_dal, **nuovi)
         nuove.append(riga)
     if nuove:
         conn.execute(sa.insert(t_prezzi), nuove)
@@ -122,4 +182,8 @@ def applica_stime(conn: Connection, stime: dict[str, tuple[Decimal, str]], valid
 
 def applica_tornata(conn: Connection, mese: str, valido_dal: date) -> Esito:
     """Per le migrazioni mensili: applica il file `dati/stime/<mese>.csv` (es. "2027-01")."""
-    return applica_stime(conn, leggi_file(CARTELLA / f'{mese}.csv'), valido_dal)
+    stime = leggi_file(CARTELLA / f'{mese}.csv')
+    if _ha_provenienza(conn):
+        for codice, s in stime.items():
+            _controlla(codice, s)
+    return applica_stime(conn, stime, valido_dal)

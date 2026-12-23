@@ -86,6 +86,7 @@ from app.modules.configuratore.schemas import (
     ArticoloDelGruppo,
     DatiVariante,
     FiltriVarianti,
+    FonteConsigliata,
     GruppoVarianti,
     NuovaVariante,
     NuovoPrezzoVariante,
@@ -915,6 +916,9 @@ class _Lavoro:
                     larghezza_da_mm=r.cfg_prz_larghezza_da_mm,
                     importo_consigliato=r.cfg_prz_importo_consigliato,
                     formula_quantita=r.cfg_prz_formula_quantita, minimo_quantita=r.cfg_prz_minimo_quantita,
+                    fonte=r.cfg_prz_fonte_consigliato, tipo_fonte=r.cfg_prz_tipo_fonte_consigliato,
+                    fonte_breve=r.cfg_prz_fonte_breve_consigliato, ore_officina=r.cfg_prz_ore_officina_consigliato,
+                    ore_montaggio=r.cfg_prz_ore_montaggio_consigliato, composizione=r.cfg_prz_composizione_consigliato,
                 )
                 for r in repository.prezzi(self._sessione, self.listino.cfg_lis_id, self.prodotto.cfg_prd_id, self.giorno)
             ]
@@ -1551,6 +1555,27 @@ def get_configurazione(sessione: Session, cfg_cnf_id: uuid.UUID) -> Configurazio
     return _info(sessione, c) if c else None
 
 
+def fonti_consigliate(sessione: Session, cfg_cnf_id: uuid.UUID) -> list[FonteConsigliata]:
+    """Prezzi consigliati di oggi delle voci di una configurazione, con fonte e composizione (Allegato P.13).
+
+    Solo lettura, per un'unità, per la stampa "Interno" di Preventivi. Lista vuota se il prezzo non si può calcolare.
+    """
+    c = repository.configurazione(sessione, cfg_cnf_id)
+    if c is None:
+        return []
+    try:
+        dettaglio = _Lavoro(sessione, _dati_salvati(sessione, c)).prezzo()[0]
+    except ErroreConfiguratore:  # es. articolo archiviato
+        return []
+    return [
+        FonteConsigliata(
+            **v.model_dump(include=set(FonteConsigliata.model_fields) - {"importo_consigliato"}),
+            importo_consigliato=v.importo_consigliato if v.stima else None,
+        )
+        for v in dettaglio.voci
+    ]
+
+
 def cerca_configurazioni(sessione: Session, filtri: FiltriConfigurazioni) -> list[ConfigurazionePrezzata]:
     trovate = repository.cerca_configurazioni(
         sessione, filtri.testo, filtri.prodotto_id, filtri.stato.value if filtri.stato else None,
@@ -1701,13 +1726,12 @@ def duplica_configurazione(
     return _copia(sessione, _configurazione_o_errore(sessione, cfg_cnf_id), utente_id, nuova_versione=False)
 
 
-def _copia(
-    sessione: Session, vecchia: Configurazione, utente_id: uuid.UUID | None, nuova_versione: bool
-) -> ConfigurazionePrezzata:
+def _dati_salvati(sessione: Session, c: Configurazione) -> DatiConfigurazione:
+    """Scelte e misure di una configurazione salvata, senza le opzioni e le varianti archiviate nel frattempo."""
     scelte: dict[str, Scelta] = {}
-    opzioni = {o.cfg_opz_id: o for o in repository.opzioni_attive(sessione, vecchia.cfg_cnf_cfg_prd_id)}
+    opzioni = {o.cfg_opz_id: o for o in repository.opzioni_attive(sessione, c.cfg_cnf_cfg_prd_id)}
     valori = {v.cfg_val_id: v for v in repository.valori_attivi(sessione, list(opzioni))}
-    for r in repository.righe_configurazione(sessione, vecchia.cfg_cnf_id):
+    for r in repository.righe_configurazione(sessione, c.cfg_cnf_id):
         opzione = opzioni.get(r.cfg_cri_cfg_opz_id)
         if opzione is None:
             continue  # opzione archiviata: non si ripropone
@@ -1717,14 +1741,19 @@ def _copia(
                 scelta.valori.append(valori[r.cfg_cri_cfg_val_id].cfg_val_codice)
         else:
             scelta.testo = r.cfg_cri_valore_libero
-    dati = DatiConfigurazione(
-        prodotto_id=vecchia.cfg_cnf_cfg_prd_id, quantita=vecchia.cfg_cnf_quantita,
-        larghezza_mm=vecchia.cfg_cnf_larghezza_mm, altezza_mm=vecchia.cfg_cnf_altezza_mm, scelte=list(scelte.values()),
-        ante=[Anta(**a) for a in (vecchia.cfg_cnf_ante or [])],
-        altezza_sopraluce_mm=vecchia.cfg_cnf_altezza_sopraluce_mm,
-        varianti_disegno={k: VarianteDisegno(**v) for k, v in (vecchia.cfg_cnf_varianti_disegno or {}).items()},
+    return DatiConfigurazione(
+        prodotto_id=c.cfg_cnf_cfg_prd_id, quantita=c.cfg_cnf_quantita,
+        larghezza_mm=c.cfg_cnf_larghezza_mm, altezza_mm=c.cfg_cnf_altezza_mm, scelte=list(scelte.values()),
+        ante=[Anta(**a) for a in (c.cfg_cnf_ante or [])],
+        altezza_sopraluce_mm=c.cfg_cnf_altezza_sopraluce_mm,
+        varianti_disegno={k: VarianteDisegno(**v) for k, v in (c.cfg_cnf_varianti_disegno or {}).items()},
     )
-    lavoro = _Lavoro(sessione, dati)
+
+
+def _copia(
+    sessione: Session, vecchia: Configurazione, utente_id: uuid.UUID | None, nuova_versione: bool
+) -> ConfigurazionePrezzata:
+    lavoro = _Lavoro(sessione, _dati_salvati(sessione, vecchia))
     nuova = Configurazione(
         cfg_cnf_id=uuid.uuid4(),
         cfg_cnf_codice=vecchia.cfg_cnf_codice if nuova_versione else _nuovo_codice(sessione),
@@ -1985,6 +2014,20 @@ def _listino_articolo(sessione: Session, cfg_prd_id: uuid.UUID):
     return repository.listino_in_vigore(sessione, cfg_prd_id, _oggi())
 
 
+def _provenienza(r: Prezzo) -> dict:
+    """Fonte breve e composizione del prezzo consigliato di una riga, per unità di prezzo (Allegato P.13)."""
+    if r.cfg_prz_importo_consigliato is None:
+        return {}
+    campi: dict = {"tipo_fonte": r.cfg_prz_tipo_fonte_consigliato, "fonte_breve": r.cfg_prz_fonte_breve_consigliato}
+    if r.cfg_prz_composizione_consigliato and r.cfg_prz_tipo != "maggiorazione_percentuale":
+        parti = prezzi.componi(r.cfg_prz_importo_consigliato, r.cfg_prz_ore_officina_consigliato or Decimal(0),
+                               r.cfg_prz_ore_montaggio_consigliato or Decimal(0))
+        if parti:
+            campi |= parti
+            campi["composizione_stimata"] = r.cfg_prz_composizione_consigliato == "stimata"
+    return campi
+
+
 def get_articolo(sessione: Session, cfg_prd_id: uuid.UUID) -> ArticoloDettaglio | None:
     p = repository.prodotto(sessione, cfg_prd_id)
     if p is None:
@@ -2011,6 +2054,7 @@ def get_articolo(sessione: Session, cfg_prd_id: uuid.UUID) -> ArticoloDettaglio 
                 valore_nome=per_valore.get(r.cfg_prz_cfg_val_id, (None, None))[1],
                 tipo=r.cfg_prz_tipo, importo=r.cfg_prz_importo,
                 importo_consigliato=r.cfg_prz_importo_consigliato, fonte_consigliato=r.cfg_prz_fonte_consigliato,
+                **_provenienza(r),
                 minimo_mq=r.cfg_prz_minimo_mq, minimo_ml=r.cfg_prz_minimo_ml, minimo_quantita=r.cfg_prz_minimo_quantita,
                 larghezza_fino_mm=r.cfg_prz_larghezza_fino_mm, altezza_fino_mm=r.cfg_prz_altezza_fino_mm,
                 larghezza_da_mm=r.cfg_prz_larghezza_da_mm, formula_quantita=r.cfg_prz_formula_quantita,
@@ -2168,6 +2212,38 @@ def duplica_articolo(sessione: Session, cfg_prd_id: uuid.UUID, dati: CopiaArtico
     return get_articolo(sessione, nuovo_id)
 
 
+def _colonne_provenienza(dati: NuovoPrezzo, attuale: Prezzo | None) -> dict:
+    """Fonte breve e composizione della riga nuova. Quello che non è indicato resta com'è se il consigliato non cambia."""
+    if dati.importo_consigliato is None:
+        return {}
+    stesso_importo = attuale is not None and attuale.cfg_prz_importo_consigliato == dati.importo_consigliato
+    stessa_fonte = stesso_importo and attuale.cfg_prz_fonte_consigliato == dati.fonte_consigliato
+    colonne = {
+        "cfg_prz_tipo_fonte_consigliato": dati.tipo_fonte.value if dati.tipo_fonte else (
+            attuale.cfg_prz_tipo_fonte_consigliato if stessa_fonte else None),
+        "cfg_prz_fonte_breve_consigliato": (dati.fonte_breve or "").strip() or (
+            attuale.cfg_prz_fonte_breve_consigliato if stessa_fonte else None),
+    }
+    if dati.tipo == "maggiorazione_percentuale":
+        return colonne  # una percentuale non ha materiale né ore
+    prima = (attuale.cfg_prz_ore_officina_consigliato, attuale.cfg_prz_ore_montaggio_consigliato) if attuale else None
+    indicate = dati.ore_officina is not None or dati.ore_montaggio is not None
+    ore = (dati.ore_officina or Decimal(0), dati.ore_montaggio or Decimal(0))
+    if stesso_importo and (not indicate or ore == prima):
+        return colonne | {c: getattr(attuale, c) for c in (
+            "cfg_prz_costo_materiale_consigliato", "cfg_prz_ore_officina_consigliato",
+            "cfg_prz_ore_montaggio_consigliato", "cfg_prz_composizione_consigliato")}
+    if not indicate or dati.importo_consigliato == 0:
+        return colonne
+    parti = prezzi.componi(dati.importo_consigliato, *ore)
+    if parti is None:
+        raise ErroreConfiguratore("Le ore costano più del prezzo consigliato: controlla ore e prezzo")
+    return colonne | {
+        "cfg_prz_costo_materiale_consigliato": parti["costo_materiale"], "cfg_prz_ore_officina_consigliato": ore[0],
+        "cfg_prz_ore_montaggio_consigliato": ore[1], "cfg_prz_composizione_consigliato": "stimata",
+    }
+
+
 def nuovo_prezzo_articolo(sessione: Session, cfg_prd_id: uuid.UUID, dati: NuovoPrezzo,
                           utente_id: uuid.UUID | None = None, dettaglio: bool = True) -> ArticoloDettaglio | None:
     """Aggiunge una riga di prezzo con la data da cui vale: il prezzo vecchio resta (Allegato R, R.4)."""
@@ -2198,6 +2274,7 @@ def nuovo_prezzo_articolo(sessione: Session, cfg_prd_id: uuid.UUID, dati: NuovoP
         cfg_prz_larghezza_fino_mm=dati.larghezza_fino_mm, cfg_prz_altezza_fino_mm=dati.altezza_fino_mm,
         cfg_prz_larghezza_da_mm=dati.larghezza_da_mm,
         cfg_prz_importo_consigliato=dati.importo_consigliato, cfg_prz_fonte_consigliato=dati.fonte_consigliato,
+        **_colonne_provenienza(dati, attuale),
         cfg_prz_valido_dal=valido_dal, cfg_prz_creato_da=utente_id, cfg_prz_modificato_da=utente_id,
         **_minimi(dati.tipo, dati.minimo),
     )
@@ -2281,6 +2358,7 @@ def _varianti(sessione: Session, gruppo: str | None, codice: str | None = None,
             minimo=(riga.cfg_prz_minimo_mq or riga.cfg_prz_minimo_ml) if riga else None,
             importo_consigliato=riga.cfg_prz_importo_consigliato if riga else None,
             fonte_consigliato=riga.cfg_prz_fonte_consigliato if riga else None,
+            **(_provenienza(riga) if riga else {}),
             valido_dal=riga.cfg_prz_valido_dal if riga else None))
     for x in per_codice.values():
         x.articoli = len(x.usi)
@@ -2340,7 +2418,8 @@ def nuovo_prezzo_variante(sessione: Session, gruppo: str, codice: str, dati: Nuo
             attuale.cfg_prz_fonte_consigliato if attuale else None)
         nuovo_prezzo_articolo(sessione, p.cfg_prd_id, NuovoPrezzo(
             valore_id=v.cfg_val_id, tipo=tipo, importo=dati.importo, valido_dal=dati.valido_dal, minimo=dati.minimo,
-            importo_consigliato=consigliato, fonte_consigliato=fonte,
+            importo_consigliato=consigliato, fonte_consigliato=fonte, tipo_fonte=dati.tipo_fonte,
+            fonte_breve=dati.fonte_breve, ore_officina=dati.ore_officina, ore_montaggio=dati.ore_montaggio,
         ), utente_id, dettaglio=False)
     return get_variante(sessione, gruppo, codice)
 

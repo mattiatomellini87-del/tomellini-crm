@@ -205,18 +205,58 @@ export interface EsitoValidazione {
   bloccante: boolean;
 }
 
+export type TipoFonte = "listino_fornitore" | "internet" | "stima_ia";
+
+/** Provenienza e composizione di un prezzo consigliato (Allegato P.13); null = non registrate. */
+export interface ComposizioneConsigliato {
+  tipo_fonte: TipoFonte | null;
+  fonte_breve: string | null;
+  costo_materiale: string | null;
+  ore_officina: string | null;
+  ore_montaggio: string | null;
+  manodopera: string | null;
+  costi_generali: string | null;
+  utile: string | null;
+  composizione_stimata: boolean;
+}
+
+export interface VocePrezzo extends ComposizioneConsigliato {
+  descrizione: string;
+  calcolo: string;
+  importo: string;
+  /** Stesso calcolo con il prezzo consigliato (Allegato P). */
+  importo_consigliato: string | null;
+  /** La riga ha una stima sua. */
+  stima: boolean;
+  /** Testo completo della fonte, con il calcolo. */
+  fonte: string | null;
+}
+
+/** Somma delle voci per tutta la quantità. */
+export interface ComposizioneTotale {
+  costo_materiale: string;
+  ore_officina: string;
+  ore_montaggio: string;
+  costo_officina: string;
+  costo_montaggio: string;
+  costi_generali: string;
+  utile: string;
+  senza_composizione: string;
+  stimata: boolean;
+}
+
 export interface DettaglioPrezzo {
   listino_id: string | null;
   listino_codice: string | null;
   superficie_mq: string;
   superficie_fatturata_mq: string;
-  /** importo_consigliato: stesso calcolo con il prezzo consigliato (Allegato P); stima: la riga ha una stima sua. */
-  voci: { descrizione: string; calcolo: string; importo: string; importo_consigliato?: string | null; stima?: boolean }[];
+  voci: VocePrezzo[];
   prezzo_unitario: string | null;
   prezzo_totale: string | null;
   avviso: string | null;
   prezzo_unitario_consigliato?: string | null;
   prezzo_totale_consigliato?: string | null;
+  composizione?: ComposizioneTotale | null;
 }
 
 export interface Anteprima {

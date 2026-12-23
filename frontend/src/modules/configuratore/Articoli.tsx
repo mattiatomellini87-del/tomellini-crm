@@ -28,6 +28,7 @@ import { Pagina, Scorre } from "../../core/Pagina";
 import { useUtente } from "../../core/autenticazione";
 import { formattaData, formattaEuro } from "../../core/formati";
 import { avvisaErrore, avvisaOk } from "../../core/notifiche";
+import { CampiFonte, FONTE_VUOTA, FonteBreve, RigaComposizione, fonteDaInviare, fonteDaRiga, type DatiFonte } from "./Consigliato";
 import { elencoCategorie } from "./api";
 import {
   TIPI_CALCOLO,
@@ -250,6 +251,7 @@ function SchedaVariante({ gruppo, codice, amministratore, chiudi }: {
   const [minimo, setMinimo] = useState<string | number>("");
   const [consigliato, setConsigliato] = useState<string | number>("");
   const [fonte, setFonte] = useState("");
+  const [provenienza, setProvenienza] = useState<DatiFonte>(FONTE_VUOTA);
   const [dal, setDal] = useState<string | null>(null);
 
   useEffect(() => {
@@ -281,6 +283,7 @@ function SchedaVariante({ gruppo, codice, amministratore, chiudi }: {
         minimo: testoONull(minimo),
         importo_consigliato: testoONull(consigliato),
         fonte_consigliato: testoONull(fonte),
+        ...fonteDaInviare(provenienza),
       }),
     onSuccess: (v) => {
       aggiorna(v);
@@ -289,6 +292,7 @@ function SchedaVariante({ gruppo, codice, amministratore, chiudi }: {
       setMinimo("");
       setConsigliato("");
       setFonte("");
+      setProvenienza(FONTE_VUOTA);
       setDal(null);
     },
     onError: avvisaErrore,
@@ -355,6 +359,7 @@ function SchedaVariante({ gruppo, codice, amministratore, chiudi }: {
                 <TextInput label="Fonte del consigliato" placeholder="Prezzario, fattura, sito, data" value={fonte}
                   onChange={(e) => setFonte(e.currentTarget.value)} />
               </SimpleGrid>
+              {consigliato !== "" && <CampiFonte dati={provenienza} setDati={setProvenienza} />}
               <Text size="sm" c="dimmed" mt="xs">
                 I prezzi di oggi restano nello storico; le configurazioni già salvate tengono il loro prezzo.
               </Text>
@@ -384,7 +389,15 @@ function SchedaVariante({ gruppo, codice, amministratore, chiudi }: {
                   </Table.Td>
                   <Table.Td>{u.importo === null ? "Compresa" : euro(u.importo)}</Table.Td>
                   <Table.Td>{u.tipo ? nomeTipo(u.tipo) : "—"}</Table.Td>
-                  <Table.Td>{euro(u.importo_consigliato)}</Table.Td>
+                  <Table.Td>
+                    {euro(u.importo_consigliato)}
+                    {u.importo_consigliato !== null && (
+                      <>
+                        <FonteBreve consigliato={u} fonte={u.fonte_consigliato} />
+                        <RigaComposizione consigliato={u} />
+                      </>
+                    )}
+                  </Table.Td>
                   <Table.Td>{u.valido_dal ? formattaData(u.valido_dal) : "Inizio listino"}</Table.Td>
                 </Table.Tr>
               ))}
@@ -709,6 +722,7 @@ function FinestraPrezzo({
   const [minimo, setMinimo] = useState<string | number>("");
   const [consigliato, setConsigliato] = useState<string | number>("");
   const [fonte, setFonte] = useState("");
+  const [provenienza, setProvenienza] = useState<DatiFonte>(FONTE_VUOTA);
   const [dal, setDal] = useState<string | null>(null);
 
   useEffect(() => {
@@ -719,6 +733,7 @@ function FinestraPrezzo({
     setMinimo(riga?.minimo_mq ?? riga?.minimo_ml ?? (riga?.tipo === "formula" ? riga.minimo_quantita : null) ?? "");
     setConsigliato(riga?.importo_consigliato ? Number(riga.importo_consigliato) : "");
     setFonte(riga?.fonte_consigliato ?? "");
+    setProvenienza(riga ? fonteDaRiga(riga) : FONTE_VUOTA);
     setDal(null);
   }, [aperta, riga]);
 
@@ -733,6 +748,7 @@ function FinestraPrezzo({
         minimo: testoONull(minimo),
         importo_consigliato: testoONull(consigliato),
         fonte_consigliato: testoONull(fonte),
+        ...fonteDaInviare(provenienza),
         valido_dal: dal,
         larghezza_fino_mm: riga?.larghezza_fino_mm ?? null,
         altezza_fino_mm: riga?.altezza_fino_mm ?? null,
@@ -773,6 +789,7 @@ function FinestraPrezzo({
           <TextInput label="Fonte del consigliato" placeholder="Prezzario, fattura, sito, data" value={fonte}
             onChange={(e) => setFonte(e.currentTarget.value)} />
         </SimpleGrid>
+        {consigliato !== "" && <CampiFonte dati={provenienza} setDati={setProvenienza} />}
         <Text size="sm" c="dimmed">
           Il prezzo di oggi resta nel listino {articolo.listino_codice ?? ""}: quello nuovo vale dalla data indicata e le configurazioni già
           salvate tengono il loro prezzo.
@@ -845,8 +862,16 @@ function PrezziArticolo({ articolo, amministratore }: { articolo: ArticoloDettag
                 {p.formula_quantita ? <Text span c="dimmed"> ({p.formula_quantita})</Text> : null}
               </Table.Td>
               <Table.Td ta="right">{p.tipo === "maggiorazione_percentuale" ? `${Number(p.importo)}%` : euro(p.importo)}</Table.Td>
-              <Table.Td ta="right" title={p.fonte_consigliato ?? undefined}>
-                {p.importo_consigliato ? euro(p.importo_consigliato) : <Text span c="dimmed">= listino</Text>}
+              <Table.Td ta="right">
+                {p.importo_consigliato ? (
+                  <>
+                    {p.tipo === "maggiorazione_percentuale" ? `${Number(p.importo_consigliato)}%` : euro(p.importo_consigliato)}
+                    <FonteBreve consigliato={p} fonte={p.fonte_consigliato} />
+                    <RigaComposizione consigliato={p} allinea="right" />
+                  </>
+                ) : (
+                  <Text span c="dimmed">= listino</Text>
+                )}
               </Table.Td>
               <Table.Td>{minimoRiga(p)}</Table.Td>
               <Table.Td>{p.valido_dal ? formattaData(p.valido_dal) : "inizio listino"}</Table.Td>

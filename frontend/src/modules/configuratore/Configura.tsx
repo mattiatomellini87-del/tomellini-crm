@@ -1,5 +1,5 @@
 // Configurazioni dei prodotti (spec 03, §4.1, §4.4 e Allegato C): elenco e percorso guidato "Configura".
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import {
   Alert,
   Badge,
@@ -67,6 +67,7 @@ import {
   type ProdottoDettaglio,
   type StatoConfigurazione,
 } from "./api";
+import { FonteBreve, RiepilogoComposizione, RigaComposizione } from "./Consigliato";
 import classi from "./Configura.module.css";
 import layout from "./configura.module.css";
 
@@ -2134,31 +2135,43 @@ export function Configura() {
                   )}
                   <Table.Tbody>
                     {prezzo.voci.map((v, i) => (
-                      <Table.Tr key={i}>
-                        <Table.Td>
-                          {v.descrizione}
-                          <Text span size="xs" c="dimmed">
-                            {" · "}
-                            {v.calcolo}
-                          </Text>
-                        </Table.Td>
-                        <Table.Td ta="right" style={{ whiteSpace: "nowrap" }}>
-                          {euro(v.importo)}
-                        </Table.Td>
-                        {conStime && (
-                          <Table.Td ta="right" style={{ whiteSpace: "nowrap" }}>
-                            {v.stima ? (
-                              <Text span size="xs" c="blue.7" fw={600}>
-                                {euro(v.importo_consigliato)}
-                              </Text>
-                            ) : (
-                              <Text span size="xs" c="dimmed" title="Nessuna stima: si usa il prezzo di listino">
-                                = listino
-                              </Text>
-                            )}
+                      <Fragment key={i}>
+                        <Table.Tr style={conStime && v.costo_materiale !== null ? { borderBottom: 0 } : undefined}>
+                          <Table.Td>
+                            {v.descrizione}
+                            <Text span size="xs" c="dimmed">
+                              {" · "}
+                              {v.calcolo}
+                            </Text>
                           </Table.Td>
+                          <Table.Td ta="right" style={{ whiteSpace: "nowrap" }}>
+                            {euro(v.importo)}
+                          </Table.Td>
+                          {conStime && (
+                            <Table.Td ta="right" maw={190}>
+                              {v.stima ? (
+                                <>
+                                  <Text span size="xs" c="blue.7" fw={600} style={{ whiteSpace: "nowrap" }}>
+                                    {euro(v.importo_consigliato)}
+                                  </Text>
+                                  <FonteBreve consigliato={v} fonte={v.fonte} />
+                                </>
+                              ) : (
+                                <Text span size="xs" c="dimmed" title="Nessuna stima: si usa il prezzo di listino">
+                                  = listino
+                                </Text>
+                              )}
+                            </Table.Td>
+                          )}
+                        </Table.Tr>
+                        {conStime && v.costo_materiale !== null && (
+                          <Table.Tr>
+                            <Table.Td colSpan={3} pt={0}>
+                              <RigaComposizione consigliato={v} />
+                            </Table.Td>
+                          </Table.Tr>
                         )}
-                      </Table.Tr>
+                      </Fragment>
                     ))}
                   </Table.Tbody>
                   <Table.Tfoot>
@@ -2193,6 +2206,9 @@ export function Configura() {
                     </Table.Tr>
                   </Table.Tfoot>
                 </Table>
+                {prezzo.composizione && (
+                  <RiepilogoComposizione composizione={prezzo.composizione} totale={prezzo.prezzo_totale_consigliato} />
+                )}
               </>
             ) : (
               <Text c="dimmed" size="sm">
