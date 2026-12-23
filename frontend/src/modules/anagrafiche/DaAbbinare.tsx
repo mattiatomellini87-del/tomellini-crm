@@ -1,20 +1,27 @@
 import { useState } from "react";
-import { Badge, Button, Checkbox, Group, Modal, Select, Stack, Table, Text, Title } from "@mantine/core";
-import { useDebouncedValue } from "@mantine/hooks";
+import { Button, Checkbox, Group, Modal, Select, Stack, Text, Title, UnstyledButton } from "@mantine/core";
+import { useDebouncedValue, useMediaQuery } from "@mantine/hooks";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useUtente } from "../../core/autenticazione";
-import { formattaDataOra, formattaTelefono } from "../../core/formati";
+import { formattaTelefono } from "../../core/formati";
 import { avvisaErrore, avvisaOk } from "../../core/notifiche";
-import { Pagina, Scorre } from "../../core/Pagina";
 import { abbinaContatto, cercaSoggetti, contattiDaAbbinare, leggiSoggetto, puoModificare, type Contatto } from "./api";
-import { CANALI } from "./etichette";
+import { anteprima, Icona, Iniziali, quando } from "./Conversazioni";
+import { OGNI } from "./etichette";
+import { Messaggi } from "./Timeline";
 import classi from "./anagrafiche.module.css";
 
-/** Coda dei contatti da numeri o indirizzi sconosciuti, da collegare a un soggetto (spec 01 §5). */
+/** Coda dei contatti da numeri o indirizzi sconosciuti, raggruppati per mittente, da collegare a un soggetto (spec 01 §4 e §5). */
 export function DaAbbinare() {
   const utente = useUtente();
   const qc = useQueryClient();
-  const { data: contatti = [], isLoading } = useQuery({ queryKey: ["anagrafiche", "da-abbinare"], queryFn: contattiDaAbbinare });
+  const { data: contatti = [], isLoading, error } = useQuery({
+    queryKey: ["anagrafiche", "da-abbinare"],
+    queryFn: contattiDaAbbinare,
+    refetchInterval: OGNI,
+  });
+  const largo = useMediaQuery("(min-width: 1200px)", undefined, { getInitialValueInEffect: false });
+  const [aperto, setAperto] = useState<string | null>(null);
   const [scelto, setScelto] = useState<Contatto | null>(null);
   const [ricerca, setRicerca] = useState("");
   const [cerca] = useDebouncedValue(ricerca, 300);
@@ -54,57 +61,69 @@ export function DaAbbinare() {
   const modificabile = puoModificare(utente.ruolo);
   const mittente = (c: Contatto) => (c.mittente && c.mittente.startsWith("+") ? formattaTelefono(c.mittente) : c.mittente);
 
+  // Un mittente, una conversazione. Senza mittente ogni contatto sta da solo.
+  const gruppi = new Map<string, Contatto[]>();
+  for (const c of contatti) {
+    const chiave = c.mittente || c.id;
+    gruppi.set(chiave, [...(gruppi.get(chiave) ?? []), c]);
+  }
+  const chiavi = [...gruppi.keys()];
+  const attivo = aperto && gruppi.has(aperto) ? aperto : largo ? chiavi[0] : undefined;
+  const messaggi = attivo ? gruppi.get(attivo)! : [];
+  const nome = (c: Contatto) => mittente(c) || "(sconosciuto)";
+
   return (
-    <Pagina titolo={<Title order={2}>Contatti da abbinare{contatti.length ? ` (${contatti.length})` : ""}</Title>}>
-      <Scorre>
-        {isLoading && <Text c="dimmed">Caricamento…</Text>}
-        {!isLoading && !contatti.length && <Text c="dimmed">Nessun contatto da abbinare.</Text>}
-        {contatti.length > 0 && (
-          <div className={classi.larga}>
-            <Table striped highlightOnHover stickyHeader>
-              <Table.Thead>
-                <Table.Tr>
-                  <Table.Th w={130}>Data</Table.Th>
-                  <Table.Th w={150}>Canale</Table.Th>
-                  <Table.Th w={230}>Da</Table.Th>
-                  <Table.Th>Messaggio</Table.Th>
-                  {modificabile && <Table.Th w={90} />}
-                </Table.Tr>
-              </Table.Thead>
-              <Table.Tbody>
-                {contatti.map((c) => (
-                  <Table.Tr key={c.id}>
-                    <Table.Td>{formattaDataOra(c.data_ora)}</Table.Td>
-                    <Table.Td>
-                      <Badge color={CANALI[c.canale].colore} variant="light" leftSection={CANALI[c.canale].icona}>
-                        {CANALI[c.canale].etichetta}
-                      </Badge>
-                    </Table.Td>
-                    <Table.Td fw={600}>{mittente(c) || "(sconosciuto)"}</Table.Td>
-                    <Table.Td>
-                      {c.esito && (
-                        <Badge variant="outline" mr={6}>
-                          {c.esito}
-                        </Badge>
-                      )}
-                      <Text span size="xs" lineClamp={2}>
-                        {[c.oggetto, c.testo].filter(Boolean).join(" · ")}
-                      </Text>
-                    </Table.Td>
-                    {modificabile && (
-                      <Table.Td>
-                        <Button variant="light" onClick={() => setScelto(c)}>
-                          Abbina
-                        </Button>
-                      </Table.Td>
-                    )}
-                  </Table.Tr>
-                ))}
-              </Table.Tbody>
-            </Table>
+    <div className={`${classi.chat} ${classi.senzaScheda}`} data-aperta={attivo ? true : undefined}>
+      <div className={`${classi.colonna} ${classi.elenco}`}>
+        <div className={classi.scorre}>
+          {chiavi.map((k) => {
+            const c = gruppi.get(k)![0];
+            return (
+              <UnstyledButton key={k} className={classi.conversazione} aria-current={k === attivo ? "true" : undefined} onClick={() => setAperto(k)}>
+                <Iniziali nome="" size={34} />
+                <div className={classi.dentro}>
+                  <Group justify="space-between" wrap="nowrap" gap={6}>
+                    <Text size="sm" fw={600} truncate>
+                      {nome(c)}
+                    </Text>
+                    <Text size="xs" c="dimmed">
+                      {quando(c.data_ora)}
+                    </Text>
+                  </Group>
+                  <Group wrap="nowrap" gap={5}>
+                    <Icona u={c} />
+                    <Text size="xs" truncate>
+                      {anteprima(c)}
+                    </Text>
+                  </Group>
+                </div>
+              </UnstyledButton>
+            );
+          })}
+          {!contatti.length && (
+            <Text c={error ? "red" : "dimmed"} p={12}>
+              {isLoading ? "Caricamento…" : error ? error.message : "Nessun contatto da abbinare."}
+            </Text>
+          )}
+        </div>
+      </div>
+      <div className={classi.conversa}>
+        {attivo && (
+          <div className={classi.colonna}>
+            <div className={classi.testata}>
+              <Button variant="default" className={classi.soloStretto} onClick={() => setAperto(null)}>
+                Elenco
+              </Button>
+              <Title order={3} className={classi.nome}>
+                {nome(messaggi[0])}
+              </Title>
+              <span style={{ flex: 1 }} />
+              {modificabile && <Button onClick={() => setScelto(messaggi[0])}>Abbina</Button>}
+            </div>
+            <Messaggi key={attivo} contatti={messaggi} chi={nome} />
           </div>
         )}
-      </Scorre>
+      </div>
 
       <Modal opened={scelto !== null} onClose={chiudi} title="Abbina a un soggetto">
         <Stack>
@@ -146,6 +165,6 @@ export function DaAbbinare() {
           </Group>
         </Stack>
       </Modal>
-    </Pagina>
+    </div>
   );
 }

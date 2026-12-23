@@ -209,6 +209,15 @@ class FiltriSoggetti(BaseModel):
     salta: int = Field(default=0, ge=0)
 
 
+class FiltriConversazioni(FiltriSoggetti):
+    """Filtri dell'elenco delle conversazioni e della tabella dei contatti (specifica 01, §4)."""
+
+    stato: StatoSoggetto | None = None  # vuoto: gli attivi, più gli archiviati che hanno riscritto
+    canale: Canale | None = None
+    da_rispondere: bool = False
+    tutti: bool = False  # anche i soggetti senza contatti, in ordine di nome
+
+
 # ---------- Validazione dei dati (specifica 01, sezione 11-bis) ----------
 
 
@@ -275,6 +284,39 @@ class ContattoInfo(BaseModel):
     mittente: str | None
     appuntamento_id: uuid.UUID | None
     allegati: list[AllegatoInfo] = []
+
+
+class UltimoContatto(BaseModel):
+    """L'ultimo contatto di un soggetto, con il testo accorciato."""
+
+    canale: Canale
+    direzione: Direzione | None
+    data_ora: datetime
+    oggetto: str | None
+    testo: str | None
+    durata_sec: int | None
+    esito: str | None
+
+
+class ConversazioneInfo(BaseModel):
+    soggetto: SoggettoInfo
+    ultimo: UltimoContatto | None  # vuoto se il soggetto non ha contatti
+    da_rispondere: bool
+    telefono: str | None
+    email: str | None
+    comune: str | None
+
+
+class ConteggiViste(BaseModel):
+    """Quanti elementi ha ogni vista di Anagrafiche."""
+
+    conversazioni: int
+    da_rispondere: int
+    da_abbinare: int  # mittenti diversi, non singoli messaggi
+    canali: dict[Canale, int]
+    contatti: int
+    ruoli: dict[RuoloSoggetto, int]
+    archiviati: int
 
 
 class FiltriTimeline(BaseModel):

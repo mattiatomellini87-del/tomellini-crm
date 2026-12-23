@@ -1,40 +1,276 @@
-/* Scheda del soggetto a tutto schermo (specifica 01 §4, specifica 09 §4.5): dati a sinistra, storico a destra. */
-.scheda {
-  display: grid;
-  gap: 6px;
+/* Anagrafiche a colonne (specifica 01 §4, specifica 09 §4.5): viste, conversazioni, conversazione, scheda. */
+.colonne {
+  display: flex;
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: 4px;
+  overflow: hidden;
   min-height: 0;
   flex: 1;
+}
+.viste {
+  background: var(--mantine-color-gray-0);
+  border-right: 1px solid var(--mantine-color-default-border);
+  padding: 8px;
+  width: 172px;
+  flex: none;
+  overflow: auto;
+}
+.gruppo + .gruppo {
+  margin-top: 12px;
+}
+.titoloGruppo {
+  padding: 0 8px 4px;
+}
+.vista {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 8px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 500;
+}
+.vista:hover {
+  background: var(--mantine-color-gray-1);
+}
+.vista[aria-current],
+.vista[aria-current] .numero {
+  background: var(--mantine-color-tomellini-0);
+  color: var(--mantine-color-tomellini-7);
+  font-weight: 700;
+}
+.numero {
+  font-size: 11px;
+  color: var(--mantine-color-gray-6);
+}
+.chat {
+  display: grid;
+  grid-template-columns: minmax(250px, 340px) minmax(0, 1fr) minmax(300px, 400px);
+  grid-template-rows: minmax(0, 1fr);
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+.senzaScheda {
+  grid-template-columns: minmax(250px, 340px) minmax(0, 1fr);
 }
 .colonna {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+}
+.tabella {
+  flex: 1;
+}
+.elenco {
+  border-right: 1px solid var(--mantine-color-default-border);
+}
+.lato {
+  display: flex;
+  flex-direction: column;
+  border-left: 1px solid var(--mantine-color-default-border);
+  min-width: 0;
   min-height: 0;
 }
-.riquadro {
+.conversa {
+  min-width: 0;
+  min-height: 0;
+}
+.scorre {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+.testata {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 6px 10px;
+  min-height: 40px;
+  border-bottom: 1px solid var(--mantine-color-default-border);
+}
+.nome {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Elenco delle conversazioni */
+.conversazione {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 10px;
+  width: 100%;
+  border-bottom: 1px solid var(--mantine-color-gray-1);
+}
+.conversazione:hover {
+  background: var(--mantine-color-gray-0);
+}
+.conversazione[aria-current] {
+  background: var(--mantine-color-tomellini-0);
+}
+.dentro {
+  flex: 1;
+  min-width: 0;
+}
+.pallino {
+  width: 9px;
+  height: 9px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--mantine-color-tomellini-6);
+}
+
+/* Messaggi */
+.messaggi {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  background: var(--mantine-color-gray-0);
+  padding: 10px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.rovesciata {
+  flex-direction: column-reverse;
+}
+.fumetto {
+  flex: none;
+  max-width: min(75%, 640px);
   border: 1px solid var(--mantine-color-default-border);
-  border-radius: 4px;
-  padding: 6px 8px;
+  border-radius: 10px;
+  padding: 6px 10px;
+  background: var(--mantine-color-white);
 }
-.storico {
-  composes: riquadro;
-  composes: colonna;
+.testo {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
-@media (min-width: 1200px) {
-  .scheda {
-    grid-template-columns: minmax(480px, 2fr) 3fr;
-    grid-template-rows: minmax(0, 1fr);
-  }
-  .colonna:not(.storico) {
-    overflow: auto;
-  }
+.entrata {
+  align-self: flex-start;
 }
-.voce {
+.uscita {
+  align-self: flex-end;
+  background: var(--mantine-color-tomellini-0);
+  border-color: var(--mantine-color-tomellini-1);
+}
+.nota {
+  align-self: center;
+  background: var(--mantine-color-yellow-1);
+  border-color: var(--mantine-color-yellow-3);
+}
+.giorno {
+  align-self: center;
+  flex: none;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--mantine-color-gray-6);
+}
+.altri {
+  align-self: center;
+  flex: none;
+}
+.foto {
+  width: 210px;
+  max-width: 100%;
+  height: 152px;
+  margin: 4px 0;
+}
+.scrivi {
   border-top: 1px solid var(--mantine-color-default-border);
-  padding: 4px 2px;
+  padding: 6px 10px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
 }
+.campoNota {
+  background: var(--mantine-color-yellow-0);
+  border-color: var(--mantine-color-yellow-3);
+}
+
+/* Scheda del soggetto */
+.riquadro {
+  border-bottom: 1px solid var(--mantine-color-default-border);
+  padding: 8px 12px;
+}
+.riga {
+  display: flex;
+  gap: 8px;
+  padding: 2px 0;
+  font-size: 12px;
+}
+.etichetta {
+  width: 100px;
+  flex: none;
+  color: var(--mantine-color-gray-6);
+  overflow-wrap: anywhere;
+}
+.valore {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+.link {
+  color: inherit;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+@media (min-width: 1200px) {
+  .soloStretto {
+    display: none;
+  }
+}
+/* Sotto i 1200 px una colonna alla volta: elenco, conversazione, scheda. */
 @media (max-width: 1199px) {
-  .larga {
-    overflow-x: auto;
+  .colonne {
+    flex-direction: column;
+    height: calc(100dvh - 114px);
+    flex: none;
+  }
+  .viste {
+    display: flex;
+    width: auto;
+    border-right: 0;
+    border-bottom: 1px solid var(--mantine-color-default-border);
+  }
+  .gruppo {
+    display: flex;
+  }
+  .gruppo + .gruppo {
+    margin-top: 0;
+  }
+  .titoloGruppo {
+    display: none;
+  }
+  .vista {
+    white-space: nowrap;
+  }
+  .colonne[data-aperta] .viste,
+  .chat > * {
+    display: none;
+  }
+  .chat {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .colonne:not([data-aperta]) .chat:not([data-aperta]) > .elenco {
+    display: flex;
+  }
+  .colonne[data-aperta] .chat:not([data-scheda]) > .conversa,
+  .chat[data-aperta] > .conversa {
+    display: block;
+  }
+  .chat[data-scheda] > .lato {
+    display: flex;
+  }
+  .elenco,
+  .lato {
+    border: 0;
   }
 }

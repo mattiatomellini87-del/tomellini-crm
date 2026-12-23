@@ -3,8 +3,8 @@
 import uuid
 from collections.abc import Iterable
 
-from sqlalchemy import or_, select
-from sqlalchemy.orm import Session
+from sqlalchemy import Select, Text, and_, cast, func, or_, select
+from sqlalchemy.orm import Session, aliased
 
 from app.modules.anagrafiche.models import Contatto, ContattoDocumento, Indirizzo, Recapito, Referente, Soggetto
 
@@ -86,8 +86,8 @@ def soggetti_con_codice(sessione: Session, partita_iva: str | None, codice_fisca
     return list(sessione.scalars(select(Soggetto).where(or_(*condizioni))))
 
 
-def cerca_soggetti(
-    sessione: Session,
+def _filtra_soggetti(
+    q: Select,
     *,
     testo: str | None,
     telefono: str | None,
@@ -96,10 +96,7 @@ def cerca_soggetti(
     stato: str | None,
     stato_validazione: str | None,
     agente_id: uuid.UUID | None,
-    limite: int,
-    salta: int,
-) -> list[Soggetto]:
-    q = select(Soggetto)
+) -> Select:
     condizioni = []
     if telefono:
         condizioni.append(
@@ -133,13 +130,147 @@ def cerca_soggetti(
         q = q.where(Soggetto.ana_sog_stato_validazione == stato_validazione)
     if agente_id:
         q = q.where(Soggetto.ana_sog_age_age_id == agente_id)
-    q = q.order_by(
-        Soggetto.ana_sog_ragione_sociale.nulls_last(),
-        Soggetto.ana_sog_cognome.nulls_last(),
-        Soggetto.ana_sog_nome.nulls_last(),
-        Soggetto.ana_sog_id,
-    )
+    return q
+
+
+_PER_NOME = (
+    Soggetto.ana_sog_ragione_sociale.nulls_last(),
+    Soggetto.ana_sog_cognome.nulls_last(),
+    Soggetto.ana_sog_nome.nulls_last(),
+    Soggetto.ana_sog_id,
+)
+
+
+def cerca_soggetti(sessione: Session, *, limite: int, salta: int, **filtri) -> list[Soggetto]:
+    q = _filtra_soggetti(select(Soggetto), **filtri).order_by(*_PER_NOME)
     return list(sessione.scalars(q.limit(limite).offset(salta)))
+
+
+def _ultimi_contatti(canale: str | None = None, *, senza_note: bool = False):
+    """L'ultimo contatto di ogni soggetto, uno per soggetto."""
+    q = select(Contatto).where(Contatto.ana_con_ana_sog_id.is_not(None))
+    if canale:
+        q = q.where(Contatto.ana_con_canale == canale)
+    if senza_note:
+        q = q.where(Contatto.ana_con_canale != "nota")
+    return (
+        q.distinct(Contatto.ana_con_ana_sog_id)
+        .order_by(Contatto.ana_con_ana_sog_id, Contatto.ana_con_data_ora.desc(), Contatto.ana_con_id)
+        .subquery()
+    )
+
+
+def _aspetta_risposta(c):
+    """Messaggio del cliente o sua chiamata persa; una telefonata con risposta non conta."""
+    return and_(
+        c.c.ana_con_direzione == "entrata",
+        or_(c.c.ana_con_canale != "telefono", func.coalesce(c.c.ana_con_esito, "") == "persa"),
+    )
+
+
+def _visibile(c):
+    """I soggetti attivi, più gli archiviati che hanno scritto o chiamato dopo l'ultima modifica della scheda."""
+    return or_(
+        Soggetto.ana_sog_stato == "attivo",
+        and_(c.c.ana_con_direzione == "entrata", c.c.ana_con_data_ora > Soggetto.ana_sog_modificato_il),
+    )
+
+
+def conversazioni(
+    sessione: Session,
+    *,
+    canale: str | None,
+    da_rispondere: bool,
+    tutti: bool,
+    stato: str | None,
+    limite: int,
+    salta: int,
+    **filtri,
+) -> list[tuple[Soggetto, Contatto | None, bool]]:
+    """(soggetto, ultimo contatto, da rispondere). Prima chi ha scritto o chiamato per ultimo; con `tutti` per nome."""
+    ultimo = _ultimi_contatti(canale)
+    vero = _ultimi_contatti(senza_note=True)
+    contatto_ = aliased(Contatto, ultimo)
+    aspetta = func.coalesce(_aspetta_risposta(vero), False)
+    q = select(Soggetto, contatto_, aspetta)
+    q = q.join(ultimo, ultimo.c.ana_con_ana_sog_id == Soggetto.ana_sog_id, isouter=tutti)
+    q = q.outerjoin(vero, vero.c.ana_con_ana_sog_id == Soggetto.ana_sog_id)
+    q = _filtra_soggetti(q, stato=stato, **filtri)
+    if stato is None:
+        q = q.where(_visibile(vero))
+    if da_rispondere:
+        q = q.where(aspetta)
+    q = q.order_by(*_PER_NOME) if tutti else q.order_by(ultimo.c.ana_con_data_ora.desc(), Soggetto.ana_sog_id)
+    return [(r[0], r[1], bool(r[2])) for r in sessione.execute(q.limit(limite).offset(salta))]
+
+
+def conta_conversazioni(sessione: Session) -> tuple[int, int, dict[str, int]]:
+    """(conversazioni, da rispondere, conversazioni per canale)."""
+    vero = _ultimi_contatti(senza_note=True)
+    per_canale = (
+        select(Contatto.ana_con_ana_sog_id.label("sog"), Contatto.ana_con_canale.label("canale")).distinct().subquery()
+    )
+    visibili = (
+        select(Soggetto.ana_sog_id.label("sog"), func.coalesce(_aspetta_risposta(vero), False).label("aspetta"))
+        .outerjoin(vero, vero.c.ana_con_ana_sog_id == Soggetto.ana_sog_id)
+        .where(_visibile(vero))
+        .subquery()
+    )
+    canali = {
+        r[0]: r[1]
+        for r in sessione.execute(
+            select(per_canale.c.canale, func.count())
+            .join(visibili, visibili.c.sog == per_canale.c.sog)
+            .group_by(per_canale.c.canale)
+        )
+    }
+    tot = sessione.execute(
+        select(func.count(), func.count().filter(visibili.c.aspetta)).where(
+            visibili.c.sog.in_(select(per_canale.c.sog))
+        )
+    ).one()
+    return tot[0], tot[1], canali
+
+
+def conta_da_abbinare(sessione: Session) -> int:
+    mittente = func.coalesce(Contatto.ana_con_mittente, cast(Contatto.ana_con_id, Text))
+    q = select(func.count(func.distinct(mittente))).where(Contatto.ana_con_ana_sog_id.is_(None))
+    return sessione.scalar(q) or 0
+
+
+def conta_soggetti(sessione: Session) -> tuple[int, int, dict[str, int]]:
+    """(attivi, archiviati, attivi per ruolo)."""
+    attivo = Soggetto.ana_sog_stato == "attivo"
+    attivi, archiviati = sessione.execute(
+        select(func.count().filter(attivo), func.count().filter(~attivo)).select_from(Soggetto)
+    ).one()
+    ruolo = func.unnest(Soggetto.ana_sog_ruoli).label("ruolo")
+    righe = select(Soggetto.ana_sog_id, ruolo).where(attivo).subquery()
+    ruoli = {
+        r[0]: r[1]
+        for r in sessione.execute(
+            select(righe.c.ruolo, func.count(func.distinct(righe.c.ana_sog_id))).group_by(righe.c.ruolo)
+        )
+    }
+    return attivi, archiviati, ruoli
+
+
+def recapiti_di_molti(sessione: Session, soggetti_id: Iterable[uuid.UUID]) -> list[Recapito]:
+    q = (
+        select(Recapito)
+        .where(Recapito.ana_rec_ana_sog_id.in_(list(soggetti_id)))
+        .order_by(Recapito.ana_rec_principale.desc(), Recapito.ana_rec_creato_il)
+    )
+    return list(sessione.scalars(q))
+
+
+def indirizzi_di_molti(sessione: Session, soggetti_id: Iterable[uuid.UUID]) -> list[Indirizzo]:
+    q = (
+        select(Indirizzo)
+        .where(Indirizzo.ana_ind_ana_sog_id.in_(list(soggetti_id)))
+        .order_by(Indirizzo.ana_ind_creato_il)
+    )
+    return list(sessione.scalars(q))
 
 
 def contatto_per_id_esterno(sessione: Session, canale: str, id_esterno: str) -> Contatto | None:

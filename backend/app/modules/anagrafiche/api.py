@@ -19,12 +19,15 @@ from app.modules.anagrafiche import service
 from app.modules.anagrafiche.schemas import (
     Abbinamento,
     ContattoInfo,
+    ConteggiViste,
+    ConversazioneInfo,
     DatiAppuntamento,
     DatiIndirizzo,
     DatiRecapito,
     DatiReferente,
     DatiSoggetto,
     DatiValidazione,
+    FiltriConversazioni,
     FiltriSoggetti,
     FiltriSoggettiCantiere,
     FiltriTimeline,
@@ -157,6 +160,16 @@ def cambia_recapito(recapito_id: uuid.UUID, dati: DatiRecapito, sessione: Sessio
 @router.get("/soggetti/{soggetto_id}/timeline", response_model=list[ContattoInfo])
 def timeline(soggetto_id: uuid.UUID, sessione: Sessione, _u: Lettura, filtri: Annotated[FiltriTimeline, Query()]):
     return _esegui(service.timeline, sessione, soggetto_id, filtri)
+
+
+@router.get("/conversazioni", response_model=list[ConversazioneInfo])
+def conversazioni(sessione: Sessione, _u: Lettura, filtri: Annotated[FiltriConversazioni, Query()]):
+    return service.conversazioni(sessione, filtri)
+
+
+@router.get("/viste", response_model=ConteggiViste)
+def viste(sessione: Sessione, _u: Lettura):
+    return service.conteggi_viste(sessione)
 
 
 @router.post("/contatti", response_model=ContattoInfo, status_code=201)

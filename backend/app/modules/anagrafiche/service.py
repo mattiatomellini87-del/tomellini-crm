@@ -32,6 +32,8 @@ from app.modules.anagrafiche.schemas import (
     AllegatoInfo,
     Canale,
     ContattoInfo,
+    ConteggiViste,
+    ConversazioneInfo,
     DatiAppuntamento,
     DatiIndirizzo,
     DatiRecapito,
@@ -39,6 +41,7 @@ from app.modules.anagrafiche.schemas import (
     DatiSoggetto,
     DatiValidazione,
     Direzione,
+    FiltriConversazioni,
     FiltriSoggetti,
     FiltriSoggettiCantiere,
     FiltriTimeline,
@@ -62,6 +65,7 @@ from app.modules.anagrafiche.schemas import (
     TipoIndirizzo,
     TipoRecapito,
     TipoSoggetto,
+    UltimoContatto,
 )
 
 MODULO = "anagrafiche"
@@ -421,16 +425,20 @@ def get_soggetto(sessione: Session, soggetto_id: uuid.UUID) -> SoggettoDettaglio
     )
 
 
+def _telefono_cercato(testo: str | None) -> str | None:
+    """Un numero di telefono si cerca anche nel formato E.164."""
+    if testo and re.fullmatch(r"[\d\s+\-./()]{6,}", testo):
+        try:
+            return normalizza_telefono(testo)
+        except ErroreAnagrafiche:
+            pass
+    return None
+
+
 def cerca_soggetti(sessione: Session, filtri: FiltriSoggetti | None = None) -> list[SoggettoInfo]:
     """Ricerca per nome, ragione sociale, codici, PEC, telefono o email. Per default solo i soggetti attivi."""
     f = filtri or FiltriSoggetti()
-    telefono = None
-    if f.testo and re.fullmatch(r"[\d\s+\-./()]{6,}", f.testo):
-        # Un numero di telefono si cerca anche nel formato E.164.
-        try:
-            telefono = normalizza_telefono(f.testo)
-        except ErroreAnagrafiche:
-            pass
+    telefono = _telefono_cercato(f.testo)
     trovati = repository.cerca_soggetti(
         sessione,
         testo=f.testo,
@@ -465,12 +473,7 @@ def cerca_soggetti_cantiere(
 ) -> list[SoggettoCantiere]:
     """Ricerca dei soggetti attivi per il ruolo Cantiere, con i soli dati che quel ruolo può vedere."""
     f = filtri or FiltriSoggettiCantiere()
-    telefono = None
-    if f.testo and re.fullmatch(r"[\d\s+\-./()]{6,}", f.testo):
-        try:
-            telefono = normalizza_telefono(f.testo)
-        except ErroreAnagrafiche:
-            pass
+    telefono = _telefono_cercato(f.testo)
     trovati = repository.cerca_soggetti(
         sessione,
         testo=f.testo,
@@ -1056,6 +1059,78 @@ def timeline(
         salta=f.salta,
     )
     return _con_allegati(sessione, contatti)
+
+
+def _accorcia(testo: str | None, massimo: int = 160) -> str | None:
+    return " ".join(testo[: massimo * 4].split())[:massimo] if testo else None
+
+
+def conversazioni(sessione: Session, filtri: FiltriConversazioni | None = None) -> list[ConversazioneInfo]:
+    """Un elemento per soggetto con il suo ultimo contatto, dal più recente (con `tutti` in ordine di nome).
+
+    `da_rispondere`: l'ultimo contatto, escluse le note, è un messaggio del cliente o una sua chiamata persa.
+    """
+    f = filtri or FiltriConversazioni()
+    righe = repository.conversazioni(
+        sessione,
+        canale=f.canale.value if f.canale else None,
+        da_rispondere=f.da_rispondere,
+        tutti=f.tutti,
+        testo=f.testo,
+        telefono=_telefono_cercato(f.testo),
+        tipo=f.tipo.value if f.tipo else None,
+        ruolo=f.ruolo.value if f.ruolo else None,
+        stato=f.stato.value if f.stato else None,
+        stato_validazione=f.stato_validazione.value if f.stato_validazione else None,
+        agente_id=f.agente_id,
+        limite=f.limite,
+        salta=f.salta,
+    )
+    ids = [s.ana_sog_id for s, _, _ in righe]
+    telefoni: dict[uuid.UUID, str] = {}
+    email: dict[uuid.UUID, str] = {}
+    comuni: dict[uuid.UUID, str] = {}
+    for r in repository.recapiti_di_molti(sessione, ids):  # prima i principali
+        (email if r.ana_rec_tipo == TipoRecapito.EMAIL.value else telefoni).setdefault(r.ana_rec_ana_sog_id, r.ana_rec_valore)
+    for i in repository.indirizzi_di_molti(sessione, ids):
+        if i.ana_ind_comune:
+            comuni.setdefault(i.ana_ind_ana_sog_id, i.ana_ind_comune)
+    return [
+        ConversazioneInfo(
+            soggetto=_info_soggetto(s),
+            ultimo=UltimoContatto(
+                canale=Canale(c.ana_con_canale),
+                direzione=Direzione(c.ana_con_direzione) if c.ana_con_direzione else None,
+                data_ora=c.ana_con_data_ora,
+                oggetto=_accorcia(c.ana_con_oggetto),
+                testo=_accorcia(c.ana_con_testo),
+                durata_sec=c.ana_con_durata_sec,
+                esito=c.ana_con_esito,
+            )
+            if c
+            else None,
+            da_rispondere=aspetta,
+            telefono=telefoni.get(s.ana_sog_id),
+            email=email.get(s.ana_sog_id),
+            comune=comuni.get(s.ana_sog_id),
+        )
+        for s, c, aspetta in righe
+    ]
+
+
+def conteggi_viste(sessione: Session) -> ConteggiViste:
+    """I numeri accanto alle viste di Anagrafiche."""
+    totale, da_rispondere, canali = repository.conta_conversazioni(sessione)
+    attivi, archiviati, ruoli = repository.conta_soggetti(sessione)
+    return ConteggiViste(
+        conversazioni=totale,
+        da_rispondere=da_rispondere,
+        da_abbinare=repository.conta_da_abbinare(sessione),
+        canali={c: canali.get(c.value, 0) for c in Canale},
+        contatti=attivi,
+        ruoli={r: ruoli.get(r.value, 0) for r in RuoloSoggetto},
+        archiviati=archiviati,
+    )
 
 
 def coda_da_abbinare(sessione: Session, limite: int = 100, salta: int = 0) -> list[ContattoInfo]:
