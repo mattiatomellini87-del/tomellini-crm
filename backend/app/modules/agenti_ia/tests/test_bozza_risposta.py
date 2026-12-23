@@ -80,6 +80,13 @@ def _chiedi(s, **altro):
         # Misure e quantità del cliente non sono impegni.
         ("Finestra da 120x140, porta larga 1.20 m, 2-3 foto", "Finestra da 120x140, porta larga 1.20 m, 2-3 foto"),
         ("Ci chiami allo 045 8840606", "Ci chiami allo 045 8840606"),
+        # Gli orari dell'ufficio passano solo come frase intera.
+        (
+            "Siamo aperti dal lunedì al venerdì 8:00-12:00 e 13:30-17:30, sabato e domenica chiuso.",
+            "Siamo aperti dal lunedì al venerdì 8:00-12:00 e 13:30-17:30, sabato e domenica chiuso.",
+        ),
+        ("Passiamo lunedì alle 8:00", "Passiamo [confermare lunedì alle 8:00]"),
+        ("Venga sabato", "Venga [confermare sabato]"),
     ],
 )
 def test_prezzi_date_e_orari_vanno_confermati(testo, atteso):
@@ -95,6 +102,13 @@ def test_quello_che_abbiamo_gia_detto_noi_resta():
 
 
 # --- agente ---
+
+
+def test_gli_orari_dell_ufficio_non_autorizzano_appuntamenti(s, ia):
+    _contatto(s, "Che orari fate? Potete passare lunedì?")
+    orari = "Siamo aperti dal lunedì al venerdì 8:00-12:00 e 13:30-17:30."
+    ia.risposta["testo"] = f"{orari} Passiamo lunedì."
+    assert _chiedi(s).testo == f"{orari} Passiamo [confermare lunedì]."
 
 
 def test_orario_proposto_dal_cliente_non_si_conferma_da_solo(s, ia):
