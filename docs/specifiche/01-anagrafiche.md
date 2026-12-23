@@ -118,7 +118,7 @@ Disposizione a colonne come un programma di messaggistica (approvata il 23/12/20
 
 1. **Viste**, con il numero di elementi: Tutte, Da rispondere, Da abbinare; WhatsApp, Email, Telefonate, Note; tutti i contatti, Clienti, Potenziali, Fornitori, Progettisti, Archiviati.
 2. **Elenco delle conversazioni**: un elemento per soggetto con il suo ultimo contatto; in cima chi ha scritto o chiamato per ultimo. La ricerca trova anche i soggetti senza contatti.
-3. **Conversazione**: tutte le comunicazioni del soggetto in ordine cronologico, **la più recente in basso**. Il cliente a sinistra, noi a destra, le note in giallo al centro, con icona del canale e allegati scaricabili; le foto si vedono in piccolo. "Filtri" contiene canale, direzione, operatore, periodo e il pulsante per invertire l'ordine. Sotto si scrive una nota o si registra una telefonata.
+3. **Conversazione**: tutte le comunicazioni del soggetto in ordine cronologico, **la più recente in basso**. Il cliente a sinistra, noi a destra, le note in giallo al centro, con icona del canale e allegati scaricabili; le foto si vedono in piccolo. Un clic apre PDF e foto in una nuova scheda, qui e nel riquadro Documenti, con ⤓ per scaricarli; gli altri file si scaricano. "Filtri" contiene canale, direzione, operatore, periodo e il pulsante per invertire l'ordine. Sotto si scrive una nota o si registra una telefonata.
 4. **Scheda del soggetto**: recapiti, referenti, indirizzi, dati, documenti, validazione. In alto Modifica, Aggiungi (recapito, indirizzo, referente, file), Validazione, Archivia.
 
 - Le viste dei contatti mostrano al posto delle colonne 2, 3 e 4 una **tabella**: nome, ruoli, telefono, email, comune, ultimo contatto, validazione. Un clic apre la conversazione.
@@ -230,6 +230,7 @@ Richiesta dal modulo Agenti IA (agente "Data Quality", specifica 08), approvata 
 12. (23/12/2026) Schermate compatte con tutti i pulsanti in alto (sezione 4): approvate da Mattia sulle anteprime. Dati, permessi e database non cambiano.
 13. (23/12/2026) Disposizione delle schermate come Superchat (sezione 4): viste, conversazioni, conversazione, scheda. Approvata da Mattia sulle anteprime. Nessuna modifica al database. Sostituisce la disposizione della decisione 12.
 14. (23/12/2026) Risposte WhatsApp dal CRM con bozza dell'IA e invio sempre di una persona (sezione 5.2), approvate da Mattia. Nessuna modifica al database. Le email restano fuori finché la posta non è collegata.
+15. (23/12/2026) Un clic su PDF e foto li apre in una nuova scheda invece di scaricarli (sezione 4). Scelta di Mattia.
 
 ## 13. Domande aperte
 

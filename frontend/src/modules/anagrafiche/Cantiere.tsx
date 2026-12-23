@@ -5,7 +5,7 @@ import { Alert, Anchor, Badge, Group, Image, Paper, SimpleGrid, Stack, Table, Te
 import { useDebouncedValue } from "@mantine/hooks";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useNavigate, useParams } from "react-router-dom";
-import { apriDocumento, leggiToken } from "../../core/api";
+import { leggiToken } from "../../core/api";
 import { formattaTelefono } from "../../core/formati";
 import { Pagina, Scorre } from "../../core/Pagina";
 import { avvisaErrore } from "../../core/notifiche";
@@ -17,6 +17,7 @@ import {
   type ReferenteCantiere,
   type TelefonoCantiere,
 } from "./api";
+import { apriOScarica } from "./Documenti";
 import { TIPI, TIPI_INDIRIZZO, TIPI_RECAPITO } from "./etichette";
 import { Pagine } from "./Pagine";
 
@@ -117,7 +118,7 @@ export function Miniatura({ foto }: { foto: Pick<Documento, "id" | "nome_origina
   }, [foto.id]);
 
   return (
-    <Paper withBorder p={4} style={{ cursor: "pointer" }} onClick={() => apriDocumento(foto.id).catch(avvisaErrore)}>
+    <Paper withBorder p={4} style={{ cursor: "pointer" }} onClick={() => apriOScarica(foto.id, foto.nome_originale).catch(avvisaErrore)}>
       <Image src={url} h={120} fit="cover" radius="sm" alt={foto.nome_originale} />
       <Text size="xs" c="dimmed" truncate mt={4}>
         {foto.nome_originale}
