@@ -69,8 +69,24 @@ def invii_da_elaborare(sessione: Session, adesso: datetime, limite: int = 50) ->
     return list(sessione.scalars(q))
 
 
-def invio(sessione: Session, invio_id) -> Invio | None:
-    return sessione.get(Invio, invio_id)
+def invio(sessione: Session, invio_id, blocca: bool = False) -> Invio | None:
+    return sessione.get(Invio, invio_id, with_for_update=True if blocca else None)
+
+
+def risposte_whatsapp(sessione: Session, numero: str, dal: datetime, limite: int = 20) -> list[Invio]:
+    """Risposte scritte dal CRM (modulo Anagrafiche) a un numero, dalla più recente."""
+    q = (
+        select(Invio)
+        .where(
+            Invio.int_inv_canale == "whatsapp",
+            Invio.int_inv_modulo_origine == "anagrafiche",
+            Invio.int_inv_destinatario == numero,
+            Invio.int_inv_creato_il >= dal,
+        )
+        .order_by(Invio.int_inv_creato_il.desc(), Invio.int_inv_id)
+        .limit(limite)
+    )
+    return list(sessione.scalars(q))
 
 
 def invio_per_chiave(sessione: Session, chiave: str) -> Invio | None:

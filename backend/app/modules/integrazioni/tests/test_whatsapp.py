@@ -4,6 +4,7 @@ import hashlib
 import hmac
 import json
 import uuid
+from datetime import UTC, datetime, timedelta
 
 import httpx
 import pytest
@@ -12,8 +13,9 @@ from fastapi.testclient import TestClient
 from app.core import events as core_events
 from app.core import service as core
 from app.core.db import nuova_sessione
-from app.core.schemas import CanaleMessaggio, RichiestaMessaggio
+from app.core.schemas import CanaleMessaggio, NuovoUtente, RichiestaMessaggio, Ruolo
 from app.modules.anagrafiche import service as anagrafiche
+from app.modules.anagrafiche.schemas import DatiSoggetto
 from app.modules.integrazioni import coda
 from app.modules.integrazioni.models import Invio, Ricezione
 from app.modules.integrazioni.whatsapp import (
@@ -369,3 +371,87 @@ def test_pagina_solo_amministratore(api, monkeypatch):
         "app_id": "123", "config_id": "456", "versione_api": "v23.0", "pronto_per_collegare": True,
         "attivo": True, "numero_id": "111",
     }
+
+
+# --- risposte scritte dal CRM (decisione 26) ---
+
+
+def _utente_e_token(client, ruolo, email):
+    s = nuova_sessione()
+    try:
+        u = core.crea_utente(s, NuovoUtente(email=email, password="password-di-prova", ruolo=ruolo))
+        s.commit()
+    finally:
+        s.close()
+    r = client.post("/api/core/login", json={"email": email, "password": "password-di-prova"})
+    return u.id, {"Authorization": f"Bearer {r.json()['access_token']}"}
+
+
+def _risposta(operatore_id=None, riferimento_id=None, chiave="risposta-1"):
+    return coda.MessaggiIntegrazioni().invia_messaggio(
+        RichiestaMessaggio(
+            canale=CanaleMessaggio.WHATSAPP, destinatario=f"+{NUMERO_CLIENTE}", testo="Buongiorno, grazie",
+            modulo_origine="anagrafiche", riferimento_id=riferimento_id, operatore_id=operatore_id,
+            chiave_idempotenza=chiave,
+        )
+    )
+
+
+def test_risposta_porta_operatore_e_soggetto_nella_timeline(meta):
+    s = nuova_sessione()
+    operatore = core.crea_utente(
+        s, NuovoUtente(email="op@esempio.test", password="password-di-prova", ruolo=Ruolo.UFFICIO)
+    )
+    # Il numero non è tra i recapiti del soggetto: il messaggio finisce comunque nella sua conversazione.
+    soggetto = anagrafiche.crea_soggetto(s, DatiSoggetto(tipo="privato", nome="Prova"))
+    s.commit()
+    _risposta(operatore.id, soggetto.id)
+    _elabora()
+    [c] = anagrafiche.timeline(s, soggetto.id)
+    assert (c.direzione, c.testo, c.operatore_id) == ("uscita", "Buongiorno, grazie", operatore.id)
+    s.close()
+
+
+def test_risposta_non_riuscita_si_vede_e_si_riprova(meta, api):
+    coda.imposta_client(ClientWhatsApp(CONFIG, httpx.Client(transport=httpx.MockTransport(meta))))
+    _, ufficio = _utente_e_token(api, Ruolo.UFFICIO, "ufficio@esempio.test")
+    _, cantiere = _utente_e_token(api, Ruolo.CANTIERE, "cantiere@esempio.test")
+    meta.errore = 400
+    id_ = _risposta()
+    _elabora()
+    url = "/api/integrazioni/whatsapp/risposte"
+    parametri = {"numero": f"+{NUMERO_CLIENTE}"}
+    [r] = api.get(url, params=parametri, headers=ufficio).json()
+    assert (r["id"], r["stato"], r["testo"]) == (id_, "errore", "Buongiorno, grazie")
+    assert "prova" in r["errore"]
+    assert api.get(url, params=parametri, headers=cantiere).status_code == 403
+    assert api.post(f"{url}/{id_}/riprova", headers=cantiere).status_code == 403
+
+    meta.errore = None
+    assert api.post(f"{url}/{id_}/riprova", headers=ufficio).json()["stato"] == "in_coda"
+    _elabora()
+    [r] = api.get(url, params=parametri, headers=ufficio).json()
+    assert (r["stato"], r["errore"]) == ("inviato", None)
+    # Già partito: non si manda due volte.
+    assert api.post(f"{url}/{id_}/riprova", headers=ufficio).status_code == 409
+
+
+def test_riprova_solo_le_risposte_di_anagrafiche_e_recenti(meta, api):
+    _, ufficio = _utente_e_token(api, Ruolo.UFFICIO, "ufficio@esempio.test")
+    s = nuova_sessione()
+    altro = Invio(
+        int_inv_canale="whatsapp", int_inv_destinatario=f"+{NUMERO_CLIENTE}", int_inv_testo="x",
+        int_inv_modulo_origine="preventivi", int_inv_chiave_idempotenza="p", int_inv_stato="errore",
+    )
+    vecchio = Invio(
+        int_inv_canale="whatsapp", int_inv_destinatario=f"+{NUMERO_CLIENTE}", int_inv_testo="y",
+        int_inv_modulo_origine="anagrafiche", int_inv_chiave_idempotenza="v", int_inv_stato="errore",
+        int_inv_creato_il=datetime.now(UTC) - timedelta(days=2),
+    )
+    s.add_all([altro, vecchio])
+    s.commit()
+    url = "/api/integrazioni/whatsapp/risposte"
+    assert api.get(url, params={"numero": f"+{NUMERO_CLIENTE}"}, headers=ufficio).json() == []
+    assert api.post(f"{url}/{altro.int_inv_id}/riprova", headers=ufficio).status_code == 404
+    assert api.post(f"{url}/{vecchio.int_inv_id}/riprova", headers=ufficio).status_code == 409
+    s.close()

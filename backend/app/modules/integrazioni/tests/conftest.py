@@ -21,6 +21,6 @@ def pulizia():
         conn.execute(
             text(
                 "TRUNCATE integrazioni.richieste_ia, integrazioni.ricezioni, integrazioni.invii, "
-                "anagrafiche.contatti_documenti, anagrafiche.contatti, core.documenti, core.eventi, core.audit, core.utenti CASCADE"
+                "anagrafiche.contatti_documenti, anagrafiche.contatti, anagrafiche.soggetti, core.documenti, core.eventi, core.audit, core.utenti CASCADE"
             )
         )

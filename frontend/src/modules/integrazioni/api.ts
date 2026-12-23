@@ -22,3 +22,17 @@ export const statoCollegamento = () => chiamaApi<StatoCollegamento>("/api/integr
 
 export const completaCollegamento = (dati: { codice: string; waba_id: string; numero_id: string }) =>
   chiamaApi<EsitoCollegamento>("/api/integrazioni/whatsapp/collegamento", { corpo: dati });
+
+export interface RispostaInviata {
+  id: string;
+  testo: string | null;
+  allegati: number;
+  stato: string; // in_coda, inviato, consegnato, letto, errore
+  errore: string | null;
+  creato_il: string;
+}
+
+export const risposteWhatsApp = (numero: string) =>
+  chiamaApi<RispostaInviata[]>("/api/integrazioni/whatsapp/risposte", { parametri: { numero } });
+export const riprovaRisposta = (id: string) =>
+  chiamaApi<RispostaInviata>(`/api/integrazioni/whatsapp/risposte/${id}/riprova`, { metodo: "POST" });
