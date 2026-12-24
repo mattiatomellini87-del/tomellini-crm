@@ -41,7 +41,9 @@ import {
   nuovaVersione,
   puoLavorare,
   ripristinaPreventivo,
+  stampaInterna,
   testiModello,
+  vedeCosti,
   type TipoTesto,
   type Layout,
   type Versione,
@@ -620,6 +622,11 @@ export function Scheda() {
               {v && (
                 <Button variant="default" onClick={() => apriFile(anteprimaPdf(v.id)).catch(avvisaErrore)}>
                   {v.documento_id ? "PDF" : "Anteprima PDF"}
+                </Button>
+              )}
+              {v && vedeCosti(utente.ruolo) && (
+                <Button variant="default" onClick={() => apriFile(stampaInterna(v.id)).catch(avvisaErrore)}>
+                  Stampa interna
                 </Button>
               )}
               {lavora && inBozza && cliente && <Button onClick={() => setInvio(true)}>Invia</Button>}

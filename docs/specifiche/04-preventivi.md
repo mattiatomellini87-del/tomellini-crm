@@ -255,6 +255,14 @@ qualsiasi stato non firmato ──▶ archiviato (cancellazione logica)
   - In comune: intestazione compatta (azienda, loghi e numero SOA, fascia con numero, oggetto, cantiere, pagamento, validità e cliente), posizioni, totali, note in un solo paragrafo, condizioni in allegato con la firma. Sostituisce l'intestazione del 14/12/2026.
   - Montserrat 7,5; condizioni 6,5; note 6,8; più grandi solo i titoli; interlinea più ampia nella fascia con i dati del preventivo e del cliente (sostituisce la dimensione 9 del 15/12/2026).
   - I testi stanno in `vendita.py`. Garanzie, tempi e percentuali si scrivono solo con una fonte certa. L'introduzione scritta nella versione sostituisce quella del layout.
+- **Stampa "Interno"** (Mattia, 23-24/12/2026): terzo layout, solo per l'ufficio, dal pulsante "Stampa interna" (`GET /api/preventivi/versioni/{id}/stampa-interna`, solo Amministratore e Ufficio). Foglio in orizzontale (`pdf_interno.py`).
+  - Ogni voce con un prezzo ha due righe con le stesse colonne, **Listino** (prezzo del preventivo) e **Consigliato** (prezzo di confronto del Configuratore, spec 03 P.13): costo materiale, ore officina, ore montaggio, manodopera, costi generali 10%, utile 20%, prezzo, totale, fonte.
+  - Il listino Tomellini oggi non è diviso: le sue colonne della composizione restano con il trattino, senza numeri ricavati a ritroso.
+  - Fonte del consigliato: "Listino fornitore", "Internet", "Stima IA", "Fonte non indicata"; "Nessun consigliato" se la voce non ne ha uno; "Consigliato incompleto" se manca per una parte della voce; "Fonti diverse" se la voce somma prezzi di tipo diverso. La composizione stimata è segnata.
+  - Totali di listino e consigliato per posizione e per tutto il preventivo, prima dello sconto sul totale (indicato a parte). Le voci senza consigliato contano al prezzo di listino, ed è scritto sul foglio. In fondo il riassunto per fonte.
+  - Si stampano anche le righe nascoste al cliente, con una nota. Niente testi di vendita, condizioni e firma; il margine del preventivo non si calcola.
+  - Si genera al momento con i consigliati del giorno, anche per versioni già inviate, e non si salva: non è un valore di `pre_ver_layout`, quindi nessun invio può usarla. Fascia rossa "USO INTERNO · NON INVIARE AL CLIENTE" su ogni pagina.
+  - Fonti e composizione arrivano da `configuratore.service.fonti_consigliate`, abbinate alla riga con i codici di opzione e valore. I layout Privato e Azienda non le mostrano mai.
 - Il PDF di una versione bloccata non si rigenera.
 - Il PDF firmato (o il file di accettazione del cliente) è un documento nuovo, salvato con `riferimento_id` = la versione; il collegamento sta in `pre_fir_cor_doc_id`. Non sostituisce mai il PDF originale (`pre_ver_cor_doc_id`).
 - **Trasmittanza Uw** (18/12/2026): casella "Mostra trasmittanza Uw nel PDF" sulla versione (`pre_ver_mostra_uw`, migrazione 0010), spenta di base e copiata nelle nuove versioni. Accesa, sotto la descrizione di ogni posizione con la Uw calcolata dal Configuratore (spec 03, Allegato X; letta dalla copia della configurazione nella riga) si stampa "Trasmittanza termica Uw 1,19 W/m²K (UNI EN ISO 10077-1)". Le posizioni senza Uw non stampano nulla. Nessuna colonna per il valore.
@@ -339,6 +347,7 @@ Richiesta di Mattia: "inserisco uno o più allegati e tu inserisci i prezzi dagl
 - `agenti.service`: `agente_del_cliente(ana_sog_id)`, facoltativo; finché il modulo Agenti è in pausa non si chiama e l'agente si sceglie a mano
 - `configuratore.service`: `salva_configurazione(dati)`, `get_configurazione(cfg_cnf_id)`, `segna_in_uso(cfg_cnf_id)`
 - `configuratore.service` per il preventivo da allegati (§4.8): `elenca_articoli`, `get_prodotto`, `calcola_prezzo`, `valida_configurazione`, `disegno_configurazione`
+- `configuratore.service` per la stampa "Interno" (§4.4): `fonti_consigliate(cfg_cnf_id)`, schema `FonteConsigliata`
 - `core.service`: `modello_ia().genera_json` / `genera_json_da_documenti` (con `livello`, `uso` e `testo`, schemi `LivelloIA` e `UsoIA`) e `anteprima_documenti().pagina_come_immagine` (§4.8); `documenti`, `messaggi().invia_messaggio`, `firma().avvia_firma` / `firma().annulla`, `eventi`, `audit`; schemi `RichiestaMessaggio` e `RichiestaFirma` da `core.schemas`
 
 ## 7. Eventi pubblicati e ascoltati
@@ -418,6 +427,7 @@ Costanti in `core.events`, pubblicati da Integrazioni per conto del Core. Preven
 - 22/12/2026 — Schermate compatte: pulsanti in alto, pagina che non scorre, terza scheda "Testi, sconto e PDF", posizioni che si chiudono a una riga (Mattia, approvato sulle anteprime). Vedi §4.2-octies.
 - 23/12/2026 — Nuova stampa con layout Privato (presentazione con foto, vantaggi, passi dopo la conferma) e Azienda (senza testi di marketing), proposto dal tipo di cliente e modificabile in bozza; caratteri 7,5 e condizioni 6,5; colonna `pre_ver_layout` (migrazione 0011). Testi di email e promemoria per i due layout, con le parti tra graffe riempite dal CRM (Mattia). Vedi §4.4 e §4.5.
 - 23/12/2026 — Tolta la firma con codice WhatsApp dall'invio (Mattia); sostituisce la decisione del 03/12/2026. Le richieste già aperte restano valide. Vedi §4.6.
+- 24/12/2026 — Stampa "Interno" con listino e consigliato nello stesso formato, composizione, fonte e totali di entrambi; solo Amministratore e Ufficio, mai al cliente (Mattia). Nessuna colonna nuova. Vedi §4.4.
 
 ## 9. Domande aperte
 
