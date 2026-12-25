@@ -24,7 +24,7 @@ OGGI = date(2026, 12, 5)
 def test_parametri_generali_iniziali(sessione):
     p = service.parametri_economici(sessione)
     assert (p.tariffa_officina, p.tariffa_cantiere, p.perc_costi_generali, p.perc_utile_target) == (
-        Decimal("35.00"), Decimal("35.00"), Decimal("10.00"), Decimal("20.00"),
+        Decimal("30.00"), Decimal("30.00"), Decimal("10.00"), Decimal("20.00"),
     )
     assert not p.personalizzati
 
@@ -33,17 +33,17 @@ def test_ore_alla_tariffa_in_vigore(sessione, commessa):
     officina = service.registra_costo(
         sessione, commessa.id, NuovoCosto(categoria=CategoriaCosto.ORE_OFFICINA, data=OGGI, quantita=Decimal("10"))
     )
-    assert (officina.prezzo_unitario, officina.importo, officina.unita) == (Decimal("35.00"), Decimal("350.00"), "h")
+    assert (officina.prezzo_unitario, officina.importo, officina.unita) == (Decimal("30.00"), Decimal("300.00"), "h")
     assert officina.fonte_prezzo == FontePrezzo.TARIFFA_ORARIA
 
     # Eccezione sulla commessa: vale da qui in avanti, i costi già registrati non cambiano.
     p = service.modifica_parametri_commessa(sessione, commessa.id, ModificaParametri(tariffa_cantiere=Decimal("40")))
-    assert p.tariffa_cantiere == Decimal("40.00") and p.tariffa_officina == Decimal("35.00") and p.personalizzati
+    assert p.tariffa_cantiere == Decimal("40.00") and p.tariffa_officina == Decimal("30.00") and p.personalizzati
     cantiere = service.registra_costo(
         sessione, commessa.id, NuovoCosto(categoria=CategoriaCosto.ORE_CANTIERE, data=OGGI, quantita=Decimal("8"))
     )
     assert cantiere.importo == Decimal("320.00")
-    assert service.dettaglio_commessa(sessione, commessa.id).costi[0].importo == Decimal("350.00")
+    assert service.dettaglio_commessa(sessione, commessa.id).costi[0].importo == Decimal("300.00")
 
     # Tolta l'eccezione si torna ai valori generali.
     assert not service.modifica_parametri_commessa(sessione, commessa.id, ModificaParametri()).personalizzati
@@ -52,7 +52,7 @@ def test_ore_alla_tariffa_in_vigore(sessione, commessa):
 def test_impostazioni_generali(sessione, commessa):
     service.modifica_impostazioni(sessione, ModificaParametri(perc_utile_target=Decimal("25")))
     p = service.parametri_economici(sessione, commessa.id)
-    assert p.perc_utile_target == Decimal("25.00") and p.tariffa_officina == Decimal("35.00")
+    assert p.perc_utile_target == Decimal("25.00") and p.tariffa_officina == Decimal("30.00")
 
 
 def test_materiali_con_prezzo_e_fonte(sessione, commessa):
@@ -124,12 +124,12 @@ def test_riepilogo_e_annullamento(sessione, firmato, commessa):
     assert (r.ricavi_contratto, r.ricavi_varianti, r.ricavi_totali) == (
         Decimal("10000.00"), Decimal("1000.00"), Decimal("11000.00"),
     )
-    assert r.costi_per_categoria[CategoriaCosto.ORE_OFFICINA] == Decimal("1050.00")
-    assert r.costi_per_categoria[CategoriaCosto.ORE_CANTIERE] == Decimal("1400.00")
+    assert r.costi_per_categoria[CategoriaCosto.ORE_OFFICINA] == Decimal("900.00")
+    assert r.costi_per_categoria[CategoriaCosto.ORE_CANTIERE] == Decimal("1200.00")
     assert r.costi_per_categoria[CategoriaCosto.TRASPORTI] == Decimal("0.00")
     assert r.ore_per_categoria[CategoriaCosto.ORE_CANTIERE] == Decimal("40")
-    assert r.costi_totali == Decimal("6450.00")
-    assert (r.margine, r.margine_perc) == (Decimal("4550.00"), Decimal("41.36"))
+    assert r.costi_totali == Decimal("6100.00")
+    assert (r.margine, r.margine_perc) == (Decimal("4900.00"), Decimal("44.55"))
 
     variante = next(x for x in service.dettaglio_commessa(sessione, commessa.id).ricavi if x.tipo == "variante")
     service.annulla_ricavo(sessione, variante.id)

@@ -28,7 +28,7 @@ def test_agente_vede_e_modifica(client, token_di, firmato):
     r = client.get(f"/api/commesse/commesse/{c.id}", headers=h)
     assert r.status_code == 200, r.text
     assert r.json()["riepilogo"]["ricavi_totali"] == "10000.00"
-    assert r.json()["parametri"]["tariffa_cantiere"] == "35.00"
+    assert r.json()["parametri"]["tariffa_cantiere"] == "30.00"
 
     r = client.post(f"/api/commesse/commesse/{c.id}/mancanze", json={"descrizione": "Manca la soglia"}, headers=h)
     assert r.status_code == 201, r.text
@@ -39,7 +39,7 @@ def test_agente_vede_e_modifica(client, token_di, firmato):
         headers=h,
     )
     assert r.status_code == 201, r.text
-    assert r.json()["importo"] == "140.00" and r.json()["fonte"] == "manuale" and r.json()["id_esterno"] is None
+    assert r.json()["importo"] == "120.00" and r.json()["fonte"] == "manuale" and r.json()["id_esterno"] is None
     assert client.get("/api/commesse/commesse/aperte", headers=h).json()[0]["id"] == str(c.id)
 
 

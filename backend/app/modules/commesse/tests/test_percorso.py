@@ -113,9 +113,9 @@ def test_percorso_anagrafica_commessa_ore_cantiere():
 
     r = _passo(lambda s: service.riepilogo_economico(s, commessa.id))
     assert r.ore_per_categoria[CategoriaCosto.ORE_CANTIERE] == Decimal("14.0")  # 8 + 7,5 - 1,5
-    assert r.costi_per_categoria[CategoriaCosto.ORE_CANTIERE] == Decimal("490.00")  # 14 h × 35 €
+    assert r.costi_per_categoria[CategoriaCosto.ORE_CANTIERE] == Decimal("420.00")  # 14 h × 30 €
     assert r.costi_per_categoria[CategoriaCosto.MATERIALI] == Decimal("40.00")
-    assert (r.ricavi_totali, r.margine) == (Decimal("8000.00"), Decimal("7470.00"))
+    assert (r.ricavi_totali, r.margine) == (Decimal("8000.00"), Decimal("7540.00"))
 
     # 4. Il cliente chiama: manca una cosa. La commessa passa a "da finire", poi si chiude.
     telefonata = _passo(
