@@ -2,6 +2,7 @@
 
 import json
 
+import pytest
 from sqlalchemy import text
 
 from app.core import service as core
@@ -10,9 +11,11 @@ from app.core.schemas import ErroreModelloIA
 from app.modules.agenti_ia import data_quality, events, repository
 from app.modules.anagrafiche import service as anagrafiche
 from app.modules.anagrafiche.schemas import (
+    DatiRecapito,
     DatiSoggetto,
     StatoSoggetto,
     StatoValidazione,
+    TipoRecapito,
     TipoSoggetto,
 )
 
@@ -193,6 +196,37 @@ def test_doppione_dubbio_resta_da_valutare(sessione, vies, modello):
     [d] = repository.duplicati_aperti_di(sessione, s.id)
     assert d.aia_dup_simile_riferimento_id == altro.id and d.aia_dup_punteggio == 50
     assert _scheda(sessione, s.id).stato_validazione == StatoValidazione.RICHIEDE_REVISIONE
+
+
+@pytest.mark.parametrize(
+    ("tipo", "valore", "motivo"),
+    [(TipoRecapito.CELLULARE, "+393331234567", "stesso telefono"), (TipoRecapito.EMAIL, "finto@gmail.com", "stessa email")],
+)
+def test_stesso_recapito_lo_valuta_sempre_l_operatore(sessione, vies, modello, tipo, valore, motivo):
+    altro = _azienda(sessione, "Vetri Inventati Srl")
+    s = _azienda(sessione, "Porte Finte Spa")
+    for soggetto in (altro, s):
+        anagrafiche.aggiungi_recapito(sessione, soggetto.id, DatiRecapito(tipo=tipo, valore=valore))
+    modello.risposta = _risposta(duplicati=[{"soggetto_id": str(altro.id), "certezza": 5, "motivo": "nomi diversi"}])
+    data_quality.esegui(sessione, s.id, "test")
+    [d] = repository.duplicati_aperti_di(sessione, s.id)
+    assert motivo in d.aia_dup_motivo and d.aia_dup_certo is False
+    assert _scheda(sessione, s.id).stato_validazione == StatoValidazione.RICHIEDE_REVISIONE
+
+
+def test_telefono_aggiunto_fa_ripartire_il_controllo(sessione, vies, modello):
+    altro = _azienda(sessione, "Vetri Inventati Srl")
+    anagrafiche.aggiungi_recapito(sessione, altro.id, DatiRecapito(tipo=TipoRecapito.TELEFONO, valore="045 1234567"))
+    s = _azienda(sessione, "Porte Finte Spa")
+    while core.eventi.elabora(sessione):
+        pass
+    assert _scheda(sessione, s.id).stato_validazione == StatoValidazione.VERIFICATO
+    anagrafiche.aggiungi_recapito(sessione, s.id, DatiRecapito(tipo=TipoRecapito.TELEFONO, valore="045 1234567"))
+    while core.eventi.elabora(sessione):
+        pass
+    assert _scheda(sessione, s.id).stato_validazione == StatoValidazione.RICHIEDE_REVISIONE
+    [d] = repository.duplicati_aperti_di(sessione, s.id)
+    assert d.aia_dup_simile_riferimento_id == altro.id and d.aia_dup_certo is False
 
 
 def test_soggetto_archiviato_ignorato(sessione, vies, modello):

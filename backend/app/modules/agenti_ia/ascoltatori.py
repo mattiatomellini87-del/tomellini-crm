@@ -65,6 +65,10 @@ def email_modificata(sessione: Session, dati: dict) -> None:
     data_quality.esegui(sessione, _id(dati["soggetto_id"]), anagrafiche_events.EMAIL_MODIFICATA)
 
 
+def telefono_modificato(sessione: Session, dati: dict) -> None:
+    data_quality.esegui(sessione, _id(dati["soggetto_id"]), anagrafiche_events.TELEFONO_MODIFICATO)
+
+
 def ricontrollo_richiesto(sessione: Session, dati: dict) -> None:
     if dati.get("agente") == data_quality.AGENTE:
         data_quality.esegui(sessione, _id(dati["riferimento_id"]), dati.get("origine") or "ricontrollo")
@@ -79,5 +83,6 @@ def ricontrolla_dati_non_obbligatori(sessione: Session) -> None:
 core.eventi.ascolta(anagrafiche_events.SOGGETTO_CREATO, soggetto_creato)
 core.eventi.ascolta(anagrafiche_events.SOGGETTO_MODIFICATO, soggetto_modificato)
 core.eventi.ascolta(anagrafiche_events.EMAIL_MODIFICATA, email_modificata)
+core.eventi.ascolta(anagrafiche_events.TELEFONO_MODIFICATO, telefono_modificato)
 core.eventi.ascolta(events.RICONTROLLO_RICHIESTO, ricontrollo_richiesto)
 core.lavori.pianifica(LAVORO_DATI_NON_OBBLIGATORI, ORARIO_DATI_NON_OBBLIGATORI, ricontrolla_dati_non_obbligatori)

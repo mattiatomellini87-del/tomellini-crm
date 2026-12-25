@@ -124,12 +124,13 @@ Tempi tipici di officina e di cantiere per tipo di prodotto, usati dall'agente d
 - `anagrafiche.soggetto_creato`
 - `anagrafiche.soggetto_modificato`, solo se tra i `campi` cambiati ci sono P.IVA, codice fiscale o ragione sociale.
 - `anagrafiche.email_modificata` (cambio di un'email nei recapiti).
+- `anagrafiche.telefono_modificato` (telefono o cellulare aggiunto o cambiato).
 - **Ricontrollo una tantum**: dopo l'import iniziale da Excel, l'Amministratore lancia l'agente su tutte le schede, una alla volta (§5).
 - **Ricontrollo notturno** (03:00): le schede messe dall'agente in `richiede_revisione` perché mancava la P.IVA o il codice fiscale (regola in vigore fino al 23/12/2026) si ricontrollano una volta. Gli stati messi a mano dall'operatore non si toccano.
 
 **Passi**
 1. **Controlli fatti dal codice** (senza IA): cifra di controllo di P.IVA e codice fiscale; formato del codice SDI (7 caratteri) e della PEC; P.IVA e CF in maiuscolo. I telefoni sono già salvati in E.164 da Anagrafiche e l'agente non tocca i recapiti. **P.IVA e codice fiscale non sono obbligatori** (decisione 22): se mancano, si annota nel log ma non è un problema; se ci sono ma non sono validi, l'esito è `richiede_revisione`.
-2. **Ricerca duplicati** con `anagrafiche.service.cerca_possibili_duplicati(...)`: P.IVA, codice fiscale, dominio email, ragione sociale simile (punteggio 0..1, salvato in `aia_dup_punteggio` come 0-100). Se c'è un duplicato certo (stessa P.IVA o stesso CF): esito `duplicato_rilevato` e l'agente si ferma.
+2. **Ricerca duplicati** con `anagrafiche.service.cerca_possibili_duplicati(...)`: P.IVA, codice fiscale, stesso telefono, stessa email, dominio email, ragione sociale simile (punteggio 0..1, salvato in `aia_dup_punteggio` come 0-100). Se c'è un duplicato certo (stessa P.IVA o stesso CF): esito `duplicato_rilevato` e l'agente si ferma. Stesso telefono o stessa email danno solo un possibile doppione: l'IA non può escluderlo, lo valuta sempre l'operatore.
 3. **Verifica della P.IVA su VIES** tramite `core.dati_aziendali` (implementata da Integrazioni).
 4. **Modello IA solo per i casi dubbi**, tramite `core.modello_ia`: confronta i dati inseriti con quelli trovati, valuta i duplicati non certi, scrive il motivo per l'operatore. Risponde sempre in JSON a schema fisso, con una certezza (0-100) per ogni proposta.
 5. **Esito**: `verificato`, `duplicato_rilevato` o `richiede_revisione`, impostato con `anagrafiche.service.imposta_stato_validazione(...)` (con `duplicato_di_id` per `duplicato_rilevato`). Autore: l'utente tecnico `core.service.utente_tecnico("agente_ia")`.
@@ -345,7 +346,7 @@ Pubblicati
 - `agenti_ia.margine_a_rischio` (commessa o preventivo, livello `medio` o `alto`)
 
 Ascoltati
-- `anagrafiche.soggetto_creato`, `anagrafiche.soggetto_modificato`, `anagrafiche.email_modificata`
+- `anagrafiche.soggetto_creato`, `anagrafiche.soggetto_modificato`, `anagrafiche.email_modificata`, `anagrafiche.telefono_modificato`
 - `commesse.commessa_creata`, `commesse.commessa_chiusa`
 - `configuratore.configurazione_salvata`
 
@@ -375,6 +376,7 @@ Ascoltati
 22. (23/12/2026) Partita IVA e codice fiscale non sono obbligatori: se mancano, la scheda non va in `richiede_revisione` per questo motivo. Restano da rivedere i dati scritti ma non validi, le P.IVA non attive, i possibili doppioni e le schede senza nome o ragione sociale. Le schede già segnalate solo per questo si ricontrollano di notte.
 23. (23/12/2026) Quarto agente: Bozza di risposta (§4.4), approvato da Mattia. L'IA prepara, l'invio è sempre di una persona. La risposta automatica (proposta del 21/12/2026) resta fuori. Nessuna modifica al database.
 24. (23/12/2026) Orari dell'ufficio nella bozza di risposta, dati da Mattia (profilo Google).
+25. (25/12/2026) Stesso telefono e stessa email sono motivi di possibile doppione, mai certo: l'IA non può escluderli, li valuta l'operatore. Il controllo riparte anche quando si aggiunge o cambia un telefono.
 
 ## 11. Domande aperte
 
