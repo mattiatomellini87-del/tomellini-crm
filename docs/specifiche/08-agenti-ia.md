@@ -202,7 +202,7 @@ Le percentuali nelle frasi si prendono dai parametri usati nel calcolo, così re
 
 **Voce critica**: per i prodotti sotto obiettivo, la voce (materia prima, ore officina, ore cantiere) con il peso più alto sul ricavo del prodotto, confrontato con la media delle commesse chiuse quando c'è lo storico.
 
-**Parametri**: tariffa officina 35 €/h, tariffa cantiere 35 €/h, costi generali 10%, utile target 20% sui costi totali. L'agente non li cambia mai: li legge da `commesse.service.parametri_economici(...)` (impostazioni generali di Commesse, con eventuale eccezione sulla singola commessa autorizzata dall'Amministratore) e li salva in `aia_ane_parametri`. Per il preventivo non ancora firmato si usano le impostazioni generali.
+**Parametri**: tariffa officina 30 €/h, tariffa cantiere 30 €/h, costi generali 10%, utile target 20% sui costi totali. L'agente non li cambia mai: li legge da `commesse.service.parametri_economici(...)` (impostazioni generali di Commesse, con eventuale eccezione sulla singola commessa autorizzata dall'Amministratore) e li salva in `aia_ane_parametri`. Per il preventivo non ancora firmato si usano le impostazioni generali.
 
 **Confronto alla chiusura**: materia prima stimata contro costi `materiali` reali, ore cantiere stimate contro costi `manodopera` reali; le ore officina non sono registrate da nessun modulo e restano solo stimate. Gli scostamenti alimentano lo storico: le ore di cantiere reali correggono i tempi di riferimento della categoria (media pesata, `aia_tem_fonte = storico`), visibile e modificabile dall'Amministratore.
 
@@ -237,7 +237,7 @@ Le percentuali nelle frasi si prendono dai parametri usati nel calcolo, così re
 - Costo diretto = Materia prima + (Ore officina × tariffa officina) + (Ore cantiere × tariffa cantiere)
 - Costo industriale = Costo diretto + 10% spese generali
 - Prezzo di vendita consigliato = Costo industriale + 20% utile
-- Tariffe (35 €/h) e percentuali lette dai parametri di Commesse, mai cambiate dall'agente.
+- Tariffe (30 €/h) e percentuali lette dai parametri di Commesse, mai cambiate dall'agente.
 
 Esempio: materia 4.000 €, 30 h officina, 40 h cantiere → costo diretto 6.450 €, costo industriale 7.095 €, prezzo consigliato 8.514 €.
 
@@ -309,7 +309,7 @@ Esempio: materia 4.000 €, 30 h officina, 40 h cantiere → costo diretto 6.450
 - Adattatori verso l'API del modello IA (Claude) e verso VIES.
 
 ### [05] Commesse
-- Nelle impostazioni: tariffa officina, tariffa cantiere (35 €/h), % costi generali (10%), % utile target sui costi totali (20%); eccezione facoltativa sulla singola commessa, modificabile solo dall'Amministratore.
+- Nelle impostazioni: tariffa officina, tariffa cantiere (30 €/h), % costi generali (10%), % utile target sui costi totali (20%); eccezione facoltativa sulla singola commessa, modificabile solo dall'Amministratore.
 - Funzioni: `parametri_economici(com_com_id=None)`, `riepilogo_economico(com_com_id)` (costi reali per categoria), `storico_commesse_chiuse(filtri)`.
 - Eventi `commessa_creata` (con `pre_pre_id` e `pre_ver_id`) e `commessa_chiusa`.
 
@@ -377,6 +377,7 @@ Ascoltati
 23. (23/12/2026) Quarto agente: Bozza di risposta (§4.4), approvato da Mattia. L'IA prepara, l'invio è sempre di una persona. La risposta automatica (proposta del 21/12/2026) resta fuori. Nessuna modifica al database.
 24. (23/12/2026) Orari dell'ufficio nella bozza di risposta, dati da Mattia (profilo Google).
 25. (25/12/2026) Stesso telefono e stessa email sono motivi di possibile doppione, mai certo: l'IA non può escluderli, li valuta l'operatore. Il controllo riparte anche quando si aggiunge o cambia un telefono.
+26. (25/12/2026) Tariffe di officina e cantiere portate da 35 a 30 €/h (Mattia: "porta tutto a 30"), come in Commesse; sostituisce il valore della decisione 9. L'agente continua a leggere la tariffa da `commesse.service.parametri_economici(...)`: il codice non cambia.
 
 ## 11. Domande aperte
 
