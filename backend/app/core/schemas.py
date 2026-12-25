@@ -169,15 +169,6 @@ class RichiestaMessaggio(BaseModel):
     operatore_id: uuid.UUID | None = None  # utente che ha premuto Invia, se il messaggio lo scrive una persona
 
 
-class RichiestaFirma(BaseModel):
-    cor_doc_id: uuid.UUID  # PDF da firmare
-    nome_firmatario: str
-    cellulare_firmatario: str  # formato E.164
-    scadenza: datetime | None = None
-    modulo_origine: str
-    riferimento_id: uuid.UUID | None = None
-
-
 class DocumentoPerBackup(BaseModel):
     id: uuid.UUID
     nome_originale: str
@@ -336,16 +327,3 @@ class DatiAziendali(Protocol):
     """core.dati_aziendali: verifica dei dati di un'azienda (partita IVA su VIES)."""
 
     def verifica_partita_iva(self, partita_iva: str, paese: str = "IT") -> EsitoPartitaIva: ...
-
-
-class Firma(Protocol):
-    """core.firma: richiesta di firma elettronica di un documento."""
-
-    def richiedi_firma(self, documento_id: uuid.UUID, firmatario: str, canale: str) -> str: ...
-
-    def avvia_firma(self, richiesta: RichiestaFirma) -> str:
-        """Avvia la firma e restituisce l'id della richiesta. L'esito arriva con gli eventi
-        core.firma_completata o core.firma_rifiutata."""
-        ...
-
-    def annulla(self, firma_id: str) -> None: ...

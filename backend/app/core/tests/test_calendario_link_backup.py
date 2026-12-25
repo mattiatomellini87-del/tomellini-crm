@@ -3,9 +3,7 @@ from datetime import UTC, datetime, timedelta
 from app.core import service
 from app.core.schemas import (
     CanaleMessaggio,
-    Firma,
     Messaggi,
-    RichiestaFirma,
     RichiestaMessaggio,
     Ruolo,
 )
@@ -109,42 +107,18 @@ class MessaggiFinti:
         return f"msg-{richiesta.canale}"
 
 
-class FirmaFinta:
-    def richiedi_firma(self, documento_id, firmatario, canale):
-        return "vecchio"
-
-    def avvia_firma(self, richiesta: RichiestaFirma) -> str:
-        return f"firma-{richiesta.cor_doc_id}"
-
-    def annulla(self, firma_id: str) -> None:
-        self.annullata = firma_id
-
-
-def test_interfacce_messaggi_e_firma(sessione):
-    import uuid
-
+def test_interfaccia_messaggi(sessione):
     import pytest
 
     with pytest.raises(service.ServizioNonDisponibile):
         service.messaggi()
     messaggi: Messaggi = MessaggiFinti()
-    firma: Firma = FirmaFinta()
     service.registra_messaggi(messaggi)
-    service.registra_firma(firma)
     richiesta = RichiestaMessaggio(
         canale=CanaleMessaggio.WHATSAPP, destinatario="+390000000000", testo="Ciao",
         modello_meta="preventivo", modulo_origine="preventivi",
     )
     assert service.messaggi().invia_messaggio(richiesta) == "msg-whatsapp"
-    documento = uuid.uuid4()
-    firma_id = service.firma().avvia_firma(
-        RichiestaFirma(
-            cor_doc_id=documento, nome_firmatario="Prova Test", cellulare_firmatario="+390000000000",
-            modulo_origine="preventivi",
-        )
-    )
-    assert firma_id == f"firma-{documento}"
-    service.firma().annulla(firma_id)
 
 
 def test_richiesta_messaggio_chiave_idempotenza():

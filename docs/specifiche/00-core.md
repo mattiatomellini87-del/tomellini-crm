@@ -16,7 +16,7 @@ Il Core non contiene logica di business. Questa prima versione contiene solo ci�
 3. Calendario (sincronizzato con Outlook tramite Integrazioni)
 4. Audit
 5. Eventi tra moduli
-6. Interfacce per servizi esterni: `core.messaggi`, `core.firma`, `core.conversioni`, `core.calendario_esterno` (implementate da Integrazioni)
+6. Interfacce per servizi esterni: `core.messaggi`, `core.conversioni`, `core.calendario_esterno` (implementate da Integrazioni)
 7. Base tecnica del backend: app FastAPI, sessione database, migrazioni, controllo dei confini tra moduli
 
 ## 3. Dati
@@ -163,10 +163,9 @@ Lavori a orario (sezione 4.10). Una riga per lavoro.
 ### 4.8 Messaggi e firma (interfacce per Integrazioni)
 - Invio: un modulo chiama `messaggi().invia_messaggio(RichiestaMessaggio)` e riceve subito l'id dell'invio registrato nel CRM (`int_inv_id`, come testo). L'id esterno (WhatsApp, posta) arriva dopo nell'evento `core.messaggio_aggiornato`.
   `RichiestaMessaggio`: canale (email / whatsapp), destinatario, oggetto, testo, allegati (lista di `cor_doc_id`), modello_meta e parametri_modello (per i modelli WhatsApp approvati da Meta), modulo_origine, riferimento_id, chiave_idempotenza (facoltativa: la stessa chiave non genera un secondo invio), operatore_id (facoltativo: l'utente che ha premuto Invia).
-- Firma: un modulo chiama `firma().avvia_firma(RichiestaFirma)` e riceve l'id della richiesta di firma; `firma().annulla(id)` la annulla.
-  `RichiestaFirma`: cor_doc_id del PDF, nome_firmatario, cellulare_firmatario (E.164), scadenza, modulo_origine, riferimento_id.
+- Firma (`core.firma`, `RichiestaFirma`, `avvia_firma`, `annulla`): ELIMINATA il 25/12/2026 (decisione 21). Il preventivo si accetta per email o con il PDF firmato, registrati da Preventivi; l'invio su WhatsApp resta.
 - Gli esiti arrivano come eventi pubblicati da Integrazioni tramite `core.eventi` (vedi sezione 7).
-- Le funzioni `invia` e `richiedi_firma` già presenti restano (le firme approvate non cambiano); quelle nuove sono le preferite.
+- La funzione `invia` già presente resta (le firme approvate non cambiano); `invia_messaggio` è la preferita.
 
 ### 4.9 Agenti IA (interfacce e utente tecnico)
 - `core.modello_ia`: `genera_json(istruzioni, testo, schema) -> dict`. Chiede una risposta a un modello di IA; la risposta deve rispettare lo schema JSON indicato, altrimenti si solleva `ErroreModelloIA`. Implementata da Integrazioni (Claude).
@@ -226,7 +225,7 @@ Interfacce (implementate da Integrazioni)
 - `core.conversioni` — conversione DWG/DXF → PDF (`converti_in_pdf`, DEPRECATA il 04/12/2026: ora la conversione passa dalla coda di Integrazioni, vedi 4.2)
 - `core.calendario_esterno` — sincronizzazione con un calendario esterno (non usata per ora)
 - `core.messaggi` — invio di email e WhatsApp (`invia_messaggio`)
-- `core.firma` — firma elettronica (`avvia_firma`, `annulla`)
+- `core.firma` — ELIMINATA il 25/12/2026 (decisione 21)
 - `core.modello_ia` — risposta di un modello IA a schema JSON fisso (`genera_json`, `genera_json_da_immagine`, `genera_json_da_documenti`)
 - `core.anteprima_documenti` — pagina di un PDF come immagine PNG (`pagina_come_immagine`)
 - `core.dati_aziendali` — verifica della partita IVA su VIES (`verifica_partita_iva`)
@@ -247,8 +246,7 @@ Pubblicati
 
 Pubblicati da Integrazioni per conto del Core (nomi definiti in `app/core/events.py`)
 - `core.messaggio_aggiornato` — {invio_id, id_esterno, canale, stato: inviato / consegnato / letto / errore, data_ora, errore, modulo_origine, riferimento_id}
-- `core.firma_completata` — {firma_id, cor_doc_id_firmato, data_ora, modulo_origine, riferimento_id}
-- `core.firma_rifiutata` — {firma_id, motivo, data_ora, modulo_origine, riferimento_id}
+- `core.firma_completata`, `core.firma_rifiutata` — ELIMINATI il 25/12/2026 (decisione 21)
 
 Ascoltati
 - Nessuno.
@@ -278,6 +276,7 @@ Decisioni del 03/12/2026:
 19. (17/12/2026) Per il preventivo da allegati (Preventivi): `core.modello_ia` riceve `genera_json_da_documenti` con `DocumentoIA` e `FORMATI_DOCUMENTI_IA`, e nasce l'interfaccia `core.anteprima_documenti` (`pagina_come_immagine`), entrambe implementate da Integrazioni. Le funzioni esistenti non cambiano.
 20. (19/12/2026) Per ridurre il costo del preventivo da allegati (Mattia): le tre funzioni di `core.modello_ia` ricevono i parametri facoltativi `livello` (`LivelloIA`: `standard` di base, `leggero` per lavori semplici affidati a un modello più economico) e `uso` (lista in cui Integrazioni aggiunge un `UsoIA` per ogni chiamata: modello, token, costo stimato in dollari). `genera_json_da_documenti` riceve anche `testo`, la parte che cambia, letta dopo i documenti. Le `istruzioni` sono la parte fissa: Integrazioni può tenerle in memoria presso il fornitore (prompt caching) insieme ai documenti. Chi non usa i parametri nuovi non cambia nulla.
 21. (23/12/2026) Per rispondere ai clienti dal CRM (Anagrafiche, Mattia): `RichiestaMessaggio` ha il campo facoltativo `operatore_id`, così nella conversazione compare chi ha inviato il messaggio.
+21. (25/12/2026) Mattia elimina la firma del preventivo su WhatsApp. Dal Core escono l'interfaccia `core.firma` (`Firma`, `RichiestaFirma`, `registra_firma`, `firma()`) e gli eventi `core.firma_completata` e `core.firma_rifiutata`, che nessun modulo usa più. Restano l'invio su WhatsApp (`core.messaggi`) e l'accettazione per email o con il PDF firmato. Nessuna tabella o colonna viene cancellata (anche `integrazioni.firme` resta).
 
 ## 9. Domande aperte
 
