@@ -257,6 +257,17 @@ def anteprima_pdf(versione_id: uuid.UUID, sessione: Sessione, _u: Operatore) -> 
     )
 
 
+@router.get("/versioni/{versione_id}/stampa-interna")
+def stampa_interna(versione_id: uuid.UUID, sessione: Sessione, _u: Ufficio) -> Response:
+    """Listino e consigliati con composizione e fonte: solo Amministratore e Ufficio, mai per il cliente (§4.4)."""
+    nome, contenuto = _esegui(service.stampa_interna, sessione, versione_id)
+    return Response(
+        content=contenuto,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'inline; filename="{nome}"'},
+    )
+
+
 @router.post("/versioni/{versione_id}/invia", response_model=VersioneInfo)
 def invia(versione_id: uuid.UUID, dati: RichiestaInvio, sessione: Sessione, utente: Operatore):
     return _senza_costi(_esegui(service.invia, sessione, versione_id, dati, utente.id), utente)

@@ -35,6 +35,7 @@ from app.modules.configuratore.schemas import (
     ConfigurazionePrezzata,
     DatiConfigurazione,
     FiltriConfigurazioni,
+    FonteConsigliata,
     Gravita,
     LatoCerniere,
     ProdottoDettaglio,
@@ -42,7 +43,7 @@ from app.modules.configuratore.schemas import (
     StatoConfigurazione,
     TipoOpzione,
 )
-from app.modules.preventivi import calcoli, descrizioni, events, pdf, repository, stime, vendita
+from app.modules.preventivi import calcoli, descrizioni, events, pdf, pdf_interno, repository, stime, vendita
 from app.modules.preventivi.models import Firma, Invio, Preventivo, Riga, TestoModello, Versione
 from app.modules.preventivi.schemas import (
     AnteprimaBlocco,
@@ -1568,6 +1569,73 @@ def anteprima_pdf(sessione: Session, versione_id: uuid.UUID) -> bytes:
     v = _versione(sessione, versione_id)
     p = _preventivo(sessione, v.pre_ver_pre_pre_id)
     return _genera_pdf(sessione, p, v, v.pre_ver_cliente_snapshot or _snapshot_cliente(sessione, p))
+
+
+def _fonti_voce(cfg: ConfigurazionePrezzata, voce: str | None, fonti: list[FonteConsigliata]) -> list[FonteConsigliata]:
+    """Prezzi del Configuratore che formano una riga del preventivo, abbinati con il codice di opzione e valore."""
+    if voce is None:  # righe di prima del 10/12/2026: tutto il prodotto in una riga
+        return fonti
+    if voce in stime.RIGHE_PRODOTTO:  # quello che non sta in una voce propria, anche se la voce è stata tolta
+        opzioni = [o for _, o in stime.voci_scelte(cfg)] if voce == stime.ARTICOLO else stime.ripartisci(cfg)[1]
+        separate = {(o.opzione_codice, o.valore_codice) for o in opzioni}
+        return [f for f in fonti if (f.opzione_codice, f.valore_codice) not in separate]
+    opzione, _, valore = voce.partition(":")
+    return [f for f in fonti if f.opzione_codice == opzione and (not valore or f.valore_codice == valore)]
+
+
+def _voce_interna(r: Riga, letti: dict, sessione: Session) -> pdf_interno.VoceInterna:
+    consigliato = pdf_interno.Consigliato()
+    fonte = "Riga scritta a mano"
+    if r.pre_rig_cfg_cnf_id is not None:
+        if r.pre_rig_cfg_cnf_id not in letti:
+            letti[r.pre_rig_cfg_cnf_id] = (
+                configuratore.get_configurazione(sessione, r.pre_rig_cfg_cnf_id),
+                configuratore.fonti_consigliate(sessione, r.pre_rig_cfg_cnf_id),
+            )
+        cfg, fonti = letti[r.pre_rig_cfg_cnf_id]
+        if cfg is not None:
+            consigliato = pdf_interno.consigliato_da(_fonti_voce(cfg, r.pre_rig_voce, fonti))
+        fonte = "Listino Tomellini"
+        if r.pre_rig_prezzo_listino is not None and r.pre_rig_prezzo_unitario != r.pre_rig_prezzo_listino:
+            fonte = f"Modificato a mano (listino {pdf._euro(r.pre_rig_prezzo_listino)})"
+    nota = "Non stampata al cliente" if r.pre_rig_nascondi_pdf else ""
+    if r.pre_rig_compresa_in_pre_rig_id is not None and not nota:
+        nota = "Per il cliente: compreso in un'altra riga"
+    return pdf_interno.VoceInterna(
+        tipo=r.pre_rig_tipo,
+        descrizione=_testo_pdf(r),
+        unita_misura=r.pre_rig_unita_misura,
+        quantita=r.pre_rig_quantita,
+        prezzo_unitario=r.pre_rig_prezzo_unitario,
+        sconto_percentuale=r.pre_rig_sconto_percentuale,
+        totale=r.pre_rig_totale,
+        fonte_prezzo=fonte,
+        nota=nota,
+        configurazione_id=str(r.pre_rig_cfg_cnf_id) if r.pre_rig_cfg_cnf_id else None,
+        voce=r.pre_rig_voce,
+        consigliato=consigliato,
+    )
+
+
+def stampa_interna(sessione: Session, versione_id: uuid.UUID) -> tuple[str, bytes]:
+    """Nome del file e PDF "Interno" (§4.4), con i prezzi consigliati di oggi. Solo per l'ufficio: non si salva, non
+    cambia la versione e nessun invio lo usa."""
+    v = _versione(sessione, versione_id)
+    p = _preventivo(sessione, v.pre_ver_pre_pre_id)
+    letti: dict = {}
+    contenuto = pdf_interno.genera(pdf_interno.DatiInterno(
+        numero=p.pre_pre_numero,
+        revisione=v.pre_ver_numero,
+        data_emissione=v.pre_ver_data_emissione or _oggi(),
+        oggetto=p.pre_pre_oggetto,
+        cliente=v.pre_ver_cliente_snapshot or _snapshot_cliente(sessione, p),
+        voci=[_voce_interna(r, letti, sessione) for r in repository.righe_di(sessione, v.pre_ver_id)],
+        data_consigliati=_oggi(),
+        sconto_percentuale=v.pre_ver_sconto_percentuale,
+        totale_imponibile=v.pre_ver_totale_imponibile or ZERO,
+    ))
+    numero = re.sub(r"[^0-9A-Za-z]+", "-", p.pre_pre_numero).strip("-")
+    return f"INTERNO-{numero}.pdf", contenuto
 
 
 def _nome_file(p: Preventivo, v: Versione) -> str:

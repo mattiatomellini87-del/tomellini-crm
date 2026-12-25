@@ -223,6 +223,8 @@ export const salvaRighe = (id: string, righe: DatiRiga[]) => {
   return chiamaApi<Versione>(`${B}/versioni/${id}/righe`, { metodo: "PUT", corpo });
 };
 export const anteprimaPdf = (id: string) => `${B}/versioni/${id}/anteprima-pdf`;
+// Listino e consigliati con composizione e fonte: solo Amministratore e Ufficio (come vedeCosti).
+export const stampaInterna = (id: string) => `${B}/versioni/${id}/stampa-interna`;
 export const inviaVersione = (id: string, d: { destinatari: Destinatario[]; messaggio: string | null }) =>
   chiamaApi<Versione>(`${B}/versioni/${id}/invia`, { corpo: d });
 export const registraAccettazione = (
