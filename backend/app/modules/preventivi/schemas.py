@@ -77,12 +77,14 @@ class Layout(StrEnum):
 
 
 class MetodoFirma(StrEnum):
-    CODICE_WHATSAPP = "codice_whatsapp"
+    CODICE_WHATSAPP = "codice_whatsapp"  # eliminato il 25/12/2026: resta solo per leggere eventuali dati vecchi
     EMAIL_CLIENTE = "email_cliente"
     PDF_FIRMATO_CLIENTE = "pdf_firmato_cliente"
 
 
 class StatoFirma(StrEnum):
+    """Oggi si registra solo FIRMATA; gli altri stati erano della firma con codice, eliminata il 25/12/2026."""
+
     RICHIESTA = "richiesta"
     FIRMATA = "firmata"
     RIFIUTATA = "rifiutata"
@@ -315,7 +317,7 @@ class RichiestaInvio(BaseModel):
 
 
 class DatiAccettazione(BaseModel):
-    metodo: MetodoFirma  # solo email_cliente o pdf_firmato_cliente: il codice WhatsApp arriva da Integrazioni
+    metodo: MetodoFirma  # solo email_cliente o pdf_firmato_cliente
     firmatario_nome: str | None = None
     firmatario_cognome: str | None = None
     firmatario_recapito: str | None = None
