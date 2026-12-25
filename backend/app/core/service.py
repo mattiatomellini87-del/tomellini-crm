@@ -44,7 +44,6 @@ from app.core.schemas import (
     DocumentoInfo,
     DatiAziendali,
     DocumentoPerBackup,
-    Firma,
     Messaggi,
     ModelloIA,
     ModificaAppuntamento,
@@ -221,10 +220,6 @@ def registra_messaggi(implementazione: Messaggi) -> None:
     _servizi["messaggi"] = implementazione
 
 
-def registra_firma(implementazione: Firma) -> None:
-    _servizi["firma"] = implementazione
-
-
 def _servizio(nome: str):
     if nome not in _servizi:
         raise ServizioNonDisponibile(f"Servizio '{nome}' non ancora disponibile")
@@ -257,10 +252,6 @@ def dati_aziendali() -> DatiAziendali:
 
 def messaggi() -> Messaggi:
     return _servizio("messaggi")
-
-
-def firma() -> Firma:
-    return _servizio("firma")
 
 
 # =====================================================================
