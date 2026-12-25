@@ -13,7 +13,6 @@ Il modulo:
 - **riceve** dall'esterno telefonate (centralino), messaggi WhatsApp ed email, li salva in una propria coda e li passa ad Anagrafiche con `anagrafiche.service.registra_contatto(...)`;
 - **invia** email e messaggi WhatsApp per conto degli altri moduli, implementando l'interfaccia `core.messaggi`;
 - **converte** i file DWG/DXF in PDF quando il Core lo segnala con l'evento `core.documento_salvato`;
-- **gestisce la firma** dei documenti con codice inviato via WhatsApp, implementando l'interfaccia `core.firma`;
 - **parla con il calendario esterno** per conto di `core.calendario`, implementando l'interfaccia `core.calendario_esterno`;
 - **chiama il modello IA** (Claude di Anthropic) per conto degli altri moduli, implementando l'interfaccia `core.modello_ia`;
 - **verifica le partite IVA** con VIES, implementando l'interfaccia `core.dati_aziendali`.
@@ -26,7 +25,7 @@ Ogni operazione verso l'esterno ha uno stato, un numero di tentativi e l'eventua
 2. WhatsApp (WhatsApp Business Platform, un solo numero)
 3. Email (casella condivisa `commerciale@tomellini.com`)
 4. Conversione DWG/DXF → PDF
-5. Firma con codice via WhatsApp
+5. Accettazione del preventivo (la firma con codice via WhatsApp è eliminata dal 25/12/2026)
 6. Calendario esterno, solo come canale tecnico per `core.calendario`
 7. Code di lavoro, tentativi e pannello di controllo
 8. Modello IA (Claude di Anthropic)
@@ -101,29 +100,8 @@ Conversioni di file segnalate dal Core con l'evento `core.documento_salvato` (`d
 | `int_cnv_errore` | testo | |
 | `int_cnv_completata_il` | timestamptz | |
 
-### integrazioni.firme — prefisso `int_fir_`
-Richieste di firma di un documento con codice inviato via WhatsApp.
-
-| Colonna | Tipo | Note |
-|---|---|---|
-| `int_fir_id` | uuid | chiave primaria |
-| `int_fir_modulo_origine` | testo | modulo che chiede la firma (es. preventivi) |
-| `int_fir_riferimento_id` | uuid | oggetto del modulo di origine (es. il preventivo) |
-| `int_fir_cor_doc_id` | uuid | PDF da firmare, foreign key verso `core.documenti` |
-| `int_fir_sha256` | testo | impronta del PDF al momento della richiesta |
-| `int_fir_firmatario_nome` | testo | |
-| `int_fir_firmatario_telefono` | testo | E.164: il codice arriva solo a questo numero |
-| `int_fir_token_hash` | testo | impronta del link personale di firma (il link in chiaro non si salva) |
-| `int_fir_link_scade_il` | timestamptz | scadenza del link |
-| `int_fir_codice_hash` | testo | impronta del codice inviato (il codice in chiaro non si salva) |
-| `int_fir_codice_scade_il` | timestamptz | |
-| `int_fir_codice_tentativi` | intero | tentativi di inserimento del codice |
-| `int_fir_codice_id_esterno` | testo | id del messaggio WhatsApp con il codice |
-| `int_fir_stato` | testo | in_attesa / firmata / rifiutata / scaduta / annullata |
-| `int_fir_firmata_il` | timestamptz | |
-| `int_fir_ip` | testo | indirizzo IP del firmatario |
-| `int_fir_user_agent` | testo | browser e dispositivo del firmatario |
-| `int_fir_firmato_cor_doc_id` | uuid | PDF firmato (originale + pagina di attestazione), foreign key verso `core.documenti` |
+### integrazioni.firme — prefisso `int_fir_` (ELIMINATA il 25/12/2026)
+Prevista per la firma con codice via WhatsApp, eliminata dal progetto il 25/12/2026 (decisione 27). La tabella non è mai stata creata nel database. Il codice `fir` resta nel registro di CLAUDE.md.
 
 ### integrazioni.richieste_ia — prefisso `int_ria_`
 Una riga per ogni chiamata al modello IA. **Non si salvano** il testo inviato né la risposta: il risultato lo conserva il modulo che l'ha chiesto.
@@ -220,9 +198,8 @@ Riscritto il 21/12/2026 (decisione 24). Impianto: centralino **Yeastar S20 V4** 
 - In entrata: testo, foto, documenti, audio. I file si scaricano da Meta e si salvano tramite `core.documenti`.
 - Stati dei messaggi inviati (inviato, consegnato, letto) aggiornano `int_inv_stato`.
 - **Finestra di 24 ore:** fuori dalle 24 ore dall'ultimo messaggio del cliente, Meta permette di scrivere solo con **modelli approvati**. Modelli da far approvare a Meta:
-  - **invio preventivo**: link di firma e PDF del preventivo in allegato (chiesto da Preventivi);
-  - **promemoria scadenza**: 3 giorni prima della scadenza del preventivo, con il link di firma (chiesto da Preventivi);
-  - **codice di firma**: categoria "autenticazione", vedi 4.6.
+  - **invio preventivo** (`invio_preventivo`): PDF del preventivo nell'intestazione; variabili numero del preventivo, revisione, valido fino al (chiesto da Preventivi);
+  - **promemoria scadenza** (`promemoria_scadenza`): 3 giorni prima della scadenza del preventivo, stesse variabili (chiesto da Preventivi).
 - **Collegamento del numero (18/12/2026).** Il numero già usato sull'app WhatsApp Business (versione 2.24.17 o successiva) si collega all'API Cloud con la procedura "coexistence" di Meta. Servono: portfolio business Meta verificato, app WhatsApp Business aggiornata, metodo di pagamento sull'account WhatsApp. Se Meta non permette il collegamento senza intermediari, si sceglie tra un fornitore ufficiale (es. 360dialog) e un numero nuovo solo per il CRM: lo decide il titolare.
 - **Pagina "Collega WhatsApp"** (solo Amministratore, 18/12/2026): avvia la procedura di Meta ("Embedded Signup", variante per i numeri dell'app) con l'app Meta di Tomellini, di cui il titolare è amministratore. Alla fine il CRM scambia il codice di Meta con un token usato solo in quel momento e mai salvato, iscrive l'app ai messaggi dell'account WhatsApp e avvia la sincronizzazione dei contatti dell'app, che Meta chiede entro 24 ore. La pagina mostra l'id del numero da copiare in `INT_WA_NUMERO_ID`; il token permanente (utente di sistema Meta) si mette a mano in `INT_WA_TOKEN`. Il pulsante che avvia la procedura sta nella barra in alto (23/12/2026, schermate compatte, specifica 09 §4.5).
 - **Limiti della coexistence:** l'app va aperta almeno ogni 13 giorni; WhatsApp per Windows si scollega; messaggi effimeri, visualizzazione singola e posizione in tempo reale non sono supportati; le liste broadcast diventano di sola lettura. Lo storico delle chat precedenti non si importa.
@@ -237,7 +214,7 @@ Riscritto il 21/12/2026 (decisione 24). Impianto: centralino **Yeastar S20 V4** 
 - **Collegamento:** IMAP di Aruba per leggere e SMTP di Aruba per inviare. Se in futuro la casella passasse a un altro fornitore, cambia solo il collegamento, non le tabelle.
 - Si leggono la posta in arrivo e la posta inviata, così si registrano anche le email scritte dal programma di posta e non dal CRM. Il controllo avviene ogni 2 minuti.
 - Id esterno: il Message-ID dell'email.
-- Le email inviate dal CRM partono da `commerciale@tomellini.com` (es. invio del preventivo con PDF allegato e link di firma) e vengono salvate anche nella cartella "Inviata" della casella.
+- Le email inviate dal CRM partono da `commerciale@tomellini.com` (es. invio del preventivo con PDF allegato) e vengono salvate anche nella cartella "Inviata" della casella.
 - Gli allegati si salvano tramite `core.documenti`. I DWG/DXF vengono poi convertiti come da 4.5, su richiesta di `core.documenti`.
 
 ### 4.5 Conversione DWG/DXF → PDF
@@ -252,26 +229,10 @@ Riscritto il 21/12/2026 (decisione 24). Impianto: centralino **Yeastar S20 V4** 
 - Se la conversione non riesce, l'originale resta scaricabile e il Core lo segna "conversione non riuscita".
 - La resa di LibreDWG non è perfetta su tutti i disegni. Il programma si potrà cambiare in futuro (es. ODA File Converter) senza toccare gli altri moduli: cambia solo il valore di `int_cnv_programma`.
 
-### 4.6 Firma con codice via WhatsApp
-Funzionamento lato cliente:
-1. Un modulo (es. Preventivi) chiede la firma di un PDF tramite `core.firma`, indicando nome e cellulare del firmatario.
-2. Il cliente riceve su WhatsApp un **link personale** alla pagina di firma.
-3. Sulla pagina vede il PDF, preme "Ricevi il codice" e riceve su WhatsApp un **codice di 6 cifre**, valido 10 minuti (modello Meta di tipo "autenticazione").
-4. Inserisce il codice e conferma con "Accetto e firmo". Massimo 5 tentativi per codice; poi serve un nuovo codice.
-5. Il CRM crea il **PDF firmato**: il documento originale più una pagina di attestazione con le prove (vedi sotto). Lo salva tramite `core.documenti` e lo invia al cliente su WhatsApp.
+### 4.6 Accettazione del preventivo
+La firma con codice via WhatsApp è **eliminata dal 25/12/2026** (decisione 27): Integrazioni non gestisce firme. L'invio di messaggi e preventivi via WhatsApp resta (punto 4.3).
 
-Prove raccolte e salvate:
-- impronta SHA-256 del PDF, controllata di nuovo al momento della firma (se il PDF fosse cambiato, la firma si blocca);
-- data e ora della richiesta, dell'invio del codice e della firma;
-- numero di cellulare e id del messaggio WhatsApp con il codice;
-- indirizzo IP e browser del firmatario;
-- testo della dichiarazione accettata.
-
-Natura legale: è una **firma elettronica semplice**. Ha valore legale, ma in caso di contestazione ha meno forza di una firma elettronica avanzata. Il costo è quello dei messaggi WhatsApp di autenticazione di Meta.
-
-Il link scade alla data passata dal modulo che chiede la firma: per Preventivi è la data di validità della versione (di default 30 giorni). La firma può essere annullata dal modulo di origine finché non è completata: Preventivi la annulla quando crea una nuova versione o archivia il preventivo.
-
-**Altri modi di accettazione.** Il cliente può accettare anche con una **email scritta da lui** o inviando un **PDF firmato da lui**. Questi casi non passano dal codice WhatsApp: l'email (con l'eventuale PDF allegato) arriva come qualsiasi altra email (punto 4.4), si registra nella timeline del cliente e l'allegato si salva in `core.documenti`. Collegarla al preventivo e considerarla come accettazione spetta al modulo Preventivi.
+Il cliente accetta con una **email scritta da lui** o inviando un **PDF firmato da lui**. L'email (con l'eventuale PDF allegato) arriva come qualsiasi altra email (punto 4.4), si registra nella timeline del cliente e l'allegato si salva in `core.documenti`. Collegarla al preventivo e considerarla come accettazione spetta al modulo Preventivi.
 
 ### 4.7 Calendario esterno
 - Il calendario e il collegamento tra appuntamenti ed eventi esterni stanno solo in `core.calendario` (decisione del 03/12/2026).
@@ -283,14 +244,12 @@ Nomi indicativi, i valori non vanno mai nel repository:
 - `INT_YEASTAR_TOKEN_PONTE` (token con cui il ponte del centralino si presenta al CRM). Indirizzo, utente e password API del centralino stanno solo sul PC del ponte, non su Railway (21/12/2026).
 - `INT_WA_TOKEN` (token permanente di un utente di sistema Meta), `INT_WA_NUMERO_ID`, `INT_WA_APP_SECRET`, `INT_WA_VERIFY_TOKEN`, facoltativo `INT_WA_VERSIONE_API` (versione della Graph API); per la pagina "Collega WhatsApp" `INT_WA_APP_ID` e `INT_WA_CONFIG_ID` (id dell'app Meta e della configurazione di collegamento). WhatsApp si attiva solo se ci sono token e numero.
 - `INT_EMAIL_IMAP_HOST`, `INT_EMAIL_SMTP_HOST` (server Aruba), `INT_EMAIL_UTENTE`, `INT_EMAIL_PASSWORD`
-- `INT_FIRMA_URL_PUBBLICO`
 - `INT_IA_CHIAVE`, `INT_IA_MODELLO` (livello standard, di base Claude Sonnet 5.5), `INT_IA_MODELLO_LEGGERO` (livello leggero, di base Claude Haiku 5.5)
 
 ### 4.9 Schermate
-- **Pannello integrazioni** (solo Amministratore): stato di ogni collegamento (ultimo dato ricevuto, ultimo errore); elenco degli elementi in errore di ricezioni, invii, conversioni e firme, con il pulsante "Riprova"; riepilogo di chiamate, costo e durata del modello IA per mese e per modulo.
+- **Pannello integrazioni** (solo Amministratore): stato di ogni collegamento (ultimo dato ricevuto, ultimo errore); elenco degli elementi in errore di ricezioni, invii e conversioni, con il pulsante "Riprova"; riepilogo di chiamate, costo e durata del modello IA per mese e per modulo.
 - **Interni del centralino** (solo Amministratore): elenco degli interni con numero, descrizione, utente abbinato, "riceve gli avvisi" e attivo; nel pannello integrazioni anche lo stato del ponte (ultimo contatto).
 - **Finestra delle chiamate in arrivo** e **numeri cliccabili** per chiamare: vedi 4.2.
-- **Pagina pubblica di firma** (per il cliente, senza login): PDF, richiesta del codice, inserimento del codice, conferma. Funziona da telefono.
 
 ### 4.10 Modello IA (Claude di Anthropic)
 > Si possono inviare al modello i dati dei clienti (decisione 17). Prima dell'uso in produzione: accettare l'accordo sul trattamento dei dati (DPA) di Anthropic e aggiornare l'informativa privacy.
@@ -326,7 +285,7 @@ Nomi indicativi, i valori non vanno mai nel repository:
 - Non decide nulla su clienti, preventivi, commesse: riceve, trasforma e passa i dati.
 - Non riconosce il soggetto da numero o email: lo fa Anagrafiche in `registra_contatto`.
 - Non scrive nelle tabelle degli altri moduli e non scrive direttamente sul disco: i file passano da `core.documenti`.
-- Non decide quando inviare un preventivo o chiedere una firma: lo decide il modulo che lo chiede.
+- Non decide quando inviare un preventivo: lo decide il modulo che lo chiede.
 - Non salva il collegamento tra appuntamenti ed eventi esterni: sta in `core.calendario`.
 - Non gestisce contabilità e fatturazione (fuori da questa versione).
 
@@ -340,19 +299,17 @@ Le firme esatte si decidono nella specifica del Core (`00-core.md`). Qui c'è so
 | Interfaccia | Cosa fa Integrazioni |
 |---|---|
 | `messaggi().invia_messaggio(RichiestaMessaggio)` — campi: canale, destinatario, oggetto, testo, allegati (lista di `cor_doc_id`), modello_meta, parametri_modello, modulo_origine, riferimento_id, chiave_idempotenza (facoltativa) | mette in coda in `integrazioni.invii` e restituisce subito l'id dell'invio nel CRM (`int_inv_id`, come testo). L'id esterno (WhatsApp o Message-ID dell'email) esiste solo dopo la partenza e arriva con `core.messaggio_aggiornato` |
-| `firma().avvia_firma(RichiestaFirma)` — campi: cor_doc_id, nome_firmatario, cellulare_firmatario (E.164), scadenza, modulo_origine, riferimento_id | crea la richiesta in `integrazioni.firme`, invia il link e restituisce l'id della richiesta (`int_fir_id`) |
-| `firma().annulla(id)` | annulla una richiesta non ancora firmata |
 | `core.calendario_esterno` (leggi, crea, modifica, cancella evento) | parla con il calendario esterno per conto di `core.calendario` |
 | `core.modello_ia` (`genera_json`, `genera_json_da_immagine`, `genera_json_da_documenti`) | chiama Claude, registra in `integrazioni.richieste_ia` e restituisce il JSON validato |
 | `core.anteprima_documenti().pagina_come_immagine(contenuto_pdf, pagina, dpi)` | trasforma una pagina di PDF in PNG (punto 4.10), senza salvare nulla |
 | `core.dati_aziendali` (verifica partita IVA) | interroga VIES e restituisce validità, ragione sociale e indirizzo |
 
-Le vecchie funzioni `invia` e `richiedi_firma`, che il Core mantiene per non cambiare firme già approvate, passano alle nuove `invia_messaggio` e `avvia_firma`.
+La vecchia funzione `invia`, che il Core mantiene, passa a `invia_messaggio`. L'interfaccia `core.firma` non è implementata: la firma è eliminata dal 25/12/2026.
 
 ### 6.2 Funzioni di altri moduli usate
 - `anagrafiche.service.registra_contatto(dati)` — per ogni telefonata, messaggio ed email
 - `anagrafiche.service.trova_soggetto_da_telefono(numero)` — nome del cliente nella finestra delle chiamate in arrivo; elenco dei soggetti e dei loro numeri per la rubrica dei telefoni
-- `core.documenti` — salvataggio di allegati e PDF firmati; `documenti.leggi` e `documenti.registra_conversione` per la conversione DWG/DXF
+- `core.documenti` — salvataggio di allegati; `documenti.leggi` e `documenti.registra_conversione` per la conversione DWG/DXF
 - `core.calendario.registra_da_esterno(...)` — modifiche arrivate dal calendario esterno
 - `core.audit` — registrazione delle modifiche
 
@@ -364,12 +321,8 @@ I nomi e i dati degli eventi sono definiti nel Core (`app/core/events.py`); Inte
 | Evento | Quando |
 |---|---|
 | `core.messaggio_aggiornato` | ogni cambio di stato di un invio: inviato, consegnato, letto, errore (dopo l'ultimo tentativo). Dati: {invio_id, id_esterno, canale, stato, data_ora, errore, modulo_origine, riferimento_id} |
-| `core.firma_completata` | il cliente ha firmato (con l'id del PDF firmato) |
-| `core.firma_rifiutata` | la richiesta non è più firmabile: motivo "scaduta" (link scaduto) o "rifiutata" (rifiuto del cliente) |
 
 Pubblicato da `integrazioni/events.py` (21/12/2026): `integrazioni.chiamata_trascritta` — {ricezione_id, ana_con_id, numero, data_ora}, **senza il testo**; quando il ponte ha mandato la trascrizione di una chiamata in entrata.
-
-Per l'annullamento (`firma().annulla`) non si pubblica nessun evento: lo chiede il modulo stesso.
 
 ### Ascoltati
 - `core.documento_salvato` — per avviare la conversione dei DWG/DXF (punto 4.5).
@@ -383,7 +336,7 @@ Il 03/12/2026:
 3. Email: solo la casella condivisa `commerciale@tomellini.com`, su posta Aruba normale (non Microsoft 365), collegata con IMAP/SMTP.
 4. Calendario: il collegamento tra appuntamenti ed eventi esterni sta solo in `core.calendario`. Con la posta Aruba la sincronizzazione con Outlook va ridefinita nella specifica del Core.
 5. Conversione DWG/DXF: per ora LibreDWG.
-6. Firma: con codice inviato via WhatsApp.
+6. Firma: con codice inviato via WhatsApp. *(superata il 25/12/2026 dalla decisione 27)*
 7. Contabilità e fatturazione: fuori da questa versione.
 8. File: massimo 50 MB ciascuno.
 9. Accettazione anche con email scritta dal cliente o con PDF firmato dal cliente: arrivano come email normali; il collegamento al preventivo spetta a Preventivi.
@@ -393,7 +346,7 @@ Il 04/12/2026:
 11. Un solo interno telefonico: nessun abbinamento interno → utente. *(Superata il 21/12/2026, decisione 24.)*
 12. Centralino in ufficio: è il centralino a inviare gli eventi al CRM. *(Superata il 21/12/2026, decisione 24: gli eventi passano dal ponte.)*
 13. Dati originali ricevuti (`int_ric_dati`) conservati per sempre; la copia di backup sul server aziendale si decide nella specifica del Core.
-14. Nessun sigillo elettronico sul PDF firmato: basta la pagina di attestazione.
+14. Nessun sigillo elettronico sul PDF firmato: basta la pagina di attestazione. *(superata dalla decisione 27)*
 15. Allineamento con Preventivi: modelli WhatsApp "invio preventivo" e "promemoria scadenza"; scadenza del link passata da Preventivi; annullamento della firma alla nuova versione o all'archiviazione; registrazione degli invii nella timeline fatta da Integrazioni.
 16. Nuovi collegamenti chiesti da Agenti IA: modello IA (Claude di Anthropic) con risposta JSON a schema fisso e registro di costi e durata in `integrazioni.richieste_ia` (senza salvare testo inviato e risposta); verifica partita IVA con VIES. Niente servizi camerali né ATECO.
 17. GDPR e modello IA: si possono inviare al fornitore del modello i dati dei clienti necessari al lavoro richiesto. Prima dell'uso in produzione si accetta il DPA di Anthropic e si aggiorna l'informativa privacy.
@@ -414,6 +367,9 @@ Il 21/12/2026:
 
 Il 23/12/2026:
 26. Risposte ai clienti dal CRM (Mattia): invio sempre di una persona, operatore nella timeline, stato di consegna e "Riprova" nel gestionale. Nessuna colonna nuova. Aggiornati i costi di WhatsApp. Vedi 4.3.
+
+Il 25/12/2026:
+27. Firma con codice via WhatsApp eliminata (Mattia). Integrazioni non implementa `core.firma` e non pubblica `core.firma_completata` né `core.firma_rifiutata`; la tabella `integrazioni.firme` non si crea; tolti pagina pubblica di firma, modello "codice di firma" e `INT_FIRMA_URL_PUBBLICO`. L'invio di messaggi e preventivi via WhatsApp resta. Il cliente accetta con email scritta da lui o PDF firmato da lui, registrati in Preventivi.
 
 ## 9. Domande aperte
 
