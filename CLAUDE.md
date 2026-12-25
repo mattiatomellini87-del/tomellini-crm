@@ -250,3 +250,16 @@ La CI fa fallire la build se:
 - Un file per modulo in `docs/specifiche/`, con stato `BOZZA` o `APPROVATA`.
 - Le domande aperte si scrivono in fondo alla specifica e si chiudono prima dell'approvazione.
 - Le decisioni prese si annotano nella specifica con la data.
+
+---
+
+## 9. Modo di lavorare
+
+> Aggiunta il 24/12/2026 con ok di Mattia. Se una di queste regole contrasta con le sezioni precedenti, valgono le sezioni precedenti.
+
+1. **Risposte concise:** niente spiegazioni lunghe o convenevoli. La descrizione file per file prima di ogni modifica (regola 0.1) resta obbligatoria.
+2. **Lettura dei file:** vai solo sui file strettamente necessari; prima di leggerne molti, chiedi conferma. I `CLAUDE.md` (generale e del modulo attivo) si leggono sempre, senza chiedere.
+3. **Codice:** pulito, essenziale, senza commenti inutili.
+4. **Solo la richiesta attuale:** non modificare file che non la riguardano.
+5. **Cartelle pesanti:** ignora sempre `node_modules`, `.next`, `dist`. I file di lock non si leggono, ma si aggiornano quando cambia una libreria.
+6. **"Salvare e pubblicare":** in un solo passaggio `git add`, `git commit` con messaggio breve, `git push` su un ramo separato e apertura della PR. Mai push diretto su `main`: si va online solo quando Mattia approva la PR.
