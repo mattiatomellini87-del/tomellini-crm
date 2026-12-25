@@ -7,7 +7,7 @@
 
 ## 1. Scopo
 
-Preparare l'offerta al cliente partendo dai prodotti del Configuratore, generarne il PDF, inviarla via email o WhatsApp e raccogliere la firma (o il rifiuto) del cliente. Quando il cliente firma, il preventivo diventa definitivo e il modulo lo annuncia con un evento, così Commesse può aprire il lavoro e Agenti può calcolare la provvigione.
+Preparare l'offerta al cliente partendo dai prodotti del Configuratore, generarne il PDF, inviarla via email o WhatsApp e registrare l'accettazione del cliente. Quando il cliente accetta, il preventivo diventa definitivo e il modulo lo annuncia con un evento, così Commesse può aprire il lavoro e Agenti può calcolare la provvigione.
 
 ## 2. Sottosezioni
 
@@ -16,7 +16,7 @@ Preparare l'offerta al cliente partendo dai prodotti del Configuratore, generarn
 3. Righe dell'offerta (prodotti configurati, righe libere, testi, sconti)
 4. Generazione del PDF
 5. Invio via email e WhatsApp, con lo storico degli invii
-6. Firma o rifiuto del cliente
+6. Accettazione del cliente
 7. Scadenze e promemoria
 8. Testi modello (introduzioni, condizioni, pagamenti, messaggi di invio)
 
@@ -135,17 +135,17 @@ Un **preventivo** è la pratica (numero, cliente, agente). Ha una o più **versi
 |---|---|---|
 | `pre_fir_id` | uuid | chiave primaria |
 | `pre_fir_pre_ver_id` | uuid | versione |
-| `pre_fir_metodo` | testo | codice_whatsapp / email_cliente / pdf_firmato_cliente |
-| `pre_fir_stato` | testo | richiesta / firmata / rifiutata / annullata / scaduta |
+| `pre_fir_metodo` | testo | email_cliente / pdf_firmato_cliente (`codice_whatsapp` eliminato il 25/12/2026) |
+| `pre_fir_stato` | testo | firmata (gli altri valori erano della firma con codice) |
 | `pre_fir_richiesta_il` | timestamptz | |
 | `pre_fir_esito_il` | timestamptz | |
 | `pre_fir_firmatario_nome` | testo | |
 | `pre_fir_firmatario_cognome` | testo | |
-| `pre_fir_firmatario_recapito` | testo | numero WhatsApp (E.164) a cui è arrivato il codice, oppure email da cui il cliente ha scritto |
-| `pre_fir_motivo_rifiuto` | testo | |
-| `pre_fir_id_esterno` | testo | id della richiesta in `core.firma` |
+| `pre_fir_firmatario_recapito` | testo | recapito di chi ha accettato, es. email da cui il cliente ha scritto |
+| `pre_fir_motivo_rifiuto` | testo | DEPRECATA 25/12/2026: era della firma con codice WhatsApp |
+| `pre_fir_id_esterno` | testo | DEPRECATA 25/12/2026: era l'id della richiesta in `core.firma` |
 | `pre_fir_cor_doc_id` | uuid | documento di accettazione definitivo: PDF firmato oppure email del cliente salvata come file |
-| `pre_fir_prova_cor_doc_id` | uuid | prova separata, se c'è; per la firma con codice WhatsApp resta vuota perché le prove sono nella pagina di attestazione del PDF firmato |
+| `pre_fir_prova_cor_doc_id` | uuid | DEPRECATA 25/12/2026: era della firma con codice WhatsApp, mai compilata |
 | `pre_fir_ana_con_id` | uuid | contatto della timeline (Anagrafiche) da cui arriva l'email o il PDF del cliente, facoltativo |
 
 ### preventivi.testi_modello — prefisso `pre_tmo_`
@@ -238,11 +238,10 @@ bozza ──invio──▶ inviato ──firma──▶ firmato
 qualsiasi stato non firmato ──▶ archiviato (cancellazione logica)
 ```
 - Una versione inviata non si modifica più. "Modifica" crea la versione successiva copiando le righe.
-- Quando si invia una nuova versione, una richiesta di firma ancora aperta sulla precedente viene annullata.
 - Un preventivo firmato non si modifica e non si archivia.
 - Validità standard: **30 giorni di calendario dalla data del preventivo** (data di emissione all'invio), modificabile sulla singola versione; in "Testi e condizioni" la data calcolata si vede già in bozza e, se non la si cambia, all'invio si calcola dalla data di emissione (decisione 18/12/2026, sostituisce i 30 giorni lavorativi del 07/12/2026).
 - Ogni notte un controllo segna come scadute le versioni oltre `pre_ver_valida_fino`.
-- **Promemoria al cliente:** 3 giorni prima della scadenza, se la versione è inviata e non ancora firmata o rifiutata, il cliente riceve un promemoria sugli stessi canali dell'invio (WhatsApp ed email) con il link per firmare. Si manda una sola volta (`pre_ver_promemoria_inviato_il`) e resta nello storico degli invii come `promemoria_scadenza`.
+- **Promemoria al cliente:** 3 giorni prima della scadenza, se la versione è inviata e non ancora firmata o rifiutata, il cliente riceve un promemoria sugli stessi canali dell'invio (WhatsApp ed email). Si manda una sola volta (`pre_ver_promemoria_inviato_il`) e resta nello storico degli invii come `promemoria_scadenza`.
 
 ### 4.4 PDF
 - Nelle righe prodotto il PDF mostra il disegno della finestra (vista interna, dal Configuratore con `disegno_configurazione`) accanto alla descrizione; nella scheda c'è la stessa anteprima, apribile in grande con vista interna ed esterna (decisione 07/12/2026).
@@ -276,30 +275,20 @@ qualsiasi stato non firmato ──▶ archiviato (cancellazione logica)
 - **Testi dei messaggi** (23/12/2026): vale il messaggio scritto a mano, poi il testo modello predefinito, poi quello del layout (`vendita.py`, privato o azienda, per invio e promemoria). In tutti, e nell'introduzione del PDF, il CRM riempie `{nome}`, `{cliente}`, `{numero}`, `{revisione}`, `{scadenza}`, `{oggetto}`. Il modello Meta `invio_preventivo` e i suoi tre parametri non cambiano.
 - "Consegnato a mano": si registra l'invio senza spedire nulla (es. preventivo stampato).
 
-### 4.6 Firma
-> **Dal 23/12/2026 l'invio non apre più la firma con codice WhatsApp** (Mattia: "togli da tutto firma whatsapp"). Il cliente accetta rispondendo all'email o rimandando il PDF firmato. Le richieste già aperte e le firme raccolte restano valide e arrivano in fondo come descritto qui sotto; nessun dato si cancella. La pagina di firma resta nel modulo Integrazioni.
+### 4.6 Accettazione del cliente
+> **La firma con codice WhatsApp non esiste più** (Mattia, 23/12/2026: "togli da tutto firma whatsapp"; 25/12/2026: "elimina firma su WhatsApp"). Il servizio di firma non era mai stato collegato, quindi nessun cliente ha mai firmato così. Il preventivo si può sempre inviare via WhatsApp.
 
-- Insieme all'invio si apre una richiesta di firma con `core.service.firma().avvia_firma(RichiestaFirma)` (schema in `core.schemas`: `cor_doc_id` del PDF, nome e cellulare del firmatario, scadenza, `modulo_origine="preventivi"`, `riferimento_id=pre_ver_id`), implementata da Integrazioni; l'id restituito va in `pre_fir_id_esterno` (specifica 07, punto 4.6), con nome e cellulare del firmatario. La pagina di firma è del CRM, senza servizi esterni.
-- Il link personale arriva su WhatsApp e scade insieme alla validità della versione (`pre_ver_valida_fino`).
-- Il cliente apre il link, legge il PDF, preme "Ricevi il codice" e riceve su WhatsApp un **codice di 6 cifre** valido 10 minuti (massimo 5 tentativi); lo inserisce e conferma con "Accetto e firmo". Oppure rifiuta indicando un motivo.
-- Integrazioni crea il **PDF firmato**: il documento originale più una pagina di attestazione con le prove (impronta SHA-256 del PDF, date e ore, cellulare, id del messaggio WhatsApp, IP e browser, dichiarazione accettata). Lo salva in `core.documenti` e lo manda al cliente su WhatsApp.
-- Natura legale: **firma elettronica semplice**.
-- Ricevuto l'esito, il modulo collega il PDF firmato in `pre_fir_cor_doc_id`, segna versione e preventivo come firmati e pubblica `preventivi.preventivo_firmato`.
-- Quando si crea una nuova versione o si archivia il preventivo, una richiesta di firma ancora aperta viene annullata con `core.service.firma().annulla(pre_fir_id_esterno)`.
-
-Modi di accettazione, tutti validi allo stesso modo per il CRM (`codice_whatsapp` solo per le richieste aperte prima del 23/12/2026):
+Il cliente accetta in due modi, validi allo stesso modo per il CRM:
 
 | Metodo | Come funziona | Cosa resta come prova |
 |---|---|---|
-| `codice_whatsapp` | firma dal link con il codice via WhatsApp (sopra) | PDF firmato + registro del codice |
 | `email_cliente` | il cliente risponde per email scrivendo che accetta il preventivo | l'email salvata come file (.eml) con il PDF che accetta |
 | `pdf_firmato_cliente` | il cliente rimanda il PDF firmato a mano (scansione o foto) o con firma digitale, per email, WhatsApp o di persona | il PDF del cliente, così com'è |
 
-- Per email e PDF del cliente l'ufficio apre la versione e preme "Registra accettazione": sceglie il metodo, indica chi ha firmato e collega il messaggio ricevuto (dalla timeline del cliente) oppure carica il file.
+- L'ufficio apre la versione e preme "Registra accettazione": sceglie il metodo, indica chi ha firmato e collega il messaggio ricevuto (dalla timeline del cliente) oppure carica il file.
 - Il messaggio arrivato su commerciale@tomellini.com o su WhatsApp resta anche nella timeline del cliente, come ogni altro contatto.
 - L'accettazione si registra solo sulla versione in vigore e non ancora scaduta. Se il cliente accetta una versione superata o scaduta, il sistema lo segnala e chiede conferma prima di registrarla.
-- Qualunque sia il metodo, il modulo segna versione e preventivo come firmati, chiude un'eventuale richiesta di firma via WhatsApp ancora aperta e pubblica `preventivi.preventivo_firmato`. Il file del cliente non si sostituisce mai.
-- Il codice arriva sempre via WhatsApp (decisione del 03/12/2026), anche se il preventivo è stato inviato per email.
+- Qualunque sia il metodo, il modulo segna versione e preventivo come firmati e pubblica `preventivi.preventivo_firmato`. Il file del cliente non si sostituisce mai.
 - Non è prevista la firma sul tablet dell'agente durante la visita.
 - Il cliente firma sempre il preventivo intero: non ci sono voci opzionali.
 
@@ -325,7 +314,7 @@ Richiesta di Mattia: "inserisco uno o più allegati e tu inserisci i prezzi dagl
 ## 5. Cosa NON fa questo modulo
 
 - Non calcola i prezzi dei prodotti configurati: li riceve da `configuratore.service`.
-- Non invia email o WhatsApp e non gestisce la firma: usa `core.messaggi` e `core.firma`, implementati da Integrazioni.
+- Non invia direttamente email o WhatsApp: usa `core.messaggi`, implementato da Integrazioni.
 - Non crea la commessa: pubblica `preventivi.preventivo_firmato`, che Commesse ascolta.
 - Non calcola le provvigioni: le calcola Agenti ascoltando gli eventi.
 - Non registra l'invio nella timeline del cliente: lo fa Integrazioni tramite `anagrafiche.service.registra_contatto(...)`, come per ogni messaggio in uscita.
@@ -348,7 +337,7 @@ Richiesta di Mattia: "inserisco uno o più allegati e tu inserisci i prezzi dagl
 - `configuratore.service`: `salva_configurazione(dati)`, `get_configurazione(cfg_cnf_id)`, `segna_in_uso(cfg_cnf_id)`
 - `configuratore.service` per il preventivo da allegati (§4.8): `elenca_articoli`, `get_prodotto`, `calcola_prezzo`, `valida_configurazione`, `disegno_configurazione`
 - `configuratore.service` per la stampa "Interno" (§4.4): `fonti_consigliate(cfg_cnf_id)`, schema `FonteConsigliata`
-- `core.service`: `modello_ia().genera_json` / `genera_json_da_documenti` (con `livello`, `uso` e `testo`, schemi `LivelloIA` e `UsoIA`) e `anteprima_documenti().pagina_come_immagine` (§4.8); `documenti`, `messaggi().invia_messaggio`, `firma().avvia_firma` / `firma().annulla`, `eventi`, `audit`; schemi `RichiestaMessaggio` e `RichiestaFirma` da `core.schemas`
+- `core.service`: `modello_ia().genera_json` / `genera_json_da_documenti` (con `livello`, `uso` e `testo`, schemi `LivelloIA` e `UsoIA`) e `anteprima_documenti().pagina_come_immagine` (§4.8); `documenti`, `messaggi().invia_messaggio`, `eventi`, `audit`; schema `RichiestaMessaggio` da `core.schemas`
 
 ## 7. Eventi pubblicati e ascoltati
 
@@ -357,16 +346,14 @@ Richiesta di Mattia: "inserisco uno o più allegati e tu inserisci i prezzi dagl
 |---|---|---|
 | `preventivi.preventivo_creato` | primo salvataggio | pre_pre_id, ana_sog_id, age_age_id |
 | `preventivi.preventivo_inviato` | invio di una versione | pre_pre_id, pre_ver_id, canali, totale |
-| `preventivi.preventivo_firmato` | firma o accettazione registrata | pre_pre_id, pre_ver_id, ana_sog_id, age_age_id, variante_di_pre_pre_id (vuoto se non è una variante), metodo, totale imponibile, totale, cor_doc_id del documento di accettazione |
-| `preventivi.preventivo_rifiutato` | rifiuto del cliente | pre_pre_id, pre_ver_id, motivo |
+| `preventivi.preventivo_firmato` | accettazione registrata | pre_pre_id, pre_ver_id, ana_sog_id, age_age_id, variante_di_pre_pre_id (vuoto se non è una variante), metodo, totale imponibile, totale, cor_doc_id del documento di accettazione |
+| `preventivi.preventivo_rifiutato` | rifiuto del cliente (dal 25/12/2026 non si pubblica: arrivava solo dalla firma con codice) | pre_pre_id, pre_ver_id, motivo |
 | `preventivi.preventivo_scaduto` | validità superata | pre_pre_id, pre_ver_id |
 
 ### Ascoltati
 Costanti in `core.events`, pubblicati da Integrazioni per conto del Core. Preventivi considera solo quelli con `modulo_origine = "preventivi"`.
 | Evento | Dati | Cosa fa Preventivi |
 |---|---|---|
-| `core.firma_completata` | firma_id, cor_doc_id_firmato, data_ora, modulo_origine, riferimento_id | collega il PDF firmato in `pre_fir_cor_doc_id`, segna versione e preventivo come firmati, pubblica `preventivo_firmato` |
-| `core.firma_rifiutata` | firma_id, motivo, data_ora, modulo_origine, riferimento_id | salva il motivo, segna versione e preventivo come rifiutati, pubblica `preventivo_rifiutato` |
 | `core.messaggio_aggiornato` | id_esterno, canale, stato (inviato / consegnato / letto / errore), data_ora, errore, modulo_origine, riferimento_id | aggiorna `pre_inv_stato` ed eventualmente `pre_inv_errore` dell'invio indicato da `riferimento_id` (= `pre_inv_id`) |
 
 ## 8. Decisioni prese
@@ -428,12 +415,13 @@ Costanti in `core.events`, pubblicati da Integrazioni per conto del Core. Preven
 - 23/12/2026 — Nuova stampa con layout Privato (presentazione con foto, vantaggi, passi dopo la conferma) e Azienda (senza testi di marketing), proposto dal tipo di cliente e modificabile in bozza; caratteri 7,5 e condizioni 6,5; colonna `pre_ver_layout` (migrazione 0011). Testi di email e promemoria per i due layout, con le parti tra graffe riempite dal CRM (Mattia). Vedi §4.4 e §4.5.
 - 23/12/2026 — Tolta la firma con codice WhatsApp dall'invio (Mattia); sostituisce la decisione del 03/12/2026. Le richieste già aperte restano valide. Vedi §4.6.
 - 24/12/2026 — Stampa "Interno" con listino e consigliato nello stesso formato, composizione, fonte e totali di entrambi; solo Amministratore e Ufficio, mai al cliente (Mattia). Nessuna colonna nuova. Vedi §4.4.
+- 25/12/2026 — Eliminata del tutto la firma con codice WhatsApp dal modulo (Mattia): tolti gli ascoltatori di `core.firma_completata` e `core.firma_rifiutata` e l'annullamento delle richieste. Sostituisce le decisioni del 03 e 04/12/2026 su codice, pagina di firma e link per firmare. Colonne e dati restano. Vedi §4.6.
 
 ## 9. Domande aperte
 
 Nessuna.
 
 ### Punti da concordare con gli altri moduli (non si modificano da qui)
-- **Integrazioni (07):** modelli di messaggio WhatsApp approvati da Meta per invio del preventivo e promemoria di scadenza (il codice di firma è già previsto in 07).
+- **Integrazioni (07):** modelli di messaggio WhatsApp approvati da Meta per invio del preventivo e promemoria di scadenza.
 - **Agenti (02):** funzione che restituisce l'agente del cliente; ascolto di `preventivo_firmato` per le provvigioni.
 - **Commesse (05):** ascolto di `preventivo_firmato` e uso di `get_versione_firmata`; con `variante_di_pre_pre_id` pieno aggiunge un ricavo "variante" alla commessa esistente.
