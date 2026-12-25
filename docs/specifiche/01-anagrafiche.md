@@ -187,6 +187,7 @@ Disposizione a colonne come un programma di messaggistica (approvata il 23/12/20
 - `anagrafiche.soggetto_creato`
 - `anagrafiche.soggetto_modificato` — con l'elenco dei campi cambiati
 - `anagrafiche.email_modificata` — email aggiunta o cambiata nei recapiti
+- `anagrafiche.telefono_modificato` — telefono fisso o cellulare aggiunto o cambiato nei recapiti (aggiunto il 25/12/2026)
 - `anagrafiche.soggetto_verificato` — lo stato di validazione diventa "verificato"
 - `anagrafiche.contatto_registrato`
 - `anagrafiche.appuntamento_fissato`
@@ -209,6 +210,7 @@ Richiesta dal modulo Agenti IA (agente "Data Quality", specifica 08), approvata 
 
 - Ogni soggetto ha uno **stato di validazione**: `da_verificare` (valore iniziale, anche per l'import), `verificato`, `duplicato_rilevato`, `richiede_revisione`.
 - `cerca_possibili_duplicati`: cerca altri soggetti con stessa partita IVA, stesso codice fiscale, stesso dominio email (esclusi i domini generici come gmail, libero, hotmail e quelli PEC) o ragione sociale/nome simile. La somiglianza si calcola nel programma, senza estensioni del database.
+- Dal 25/12/2026 `cerca_possibili_duplicati` controlla anche lo **stesso telefono** (fisso o cellulare) e la **stessa email** esatta, compresi i domini generici. Sono solo doppioni possibili, da valutare: il loro punteggio resta sotto quello di partita IVA e codice fiscale, che restano gli unici segnali sicuri.
 - `compila_campi_vuoti`: scrive solo nei campi vuoti (ragione sociale, nome, cognome, partita IVA, codice fiscale, codice SDI, PEC), mai nelle note; ogni scrittura va nell'audit con l'autore.
 - `imposta_stato_validazione`: l'operatore può sempre impostare lo stato a mano. Con `duplicato_rilevato` si indica la scheda originale; con gli altri stati il collegamento si svuota.
 - Se cambiano partita IVA, codice fiscale o ragione sociale, lo stato torna `da_verificare`.

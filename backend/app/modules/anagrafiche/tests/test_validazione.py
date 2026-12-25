@@ -116,3 +116,34 @@ def test_possibili_duplicati(sessione):
     assert trovati[0].soggetto.id == stessa_piva.id and trovati[0].punteggio == 1.0
     assert "stesso nome" in per_id[nome_simile.id].motivi
     assert per_id[stesso_dominio.id].motivi == ["stesso dominio email (rossi-finti.test)"]
+
+
+def test_possibili_duplicati_da_telefono_ed_email(sessione):
+    """Stesso numero o stessa email (anche Gmail): doppione possibile, mai sicuro."""
+    s = _azienda(sessione, "Prima Ditta Finta")
+    service.aggiungi_recapito(sessione, s.id, DatiRecapito(tipo=TipoRecapito.CELLULARE, valore="333 1234567"))
+    service.aggiungi_recapito(sessione, s.id, DatiRecapito(tipo=TipoRecapito.EMAIL, valore="prima.finta@gmail.com"))
+
+    stesso_cellulare = _azienda(sessione, "Seconda Azienda")
+    service.aggiungi_recapito(sessione, stesso_cellulare.id, DatiRecapito(tipo=TipoRecapito.TELEFONO, valore="+39 333 1234567"))
+    stessa_email = _azienda(sessione, "Terza Azienda")
+    service.aggiungi_recapito(sessione, stessa_email.id, DatiRecapito(tipo=TipoRecapito.EMAIL, valore="Prima.Finta@gmail.com"))
+    altro_numero = _azienda(sessione, "Quarta Azienda")
+    service.aggiungi_recapito(sessione, altro_numero.id, DatiRecapito(tipo=TipoRecapito.CELLULARE, valore="333 7654321"))
+
+    per_id = {d.soggetto.id: d for d in service.cerca_possibili_duplicati(sessione, s.id)}
+    assert set(per_id) == {stesso_cellulare.id, stessa_email.id}
+    assert per_id[stesso_cellulare.id].motivi == ["stesso telefono (+393331234567)"]
+    assert per_id[stessa_email.id].motivi == ["stessa email (prima.finta@gmail.com)"]
+    assert all(d.punteggio < 1.0 for d in per_id.values())
+
+
+def test_evento_telefono_modificato(sessione):
+    s = _azienda(sessione)
+    r = service.aggiungi_recapito(sessione, s.id, DatiRecapito(tipo=TipoRecapito.CELLULARE, valore="333 1234567"))
+    service.modifica_recapito(sessione, r.id, DatiRecapito(tipo=TipoRecapito.CELLULARE, valore="333 7654321"))
+    service.modifica_recapito(sessione, r.id, DatiRecapito(tipo=TipoRecapito.CELLULARE, valore="333 7654321", principale=True))
+    eventi = _eventi(sessione, events.TELEFONO_MODIFICATO)
+    assert {(e["prima"], e["dopo"]) for e in eventi} == {(None, "+393331234567"), ("+393331234567", "+393337654321")}
+    assert len(eventi) == 2  # il cambio di "principale" da solo non conta
+    assert not _eventi(sessione, events.EMAIL_MODIFICATA)
