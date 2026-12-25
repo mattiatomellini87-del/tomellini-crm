@@ -63,8 +63,8 @@ def test_stime_di_ore_e_costo(sessione, cfg):
     assert (voci["POSA"].ore_officina, voci["POSA"].ore_montaggio) == (D("0.00"), D("1.50"))
     assert voci["TAPPARELLA"].ore_montaggio == D("1.00") and voci["ZANZARIERA"].ore_montaggio == D("0.50")
     s = voci["ARTICOLO"]
-    assert s.costi_stimati and s.costo_materiale == stime.euro(s.prezzo_listino / D("1.32") - 12 * 35)
-    assert voci["POSA"].costo_materiale == stime.euro(voci["POSA"].prezzo_listino / D("1.32") - D("1.5") * 35)
+    assert s.costi_stimati and s.costo_materiale == stime.euro(s.prezzo_listino / D("1.32") - 12 * 30)
+    assert voci["POSA"].costo_materiale == stime.euro(voci["POSA"].prezzo_listino / D("1.32") - D("1.5") * 30)
 
 
 def test_ore_cantiere_con_posa_e_solo_fornitura(sessione):
