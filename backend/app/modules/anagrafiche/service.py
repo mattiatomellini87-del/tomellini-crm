@@ -602,6 +602,11 @@ def _nome_confrontabile(ragione_sociale: str | None, nome: str | None, cognome: 
     return " ".join(testo.split())
 
 
+# Telefono ed email uguali: doppioni possibili, mai sicuri (solo partita IVA e codice fiscale valgono 1).
+PUNTEGGIO_STESSO_TELEFONO = 0.8
+PUNTEGGIO_STESSA_EMAIL = 0.8
+
+
 def _dominio(email: str) -> str | None:
     dominio = email.rsplit("@", 1)[-1].lower() if "@" in email else None
     return dominio if dominio and dominio not in DOMINI_GENERICI else None
@@ -610,8 +615,9 @@ def _dominio(email: str) -> str | None:
 def cerca_possibili_duplicati(sessione: Session, soggetto_id: uuid.UUID, limite: int = 10) -> list[PossibileDuplicato]:
     """Altri soggetti che sembrano la stessa persona o azienda, dal più probabile.
 
-    Controlla: stessa partita IVA, stesso codice fiscale, stesso dominio email (esclusi i domini generici),
-    ragione sociale o nome simile. Non cambia nulla: propone soltanto.
+    Controlla: stessa partita IVA, stesso codice fiscale, stesso telefono o cellulare, stessa email,
+    stesso dominio email (esclusi i domini generici), ragione sociale o nome simile. Telefono ed email
+    danno solo doppioni possibili (punteggio sotto 1). Non cambia nulla: propone soltanto.
     """
     s = _soggetto_o_errore(sessione, soggetto_id)
     candidati: dict[uuid.UUID, dict] = {}
@@ -629,7 +635,16 @@ def cerca_possibili_duplicati(sessione: Session, soggetto_id: uuid.UUID, limite:
     for altro in repository.soggetti_con_codice(sessione, None, s.ana_sog_codice_fiscale):
         aggiungi(altro.ana_sog_id, "stesso codice fiscale", 1.0)
 
-    domini = {d for r in repository.recapiti_di(sessione, soggetto_id) if r.ana_rec_tipo == "email" and (d := _dominio(r.ana_rec_valore))}
+    recapiti = repository.recapiti_di(sessione, soggetto_id)
+    telefoni = {r.ana_rec_valore for r in recapiti if r.ana_rec_tipo in _TIPI_TELEFONO}
+    email = {r.ana_rec_valore for r in recapiti if r.ana_rec_tipo == TipoRecapito.EMAIL.value}
+    for altro in repository.recapiti_con_valore(sessione, telefoni | email):
+        if altro.ana_rec_tipo in _TIPI_TELEFONO and altro.ana_rec_valore in telefoni:
+            aggiungi(altro.ana_rec_ana_sog_id, f"stesso telefono ({altro.ana_rec_valore})", PUNTEGGIO_STESSO_TELEFONO)
+        elif altro.ana_rec_tipo == TipoRecapito.EMAIL.value and altro.ana_rec_valore in email:
+            aggiungi(altro.ana_rec_ana_sog_id, f"stessa email ({altro.ana_rec_valore})", PUNTEGGIO_STESSA_EMAIL)
+
+    domini = {d for r in recapiti if r.ana_rec_tipo == "email" and (d := _dominio(r.ana_rec_valore))}
     for altro_id, email in repository.soggetti_con_dominio_email(sessione, domini):
         aggiungi(altro_id, f"stesso dominio email ({email.rsplit('@', 1)[-1]})", 0.6)
 
@@ -829,6 +844,17 @@ def _email_modificata(sessione: Session, r: Recapito, prima: str | None) -> None
     )
 
 
+_TIPI_TELEFONO = (TipoRecapito.TELEFONO.value, TipoRecapito.CELLULARE.value)
+
+
+def _telefono_modificato(sessione: Session, r: Recapito, prima: str | None) -> None:
+    eventi.pubblica(
+        sessione,
+        events.TELEFONO_MODIFICATO,
+        {"soggetto_id": r.ana_rec_ana_sog_id, "recapito_id": r.ana_rec_id, "prima": prima, "dopo": r.ana_rec_valore},
+    )
+
+
 def _togli_principale(sessione: Session, r: Recapito, utente_id) -> None:
     """Un solo recapito principale per tipo e soggetto."""
     for altro in repository.recapiti_di(sessione, r.ana_rec_ana_sog_id):
@@ -866,6 +892,8 @@ def aggiungi_recapito(
     _soggetto_modificato(sessione, soggetto_id, ["recapiti"])
     if r.ana_rec_tipo == TipoRecapito.EMAIL.value:
         _email_modificata(sessione, r, None)
+    elif r.ana_rec_tipo in _TIPI_TELEFONO:
+        _telefono_modificato(sessione, r, None)
     sessione.flush()
     return _info_recapito(r)
 
@@ -879,6 +907,7 @@ def modifica_recapito(
     _controlla_referente(sessione, r.ana_rec_ana_sog_id, dati.referente_id)
     prima = _riga(r)
     email_prima = r.ana_rec_valore if r.ana_rec_tipo == TipoRecapito.EMAIL.value else None
+    telefono_prima = r.ana_rec_valore if r.ana_rec_tipo in _TIPI_TELEFONO else None
     r.ana_rec_ana_ref_id = dati.referente_id
     r.ana_rec_tipo = TipoRecapito(dati.tipo).value
     r.ana_rec_valore = _normalizza_recapito(dati.tipo, dati.valore)
@@ -892,6 +921,8 @@ def modifica_recapito(
     _soggetto_modificato(sessione, r.ana_rec_ana_sog_id, ["recapiti"])
     if r.ana_rec_tipo == TipoRecapito.EMAIL.value and r.ana_rec_valore != email_prima:
         _email_modificata(sessione, r, email_prima)
+    elif r.ana_rec_tipo in _TIPI_TELEFONO and r.ana_rec_valore != telefono_prima:
+        _telefono_modificato(sessione, r, telefono_prima)
     sessione.flush()
     return _info_recapito(r)
 
