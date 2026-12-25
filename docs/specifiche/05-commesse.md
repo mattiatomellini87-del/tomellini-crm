@@ -115,8 +115,8 @@ Una sola riga con i parametri del modulo, modificabili dall'Amministratore.
 | Colonna | Tipo | Note |
 |---|---|---|
 | `com_imp_id` | uuid | chiave primaria |
-| `com_imp_tariffa_officina` | numerico | €/ora officina, iniziale 35,00 |
-| `com_imp_tariffa_cantiere` | numerico | €/ora cantiere, iniziale 35,00 |
+| `com_imp_tariffa_officina` | numerico | €/ora officina, iniziale 30,00 (35,00 fino al 25/12/2026) |
+| `com_imp_tariffa_cantiere` | numerico | €/ora cantiere, iniziale 30,00 (35,00 fino al 25/12/2026) |
 | `com_imp_perc_costi_generali` | numerico | % costi generali sul costo diretto, iniziale 10 |
 | `com_imp_perc_utile_target` | numerico | % utile obiettivo sui costi totali, iniziale 20 |
 
@@ -144,7 +144,7 @@ Una sola riga con i parametri del modulo, modificabili dall'Amministratore.
 - Quando tutte le mancanze sono fatte, il sistema propone la chiusura; la chiusura la conferma l'ufficio.
 
 ### 4.4 Economia
-- **Manodopera:** le ore che arrivano dai cantieri diventano costi `ore_cantiere` alla tariffa cantiere (35 €/ora); le ore di officina si inseriscono come `ore_officina` alla tariffa officina (35 €/ora).
+- **Manodopera:** le ore che arrivano dai cantieri diventano costi `ore_cantiere` alla tariffa cantiere (30 €/ora); le ore di officina si inseriscono come `ore_officina` alla tariffa officina (30 €/ora).
 - **Parametri economici:** tariffe officina e cantiere, % costi generali (10% del costo diretto) e % utile obiettivo (20% sui costi totali) stanno nelle impostazioni. Per una singola commessa l'Amministratore può impostare valori diversi; se vuoti valgono quelli generali.
 - **Controllo economico IA:** l'agente di controllo economico (modulo Agenti IA, spec 08 §4.2) stima costi e utile e li confronta con l'obiettivo. Commesse non fa questi calcoli: gli fornisce solo parametri e dati tramite `service.py`.
 - **Scontrini dai cantieri:** ogni scontrino confermato in Cantieri diventa un costo con la sua categoria (materiali, trasporti, noleggi, altro), importo = imponibile senza IVA, foto dello scontrino come giustificativo (`com_cos_cor_doc_id`), fonte `cantieri`. Una correzione o uno scarto arriva come nuovo evento con la differenza di imponibile (negativa se scartato).
@@ -206,6 +206,7 @@ Ascoltati:
 - 04/12/2026: numerazione `anno/progressivo` (es. `2026/001`), riparte ogni anno.
 - 04/12/2026: niente fasi; stati aperta, da finire (con l'elenco di cosa manca, segnalato dal cliente per telefono, email o WhatsApp) e chiusa.
 - 04/12/2026: tariffa ore officina e ore cantiere 35 €/ora ciascuna; costi generali 10% del costo diretto; utile obiettivo 20% sui costi totali. Eccezioni per commessa solo dall'Amministratore.
+- 25/12/2026: tariffe officina e cantiere portate a 30 €/ora (Mattia). Migrazione 0002: impostazioni generali e tariffe personalizzate delle commesse a 30; eccezione una tantum alla regola "i costi passati non cambiano", le ore già registrate a tariffa oraria sono ricalcolate a 30 €/ora.
 - 04/12/2026: prezzi dei materiali dai prezzari regionali o dalle email dei fornitori con i prezzi.
 - 04/12/2026: acconti, SAL e saldo per ora non gestiti.
 - 04/12/2026: varianti come nuovo preventivo firmato collegato all'originale, proposta di Claude confermata da Mattia.

@@ -88,10 +88,10 @@ def test_percorso_anagrafica_commessa_cantiere_ore_scontrino(modello):
     _passo(lambda s: None)  # un altro giro: l'evento dello scontrino confermato arriva a Commesse
     assert _passo(lambda s: service.get_scontrino(s, scontrino.id)).stato == StatoScontrino.CONFERMATO
 
-    # 6. In commessa: 8 ore di cantiere a 35 €/h e lo scontrino all'imponibile.
+    # 6. In commessa: 8 ore di cantiere a 30 €/h e lo scontrino all'imponibile.
     riepilogo = _passo(lambda s: commesse.riepilogo_economico(s, commessa.id))
     costi = {str(k): v for k, v in riepilogo.costi_per_categoria.items()}
-    assert costi.get("ore_cantiere") == Decimal("280.00")
+    assert costi.get("ore_cantiere") == Decimal("240.00")
     assert costi.get("materiali") == Decimal("100.00")
 
     # 7. Una correzione delle ore arriva come differenza, senza doppioni.
@@ -99,4 +99,4 @@ def test_percorso_anagrafica_commessa_cantiere_ore_scontrino(modello):
 
     _passo(lambda s: service.correggi_presenza(s, presenza.id, CorrezioneOre(ore=Decimal("6")), ufficio))
     riepilogo = _passo(lambda s: commesse.riepilogo_economico(s, commessa.id))
-    assert {str(k): v for k, v in riepilogo.costi_per_categoria.items()}.get("ore_cantiere") == Decimal("210.00")
+    assert {str(k): v for k, v in riepilogo.costi_per_categoria.items()}.get("ore_cantiere") == Decimal("180.00")

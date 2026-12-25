@@ -32,7 +32,7 @@ def pulizia():
         # Le impostazioni generali tornano ai valori iniziali della migrazione.
         conn.execute(
             text(
-                "UPDATE commesse.impostazioni SET com_imp_tariffa_officina = 35, com_imp_tariffa_cantiere = 35, "
+                "UPDATE commesse.impostazioni SET com_imp_tariffa_officina = 30, com_imp_tariffa_cantiere = 30, "
                 "com_imp_perc_costi_generali = 10, com_imp_perc_utile_target = 20"
             )
         )
