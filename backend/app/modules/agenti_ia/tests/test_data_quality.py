@@ -62,8 +62,27 @@ def test_partita_iva_errata(sessione, vies, modello):
 
 def test_privato_senza_codice_fiscale(sessione, vies, modello):
     s = anagrafiche.crea_soggetto(sessione, DatiSoggetto(tipo=TipoSoggetto.PRIVATO, nome="Mario", cognome="Finto"))
+    ese = data_quality.esegui(sessione, s.id, "test")
+    assert _scheda(sessione, s.id).stato_validazione == StatoValidazione.VERIFICATO
+    assert "Codice fiscale mancante" in ese.aia_ese_log and "Problema" not in ese.aia_ese_log
+
+
+def test_azienda_senza_partita_iva(sessione, vies, modello):
+    s = _azienda(sessione)
+    ese = data_quality.esegui(sessione, s.id, "test")
+    scheda = _scheda(sessione, s.id)
+    assert scheda.stato_validazione == StatoValidazione.VERIFICATO
+    assert scheda.validazione_nota == "Controlli superati"
+    assert "Partita IVA mancante" in ese.aia_ese_log and "Problema" not in ese.aia_ese_log
+    assert vies.chiamate == [] and modello.chiamate == []
+
+
+def test_senza_ragione_sociale_resta_da_rivedere(sessione, vies, modello):
+    s = _azienda(sessione, ragione_sociale=None)
     data_quality.esegui(sessione, s.id, "test")
-    assert _scheda(sessione, s.id).validazione_nota == "Codice fiscale mancante"
+    scheda = _scheda(sessione, s.id)
+    assert scheda.stato_validazione == StatoValidazione.RICHIEDE_REVISIONE
+    assert scheda.validazione_nota == "Ragione sociale mancante"
 
 
 def test_vies_non_disponibile(sessione, senza_servizi):

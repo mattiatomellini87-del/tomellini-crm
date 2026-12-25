@@ -206,3 +206,27 @@ def test_tempi_riferimento_monoblocco(sessione):
     alpac = tempi["Monoblocco Alpac, posa Alpac (nostra assistenza)"]
     assert (nostro.ore_officina, nostro.ore_cantiere, nostro.unita) == (D("0.00"), D("1.50"), "pezzo")
     assert (alpac.ore_officina, alpac.ore_cantiere, alpac.unita) == (D("0.00"), D("0.50"), "pezzo")
+
+
+def test_ricontrollo_dati_non_obbligatori(sessione, vies, modello, utente):
+    agente = core.utente_tecnico(sessione, "agente_ia")
+    solo_piva = _azienda(sessione, "Infissi Finti Srl").id
+    altro_motivo = _azienda(sessione, "Vetri Finti Srl").id
+    a_mano = _azienda(sessione, "Porte Finte Srl").id
+    while core.eventi.elabora(sessione):  # smaltisce gli eventi di creazione
+        pass
+    for soggetto_id, nota, autore in (
+        (solo_piva, "Partita IVA mancante", agente),
+        (altro_motivo, "PEC non valida: x", agente),
+        (a_mano, "Partita IVA mancante", agente),
+        (a_mano, "Partita IVA mancante", utente.id),  # l'operatore conferma a mano lo stesso motivo
+    ):
+        anagrafiche.imposta_stato_validazione(sessione, soggetto_id, StatoValidazione.RICHIEDE_REVISIONE, nota, autore)
+
+    assert service.ricontrolla_dati_non_obbligatori(sessione) == 1
+    while core.eventi.elabora(sessione):
+        pass
+    stato = {i: anagrafiche.get_soggetto(sessione, i).stato_validazione for i in (solo_piva, altro_motivo, a_mano)}
+    assert stato[solo_piva] == StatoValidazione.VERIFICATO
+    assert stato[altro_motivo] == stato[a_mano] == StatoValidazione.RICHIEDE_REVISIONE
+    assert service.ricontrolla_dati_non_obbligatori(sessione) == 0  # una volta sola
