@@ -29,7 +29,7 @@ from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
-from app.modules.configuratore.schemas import DettaglioPrezzo, VocePrezzo
+from app.modules.configuratore.schemas import ComposizioneTotale, DettaglioPrezzo, VocePrezzo
 
 CENTESIMO = Decimal("0.01")
 OPZIONE_SERVIZI = "POSA"
@@ -46,6 +46,29 @@ NOTA_COMPLEMENTI = "stima da internet"
 
 def euro(valore: Decimal) -> Decimal:
     return Decimal(valore).quantize(CENTESIMO, rounding=ROUND_HALF_UP)
+
+
+# Composizione dei prezzi consigliati (Allegato P.13): (materiale + ore × tariffa) + 10% generali, poi + 20% utile.
+TARIFFA_ORARIA = Decimal(30)  # Mattia, 23/12/2026 (prima 35)
+COSTI_GENERALI = Decimal("0.10")
+UTILE = Decimal("0.20")
+
+
+def componi(importo: Decimal, ore_officina: Decimal, ore_montaggio: Decimal) -> dict[str, Decimal] | None:
+    """Divide un prezzo consigliato nelle sue parti: la somma è sempre il prezzo, al centesimo.
+
+    None se non c'è nulla da dividere o se le ore costano più del prezzo.
+    """
+    importo, ore_officina, ore_montaggio = euro(importo), euro(ore_officina), euro(ore_montaggio)
+    manodopera = euro((ore_officina + ore_montaggio) * TARIFFA_ORARIA)
+    base = euro(importo / (1 + COSTI_GENERALI) / (1 + UTILE))
+    if importo <= 0 or base < manodopera:
+        return None
+    generali = euro(base * COSTI_GENERALI)
+    return {
+        "costo_materiale": base - manodopera, "ore_officina": ore_officina, "ore_montaggio": ore_montaggio,
+        "manodopera": manodopera, "costi_generali": generali, "utile": importo - base - generali,
+    }
 
 
 def _num(valore: Decimal) -> str:
@@ -66,6 +89,13 @@ class RigaPrezzo:
     importo_consigliato: Decimal | None = None
     formula_quantita: str | None = None
     minimo_quantita: Decimal | None = None
+    # Provenienza e ore del prezzo consigliato (Allegato P.13), per unità di prezzo.
+    fonte: str | None = None
+    tipo_fonte: str | None = None
+    fonte_breve: str | None = None
+    ore_officina: Decimal | None = None
+    ore_montaggio: Decimal | None = None
+    composizione: str | None = None
 
 
 _OPERAZIONI = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul, ast.Div: operator.truediv}
@@ -156,10 +186,24 @@ def calcola(
         if r.valore_id is None and importo == 0 and consigliato == 0:
             # Prezzo base a 0 (voci del listino Tomellini: il prezzo viene dalle varianti): non si mostra (Mattia, 17/12/2026).
             return
+        provenienza: dict[str, Any] = {}
+        if r.importo_consigliato is not None:
+            provenienza = {"fonte": r.fonte, "tipo_fonte": r.tipo_fonte, "fonte_breve": r.fonte_breve}
+            # Le percentuali non hanno materiale né ore.
+            if r.composizione and base_consigliata is None:
+                parti = componi(consigliato, (r.ore_officina or Decimal(0)) * quantita_riga,
+                                (r.ore_montaggio or Decimal(0)) * quantita_riga)
+                if parti:
+                    provenienza |= parti
+                    provenienza["composizione_stimata"] = r.composizione == "stimata"
+        scelto = scelti[r.valore_id] if r.valore_id is not None else None
         voci.append(VocePrezzo(
             descrizione=nome(r), calcolo=calcolo, importo=importo,
             importo_consigliato=consigliato if con_stime else None,
             stima=r.importo_consigliato is not None,
+            opzione_codice=scelto.opzione_codice if scelto else None,
+            valore_codice=scelto.valore_codice if scelto else None,
+            **provenienza,
         ))
         if r.valore_id is not None:
             per_valore[r.valore_id] = per_valore.get(r.valore_id, Decimal(0)) + importo
@@ -229,8 +273,33 @@ def calcola(
         avviso=avviso,
         prezzo_unitario_consigliato=unitario_consigliato,
         prezzo_totale_consigliato=euro(unitario_consigliato * quantita) if unitario_consigliato is not None else None,
+        composizione=_composizione_totale(voci, unitario_consigliato, quantita) if con_stime else None,
     )
     return dettaglio, per_valore
+
+
+def _composizione_totale(voci: list[VocePrezzo], unitario: Decimal, quantita: Decimal) -> ComposizioneTotale | None:
+    """Somma delle voci con la composizione, per tutta la quantità. None se nessuna voce ce l'ha."""
+    composte = [v for v in voci if v.costo_materiale is not None]
+    if not composte:
+        return None
+
+    def somma(campo: str) -> Decimal:
+        return sum((getattr(v, campo) for v in composte), Decimal(0)) * quantita
+
+    totale = euro(unitario * quantita)
+    parte_composta = euro(somma("importo_consigliato"))
+    materiale, generali = euro(somma("costo_materiale")), euro(somma("costi_generali"))
+    manodopera = euro(somma("manodopera"))
+    officina = euro(somma("ore_officina") * TARIFFA_ORARIA)
+    return ComposizioneTotale(
+        costo_materiale=materiale, ore_officina=somma("ore_officina"), ore_montaggio=somma("ore_montaggio"),
+        costo_officina=officina, costo_montaggio=manodopera - officina, costi_generali=generali,
+        # L'utile chiude il conto al centesimo.
+        utile=parte_composta - materiale - manodopera - generali,
+        senza_composizione=totale - parte_composta,
+        stimata=any(v.composizione_stimata for v in composte),
+    )
 
 
 def testo_maggiorazione(righe: list[RigaPrezzo]) -> str | None:

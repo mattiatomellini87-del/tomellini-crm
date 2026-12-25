@@ -1,0 +1,378 @@
+codice_articolo;importo;tipo_fonte;fonte_breve;composizione;ore_officina;ore_montaggio;costo_materiale
+44STOPSO-CAM-33;145.00;stima_ia;Confronto con vetri Leali;stimata;0.00;0.00;109.85
+45N-55N;366.00;listino_fornitore;Listino AluK profili 06/2026;stimata;2.98;2.47;113.77
+45P PERS LAM APRIBIL;450.00;listino_fornitore;Listino AluK profili 06/2026;calcolata;1.20;1.00;274.91
+67CL TEST;686.00;listino_fornitore;Listino AluK profili 06/2026;stimata;2.98;2.47;356.20
+77IW;632.00;listino_fornitore;Listino AluK profili 06/2026;stimata;2.98;2.47;315.29
+80IWOOD ALL LEGNO;973.00;listino_fornitore;Listino AluK profili 06/2026;stimata;2.98;2.47;573.62
+ACC BALISTICO;2022.00;stima_ia;Confronto con C77K AluK;stimata;2.98;2.47;1368.32
+ALL BIA E TINT LEGNO;92.00;stima_ia;Confronto con C77K bicolore;stimata;0.00;0.00;69.70
+ALL BIA E TINT MARRO;54.00;stima_ia;Confronto con C77K bicolore;stimata;0.00;0.00;40.91
+ALL TINTA LEGNO;77.00;listino_fornitore;Listino AluK profili 06/2026;calcolata;0.00;0.00;58.33
+ALLUMINIO ANODIZ 10%;34.00;stima_ia;Confronto con C77K AluK;stimata;0.00;0.00;25.76
+ALUK INFINEO MIN;1330.00;listino_fornitore;Listino AluK profili 06/2026;stimata;2.98;2.47;844.08
+ALUK INFINIUM TEST;1330.00;listino_fornitore;Listino AluK profili 06/2026;stimata;2.98;2.47;844.08
+ALZANTE SCORREVOLE;650.00;stima_ia;Calcolo da materiale e ore;stimata;2.00;0.00;432.42
+ATT WAS REI 1500;1700.00;stima_ia;Prezzo di mercato, sito non annotato;stimata;0.00;3.00;1197.88
+ATTUATORE VASIS REI;1200.00;stima_ia;Prezzo di mercato, sito non annotato;stimata;0.00;2.50;834.09
+AUTOM 1 ANTA SCORR;3000.00;stima_ia;Prezzo di mercato, sito non annotato;stimata;0.00;8.00;2032.73
+AUTOM 2 ANTE SCORR;3500.00;stima_ia;Prezzo di mercato, sito non annotato;stimata;0.00;10.00;2351.52
+B BOX 100 BLACKOUT;230.00;internet;Internet: businessonline.it;stimata;0.00;0.50;159.24
+B BOX 100 POLY 350;230.00;internet;Internet: businessonline.it;stimata;0.00;0.50;159.24
+B BOX 65 COMANDO CAT;150.00;internet;Internet: businessonline.it;stimata;0.00;0.50;98.64
+BANCA COVERAPP;200.00;stima_ia;Prezzo di mercato, sito non annotato;stimata;0.00;0.50;136.52
+BAND FIT BOX;170.00;internet;Internet: businessonline.it;stimata;0.00;0.50;113.79
+BASCULANTE MANUALE;127.00;internet;Prezzari Lombardia e Piemonte 2026;stimata;0.00;0.60;78.21
+BASCULANTEMOT;208.00;internet;Prezzari Lombardia e Piemonte 2026;stimata;0.00;0.80;133.58
+BASCULANTEMOTACCIAIO;208.00;internet;Prezzari Lombardia e Piemonte 2026;stimata;0.00;0.80;133.58
+BATTISCOPA;12.00;stima_ia;Prezzo di mercato, sito non annotato;stimata;0.00;0.10;6.09
+BATTISCOPA LEGNO 75;10.00;stima_ia;Prezzo di mercato, sito non annotato;stimata;0.00;0.10;4.58
+BIC EST ANOD IN 7016;70.00;stima_ia;Confronto con C77K bicolore;stimata;0.00;0.00;53.03
+BIC EST BRON INT BIA;70.00;stima_ia;Confronto con C77K bicolore;stimata;0.00;0.00;53.03
+BIC EST CORT INT BIA;64.00;stima_ia;Confronto con C77K bicolore;stimata;0.00;0.00;48.48
+BIC EST NER INT BIAN;54.00;stima_ia;Confronto con C77K bicolore;stimata;0.00;0.00;40.91
+BIC PVC INT EST BIAN;40.00;stima_ia;Confronto con PVC VEKA 76;stimata;0.00;0.00;30.30
+BICOLORE INT EST;54.00;stima_ia;Confronto con C77K AluK;stimata;0.00;0.00;40.91
+BICOLORE PVC;50.00;stima_ia;Confronto con PVC VEKA 76;stimata;0.00;0.00;37.88
+BICOLORE TINTA LEGNO;40.00;stima_ia;Calcolo da materiale e ore;stimata;0.70;0.00;9.30
+BOX CONTE TENDA;120.00;stima_ia;Calcolo da materiale e ore;stimata;0.75;0.75;45.91
+BOX TENDE INCASSO;120.00;stima_ia;Calcolo da materiale e ore;stimata;0.75;0.75;45.91
+BSF70;885.00;listino_fornitore;Listino AluK profili 06/2026;stimata;3.50;2.50;490.45
+C67K INFINE POR FINE;860.00;listino_fornitore;Listino AluK profili 06/2026;stimata;2.98;2.47;488.02
+C67K INFINEO FISS;293.00;listino_fornitore;Listino AluK profili 06/2026;stimata;1.43;1.43;136.17
+C67K TEST;680.00;listino_fornitore;Listino AluK profili 06/2026;calcolata;2.98;2.47;351.65
+C77K  FISSI VOLTO;420.00;listino_fornitore;Listino AluK profili 06/2026;stimata;2.15;1.43;210.78
+C77K CS TEST;700.00;listino_fornitore;Listino AluK profili 06/2026;calcolata;2.98;2.47;366.80
+C77K CS VOLTO;1027.00;listino_fornitore;Listino AluK profili 06/2026;stimata;4.47;2.47;569.83
+C77K FISSO TEST;280.00;listino_fornitore;Listino AluK profili 06/2026;calcolata;1.43;1.43;126.32
+C77K TEST;695.00;listino_fornitore;Listino AluK profili 06/2026;calcolata;2.98;2.47;363.02
+C77K VOLTO PORTE E F;1042.00;listino_fornitore;Listino AluK profili 06/2026;stimata;4.47;2.47;581.19
+C77K-CS FISSO;280.00;listino_fornitore;Listino AluK profili 06/2026;calcolata;1.43;1.43;126.32
+CANCELLO CARR BACC;385.00;stima_ia;Confronto con inferriata fissa;stimata;2.50;1.00;186.67
+CANCELLO PEDO 2 ANTE;385.00;stima_ia;Confronto con inferriata fissa;stimata;2.50;1.00;186.67
+CASS ALL TAPP;180.00;stima_ia;Prezzo di mercato, sito non annotato;stimata;0.00;0.70;115.36
+CASS LEGNO TAPP;120.00;stima_ia;Calcolo da materiale e ore;stimata;1.20;0.50;39.91
+CASS PVC TAPP;130.00;stima_ia;Prezzo di mercato, sito non annotato;stimata;0.00;0.70;77.48
+CERN SCOMP LEGNO;70.00;stima_ia;Calcolo da materiale e ore;stimata;0.50;0.00;38.03
+CERN SCOMPARSA;60.00;stima_ia;Calcolo da materiale e ore;stimata;0.50;0.00;30.45
+CHIUDIANTA REI;280.00;stima_ia;Calcolo da materiale e ore;stimata;0.00;1.00;182.12
+CHIUDIPOR A PAVIMENT;520.00;stima_ia;Calcolo da materiale e ore;stimata;0.00;2.00;333.94
+COIB CASS LEGNO;90.00;stima_ia;Calcolo da materiale e ore;stimata;1.00;0.50;23.18
+COIB E VER CASS LEGN;140.00;stima_ia;Calcolo da materiale e ore;stimata;2.00;0.50;31.06
+COLORE NCS S 5502-B;10.00;listino_fornitore;Listino AluK profili 06/2026;calcolata;0.00;0.00;7.58
+CONTATTI ALLARME;45.00;stima_ia;Calcolo da materiale e ore;stimata;0.00;0.50;19.09
+CONTR ALL STD;25.00;stima_ia;Calcolo da materiale e ore;stimata;0.00;0.20;12.94
+CONTROT IPE140;110.00;stima_ia;Calcolo da materiale e ore;stimata;0.80;0.60;41.33
+CONTROT SECCO PIATTO;120.00;stima_ia;Calcolo da materiale e ore;stimata;0.90;0.50;48.91
+CONTROT-LIST SOTTOBA;80.00;stima_ia;Calcolo da materiale e ore;stimata;0.40;0.50;33.61
+CONTROTE FERRO;160.00;stima_ia;Calcolo da materiale e ore;stimata;1.00;1.00;61.21
+CONTROTE LEGNO;70.00;stima_ia;Calcolo da materiale e ore;stimata;0.30;0.50;29.03
+COR ACCIAIO INOX;140.00;stima_ia;Prezzo di mercato, sito non annotato;stimata;0.50;0.40;79.06
+COR ACCIAIO VERNIC;95.00;stima_ia;Prezzo di mercato, sito non annotato;stimata;0.50;0.40;44.97
+CORR LEG SUP FERRO;170.00;stima_ia;Prezzo di mercato, sito non annotato;stimata;0.60;0.40;98.79
+CORR PLEXI;220.00;stima_ia;Prezzo di mercato, sito non annotato;stimata;0.60;0.40;136.67
+CORRIMANO LEGNO;190.00;stima_ia;Prezzo di mercato, sito non annotato;stimata;0.60;0.40;113.94
+D77 CURVO;1155.00;stima_ia;Confronto con porta D77 AluK;stimata;4.10;2.95;663.50
+D77 TEST;770.00;listino_fornitore;Listino AluK profili 06/2026;calcolata;2.73;2.27;433.33
+DAVAN ALLUMINIO;90.00;listino_fornitore;Listino AluK lamiere 06/2026;stimata;0.00;0.50;53.18
+DVANZA LEGNO;130.00;stima_ia;Calcolo da materiale e ore;stimata;1.00;0.50;53.48
+EI 120 ALU -R2;2355.00;stima_ia;Confronto con stima tagliafuoco;stimata;4.47;3.21;1553.69
+EI 120 FIS;1850.00;stima_ia;Confronto con stima tagliafuoco;stimata;2.15;1.86;1281.22
+EI 60 ALU;1630.00;stima_ia;Confronto con stima tagliafuoco;stimata;4.47;3.21;1004.45
+EI 60 ALU - R4;1632.00;stima_ia;Confronto con stima tagliafuoco;stimata;2.15;1.86;1116.06
+EI 60 PORT;1775.00;stima_ia;Confronto con stima tagliafuoco;stimata;4.47;3.21;1114.30
+EI 90 ALU - R3;2268.00;stima_ia;Confronto con stima tagliafuoco;stimata;4.47;3.21;1487.78
+EI 90 ALU FIS;1741.00;stima_ia;Confronto con stima tagliafuoco;stimata;2.15;1.86;1198.64
+ELETTROMAG REI;213.00;internet;Prezzario Piemonte 2026;stimata;0.00;1.00;131.36
+FERR 9005 NERO;10.00;listino_fornitore;Listino AluK profili 06/2026;calcolata;0.00;0.00;7.58
+FERROMICA NERO NEW;10.00;listino_fornitore;Listino AluK profili 06/2026;calcolata;0.00;0.00;7.58
+FRANGMETALUNIC;575.00;internet;Internet: blogbisacchi.it;stimata;0.00;1.62;387.01
+GRAD ROVERE;220.00;stima_ia;Prezzo di mercato, sito non annotato;stimata;0.00;0.50;151.67
+GRIES SOLOM MANUALE;630.00;internet;Internet: blogbisacchi.it;stimata;0.00;1.70;426.27
+GRIGLIA AERE;60.00;stima_ia;Calcolo da materiale e ore;stimata;0.00;0.50;30.45
+GRIGLIA AREAZIONE;90.00;stima_ia;Prezzo di mercato, sito non annotato;stimata;0.30;0.00;59.18
+GUIDE TAPP ALL;18.00;stima_ia;Calcolo da materiale e ore;stimata;0.00;0.10;10.64
+GUIDE TAPP BLIND;35.00;stima_ia;Calcolo da materiale e ore;stimata;0.00;0.12;22.92
+IKONA RC3;1769.00;stima_ia;Confronto con C77K AluK;stimata;2.98;2.47;1176.65
+IKONA RC3 FIS;800.00;stima_ia;Confronto con C77K AluK;stimata;1.43;1.43;520.26
+IKONA RC3 PORTE;2527.00;stima_ia;Confronto con C77K AluK;stimata;2.73;2.27;1764.39
+IMBOT ALL 12-10 4 L;85.00;listino_fornitore;Listino AluK lamiere 06/2026;stimata;0.50;0.50;34.39
+IMBOTTE ALLUM 12-10;85.00;listino_fornitore;Listino AluK lamiere 06/2026;stimata;0.50;0.50;34.39
+IMBOTTE LEGNO VERNIC;150.00;stima_ia;Calcolo da materiale e ore;stimata;1.50;0.50;53.64
+INCONT ELETT SERR;251.00;listino_fornitore;Listino AluK accessori 06/2026;calcolata;0.00;0.50;175.15
+INFER APR DIS SEMPLI;600.00;internet;Internet: edilnet.it;stimata;4.00;1.50;289.55
+INFER APRI 2 SNODO;675.00;internet;Internet: edilnet.it;stimata;4.50;1.50;331.36
+INFERR DIS SEMPLICE;350.00;internet;Internet: edilnet.it;stimata;2.50;1.00;160.15
+INGLES FERRO;180.00;stima_ia;Calcolo da materiale e ore;stimata;2.00;0.00;76.36
+INGLESINA LEGNO VERN;160.00;stima_ia;Calcolo da materiale e ore;stimata;2.00;0.00;61.21
+INGLESINA SECCO;200.00;stima_ia;Calcolo da materiale e ore;stimata;2.50;0.00;76.52
+KIT ACC SERR ELE TAS;600.00;stima_ia;Calcolo da materiale e ore;stimata;0.00;3.00;364.55
+KIT ACC WIFI;1100.00;stima_ia;Calcolo da materiale e ore;stimata;0.00;4.00;713.33
+KIT ANTIE PVC;70.00;stima_ia;Calcolo da materiale e ore;stimata;0.50;0.00;38.03
+KIT ANTIEFF RC3;160.00;stima_ia;Calcolo da materiale e ore;stimata;1.00;0.00;91.21
+KIT ANTIEFFRAZIONE;90.00;stima_ia;Calcolo da materiale e ore;stimata;0.75;0.00;45.68
+KIT CERN SCOM PVC;70.00;stima_ia;Calcolo da materiale e ore;stimata;0.50;0.00;38.03
+KIT GUIDE E SUP TAPP;120.00;stima_ia;Calcolo da materiale e ore;stimata;0.00;1.00;60.91
+KIT MOT SFOND SCORR;5000.00;stima_ia;Prezzo di mercato, sito non annotato;stimata;0.00;12.00;3427.88
+KIT MOTOR PORTE SCOR;3800.00;stima_ia;Prezzo di mercato, sito non annotato;stimata;0.00;12.00;2518.79
+KIT NUKI WIFI;540.00;stima_ia;Prezzo di mercato, sito non annotato;stimata;0.00;1.00;379.09
+KIT TAPPARELLA BLIND;110.00;stima_ia;Calcolo da materiale e ore;stimata;0.00;1.00;53.33
+LA ABETE FISS;337.00;stima_ia;Listino interno CRM, fonte non annotata;stimata;1.72;0.00;203.70
+LA ABETE PORTE;738.00;stima_ia;Confronto con legno lamellare;stimata;3.58;2.27;383.59
+LACC RAL SCURI;30.00;stima_ia;Calcolo da materiale e ore;stimata;0.50;0.00;7.73
+LAM ABE CURVO;986.00;stima_ia;Confronto con legno lamellare;stimata;5.36;3.21;489.87
+LAM ABET FIS CURVO;803.00;stima_ia;Confronto con legno lamellare;stimata;2.57;1.97;472.13
+LAM ABET SCORR;762.00;stima_ia;Confronto con legno lamellare;stimata;3.58;1.97;410.77
+LAM HEM SCORREVOLI;819.00;stima_ia;Confronto con legno lamellare;stimata;3.58;1.97;453.95
+LAM HEML CURVO;1003.00;stima_ia;Confronto con legno lamellare;stimata;5.36;3.21;502.75
+LAMELL ABETE;565.00;internet;Prezzari regionali 2026;stimata;3.58;0.00;320.63
+LAMELL HEM FISSO;484.00;stima_ia;Confronto con legno lamellare;stimata;1.72;1.43;272.17
+LAMELL HEM PORTA ING;784.00;stima_ia;Confronto con legno lamellare;stimata;3.58;2.27;418.44
+LAMELL ROVERE;847.00;stima_ia;Confronto con legno lamellare;stimata;3.58;2.47;460.17
+LAMELLARE  HEMLOCK;565.00;internet;Prezzari regionali 2026;stimata;3.58;0.00;320.63
+LEGNO SOLO PVC;45.00;stima_ia;Confronto con PVC VEKA 76;stimata;0.00;0.00;34.09
+LISTELLI SOTTOBANCAL;20.00;stima_ia;Calcolo da materiale e ore;stimata;0.00;0.20;9.15
+MAB CHIUD REI;220.00;stima_ia;Calcolo da materiale e ore;stimata;0.00;1.00;136.67
+MAB CHIUDIPORTA;220.00;stima_ia;Calcolo da materiale e ore;stimata;0.00;1.00;136.67
+MAGG SERR CURVI;348.00;stima_ia;Confronto con C77K AluK;stimata;1.49;1.24;181.74
+MAN 1 ANTA;174.00;internet;Prezzario Piemonte 2026;stimata;0.00;1.74;79.62
+MAN FRANK;70.00;stima_ia;Prezzo di mercato, sito non annotato;stimata;0.00;0.30;44.03
+MAN NOVAE ALUK;42.00;listino_fornitore;Listino AluK accessori;calcolata;0.00;0.00;31.82
+MAN SIDNEY;160.00;stima_ia;Prezzo di mercato, sito non annotato;stimata;0.00;0.30;112.21
+MAN VETRUVIO SECCO;180.00;stima_ia;Prezzo di mercato, sito non annotato;stimata;0.00;0.30;127.36
+MANIG ALUK SERRATURA;60.00;listino_fornitore;Listino AluK accessori;calcolata;0.00;0.00;45.45
+MANIG ANTIP INC ELET;400.00;internet;Prezzario Piemonte 2026;stimata;0.00;2.50;228.03
+MANIGLION ANTIPANICO;420.00;internet;Prezzario Piemonte 2026;stimata;0.00;3.50;213.18
+MANIGLIONE 1 ANTA;280.00;internet;Prezzario Piemonte 2026;stimata;0.00;2.00;152.12
+MECCA APER ANTA MAN;120.00;stima_ia;Calcolo da materiale e ore;stimata;0.50;0.50;60.91
+MOTO TAPP RADIO;350.00;internet;Internet: ristrutturalo.it;stimata;0.00;1.50;220.15
+MOTO TAPP RADIO BATT;300.00;internet;Internet: ristrutturalo.it;stimata;0.00;1.00;197.27
+MOTOR TAPP ELEPHANT;450.00;internet;Internet: ristrutturalo.it;stimata;0.00;1.50;295.91
+MOTORE TAPPAR BLINDA;380.00;internet;Internet: ristrutturalo.it;stimata;0.00;1.50;242.88
+MOTORE TAPPAR PVC AL;150.00;internet;Internet: ristrutturalo.it;stimata;0.00;1.00;83.64
+MOTORE VASISTAS;280.00;stima_ia;Calcolo da materiale e ore;stimata;0.00;1.50;167.12
+MOTORIZ TAPPARELLE;250.00;internet;Internet: ristrutturalo.it;stimata;0.00;1.50;144.39
+OSC GRIN CON CASSONE;630.00;internet;Internet: blogbisacchi.it;stimata;0.00;1.70;426.27
+OSCURGRINOTEC;575.00;internet;Internet: blogbisacchi.it;stimata;0.00;1.62;387.01
+PAN LEGNO LAVORA;170.00;stima_ia;Calcolo da materiale e ore;stimata;2.00;0.00;68.79
+PAN LIN VERT LEG ALL;220.00;stima_ia;Calcolo da materiale e ore;stimata;2.00;0.00;106.67
+PAN POLI 10 MM;80.00;stima_ia;Calcolo da materiale e ore;stimata;0.50;0.00;45.61
+PANN BLINDATA;260.00;stima_ia;Calcolo da materiale e ore;stimata;2.00;0.00;136.97
+PANN CIEC ALL X SERR;158.00;listino_fornitore;Listino AluK lamiere 06/2026;calcolata;0.00;0.00;119.70
+PANN ISOL T34;20.00;stima_ia;Dal tuo prezzo di listino;stimata;0.00;0.00;15.15
+PANN LEGNO LISCIO;120.00;stima_ia;Calcolo da materiale e ore;stimata;1.00;0.00;60.91
+PANN PVC;110.00;stima_ia;Prezzo di mercato, sito non annotato;stimata;0.30;0.00;74.33
+PANNELLO CIECO ALLUM;158.00;listino_fornitore;Listino AluK lamiere 06/2026;calcolata;0.00;0.00;119.70
+PAR DIS SEL ACC INOX;265.00;internet;Internet: instapro.it;stimata;2.30;0.75;109.26
+PAR DIS SEMPL 100CM;255.00;internet;Internet: instapro.it;stimata;2.20;0.75;104.68
+PAR FERR VERN;230.00;internet;Internet: instapro.it;stimata;2.00;0.75;91.74
+PAR INC FER;265.00;internet;Internet: instapro.it;stimata;2.40;0.75;106.26
+PAR INC FER ACC;295.00;internet;Internet: instapro.it;stimata;2.60;0.75;122.98
+PAR VETR COR LED;450.00;internet;Internet: instapro.it;stimata;0.80;0.75;294.41
+PAR VETR CORRI;375.00;internet;Internet: instapro.it;stimata;0.50;0.75;246.59
+PARAP SCALA;315.00;internet;Internet: instapro.it;stimata;2.60;0.75;138.14
+PARAP VETRO;335.00;internet;Internet: instapro.it;stimata;0.20;0.75;225.29
+PARAPET DIS SEMPLICE;230.00;internet;Internet: instapro.it;stimata;2.00;0.75;91.74
+PED ROVERE;90.00;stima_ia;Prezzo di mercato, sito non annotato;stimata;0.00;0.40;56.18
+PELL ADES OPACA;55.00;stima_ia;Prezzo di mercato, sito non annotato;stimata;0.00;0.40;29.67
+PER BUGNATA;559.00;stima_ia;Confronto con persiana Okumè;stimata;5.95;1.00;214.98
+PER LA APRIB;559.00;stima_ia;Confronto con persiana Okumè;stimata;5.95;1.00;214.98
+PER LAM FISSE;502.00;stima_ia;Confronto con persiana Okumè;stimata;5.95;1.00;171.80
+PER LAMELL;502.00;stima_ia;Confronto con persiana Okumè;stimata;5.95;1.00;171.80
+PERS 1A MONEG;380.00;stima_ia;Confronto con persiana Okumè;stimata;4.50;1.00;122.88
+PERS LAM GRECA;300.00;stima_ia;Confronto con persiana T34 AluK;stimata;1.20;1.00;161.27
+PERS MAT OKUMÉ;456.00;internet;Internet, sito non annotato;stimata;5.95;0.00;166.95
+PERS OKU LIBRO;559.00;stima_ia;Confronto con persiana Okumè;stimata;5.95;1.00;214.98
+PERS PVC DOG VER;295.00;stima_ia;Confronto con persiana T34 AluK;stimata;1.20;1.00;157.48
+PERS T34 LIBRO;395.00;listino_fornitore;Listino AluK profili 06/2026;calcolata;1.90;1.40;200.24
+PO IN 2A LAVOR;1100.00;internet;Internet: ristrutturalo.it;stimata;0.00;3.14;739.13
+PO SCO 2 A RIDOSSO;1800.00;internet;Internet: ristrutturalo.it;stimata;0.00;3.14;1269.44
+POR BLIN 1 ANT VETR;5500.00;internet;Internet: blogbisacchi.it;stimata;0.00;5.41;4004.37
+POR IN ALL SCOR LAMI;1060.00;internet;Internet: ristrutturalo.it;stimata;0.00;3.14;708.83
+POR IN LAV SC RID 1A;995.00;internet;Internet: ristrutturalo.it;stimata;0.00;3.14;659.59
+POR IN SCO LAVO 2 A;2400.00;internet;Internet: ristrutturalo.it;stimata;0.00;3.14;1723.98
+POR INT CON VETRO;970.00;internet;Internet: ristrutturalo.it;stimata;0.00;3.14;640.65
+POR INT TEL ALLUM;595.00;internet;Internet: ristrutturalo.it;stimata;0.00;3.14;356.56
+POR REI 2A ABBR;875.00;internet;Prezzario Piemonte 2026;stimata;0.00;3.05;571.38
+POR SCO RID 2 ANTE;1430.00;internet;Internet: ristrutturalo.it;stimata;0.00;3.14;989.13
+POR SCOR 2 ANTE;2030.00;internet;Internet: ristrutturalo.it;stimata;0.00;3.14;1443.68
+PORT BLIND 1 ANTA;2750.00;internet;Internet: blogbisacchi.it;stimata;0.00;5.41;1921.03
+PORT BLIND 2 ANTE;6850.00;internet;Internet: blogbisacchi.it;stimata;0.00;7.58;4961.99
+PORT CER ANUBA SERR;365.00;internet;Internet: ristrutturalo.it;stimata;0.00;3.14;182.32
+PORT IN DA SCORR;1995.00;internet;Internet: ristrutturalo.it;stimata;0.00;3.14;1417.16
+PORT INT STD 2 ANT V;1850.00;internet;Internet: ristrutturalo.it;stimata;0.00;3.14;1307.32
+PORTA BAGNO TURCO 1A;1645.00;internet;Internet: ristrutturalo.it;stimata;0.00;3.14;1152.01
+PORTA INT ALL 1 ANTA;595.00;internet;Internet: ristrutturalo.it;stimata;0.00;3.14;356.56
+PORTA INT ALL 1A ROT;845.00;internet;Internet: ristrutturalo.it;stimata;0.00;3.14;545.95
+PORTA INT ALL 2ANTE;1100.00;internet;Internet: ristrutturalo.it;stimata;0.00;3.14;739.13
+PORTA INT FILO MURO;1545.00;internet;Internet: ristrutturalo.it;stimata;0.00;3.14;1076.25
+PORTA INT LAVORATA;595.00;internet;Internet: ristrutturalo.it;stimata;0.00;3.14;356.56
+PORTA INT STAND 2ANT;730.00;internet;Internet: ristrutturalo.it;stimata;0.00;3.14;458.83
+PORTA INT STD;410.00;internet;Internet: ristrutturalo.it;stimata;0.00;3.14;216.41
+PORTA INTERNA LIBRO;700.00;internet;Internet: ristrutturalo.it;stimata;0.00;3.14;436.10
+PORTA MULTI 1A;306.00;internet;Prezzario Piemonte 2026;stimata;0.00;1.83;176.92
+PORTA MULTI 2A;610.00;internet;Prezzario Piemonte 2026;stimata;0.00;2.44;388.92
+PORTA REI 1 ANT;383.00;internet;Prezzario Piemonte 2026;stimata;0.00;2.29;221.45
+PORTA REI 120 1A OBL;756.00;internet;Prezzario Piemonte 2026;stimata;0.00;2.29;504.03
+PORTA REI 120 2 ANTE;829.00;internet;Prezzario Piemonte 2026;stimata;0.00;3.05;536.53
+PORTA REI 160 1 ANTA;480.00;internet;Prezzario Piemonte 2026;stimata;0.00;2.29;294.94
+PORTA REI 1A CART;440.00;internet;Prezzario Piemonte 2026;stimata;0.00;2.29;264.63
+PORTA REI 30 ACUSTIC;845.00;internet;Internet: ristrutturalo.it;stimata;0.00;3.14;545.95
+PORTA REI 60 1A OBLO;722.00;internet;Prezzario Piemonte 2026;stimata;0.00;2.29;478.27
+PORTA REI 60 2 ANTE;762.00;internet;Prezzario Piemonte 2026;stimata;0.00;3.05;485.77
+PORTA REI 60 2A OBLO;1100.00;internet;Prezzario Piemonte 2026;stimata;0.00;3.05;741.83
+PORTA SCO 1 ANTA ALL;1060.00;internet;Internet: ristrutturalo.it;stimata;0.00;3.14;708.83
+PORTA SCOR RIDOSSO;810.00;internet;Internet: ristrutturalo.it;stimata;0.00;3.14;519.44
+PORTA SCOR VETRO;1620.00;internet;Internet: ristrutturalo.it;stimata;0.00;3.14;1133.07
+PORTA SCORR LAVORATA;1245.00;internet;Internet: ristrutturalo.it;stimata;0.00;3.14;848.98
+PORTA SCORR STD;1060.00;internet;Internet: ristrutturalo.it;stimata;0.00;3.14;708.83
+PORTA SEVEN;1345.00;internet;Internet: ristrutturalo.it;stimata;0.00;3.14;924.74
+PORTA SOFF PVC;225.00;internet;Internet: ristrutturalo.it;stimata;0.00;3.14;76.25
+PORTE REI 120 1 ANTA;417.00;internet;Prezzario Piemonte 2026;stimata;0.00;2.29;247.21
+PORTONE RAPIDO;550.00;stima_ia;Prezzo di mercato, sito non annotato;stimata;0.00;1.20;380.67
+PORTONE SCORR REI;4950.00;stima_ia;Prezzo di mercato, sito non annotato;stimata;0.00;16.00;3270.00
+PRO EURO CURVO;580.00;stima_ia;Confronto con legno lamellare;stimata;2.70;3.21;262.09
+PRO EURO FIS;272.00;stima_ia;Confronto con legno lamellare;stimata;0.80;1.43;139.16
+PRO EURO TINT LEGN P;481.00;stima_ia;Confronto con legno lamellare;stimata;1.80;2.47;236.29
+PRO EURPROF TIN LEGN;424.00;stima_ia;Confronto con legno lamellare;stimata;1.80;2.47;193.11
+PROFI RIV SECCO CURV;1467.00;stima_ia;Confronto con legno lamellare;stimata;5.36;3.21;854.26
+PROFILO RIV SECCO;996.00;stima_ia;Confronto con legno lamellare;stimata;3.58;2.47;573.05
+PVC ALUPLAST IDEAL 4;558.00;stima_ia;Confronto con PVC VEKA 76;stimata;2.68;2.47;268.23
+PVC SCHUCO CT 70;558.00;stima_ia;Confronto con PVC VEKA 76;stimata;2.68;2.47;268.23
+RECIN DIS SEMPLICE;175.00;internet;Internet: instapro.it;stimata;1.50;0.75;65.08
+REI 120 ABBRACCIO;480.00;internet;Prezzario Piemonte 2026;stimata;0.00;2.29;294.94
+RIV SECCO IN ES CURV;1467.00;stima_ia;Confronto con legno lamellare;stimata;5.36;3.21;854.26
+RIV SECCO INT EST;996.00;stima_ia;Confronto con legno lamellare;stimata;3.58;2.47;573.05
+SALAMAN PREM LINE MD;558.00;stima_ia;Confronto con PVC VEKA 76;stimata;2.68;2.47;268.23
+SALAMAND PORTE US;660.00;stima_ia;Confronto con PVC VEKA 76;stimata;2.68;2.27;351.50
+SARAC ZINC;268.00;internet;Prezzari Lombardia e Piemonte 2026;stimata;0.00;0.90;176.03
+SC140;748.00;listino_fornitore;Listino AluK profili 06/2026;stimata;2.98;2.47;403.17
+SC70 TEST;575.00;listino_fornitore;Listino AluK profili 06/2026;stimata;2.98;2.47;272.11
+SCALA MONOTRAVE;500.00;stima_ia;Prezzo di mercato, sito non annotato;stimata;4.00;2.00;198.79
+SCOR PALAZZO;437.00;listino_fornitore;Listino AluK profili 06/2026;stimata;2.98;2.47;167.56
+SEC OS2 75 COR FISSO;949.00;stima_ia;Confronto con Secco EBE 85;stimata;2.15;1.43;611.54
+SEC OS2 75 LIBRO;1407.00;stima_ia;Confronto con Secco EBE 85;stimata;4.47;1.97;872.71
+SECCO EBE 65;1268.00;stima_ia;Confronto con Secco EBE 85;stimata;4.47;2.47;752.41
+SECCO EBE 65 FIS;770.00;stima_ia;Confronto con Secco EBE 85;stimata;2.15;1.43;475.93
+SECCO EBE 65 VOLTO;1770.00;stima_ia;Confronto con Secco EBE 85;stimata;6.71;2.47;1065.51
+SECCO EBE 85;1130.00;stima_ia;Prezzo Secco EBE 85 indicato da te;stimata;4.47;0.00;721.96
+SECCO EBE 85 FIS;685.00;stima_ia;Listino interno CRM, fonte non annotata;stimata;2.15;0.00;454.44
+SECCO EBE 85 FIS VOL;1127.00;stima_ia;Confronto con Secco EBE 85;stimata;3.22;1.43;714.29
+SECCO EBE 85 SCOR;1491.00;stima_ia;Confronto con Secco EBE 85;stimata;4.47;1.97;936.35
+SECCO EBE 85 VOLTO;1770.00;stima_ia;Confronto con Secco EBE 85;stimata;6.71;2.47;1065.51
+SECCO OS 40;933.00;stima_ia;Confronto con Secco EBE 85;stimata;4.47;2.47;498.62
+SECCO OS2 65 ZIN FIS;770.00;stima_ia;Confronto con Secco EBE 85;stimata;2.15;1.43;475.93
+SECCO OS2 65 ZIN VOL;1770.00;stima_ia;Confronto con Secco EBE 85;stimata;6.71;2.47;1065.51
+SECCO OS2 65 ZINCATO;1268.00;stima_ia;Confronto con Secco EBE 85;stimata;4.47;2.47;752.41
+SECCO OS2 75 CORTEN;1519.00;stima_ia;Confronto con Secco EBE 85;stimata;4.47;2.47;942.56
+SECCO OS2 75 FI CURV;1623.00;stima_ia;Confronto con Secco EBE 85;stimata;3.22;3.21;1036.65
+SECCO OS2 75 ZIN FIS;770.00;stima_ia;Confronto con Secco EBE 85;stimata;2.15;1.43;475.93
+SECCO OS2 75 ZINCATO;1268.00;stima_ia;Confronto con Secco EBE 85;stimata;4.47;2.47;752.41
+SECCO OS2 ZINC VOLTO;1770.00;stima_ia;Confronto con Secco EBE 85;stimata;6.71;2.47;1065.51
+SECCO SA 15 FIS;710.00;stima_ia;Confronto con Secco EBE 85;stimata;2.15;1.43;430.48
+SECCO SA FREDDO FIN;933.00;stima_ia;Confronto con Secco EBE 85;stimata;4.47;2.47;498.62
+SENSORE VENTO;150.00;stima_ia;Prezzo di mercato, sito non annotato;stimata;0.00;1.00;83.64
+SER MULTIB EASY;600.00;stima_ia;Prezzo di mercato, sito non annotato;stimata;0.00;2.00;394.55
+SERR A TUBOLARI;294.00;internet;Prezzari Lombardia e Piemonte 2026;stimata;0.00;0.90;195.73
+SERR ASSAABLOY SOL3;1500.00;stima_ia;Prezzo di mercato, sito non annotato;stimata;0.00;1.50;1091.36
+SERR ELET ANTIPANICO;300.00;stima_ia;Prezzo di mercato, sito non annotato;stimata;0.00;1.00;197.27
+SERR ELETT PORTA BLI;400.00;stima_ia;Prezzo di mercato, sito non annotato;stimata;0.00;2.00;243.03
+SERR ELETT PORTE;250.00;stima_ia;Prezzo di mercato, sito non annotato;stimata;0.00;1.00;159.39
+SERR MOTOR ISEO X1R;1300.00;stima_ia;Prezzo di mercato, sito non annotato;stimata;0.00;2.00;924.85
+SERR PER PERSIANA;120.00;listino_fornitore;Listino AluK accessori;stimata;0.00;0.50;75.91
+SERR SIC ALL D77;180.00;stima_ia;Calcolo da materiale e ore;stimata;0.50;0.50;106.36
+SERR SICUR LEGNO;160.00;stima_ia;Prezzo di mercato, sito non annotato;stimata;0.50;0.50;91.21
+SG50;811.00;listino_fornitore;Listino AluK profili 06/2026;stimata;2.50;2.50;464.39
+SL50 TEST FACCIATE;811.00;listino_fornitore;Listino AluK profili 06/2026;stimata;2.50;2.50;464.39
+SMONT SERRAMENT;89.00;stima_ia;Calcolo da materiale e ore;calcolata;0.00;1.50;22.42
+SOGLIA MAGNE ALUMAT;220.00;stima_ia;Prezzo di mercato, sito non annotato;stimata;0.00;0.50;151.67
+T34 CURVO;518.00;stima_ia;Confronto con persiana T34 AluK;stimata;1.80;1.20;302.42
+T34 PERS LAM FIS;360.00;listino_fornitore;Listino AluK profili 06/2026;calcolata;1.20;1.00;206.73
+T34 TEST;345.00;listino_fornitore;Listino AluK profili 06/2026;calcolata;1.20;1.00;195.36
+TAPP ALL COIB;53.00;listino_fornitore;Fattura Seraplastic 2026;calcolata;0.00;0.00;40.15
+TAPP ALL ELEPHANT;165.00;internet;Internet: ristrutturalo.it;stimata;0.00;0.35;114.50
+TAPP BLIND RC2;185.00;internet;Internet: ristrutturalo.it;stimata;0.00;0.32;130.55
+TAPP BLIND RC3;215.00;internet;Internet: ristrutturalo.it;stimata;0.00;0.35;152.38
+TAPP PVC;44.00;listino_fornitore;Fattura Seraplastic 2026;calcolata;0.00;0.00;33.33
+TELAIO IN FERRO;160.00;stima_ia;Calcolo da materiale e ore;stimata;1.00;1.00;61.21
+TELECOMANDO BANDALUX;80.00;stima_ia;Prezzo di mercato, sito non annotato;stimata;0.00;0.00;60.61
+TENDA BANDA POLY 550;220.00;internet;Internet: businessonline.it;stimata;0.00;0.50;151.67
+TENDA DOPP BANDA;330.00;internet;Internet: businessonline.it;stimata;0.00;0.50;235.00
+TENDA EST CAB 550 BA;220.00;internet;Internet: businessonline.it;stimata;0.00;0.70;145.67
+TENDA EST CAB 550 W;220.00;internet;Internet: businessonline.it;stimata;0.00;0.70;145.67
+TENDA EST OSCUR RADI;350.00;internet;Internet: businessonline.it;stimata;0.00;0.70;244.15
+TENDA EST POLY 550;160.00;internet;Internet: businessonline.it;stimata;0.00;0.70;100.21
+TENDA EST RAD 550 W;230.00;internet;Internet: businessonline.it;stimata;0.00;0.70;153.24
+TENDA FILTRANTE;120.00;internet;Internet: businessonline.it;stimata;0.00;0.50;75.91
+TENDA INCAS MOTOR;230.00;internet;Internet: businessonline.it;stimata;0.00;0.50;159.24
+TENDA INCAS MOTOR 0%;250.00;internet;Internet: businessonline.it;stimata;0.00;0.50;174.39
+TENDA POLY 550;260.00;internet;Internet: businessonline.it;stimata;0.00;0.50;181.97
+TINTA LEGNO LAC RAL;30.00;stima_ia;Calcolo da materiale e ore;stimata;0.50;0.00;7.73
+TINTA LEGNO VER BIAN;30.00;stima_ia;Calcolo da materiale e ore;stimata;0.50;0.00;7.73
+TINTA RAL BRILLIANCE;10.00;listino_fornitore;Listino AluK profili 06/2026;calcolata;0.00;0.00;7.58
+TINTA RAL PVC;45.00;stima_ia;Confronto con PVC VEKA 76;stimata;0.00;0.00;34.09
+TINTA RAL SABLE RUGG;10.00;listino_fornitore;Listino AluK profili 06/2026;calcolata;0.00;0.00;7.58
+VALVOLA ALTIMET NEW;35.00;stima_ia;Prezzo di mercato, sito non annotato;stimata;0.00;0.20;20.52
+VARIANTE CASSA ALLUM;60.00;stima_ia;Prezzo di mercato, sito non annotato;stimata;0.00;0.00;45.45
+VASCA PER SCORREVOLE;260.00;stima_ia;Calcolo da materiale e ore;stimata;1.00;0.00;166.97
+VEKA MOTION 82;710.00;stima_ia;Confronto con PVC VEKA 76;stimata;2.68;1.97;398.38
+VEKA MOVE 76 SCORREV;710.00;stima_ia;Confronto con PVC VEKA 76;stimata;2.68;1.97;398.38
+VEKA SOFT 76 ALLUMIN;798.00;stima_ia;Confronto con PVC VEKA 76;stimata;2.68;2.47;450.05
+VEKA SOFT 76 CURVO F;719.00;stima_ia;Confronto con PVC VEKA 76;stimata;1.93;3.21;390.50
+VEKA SOFTL 76 CURVO;809.00;stima_ia;Confronto con PVC VEKA 76;stimata;4.02;3.21;395.98
+VEKA SOFTLINE 76 FIS;253.00;stima_ia;Listino interno CRM, fonte non annotata;stimata;1.29;0.00;152.97
+VEKA SOFTLINE 76 MD;420.00;internet;Prezzari regionali 2026;stimata;2.68;0.00;237.78
+VENEZ ALL 25MM;55.00;listino_fornitore;Fattura fornitore veneziane;stimata;0.00;0.23;34.77
+VETR 66 4 44 ACUSTIC;165.00;stima_ia;Confronto con vetri Leali;stimata;0.00;0.00;125.00
+VETR 66PVB - 4 - 44;165.00;stima_ia;Confronto con vetri Leali;stimata;0.00;0.00;125.00
+VETRO 10-10- PVB 152;155.00;stima_ia;Confronto con vetri Leali;stimata;0.00;0.00;117.42
+VETRO 10TEMP;97.00;stima_ia;Confronto con vetri Leali;stimata;0.00;0.00;73.48
+VETRO 33 C 33 ANTIRU;122.00;listino_fornitore;Fatture Leali Vetri 2026;calcolata;0.00;0.00;92.42
+VETRO 33 C 33 CURVO;145.00;stima_ia;Confronto con vetri Leali;stimata;0.00;0.00;109.85
+VETRO 33 C 33 EXCHIA;102.00;stima_ia;Confronto con vetri Leali;stimata;0.00;0.00;77.27
+VETRO 33 C 33 FUME;136.00;stima_ia;Confronto con vetri Leali;stimata;0.00;0.00;103.03
+VETRO 33 C 33 SELETT;116.00;stima_ia;Confronto con vetri Leali;stimata;0.00;0.00;87.88
+VETRO 33 NOR CC TEST;104.00;listino_fornitore;Fatture Leali Vetri 2026;calcolata;0.00;0.00;78.79
+VETRO 33 NORM ACIDAT;97.00;stima_ia;Confronto con vetri Leali;stimata;0.00;0.00;73.48
+VETRO 33 VEN MAN 33;387.00;stima_ia;Confronto con vetri Leali;stimata;0.00;0.00;293.18
+VETRO 33 VEN MOT 33;484.00;stima_ia;Confronto con vetri Leali;stimata;0.00;0.00;366.67
+VETRO 33-C-4-C-33;146.00;listino_fornitore;Fatture Leali Vetri 2026;calcolata;0.00;0.00;110.61
+VETRO 33C4C33 VOLTO;247.00;stima_ia;Confronto con vetri Leali;stimata;0.00;0.00;187.12
+VETRO 44 4 33 SEL;184.00;stima_ia;Confronto con vetri Leali;stimata;0.00;0.00;139.39
+VETRO 44 C 16 44;116.00;stima_ia;Confronto con vetri Leali;stimata;0.00;0.00;87.88
+VETRO 44 C 33 SELETT;165.00;stima_ia;Confronto con vetri Leali;stimata;0.00;0.00;125.00
+VETRO 44 C 33 TEST;116.00;stima_ia;Confronto con vetri Leali;stimata;0.00;0.00;87.88
+VETRO 44 C 44 CURVO;218.00;stima_ia;Confronto con vetri Leali;stimata;0.00;0.00;165.15
+VETRO 44 C 55 SEL;155.00;stima_ia;Confronto con vetri Leali;stimata;0.00;0.00;117.42
+VETRO 44 SINGOLO;68.00;stima_ia;Confronto con vetri Leali;stimata;0.00;0.00;51.52
+VETRO 44-C-4-C-44;165.00;stima_ia;Confronto con vetri Leali;stimata;0.00;0.00;125.00
+VETRO 55 C 44;116.00;stima_ia;Confronto con vetri Leali;stimata;0.00;0.00;87.88
+VETRO 55 SINGOLO;68.00;stima_ia;Confronto con vetri Leali;stimata;0.00;0.00;51.52
+VETRO 55-C-33;153.00;listino_fornitore;Fatture Leali Vetri 2026;calcolata;0.00;0.00;115.91
+VETRO 55-C-44 ST ACU;242.00;stima_ia;Confronto con vetri Leali;stimata;0.00;0.00;183.33
+VETRO 55-C-55;203.00;stima_ia;Confronto con vetri Leali;stimata;0.00;0.00;153.79
+VETRO 6 SINGOLO;58.00;stima_ia;Confronto con vetri Leali;stimata;0.00;0.00;43.94
+VETRO 64 C 16 55 SEL;213.00;stima_ia;Confronto con vetri Leali;stimata;0.00;0.00;161.36
+VETRO 64 C 44 SILENC;213.00;stima_ia;Confronto con vetri Leali;stimata;0.00;0.00;161.36
+VETRO 66 C 44 BE;165.00;stima_ia;Confronto con vetri Leali;stimata;0.00;0.00;125.00
+VETRO 66 C 6 C 66;223.00;stima_ia;Confronto con vetri Leali;stimata;0.00;0.00;168.94
+VETRO 66 C16 66;223.00;stima_ia;Confronto con vetri Leali;stimata;0.00;0.00;168.94
+VETRO 66 C16 88;242.00;stima_ia;Confronto con vetri Leali;stimata;0.00;0.00;183.33
+VETRO 8 C 55;155.00;stima_ia;Confronto con vetri Leali;stimata;0.00;0.00;117.42
+VETRO 8-8 PVB152;145.00;stima_ia;Confronto con vetri Leali;stimata;0.00;0.00;109.85
+VETRO 88 C16 64 EXTR;465.00;stima_ia;Confronto con vetri Leali;stimata;0.00;0.00;352.27
+VETRO 88-C-44;290.00;stima_ia;Confronto con vetri Leali;stimata;0.00;0.00;219.70
+VETRO 88C16 64 CURVO;697.00;stima_ia;Confronto con vetri Leali;stimata;0.00;0.00;528.03
+VETRO BLINDATO;678.00;stima_ia;Confronto con vetri Leali;stimata;0.00;0.00;513.64
+VETRO REI;344.00;stima_ia;Confronto con vetri Leali;stimata;0.00;0.00;260.61
+VETRO REI 120;339.00;stima_ia;Confronto con vetri Leali;stimata;0.00;0.00;256.82
+VETRO REI 90;339.00;stima_ia;Confronto con vetri Leali;stimata;0.00;0.00;256.82
+VETRO88-C-44 CAL;290.00;stima_ia;Confronto con vetri Leali;stimata;0.00;0.00;219.70
+WEKA SOFT 76 PORTE;780.00;stima_ia;Confronto con PVC VEKA 76;stimata;2.68;2.27;442.41
+ZAN ORIZ ECOBONUS;165.00;internet;Internet: Bettio Neoscenica;stimata;0.00;0.40;113.00
+ZAN VER X ECOBONUS;125.00;internet;Internet: Bettio Neoscenica;stimata;0.00;0.35;84.20
+ZANZ FISSA;45.00;stima_ia;Prezzo di mercato, sito non annotato;stimata;0.00;0.25;26.59
+ZANZ MOTO;160.00;internet;Internet: cercoproitalia.it;stimata;0.00;0.50;106.21
+ZANZ MOTO GRANDI DIM;180.00;internet;Internet: cercoproitalia.it;stimata;0.00;0.50;121.36
+ZANZ ORIZZ;150.00;internet;Internet: Bettio Neoscenica;stimata;0.00;0.40;101.64
+ZANZ VERT;114.00;internet;Internet: Bettio Neoscenica;stimata;0.00;0.35;75.86

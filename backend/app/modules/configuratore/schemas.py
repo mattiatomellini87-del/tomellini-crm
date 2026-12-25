@@ -332,13 +332,65 @@ class EsitoValidazione(BaseModel):
     bloccante: bool
 
 
-class VocePrezzo(BaseModel):
+class TipoFonte(StrEnum):
+    """Da dove viene un prezzo consigliato (Allegato P.13)."""
+
+    LISTINO_FORNITORE = "listino_fornitore"
+    INTERNET = "internet"
+    STIMA_IA = "stima_ia"
+
+
+class ComposizioneConsigliato(BaseModel):
+    """Provenienza e composizione di un prezzo consigliato (Allegato P.13). Campi vuoti = non registrati.
+
+    materiale + manodopera + costi generali (10%) + utile (20%) = prezzo consigliato, al centesimo.
+    """
+
+    tipo_fonte: TipoFonte | None = None
+    fonte_breve: str | None = None
+    costo_materiale: Decimal | None = None
+    ore_officina: Decimal | None = None
+    ore_montaggio: Decimal | None = None
+    manodopera: Decimal | None = None  # ore × 30 €
+    costi_generali: Decimal | None = None
+    utile: Decimal | None = None
+    composizione_stimata: bool = False
+
+
+class FonteConsigliata(ComposizioneConsigliato):
+    """Prezzo consigliato di una voce della configurazione, per un'unità (usato dalla stampa "Interno")."""
+
+    opzione_codice: str | None  # vuoto = prezzo base della voce
+    valore_codice: str | None
+    importo_consigliato: Decimal | None  # vuoto se la voce non ha una stima sua
+    fonte: str | None = None
+
+
+class VocePrezzo(ComposizioneConsigliato):
     descrizione: str
     calcolo: str
     importo: Decimal
     # Allegato P: stesso calcolo con il prezzo consigliato (dove manca la stima, il prezzo di listino).
     importo_consigliato: Decimal | None = None
     stima: bool = False  # vero se la riga ha un prezzo consigliato suo
+    opzione_codice: str | None = None
+    valore_codice: str | None = None
+    fonte: str | None = None  # testo completo, con il calcolo della stima
+
+
+class ComposizioneTotale(BaseModel):
+    """Somma delle composizioni delle voci, per tutta la quantità (Allegato P.13)."""
+
+    costo_materiale: Decimal
+    ore_officina: Decimal
+    ore_montaggio: Decimal
+    costo_officina: Decimal
+    costo_montaggio: Decimal
+    costi_generali: Decimal
+    utile: Decimal
+    # Voci senza composizione: prezzo di listino, percentuali o stime senza ore registrate.
+    senza_composizione: Decimal
+    stimata: bool
 
 
 class DettaglioPrezzo(BaseModel):
@@ -353,6 +405,7 @@ class DettaglioPrezzo(BaseModel):
     # Allegato P: totale con i prezzi consigliati, solo confronto (al preventivo passa il prezzo di listino).
     prezzo_unitario_consigliato: Decimal | None = None
     prezzo_totale_consigliato: Decimal | None = None
+    composizione: ComposizioneTotale | None = None
 
 
 class AnteprimaConfigurazione(BaseModel):
@@ -489,7 +542,7 @@ class ArticoloInfo(ProdottoInfo):
     categoria_nome: str | None = None
 
 
-class PrezzoArticolo(BaseModel):
+class PrezzoArticolo(ComposizioneConsigliato):
     """Una riga di prezzo in vigore oggi, della voce (valore_id vuoto) o di una variante."""
 
     id: uuid.UUID
@@ -559,6 +612,11 @@ class NuovoPrezzo(BaseModel):
     minimo: Decimal | None = Field(default=None, ge=0)
     importo_consigliato: Decimal | None = Field(default=None, ge=0)
     fonte_consigliato: str | None = None
+    # Allegato P.13. Ore per unità di prezzo; vuote = come nel prezzo di oggi, se il consigliato non cambia.
+    tipo_fonte: TipoFonte | None = None
+    fonte_breve: str | None = None
+    ore_officina: Decimal | None = Field(default=None, ge=0)
+    ore_montaggio: Decimal | None = Field(default=None, ge=0)
     valido_dal: date | None = None
     larghezza_fino_mm: int | None = None
     altezza_fino_mm: int | None = None
@@ -608,7 +666,7 @@ class VarianteListino(BaseModel):
     stato: str = "attivo"  # "archiviato" se archiviata in tutti gli articoli (AC.5)
 
 
-class UsoVariante(BaseModel):
+class UsoVariante(ComposizioneConsigliato):
     articolo_id: uuid.UUID
     articolo_codice: str
     articolo_nome: str
@@ -684,3 +742,8 @@ class NuovoPrezzoVariante(BaseModel):
     minimo: Decimal | None = Field(default=None, ge=0)
     importo_consigliato: Decimal | None = Field(default=None, ge=0)
     fonte_consigliato: str | None = None
+    # Allegato P.13. Ore per unità di prezzo; vuote = come nel prezzo di oggi, se il consigliato non cambia.
+    tipo_fonte: TipoFonte | None = None
+    fonte_breve: str | None = None
+    ore_officina: Decimal | None = Field(default=None, ge=0)
+    ore_montaggio: Decimal | None = Field(default=None, ge=0)
