@@ -45,6 +45,7 @@ AGENTE = Agente.DATA_QUALITY_ANAGRAFICHE.value
 MODULO = "anagrafiche"
 SOGLIA_CERTEZZA = 80  # l'IA propone solo sopra questa soglia (decisione del 04/12/2026)
 SOGLIA_NON_DUPLICATO = 20  # sotto questa certezza l'IA esclude il possibile doppione
+MOTIVI_DA_VALUTARE_SEMPRE = ("stesso telefono", "stessa email")  # l'IA non può escluderli (decisione del 25/12/2026)
 CAMPI_PROPONIBILI_IA = {"ragione_sociale", "nome", "cognome"}  # mai dati fiscali
 MAX_NOTA = 1000
 PARTITA_IVA_MANCANTE = "Partita IVA mancante"
@@ -269,11 +270,12 @@ def _applica_risposta(lav: _Lavoro, r: RispostaDataQuality, dubbi_dup: list[tupl
         if g is None:
             lav.problema(f"Possibile doppione di «{_denominazione(altro)}» da valutare")
             continue
+        escludibile = not any(m in d.aia_dup_motivo for m in MOTIVI_DA_VALUTARE_SEMPRE)
         d.aia_dup_punteggio = g.certezza
         d.aia_dup_motivo = f"{d.aia_dup_motivo}; IA: {g.motivo}" if g.motivo else d.aia_dup_motivo
         if g.certezza > SOGLIA_CERTEZZA:
             lav.problema(f"Probabile doppione di «{_denominazione(altro)}» (certezza {g.certezza}%)")
-        elif g.certezza < SOGLIA_NON_DUPLICATO:
+        elif g.certezza < SOGLIA_NON_DUPLICATO and escludibile:
             d.aia_dup_stato = StatoDuplicato.ESCLUSO.value
             d.aia_dup_decisore_cor_ute_id = lav.autore
             lav.annota(f"«{_denominazione(altro)}» non è un doppione secondo l'IA (certezza {g.certezza}%)")
