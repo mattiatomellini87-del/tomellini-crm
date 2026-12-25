@@ -106,10 +106,6 @@ def firme_di(sessione: Session, versione_id: uuid.UUID) -> list[Firma]:
     return list(sessione.scalars(q))
 
 
-def firma_per_id_esterno(sessione: Session, id_esterno: str) -> Firma | None:
-    return sessione.scalar(select(Firma).where(Firma.pre_fir_id_esterno == id_esterno))
-
-
 def versioni_da_far_scadere(sessione: Session, oggi: date) -> list[Versione]:
     q = select(Versione).where(Versione.pre_ver_stato == "inviata", Versione.pre_ver_valida_fino < oggi)
     return list(sessione.scalars(q.with_for_update()))

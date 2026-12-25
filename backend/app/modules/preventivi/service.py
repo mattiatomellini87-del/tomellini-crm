@@ -10,9 +10,9 @@ Regole principali:
 - sconto massimo 20% rispetto al prezzo del Configuratore; oltre, solo l'Amministratore (deroga in audit);
 - i prodotti configurati arrivano da configuratore.service con il prezzo di listino; al primo invio
   le configurazioni si segnano "in uso" (segna_in_uso);
-- l'invio e la firma passano da core.messaggi e core.firma, implementati da Integrazioni;
-- il cliente accetta con un'email scritta da lui o con il PDF firmato da lui; dal 23/12/2026 non si aprono più firme
-  con codice WhatsApp, ma quelle già aperte arrivano ancora fino in fondo.
+- l'invio passa da core.messaggi, implementato da Integrazioni;
+- il cliente accetta con un'email scritta da lui o con il PDF firmato da lui, e l'ufficio lo registra: la firma con
+  codice WhatsApp non esiste più (Mattia, 25/12/2026).
 """
 
 import logging
@@ -662,24 +662,6 @@ def modifica_preventivo(
     return get_preventivo(sessione, p.pre_pre_id)
 
 
-def _annulla_firme_aperte(sessione: Session, versione_id: uuid.UUID, utente_id, stato: StatoFirma) -> None:
-    """Chiude le richieste di firma con codice ancora aperte (nuova versione, archivio, firma con altro metodo)."""
-    for f in repository.firme_di(sessione, versione_id):
-        if f.pre_fir_stato != StatoFirma.RICHIESTA:
-            continue
-        if f.pre_fir_id_esterno and stato == StatoFirma.ANNULLATA:
-            try:
-                core.firma().annulla(f.pre_fir_id_esterno)
-            except core.ServizioNonDisponibile:
-                log.warning("Servizio firma non disponibile: richiesta %s chiusa solo nel CRM", f.pre_fir_id_esterno)
-        prima = _valori(f)
-        f.pre_fir_stato = stato.value
-        f.pre_fir_esito_il = _adesso()
-        f.pre_fir_modificato_da = utente_id
-        sessione.flush()
-        _audit(sessione, "firme", f.pre_fir_id, AzioneAudit.MODIFICA, prima, _valori(f), utente_id)
-
-
 def nuova_versione(sessione: Session, preventivo_id: uuid.UUID, utente_id: uuid.UUID | None = None) -> PreventivoDettaglio:
     """"Modifica" di un preventivo inviato: nuova versione in bozza con le stesse righe e gli stessi testi."""
     p = _preventivo(sessione, preventivo_id, per_modifica=True)
@@ -710,7 +692,6 @@ def nuova_versione(sessione: Session, preventivo_id: uuid.UUID, utente_id: uuid.
     sessione.flush()
     _ricalcola(sessione, nuova)
 
-    _annulla_firme_aperte(sessione, vecchia.pre_ver_id, utente_id, StatoFirma.ANNULLATA)
     if vecchia.pre_ver_stato == StatoVersione.INVIATA:
         vecchia.pre_ver_stato = StatoVersione.SUPERATA.value
         vecchia.pre_ver_modificato_da = utente_id
@@ -732,8 +713,6 @@ def archivia_preventivo(sessione: Session, preventivo_id: uuid.UUID, utente_id: 
     """Cancellazione logica. Un preventivo firmato non si archivia."""
     p = _preventivo(sessione, preventivo_id, per_modifica=True)
     _controlla_modificabile(p)
-    for v in repository.versioni_di(sessione, p.pre_pre_id):
-        _annulla_firme_aperte(sessione, v.pre_ver_id, utente_id, StatoFirma.ANNULLATA)
     prima = _valori(p)
     p.pre_pre_stato = StatoPreventivo.ARCHIVIATO.value
     p.pre_pre_modificato_da = utente_id
@@ -1773,8 +1752,7 @@ def _spedisci(
 def invia(
     sessione: Session, versione_id: uuid.UUID, richiesta: RichiestaInvio, utente_id: uuid.UUID | None = None
 ) -> VersioneInfo:
-    """Invia la versione corrente per email, WhatsApp o "a mano". Il primo invio blocca la versione e crea il PDF.
-    Dal 23/12/2026 non apre più la firma con codice WhatsApp (Mattia)."""
+    """Invia la versione corrente per email, WhatsApp o "a mano". Il primo invio blocca la versione e crea il PDF."""
     v, p = _versione_e_preventivo(sessione, versione_id)
     _controlla_modificabile(p)
     if v.pre_ver_id != p.pre_pre_corrente_pre_ver_id:
@@ -1817,7 +1795,7 @@ def invia(
 
 
 # =====================================================================
-# Firma, rifiuto e accettazione registrata dall'ufficio
+# Accettazione registrata dall'ufficio
 # =====================================================================
 
 
@@ -1828,8 +1806,6 @@ def _segna_firmata(sessione: Session, p: Preventivo, v: Versione, f: Firma, uten
         StatoVersione.BOZZA, StatoVersione.INVIATA
     ):
         corrente.pre_ver_stato = StatoVersione.SUPERATA.value
-    for altra in repository.versioni_di(sessione, p.pre_pre_id):
-        _annulla_firme_aperte(sessione, altra.pre_ver_id, utente_id, StatoFirma.ANNULLATA)
     v.pre_ver_stato = StatoVersione.FIRMATA.value
     v.pre_ver_modificato_da = utente_id
     p.pre_pre_corrente_pre_ver_id = v.pre_ver_id
@@ -1865,7 +1841,7 @@ def registra_accettazione(
 ) -> VersioneInfo:
     """"Registra accettazione": il cliente ha accettato con un'email scritta da lui o rimandando il PDF firmato."""
     if dati.metodo == MetodoFirma.CODICE_WHATSAPP:
-        raise ErrorePreventivi("La firma con codice WhatsApp la registra solo il servizio di firma")
+        raise ErrorePreventivi("La firma con codice WhatsApp non è più prevista: usa l'email o il PDF firmato")
     v, p = _versione_e_preventivo(sessione, versione_id)
     _controlla_modificabile(p)
     if v.pre_ver_bloccata_il is None:
@@ -1922,61 +1898,6 @@ def registra_accettazione(
     return get_versione(sessione, v.pre_ver_id)
 
 
-def _firma_da_evento(sessione: Session, dati: dict) -> Firma | None:
-    if dati.get("modulo_origine") != MODULO or not dati.get("firma_id"):
-        return None
-    f = repository.firma_per_id_esterno(sessione, str(dati["firma_id"]))
-    if f is None:
-        log.warning("Esito di una firma sconosciuta: %s", dati.get("firma_id"))
-    return f
-
-
-def firma_completata(sessione: Session, dati: dict) -> None:
-    """Ascoltatore di core.firma_completata. Può arrivare più volte: la seconda non cambia nulla."""
-    f = _firma_da_evento(sessione, dati)
-    if f is None or f.pre_fir_stato == StatoFirma.FIRMATA:
-        return
-    v = _versione(sessione, f.pre_fir_pre_ver_id)
-    p = _preventivo(sessione, v.pre_ver_pre_pre_id, per_modifica=True)
-    prima = _valori(f)
-    f.pre_fir_stato = StatoFirma.FIRMATA.value
-    f.pre_fir_esito_il = _adesso()
-    f.pre_fir_cor_doc_id = _id(dati.get("cor_doc_id_firmato"))
-    sessione.flush()
-    _audit(sessione, "firme", f.pre_fir_id, AzioneAudit.MODIFICA, prima, _valori(f), None)
-    if p.pre_pre_stato == StatoPreventivo.FIRMATO:
-        log.warning("Firma arrivata su un preventivo già firmato: %s", p.pre_pre_numero)
-        return
-    _segna_firmata(sessione, p, v, f, None)
-
-
-def firma_rifiutata(sessione: Session, dati: dict) -> None:
-    """Ascoltatore di core.firma_rifiutata."""
-    f = _firma_da_evento(sessione, dati)
-    if f is None or f.pre_fir_stato != StatoFirma.RICHIESTA:
-        return
-    v = _versione(sessione, f.pre_fir_pre_ver_id)
-    p = _preventivo(sessione, v.pre_ver_pre_pre_id, per_modifica=True)
-    prima_f = _valori(f)
-    f.pre_fir_stato = StatoFirma.RIFIUTATA.value
-    f.pre_fir_esito_il = _adesso()
-    f.pre_fir_motivo_rifiuto = dati.get("motivo")
-    sessione.flush()
-    _audit(sessione, "firme", f.pre_fir_id, AzioneAudit.MODIFICA, prima_f, _valori(f), None)
-    if v.pre_ver_stato != StatoVersione.INVIATA or p.pre_pre_corrente_pre_ver_id != v.pre_ver_id:
-        return
-    prima_p = _valori(p)
-    v.pre_ver_stato = StatoVersione.RIFIUTATA.value
-    p.pre_pre_stato = StatoPreventivo.RIFIUTATO.value
-    sessione.flush()
-    _audit(sessione, "preventivi", p.pre_pre_id, AzioneAudit.MODIFICA, prima_p, _valori(p), None)
-    core.eventi.pubblica(
-        sessione,
-        events.PREVENTIVO_RIFIUTATO,
-        {"preventivo_id": p.pre_pre_id, "versione_id": v.pre_ver_id, "motivo": dati.get("motivo")},
-    )
-
-
 def messaggio_aggiornato(sessione: Session, dati: dict) -> None:
     """Ascoltatore di core.messaggio_aggiornato: aggiorna lo stato del singolo invio."""
     if dati.get("modulo_origine") != MODULO or not dati.get("riferimento_id"):
@@ -2008,7 +1929,6 @@ def controlla_scadenze(sessione: Session) -> None:
     for v in repository.versioni_da_far_scadere(sessione, oggi):
         p = _preventivo(sessione, v.pre_ver_pre_pre_id, per_modifica=True)
         v.pre_ver_stato = StatoVersione.SCADUTA.value
-        _annulla_firme_aperte(sessione, v.pre_ver_id, None, StatoFirma.SCADUTA)
         if p.pre_pre_corrente_pre_ver_id == v.pre_ver_id and p.pre_pre_stato == StatoPreventivo.INVIATO:
             prima = _valori(p)
             p.pre_pre_stato = StatoPreventivo.SCADUTO.value

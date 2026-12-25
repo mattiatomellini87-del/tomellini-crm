@@ -1,6 +1,6 @@
 """Impostazioni dei test del modulo Preventivi. Solo dati finti, mai dati reali di clienti.
 
-Messaggi e firma (implementati da Integrazioni) sono sostituiti da finti: nessuna chiamata esterna.
+I messaggi (implementati da Integrazioni) sono sostituiti da un finto: nessuna chiamata esterna.
 """
 
 import uuid
@@ -64,19 +64,6 @@ class MessaggiFinti:
         return f"msg-{len(self.inviati)}"
 
 
-class FirmaFinta:
-    def __init__(self):
-        self.richieste = []
-        self.annullate = []
-
-    def avvia_firma(self, richiesta):
-        self.richieste.append(richiesta)
-        return f"firma-{len(self.richieste)}"
-
-    def annulla(self, firma_id):
-        self.annullate.append(firma_id)
-
-
 @pytest.fixture
 def messaggi(monkeypatch):
     finto = MessaggiFinti()
@@ -85,16 +72,8 @@ def messaggi(monkeypatch):
 
 
 @pytest.fixture
-def firma(monkeypatch):
-    finta = FirmaFinta()
-    monkeypatch.setitem(core._servizi, "firma", finta)
-    return finta
-
-
-@pytest.fixture
 def senza_servizi(monkeypatch):
     monkeypatch.delitem(core._servizi, "messaggi", raising=False)
-    monkeypatch.delitem(core._servizi, "firma", raising=False)
 
 
 @pytest.fixture

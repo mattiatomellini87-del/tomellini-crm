@@ -47,6 +47,8 @@ SOGLIA_CERTEZZA = 80  # l'IA propone solo sopra questa soglia (decisione del 04/
 SOGLIA_NON_DUPLICATO = 20  # sotto questa certezza l'IA esclude il possibile doppione
 CAMPI_PROPONIBILI_IA = {"ragione_sociale", "nome", "cognome"}  # mai dati fiscali
 MAX_NOTA = 1000
+PARTITA_IVA_MANCANTE = "Partita IVA mancante"
+CODICE_FISCALE_MANCANTE = "Codice fiscale mancante"
 
 ISTRUZIONI = """Sei l'agente responsabile della qualità dei dati del modulo Anagrafiche di un CRM italiano.
 Ricevi una scheda cliente/fornitore, l'esito della verifica della partita IVA su VIES e un elenco di
@@ -57,6 +59,8 @@ Regole:
    (es. ragione sociale ufficiale restituita da VIES). Indica sempre una certezza da 0 a 100.
 3. Per ogni possibile doppione indica la certezza (0-100) che sia la stessa persona o azienda.
 4. Se qualcosa è dubbio, usa esito "richiede_revisione" e spiega il motivo in italiano, in modo breve.
+5. Partita IVA, codice fiscale, codice SDI e PEC non sono obbligatori: se mancano non è un problema e
+   non è un motivo per "richiede_revisione".
 Rispondi solo con il JSON richiesto."""
 
 
@@ -136,7 +140,7 @@ def _controlli_formali(lav: _Lavoro) -> bool:
         if not s.ragione_sociale:
             lav.problema("Ragione sociale mancante")
         if not s.partita_iva:
-            lav.problema("Partita IVA mancante")
+            lav.annota(PARTITA_IVA_MANCANTE)  # non obbligatoria (decisione del 23/12/2026)
         elif not controlli.partita_iva_valida(s.partita_iva):
             lav.problema(f"Partita IVA non valida (cifra di controllo errata): {s.partita_iva}")
         else:
@@ -146,7 +150,7 @@ def _controlli_formali(lav: _Lavoro) -> bool:
         if not (s.nome and s.cognome):
             lav.problema("Nome o cognome mancante")
         if not s.codice_fiscale:
-            lav.problema("Codice fiscale mancante")
+            lav.annota(CODICE_FISCALE_MANCANTE)  # non obbligatorio (decisione del 23/12/2026)
     if s.codice_fiscale:
         if controlli.codice_fiscale_valido(s.codice_fiscale):
             lav.annota("Codice fiscale formalmente corretto")

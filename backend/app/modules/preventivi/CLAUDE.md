@@ -6,11 +6,11 @@
 ## Di cosa si occupa
 - Offerte al cliente, righe, versioni, stati (bozza, inviato, firmato, rifiutato, scaduto)
 - Generazione del PDF
-- Invio via email e WhatsApp e raccolta della firma del cliente
+- Invio via email e WhatsApp e registrazione dell'accettazione del cliente
 
 ## Di cosa NON si occupa
 - Non calcola i prezzi dei prodotti configurati: li riceve da `configuratore.service`.
-- Non invia direttamente email o WhatsApp e non gestisce la firma: usa `core.messaggi` e `core.firma`, implementati da Integrazioni.
+- Non invia direttamente email o WhatsApp: usa `core.messaggi`, implementato da Integrazioni.
 - Non crea la commessa: pubblica l'evento `preventivi.preventivo_firmato`, che Commesse ascolta.
 
 ## Tabelle (prefissi dal registro)
@@ -31,7 +31,7 @@ Ogni nuova tabella va aggiunta al registro in CLAUDE.md generale, previa approva
 ## Regole specifiche
 - Un preventivo inviato non si modifica: si crea una nuova versione.
 - Il PDF firmato è un documento definitivo e non si sostituisce mai.
-- Il cliente accetta in tre modi, tutti validi: codice via WhatsApp, email scritta dal cliente, PDF firmato dal cliente. Email e PDF li registra l'ufficio.
+- Il cliente accetta in due modi, tutti e due validi: email scritta dal cliente o PDF firmato dal cliente. Li registra l'ufficio. La firma con codice WhatsApp non esiste più (Mattia, 23 e 25/12/2026); il preventivo si può sempre inviare via WhatsApp.
 - Le righe conservano una copia (snapshot) della configurazione e dei prezzi ricevuti dal Configuratore: un preventivo inviato non cambia se cambia il listino.
 - Importi sempre in `numeric(12,2)`, mai in virgola mobile.
 - Sconto massimo 20% rispetto al prezzo del Configuratore (riga e totale); oltre, solo l'Amministratore, con traccia in audit.

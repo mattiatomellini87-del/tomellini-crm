@@ -705,7 +705,7 @@ export function Scheda() {
 
       <Modal opened={confermaArchivia} onClose={() => setConfermaArchivia(false)} title="Eliminare il preventivo?">
         <Text size="sm" mb="md">
-          Il preventivo sparisce dall'elenco e non si potrà più inviare; un'eventuale richiesta di firma aperta viene annullata. Resta nel database e
+          Il preventivo sparisce dall'elenco e non si potrà più inviare. Resta nel database e
           si ritrova nell'elenco col filtro "Eliminato".
         </Text>
         <Group justify="flex-end">
