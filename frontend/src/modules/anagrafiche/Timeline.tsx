@@ -24,7 +24,7 @@ import {
 import { DatePickerInput, DateTimePicker } from "@mantine/dates";
 import { useInViewport } from "@mantine/hooks";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { apriDocumento, scaricaDocumento } from "../../core/api";
+import { apriDocumento } from "../../core/api";
 import { useUtente } from "../../core/autenticazione";
 import { adessoInItalia, daOraItaliana, formattaData, formattaOra, formattaTelefono, giornoItaliano } from "../../core/formati";
 import { avvisaErrore, avvisaOk } from "../../core/notifiche";
@@ -42,6 +42,7 @@ import {
 } from "./api";
 import { CANALI, ESITO_APPUNTAMENTO, ESITO_PERSA, OGNI, RUOLI, TIPI, dimensioneLeggibile, vuotoANull } from "./etichette";
 import { Miniatura } from "./Cantiere";
+import { NomeFile } from "./Documenti";
 import { Risposta, usaFinestre } from "./Risposta";
 import classi from "./anagrafiche.module.css";
 
@@ -91,9 +92,7 @@ function bozzaNuova(canale: Canale, nomeSoggetto: string): Bozza {
 function VoceAllegato({ a }: { a: Allegato }) {
   return (
     <Group gap="xs">
-      <Anchor size="sm" onClick={() => scaricaDocumento(a.documento_id, a.nome_originale).catch(avvisaErrore)}>
-        📎 {a.nome_originale}
-      </Anchor>
+      <NomeFile id={a.documento_id} nome={a.nome_originale} />
       <Text size="xs" c="dimmed">
         {dimensioneLeggibile(a.dimensione)}
       </Text>
