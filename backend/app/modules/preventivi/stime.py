@@ -2,7 +2,7 @@
 
 Funzioni pure, senza database: ricevono la configurazione prezzata del Configuratore.
 I tempi di riferimento sono quelli approvati in specifica 08 (decisioni 17 e 18), copiati qui perché Preventivi
-non legge le tabelle di Agenti IA. Tariffa e percentuali sono quelle decise il 03/12/2026.
+non legge le tabelle di Agenti IA. Le percentuali sono quelle decise il 03/12/2026.
 """
 
 import math
@@ -12,7 +12,7 @@ from app.modules.configuratore.schemas import ConfigurazionePrezzata
 from app.modules.preventivi.schemas import DatiRiga, RegimeIva, TipoRiga
 
 CENT = Decimal("0.01")
-TARIFFA_ORARIA = Decimal("35")
+TARIFFA_ORARIA = Decimal("30")  # Mattia, 23 e 25/12/2026 (prima 35)
 # Costo materiale stimato all'indietro dal listino: listino ÷ 1,32 (generali 10% e utile 20%, decisi il 03/12/2026)
 # meno la manodopera. Generali, utile e margine non si mostrano nei preventivi (Mattia, 10/12/2026).
 RICARICO = Decimal("1.32")
