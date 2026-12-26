@@ -20,7 +20,8 @@ function NuovoCantiere({ onChiudi }: { onChiudi: () => void }) {
     queryFn: () => leggiCliente(scelta!.dati.cliente_id!),
     enabled: !!scelta?.dati.cliente_id,
   });
-  const ind = cliente?.indirizzi.find((i) => i.id === scelta?.dati.indirizzo_id) ?? cliente?.indirizzi[0];
+  const [indirizzoId, setIndirizzoId] = useState<string | null>(null);
+  const ind = cliente?.indirizzi.find((i) => i.id === (indirizzoId ?? scelta?.dati.indirizzo_id));
 
   const crea = useMutation({
     mutationFn: () =>
@@ -55,15 +56,25 @@ function NuovoCantiere({ onChiudi }: { onChiudi: () => void }) {
         value={commessaId}
         onChange={(v) => {
           setCommessaId(v);
+          setIndirizzoId(null);
           setNome(commesse.find((c) => c.com_com_id === v)?.dati.titolo ?? "");
         }}
       />
       <TextInput label="Nome del cantiere" value={nome} onChange={(e) => setNome(e.currentTarget.value)} />
       {cliente && (
-        <Text size="sm">
-          Cliente: <b>{cliente.denominazione}</b>
-          {ind ? ` · ${indirizzo(ind)}` : " · senza indirizzo"}
-        </Text>
+        <>
+          <Text size="sm">
+            Cliente: <b>{cliente.denominazione}</b>
+          </Text>
+          <Select
+            label="Indirizzo del cantiere"
+            description="Solo questo indirizzo lo vedranno i tecnici"
+            placeholder={cliente.indirizzi.length ? "Scegli l'indirizzo dei lavori" : "Il cliente non ha indirizzi: scrivilo nella scheda del cantiere"}
+            data={cliente.indirizzi.map((i) => ({ value: i.id, label: `${indirizzo(i) || i.tipo} (${i.tipo})` }))}
+            value={ind?.id ?? null}
+            onChange={setIndirizzoId}
+          />
+        </>
       )}
       <Group justify="flex-end">
         <Button variant="default" onClick={onChiudi}>
