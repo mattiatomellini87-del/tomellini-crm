@@ -3,12 +3,13 @@
 import uuid
 from datetime import date
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import any_, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.modules.cantieri.models import (
     Cantiere,
     DiarioDocumento,
+    LavoroManuale,
     Pianificazione,
     Presenza,
     Scontrino,
@@ -81,7 +82,7 @@ def squadra(sessione: Session, squadra_id: uuid.UUID) -> Squadra | None:
     return sessione.get(Squadra, squadra_id)
 
 
-def squadre(sessione: Session) -> list[Squadra]:
+def squadre(sessione: Session) -> list[Squadra]:  # solo le attive
     return list(sessione.scalars(select(Squadra).where(Squadra.can_squ_stato == "attiva").order_by(Squadra.can_squ_nome)))
 
 
@@ -117,8 +118,12 @@ def squadre_guidate_da(sessione: Session, utente_id: uuid.UUID) -> list[uuid.UUI
     )
 
 
+def pianificazione(sessione: Session, pianificazione_id: uuid.UUID) -> Pianificazione | None:
+    return sessione.get(Pianificazione, pianificazione_id)
+
+
 def pianificazioni(sessione: Session, cantiere_id: uuid.UUID | None, dal: date | None, al: date | None) -> list[Pianificazione]:
-    q = select(Pianificazione)
+    q = select(Pianificazione).where(Pianificazione.can_pia_annullata_il.is_(None))
     if cantiere_id:
         q = q.where(Pianificazione.can_pia_can_can_id == cantiere_id)
     if dal:
@@ -129,14 +134,28 @@ def pianificazioni(sessione: Session, cantiere_id: uuid.UUID | None, dal: date |
 
 
 def cantieri_pianificati_per(sessione: Session, utente_id: uuid.UUID, squadre_id: list[uuid.UUID], il_giorno: date) -> set[uuid.UUID]:
-    condizione = Pianificazione.can_pia_cor_ute_id == utente_id
+    return {p.can_pia_can_can_id for p in pianificazioni_di_persona(sessione, utente_id, squadre_id, il_giorno, il_giorno)}
+
+
+def pianificazioni_di_persona(
+    sessione: Session, utente_id: uuid.UUID, squadre_id: list[uuid.UUID], dal: date, al: date
+) -> list[Pianificazione]:
+    condizione = or_(
+        Pianificazione.can_pia_cor_ute_id == utente_id,
+        utente_id == any_(Pianificazione.can_pia_tecnici_cor_ute_id),
+    )
     if squadre_id:
         condizione = or_(condizione, Pianificazione.can_pia_can_squ_id.in_(squadre_id))
-    return set(
+    return list(
         sessione.scalars(
-            select(Pianificazione.can_pia_can_can_id).where(
-                condizione, Pianificazione.can_pia_dal <= il_giorno, Pianificazione.can_pia_al >= il_giorno
+            select(Pianificazione)
+            .where(
+                condizione,
+                Pianificazione.can_pia_annullata_il.is_(None),
+                Pianificazione.can_pia_dal <= al,
+                Pianificazione.can_pia_al >= dal,
             )
+            .order_by(Pianificazione.can_pia_dal)
         )
     )
 
@@ -259,3 +278,129 @@ def cerca_scontrini(
         q = q.where(Scontrino.can_sco_stato == stato)
     q = q.order_by(Scontrino.can_sco_caricato_il.desc()).limit(limite).offset(salta)
     return list(sessione.scalars(q))
+
+
+def presenze_di_persona(sessione: Session, utente_id: uuid.UUID, dal: date, al: date) -> list[Presenza]:
+    return list(
+        sessione.scalars(
+            select(Presenza).where(
+                Presenza.can_prs_cor_ute_id == utente_id, Presenza.can_prs_data >= dal, Presenza.can_prs_data <= al
+            )
+        )
+    )
+
+
+def presenze_nel_periodo(sessione: Session, dal: date, al: date) -> list[Presenza]:
+    return list(sessione.scalars(select(Presenza).where(Presenza.can_prs_data >= dal, Presenza.can_prs_data <= al)))
+
+
+def note_presenze_da_fare(sessione: Session) -> list[Presenza]:
+    return list(
+        sessione.scalars(
+            select(Presenza)
+            .where(Presenza.can_prs_note.is_not(None), Presenza.can_prs_note != "", Presenza.can_prs_nota_fatta_il.is_(None))
+            .order_by(Presenza.can_prs_data.desc())
+        )
+    )
+
+
+# ---------- Lavori non in elenco ----------
+
+
+def lavoro_manuale(sessione: Session, lavoro_id: uuid.UUID) -> LavoroManuale | None:
+    return sessione.get(LavoroManuale, lavoro_id)
+
+
+def lavori_manuali(
+    sessione: Session,
+    utente_id: uuid.UUID | None = None,
+    stati: list[str] | None = None,
+    dal: date | None = None,
+    al: date | None = None,
+) -> list[LavoroManuale]:
+    q = select(LavoroManuale)
+    if utente_id:
+        q = q.where(LavoroManuale.can_lma_cor_ute_id == utente_id)
+    if stati:
+        q = q.where(LavoroManuale.can_lma_stato.in_(stati))
+    if dal:
+        q = q.where(LavoroManuale.can_lma_data >= dal)
+    if al:
+        q = q.where(LavoroManuale.can_lma_data <= al)
+    return list(sessione.scalars(q.order_by(LavoroManuale.can_lma_data.desc(), LavoroManuale.can_lma_creato_il.desc())))
+
+
+def note_lavori_da_fare(sessione: Session) -> list[LavoroManuale]:
+    return list(
+        sessione.scalars(
+            select(LavoroManuale)
+            .where(
+                or_(
+                    func.coalesce(LavoroManuale.can_lma_note, "") != "",
+                    func.coalesce(LavoroManuale.can_lma_descrizione, "") != "",
+                ),
+                LavoroManuale.can_lma_nota_fatta_il.is_(None),
+                LavoroManuale.can_lma_stato != "scartato",
+            )
+            .order_by(LavoroManuale.can_lma_data.desc())
+        )
+    )
+
+
+# ---------- Ricerca ----------
+
+
+def cerca_presenze_testo(sessione: Session, testo: str, cantiere_id: uuid.UUID | None, limite: int) -> list[Presenza]:
+    q = select(Presenza).where(
+        or_(Presenza.can_prs_note.ilike(f"%{testo}%"), Presenza.can_prs_motivo_non_lavorato.ilike(f"%{testo}%"))
+    )
+    if cantiere_id:
+        q = q.where(Presenza.can_prs_can_can_id == cantiere_id)
+    return list(sessione.scalars(q.order_by(Presenza.can_prs_data.desc()).limit(limite)))
+
+
+def cerca_presenze_di(sessione: Session, utenti: list[uuid.UUID], cantiere_id: uuid.UUID | None, limite: int) -> list[Presenza]:
+    if not utenti:
+        return []
+    q = select(Presenza).where(Presenza.can_prs_cor_ute_id.in_(utenti))
+    if cantiere_id:
+        q = q.where(Presenza.can_prs_can_can_id == cantiere_id)
+    return list(sessione.scalars(q.order_by(Presenza.can_prs_data.desc()).limit(limite)))
+
+
+def cerca_lavori_testo(sessione: Session, testo: str, limite: int) -> list[LavoroManuale]:
+    t = f"%{testo}%"
+    return list(
+        sessione.scalars(
+            select(LavoroManuale)
+            .where(
+                or_(
+                    LavoroManuale.can_lma_cliente.ilike(t),
+                    LavoroManuale.can_lma_luogo.ilike(t),
+                    LavoroManuale.can_lma_descrizione.ilike(t),
+                    LavoroManuale.can_lma_note.ilike(t),
+                )
+            )
+            .order_by(LavoroManuale.can_lma_data.desc())
+            .limit(limite)
+        )
+    )
+
+
+def cerca_pianificazioni_testo(sessione: Session, testo: str, cantiere_id: uuid.UUID | None, limite: int) -> list[Pianificazione]:
+    q = select(Pianificazione).where(
+        Pianificazione.can_pia_annullata_il.is_(None), Pianificazione.can_pia_nota_evidenza.ilike(f"%{testo}%")
+    )
+    if cantiere_id:
+        q = q.where(Pianificazione.can_pia_can_can_id == cantiere_id)
+    return list(sessione.scalars(q.order_by(Pianificazione.can_pia_dal.desc()).limit(limite)))
+
+
+def cerca_scontrini_testo(sessione: Session, testo: str, cantiere_id: uuid.UUID | None, limite: int) -> list[Scontrino]:
+    t = f"%{testo}%"
+    q = select(Scontrino).where(
+        or_(Scontrino.can_sco_fornitore.ilike(t), Scontrino.can_sco_descrizione.ilike(t), Scontrino.can_sco_numero.ilike(t))
+    )
+    if cantiere_id:
+        q = q.where(Scontrino.can_sco_can_can_id == cantiere_id)
+    return list(sessione.scalars(q.order_by(Scontrino.can_sco_caricato_il.desc()).limit(limite)))

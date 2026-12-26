@@ -20,7 +20,7 @@ from app.modules.cantieri import service
 from app.modules.cantieri.schemas import NuovoCantiere, StatoCantiere
 
 TABELLE = (
-    "cantieri.scontrini, cantieri.diario_documenti, cantieri.diario, cantieri.presenze, "
+    "cantieri.lavori_manuali, cantieri.scontrini, cantieri.diario_documenti, cantieri.diario, cantieri.presenze, "
     "cantieri.pianificazioni, cantieri.squadre_membri, cantieri.squadre, cantieri.cantieri, "
     "anagrafiche.contatti_documenti, anagrafiche.contatti, anagrafiche.recapiti, anagrafiche.indirizzi, "
     "anagrafiche.referenti, anagrafiche.soggetti, "

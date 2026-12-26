@@ -7,11 +7,12 @@ Specifica: docs/specifiche/06-cantieri.md, sezione 3.
 """
 
 import uuid
-from datetime import date, datetime
+from datetime import date, datetime, time
 from decimal import Decimal
 
 from sqlalchemy import (
     ARRAY,
+    Boolean,
     Date,
     DateTime,
     ForeignKey,
@@ -19,6 +20,7 @@ from sqlalchemy import (
     Integer,
     Numeric,
     Text,
+    Time,
     Uuid,
     func,
 )
@@ -123,7 +125,13 @@ class Pianificazione(Base):
     can_pia_cor_ute_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
     can_pia_dal: Mapped[date] = mapped_column(Date, nullable=False)
     can_pia_al: Mapped[date] = mapped_column(Date, nullable=False)
-    can_pia_note: Mapped[str | None] = mapped_column(Text)
+    can_pia_note: Mapped[str | None] = mapped_column(Text)  # DEPRECATA dal 26/12/2026: resta solo la nota in evidenza
+    can_pia_tecnici_cor_ute_id: Mapped[list[uuid.UUID] | None] = mapped_column(ARRAY(Uuid))
+    can_pia_nota_evidenza: Mapped[str | None] = mapped_column(Text)
+    can_pia_ora_inizio: Mapped[time | None] = mapped_column(Time)
+    can_pia_ora_fine: Mapped[time | None] = mapped_column(Time)
+    can_pia_cor_cal_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    can_pia_annullata_il: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     can_pia_creato_il: Mapped[datetime] = _creato_il()
     can_pia_modificato_il: Mapped[datetime] = _modificato_il()
     can_pia_creato_da: Mapped[uuid.UUID | None] = _utente()
@@ -158,6 +166,12 @@ class Presenza(Base):
     can_prs_stato: Mapped[str] = mapped_column(Text, nullable=False, default="da_confermare", index=True)
     can_prs_note: Mapped[str | None] = mapped_column(Text)
     can_prs_sincronizzata_il: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    can_prs_nota_fatta_il: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    can_prs_nota_fatta_da: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    can_prs_cor_cal_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    can_prs_com_man_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    can_prs_non_lavorato: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
+    can_prs_motivo_non_lavorato: Mapped[str | None] = mapped_column(Text)
     can_prs_creato_il: Mapped[datetime] = _creato_il()
     can_prs_modificato_il: Mapped[datetime] = _modificato_il()
     can_prs_creato_da: Mapped[uuid.UUID | None] = _utente()
@@ -238,3 +252,29 @@ class Scontrino(Base):
     can_sco_creato_da: Mapped[uuid.UUID | None] = _utente()
     can_sco_modificato_da: Mapped[uuid.UUID | None] = _utente()
 
+
+
+class LavoroManuale(Base):
+    """Lavoro non in elenco cantieri, scritto dal tecnico. L'id lo genera il telefono."""
+
+    __tablename__ = "lavori_manuali"
+
+    can_lma_id: Mapped[uuid.UUID] = _id()
+    can_lma_cor_ute_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False, index=True)
+    can_lma_data: Mapped[date] = mapped_column(Date, nullable=False, index=True)
+    can_lma_ore: Mapped[Decimal] = mapped_column(Numeric(5, 2), nullable=False)
+    can_lma_cliente: Mapped[str | None] = mapped_column(Text)
+    can_lma_luogo: Mapped[str | None] = mapped_column(Text)
+    can_lma_descrizione: Mapped[str | None] = mapped_column(Text)
+    can_lma_note: Mapped[str | None] = mapped_column(Text)
+    can_lma_stato: Mapped[str] = mapped_column(Text, nullable=False, default="da_collegare", index=True)
+    can_lma_motivo_scarto: Mapped[str | None] = mapped_column(Text)
+    can_lma_can_prs_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, ForeignKey("cantieri.presenze.can_prs_id"))
+    can_lma_nota_fatta_il: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    can_lma_nota_fatta_da: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    can_lma_cor_cal_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    can_lma_com_man_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    can_lma_creato_il: Mapped[datetime] = _creato_il()
+    can_lma_modificato_il: Mapped[datetime] = _modificato_il()
+    can_lma_creato_da: Mapped[uuid.UUID | None] = _utente()
+    can_lma_modificato_da: Mapped[uuid.UUID | None] = _utente()
