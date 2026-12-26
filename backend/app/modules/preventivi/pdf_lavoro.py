@@ -64,14 +64,14 @@ def _posizione(e: ElementoLavoro, stili: dict) -> Table:
     return tabella
 
 
-def _intestazione(s: SchedaLavoro, stili: dict) -> list:
+def _intestazione(s: SchedaLavoro, indirizzo_cantiere: str | None, stili: dict) -> list:
     logo = pdf._immagine(pdf.LOGO, 48 * mm) or Paragraph("<b>TOMELLINI</b>", stili["titolo"])
     lavoro = [f"<b>Preventivo N. {escape(s.numero)}</b>" + (f" rev. {s.revisione}" if s.revisione > 1 else "")]
     cliente = [f"<b>{escape(s.cliente or '')}</b>"]
     if s.oggetto:
         lavoro.append(f"<b>Oggetto:</b> {escape(s.oggetto)}")
-    if s.indirizzo_lavoro:
-        lavoro.append(f"<b>Cantiere:</b> {escape(s.indirizzo_lavoro)}")
+    if indirizzo_cantiere:
+        lavoro.append(f"<b>Cantiere:</b> {escape(indirizzo_cantiere)}")
     if s.referente and s.referente != s.cliente:
         cliente.append(f"Rif. {escape(s.referente)}")
     if s.telefono:
@@ -88,13 +88,13 @@ def _intestazione(s: SchedaLavoro, stili: dict) -> list:
     return [testata, Spacer(1, 4 * mm), fascia, Spacer(1, 4 * mm)]
 
 
-def genera(schede: list[SchedaLavoro]) -> bytes:
+def genera(schede: list[SchedaLavoro], indirizzo_cantiere: str | None = None) -> bytes:
     stili = pdf._stili()
     parti = []
     for i, s in enumerate(schede):
         if i:
             parti.append(PageBreak())
-        parti += _intestazione(s, stili)
+        parti += _intestazione(s, indirizzo_cantiere, stili)
         for e in s.elementi:
             if e.tipo == TipoElementoLavoro.POSIZIONE:
                 parti.append(_posizione(e, stili))

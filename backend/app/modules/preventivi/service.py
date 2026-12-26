@@ -1692,15 +1692,19 @@ def scheda_lavoro(sessione: Session, versione_id: uuid.UUID) -> SchedaLavoro | N
         cliente=cliente.get("denominazione"),
         referente=cliente.get("referente"),
         telefono=cliente.get("telefono"),
-        indirizzo_lavoro=cliente.get("indirizzo_lavoro"),
         elementi=elementi,
     )
 
 
-def scheda_lavoro_pdf(sessione: Session, *versioni_id: uuid.UUID) -> bytes | None:
-    """PDF "Scheda lavoro" di una o più versioni firmate (preventivo e varianti), generato al momento e non salvato."""
+def scheda_lavoro_pdf(
+    sessione: Session, *versioni_id: uuid.UUID, indirizzo_cantiere: str | None = None
+) -> bytes | None:
+    """PDF "Scheda lavoro" di una o più versioni firmate (preventivo e varianti), generato al momento e non salvato.
+
+    L'indirizzo del cantiere lo passa Cantieri tramite Commesse; se manca il PDF non ne stampa nessuno.
+    """
     schede = [s for s in (scheda_lavoro(sessione, i) for i in versioni_id) if s is not None]
-    return pdf_lavoro.genera(schede) if schede else None
+    return pdf_lavoro.genera(schede, indirizzo_cantiere) if schede else None
 
 
 def _nome_file(p: Preventivo, v: Versione) -> str:

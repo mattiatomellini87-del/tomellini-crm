@@ -313,8 +313,8 @@ Richiesta di Mattia: "inserisco uno o più allegati e tu inserisci i prezzi dagl
 
 ### 4.9 Scheda lavoro senza prezzi (26/12/2026)
 Richiesta di Mattia: i tecnici vedono il preventivo firmato senza i prezzi ("Vedi lavoro" in Cantieri).
-- **Cosa contiene:** numero, revisione, oggetto, data della firma, cliente, referente, telefono, indirizzo del lavoro; per ogni posizione numero, locale, articolo, misure, quantità, descrizione, disegno e voci (colore, vetro, accessori); titoli e testi tra le posizioni.
-- **Cosa non contiene mai:** prezzi, sconti (anche le righe di tipo sconto), IVA, totali, costi, ore, pagamento, condizioni, introduzione e testi di vendita, note interne, email e P.IVA del cliente. Gli importi non ci sono proprio nei dati (`SchedaLavoro` non ha i campi), quindi non arrivano al telefono.
+- **Cosa contiene:** numero, revisione, oggetto, data della firma, cliente, referente, telefono; per ogni posizione numero, locale, articolo, misure, quantità, descrizione, disegno e voci (colore, vetro, accessori); titoli e testi tra le posizioni.
+- **Cosa non contiene mai:** prezzi, sconti (anche le righe di tipo sconto), IVA, totali, costi, ore, pagamento, condizioni, introduzione e testi di vendita, note interne, email e P.IVA del cliente. Nessun indirizzo preso dal preventivo: i tecnici vedono solo quello del cantiere (Mattia), che Cantieri passa al PDF tramite Commesse (`indirizzo_cantiere`); se manca, il PDF non ne stampa. Gli importi non ci sono proprio nei dati (`SchedaLavoro` non ha i campi), quindi non arrivano al telefono.
 - Le righe con "Nascondi nel PDF" non si vedono, come nella stampa del cliente; la numerazione delle posizioni è la stessa (una riga di sconto non si mostra ma conta).
 - Per i prodotti con le misure la quantità è in pezzi ("pz"), anche se l'articolo si vende al mq.
 - La descrizione è testo libero e resta com'è: i prezzi si scrivono solo nei campi dei prezzi.
@@ -340,7 +340,7 @@ Richiesta di Mattia: i tecnici vedono il preventivo firmato senza i prezzi ("Ved
 - `get_preventivo` restituisce anche `pre_pre_variante_di_pre_pre_id` e l'elenco delle varianti collegate
 - `get_versione_firmata(pre_pre_id)` — per Commesse: righe, importi, metodo e documento di accettazione
 - `scheda_lavoro(pre_ver_id)` — per Commesse: il lavoro di una versione firmata senza importi (§4.9); vuoto se non è firmata
-- `scheda_lavoro_pdf(pre_ver_id, ...)` — il PDF "Scheda lavoro" di una o più versioni firmate
+- `scheda_lavoro_pdf(pre_ver_id, ..., indirizzo_cantiere=...)` — il PDF "Scheda lavoro" di una o più versioni firmate
 - In `get_versione` e `get_versione_firmata`, ogni riga contiene almeno: `pre_rig_id`, tipo, descrizione, quantità, unità di misura, prezzo applicato, imponibile della riga e copia della configurazione (snapshot). Servono anche all'agente IA di controllo economico (specifica 08).
 
 ### Usa da altri moduli

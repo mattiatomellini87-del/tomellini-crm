@@ -7,6 +7,8 @@ import pytest
 from sqlalchemy import text
 
 from app.core.db import motore
+from app.modules.anagrafiche import service as anagrafiche
+from app.modules.anagrafiche.schemas import DatiIndirizzo, TipoIndirizzo
 from app.modules.configuratore import service as configuratore
 from app.modules.configuratore.schemas import DatiConfigurazione
 from app.modules.preventivi import pdf_lavoro, service
@@ -42,7 +44,7 @@ def _firma(sessione, versione_id):
 
 
 @pytest.fixture
-def firmato(sessione, preventivo):
+def firmato(sessione, cliente, preventivo):
     """Preventivo firmato con un prodotto, sconti, pagamento, note interne e righe da non mostrare."""
     p = next(p for p in configuratore.elenca_prodotti(sessione) if p.codice_esterno == "SERR 1 ANTA DK TEST")
     p = configuratore.get_prodotto(sessione, p.id)
@@ -52,6 +54,9 @@ def firmato(sessione, preventivo):
         prodotto_id=p.id, quantita=3, larghezza_mm=980, altezza_mm=1260, scelte=scelte))
     prodotto = service.voci_configurazione(sessione, cfg.id)
     prodotto[0] = prodotto[0].model_copy(update={"locale": "Cucina"})
+    # Residenza del cliente, diversa dal cantiere: i tecnici non la devono vedere (Mattia, 26/12/2026).
+    anagrafiche.aggiungi_indirizzo(sessione, cliente["id"], DatiIndirizzo(
+        tipo=TipoIndirizzo.RESIDENZA, via="Via Privata segreta 9", cap="37121", comune="Verona"))
     v_id = preventivo.versione_corrente_id
     service.imposta_righe(sessione, v_id, [
         riga(0, tipo=TipoRiga.SEZIONE, descrizione="Piano terra"),
@@ -80,7 +85,7 @@ def test_nessun_campo_di_importo():
     }
     assert _campi(SchedaLavoro) == {
         "versione_id", "preventivo_id", "numero", "revisione", "oggetto", "firmata_il", "cliente", "referente",
-        "telefono", "indirizzo_lavoro", "elementi",
+        "telefono", "elementi",
     }
 
 
@@ -95,7 +100,7 @@ def test_solo_versioni_firmate(sessione, preventivo):
 
 def test_dati_del_lavoro(sessione, firmato):
     s = service.scheda_lavoro(sessione, firmato)
-    assert s.cliente and s.referente == "Anna Prova" and "Via Finta 1" in s.indirizzo_lavoro
+    assert s.cliente and s.referente == "Anna Prova"
     assert s.oggetto == "Serramenti di prova" and s.firmata_il is not None
     sezione, finestra, soglia = s.elementi
     assert (sezione.tipo, sezione.numero, sezione.descrizione) == ("sezione", None, "Piano terra")
@@ -109,6 +114,7 @@ def test_dati_del_lavoro(sessione, firmato):
 
 def test_niente_importi_ne_testi_riservati(sessione, firmato, monkeypatch):
     v = service.get_versione(sessione, firmato)
+    assert "segreta" in v.cliente_snapshot["indirizzo"]  # c'è nel preventivo, non deve uscire nella scheda
     importi = {x for r in v.righe for x in (r.prezzo_unitario, r.prezzo_listino, r.imponibile) if x}
     importi |= {v.totale, v.totale_imponibile, v.totale_iva}
     parti = []
@@ -116,12 +122,14 @@ def test_niente_importi_ne_testi_riservati(sessione, firmato, monkeypatch):
     monkeypatch.setattr(pdf_lavoro.SimpleDocTemplate, "build",
                         lambda d, p, **k: parti.append(_testi(p)) or vera(d, p, **k))
     assert service.scheda_lavoro_pdf(sessione, firmato).startswith(b"%PDF")
+    service.scheda_lavoro_pdf(sessione, firmato, indirizzo_cantiere="Via del Cantiere 5, Verona")
+    assert "Cantiere:" not in parti[0] and "Via del Cantiere 5" in parti[1]
     scheda = service.scheda_lavoro(sessione, firmato)
     senza_disegni = scheda.model_copy(update={
         "elementi": [e.model_copy(update={"disegno": None}) for e in scheda.elementi]})
     for uscita in (senza_disegni.model_dump_json(), parti[0]):
         assert "Soglia in marmo" in uscita and "Cucina" in uscita
-        for vietato in ("€", "segret", "Sconto", "Riga nascosta", "IVA"):
+        for vietato in ("€", "segret", "Via Finta", "Sconto", "Riga nascosta", "IVA"):
             assert vietato not in uscita, vietato
         for importo in importi:
             for scritto in (f"{importo:.2f}", f"{importo:.2f}".replace(".", ","), f"{importo:,.2f}"):
@@ -133,7 +141,7 @@ def test_pdf_di_piu_versioni(sessione, preventivo, firmato, monkeypatch):
     service.imposta_righe(sessione, variante.versione_corrente_id, [riga(10, descrizione="Lavoro in più")])
     schede = []
     vera = pdf_lavoro.genera
-    monkeypatch.setattr(pdf_lavoro, "genera", lambda s: schede.append(s) or vera(s))
+    monkeypatch.setattr(pdf_lavoro, "genera", lambda s, *a: schede.append(s) or vera(s, *a))
     service.scheda_lavoro_pdf(sessione, firmato, variante.versione_corrente_id)
     _firma(sessione, variante.versione_corrente_id)
     service.scheda_lavoro_pdf(sessione, firmato, variante.versione_corrente_id)

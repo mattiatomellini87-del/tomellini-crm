@@ -481,7 +481,6 @@ class SchedaLavoro(BaseModel):
     cliente: str | None = None
     referente: str | None = None
     telefono: str | None = None
-    indirizzo_lavoro: str | None = None
     elementi: list[ElementoLavoro] = []
 
 
