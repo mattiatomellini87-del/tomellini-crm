@@ -296,6 +296,7 @@ def crea_da_preventivo(
     _aggiungi_ricavo(sessione, c, TipoRicavo.CONTRATTO, "Contratto", data_accettazione, importo, dati.pre_pre_id, utente_id)
     if dati.cor_doc_id:
         _collega(sessione, c.com_com_id, dati.cor_doc_id, CategoriaDocumento.ACCETTAZIONE_CLIENTE, utente_id)
+    _collega_foto_preventivo(sessione, c.com_com_id, dati.pre_pre_id, utente_id)
 
     eventi.pubblica(
         sessione,
@@ -326,7 +327,19 @@ def _registra_variante(sessione: Session, dati: PreventivoFirmato, utente_id: uu
     _aggiungi_ricavo(sessione, c, TipoRicavo.VARIANTE, "Variante", data, _euro(dati.totale_imponibile), dati.pre_pre_id, utente_id)
     if dati.cor_doc_id:
         _collega(sessione, c.com_com_id, dati.cor_doc_id, CategoriaDocumento.ACCETTAZIONE_CLIENTE, utente_id)
+    _collega_foto_preventivo(sessione, c.com_com_id, dati.pre_pre_id, utente_id)
     return _info_commessa(c)
+
+
+def _collega_foto_preventivo(
+    sessione: Session, commessa_id: uuid.UUID, preventivo_id: uuid.UUID, utente_id: uuid.UUID | None
+) -> None:
+    """Foto e video del preventivo firmato, collegati senza copia (proposta foto 26/12/2026)."""
+    foto_preventivo = getattr(preventivi, "foto_preventivo", None)
+    if foto_preventivo is None:
+        return
+    for documento_id in foto_preventivo(sessione, preventivo_id):
+        _collega(sessione, commessa_id, documento_id, CategoriaDocumento.FOTO, utente_id)
 
 
 def _aggiungi_ricavo(

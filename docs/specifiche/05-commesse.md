@@ -159,6 +159,7 @@ Una sola riga con i parametri del modulo, modificabili dall'Amministratore.
 - Caricamento tramite `core.documenti` (percorso `/data/documenti/commesse/...`).
 - Elenco filtrabile per categoria.
 - **Documenti per i tecnici** (26/12/2026): i tecnici vedono sempre i `progetto` (disegni) e gli altri documenti solo se spuntati `com_doc_visibile_tecnici`. Mai `fattura`, `ordine_fornitore` e `accettazione_cliente` (contiene il preventivo con i prezzi): per queste categorie la spunta non si può mettere. Il controllo sta nel server.
+- **Foto del preventivo** (26/12/2026): quando nasce la commessa o arriva una variante firmata, le foto e i video del preventivo firmato (`preventivi.service.foto_preventivo`) si collegano alla commessa come `foto`, senza copia e senza doppioni.
 - **Scheda lavoro** (26/12/2026): Commesse inoltra a Preventivi la richiesta della scheda senza prezzi della versione firmata della commessa (`com_com_pre_ver_id`), per il tasto "Vedi lavoro" di Cantieri.
 
 ### 4.6 Permessi

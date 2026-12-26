@@ -42,3 +42,15 @@ def test_scheda_lavoro_con_varianti(sessione, firmato, commessa, monkeypatch):
     assert service.schede_lavoro(sessione, commessa.id) == [{"versione_id": principale}, {"versione_id": ver_variante}]
     assert service.scheda_lavoro(sessione, commessa.id) == {"versione_id": principale}
     assert service.scheda_lavoro_pdf(sessione, commessa.id) == repr((principale, ver_variante)).encode()
+
+
+def test_foto_del_preventivo_collegate(sessione, firmato, monkeypatch):
+    foto = service.documenti.salva(sessione, b"img", "commesse", "foto.jpg", None, None)
+    preventivo = firmato()
+    variante = firmato(variante_di_pre_pre_id=preventivo.pre_pre_id)
+    monkeypatch.setattr(service.preventivi, "foto_preventivo", lambda s, p: [foto], raising=False)
+
+    commessa = service.crea_da_preventivo(sessione, preventivo)
+    service.crea_da_preventivo(sessione, variante)
+    collegate = service.documenti_commessa(sessione, commessa.id, C.FOTO)
+    assert [d.documento_id for d in collegate] == [foto]
