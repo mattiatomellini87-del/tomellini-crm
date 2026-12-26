@@ -37,7 +37,8 @@ eventi.ascolta(FOTO_SALVATA, foto_salvata)
 # Quali file il ruolo Cantiere può aprire dal Core: solo le foto dei soggetti (decisione del 18/12/2026).
 # La funzione del Core arriva con la sua PR 153: finché non c'è, non si registra niente.
 if hasattr(documenti, "registra_visibile_ai_tecnici"):
-    documenti.registra_visibile_ai_tecnici("anagrafiche", service.visibile_ai_tecnici)
+    # Lambda: qui service può essere ancora a metà caricamento (service → events → ascoltatori).
+    documenti.registra_visibile_ai_tecnici("anagrafiche", lambda sessione, d: service.visibile_ai_tecnici(sessione, d))
 
 
 # Posizione degli indirizzi sulla mappa (spec 01 §5.7): in sottofondo dopo il salvataggio e di notte.
