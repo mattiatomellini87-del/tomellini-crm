@@ -213,7 +213,7 @@ function Casella({ soggettoId, f, voci, destinatario }: { soggettoId: string | n
                 onBozza={onBozza}
               />
             )}
-            <Text size="xs" c={daCompletare ? "tomellini" : "dimmed"} ml="auto">
+            <Text size="xs" c={daCompletare ? "orange" : "dimmed"} ml="auto">
               {daCompletare ? "Completa le parti in giallo per inviare" : `Puoi rispondere fino a ${finoA(f.scade_il)}`}
             </Text>
           </Group>

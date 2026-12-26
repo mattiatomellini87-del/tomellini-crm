@@ -35,8 +35,8 @@
 }
 .vista[aria-current],
 .vista[aria-current] .numero {
-  background: var(--mantine-color-tomellini-0);
-  color: var(--mantine-color-tomellini-7);
+  background: var(--mantine-color-blue-0);
+  color: var(--mantine-color-blue-7);
   font-weight: 700;
 }
 .numero {
@@ -111,7 +111,7 @@
   background: var(--mantine-color-gray-0);
 }
 .conversazione[aria-current] {
-  background: var(--mantine-color-tomellini-0);
+  background: var(--mantine-color-blue-0);
 }
 .dentro {
   flex: 1;
@@ -122,7 +122,7 @@
   height: 9px;
   flex: none;
   border-radius: 50%;
-  background: var(--mantine-color-tomellini-6);
+  background: var(--mantine-color-orange-5);
 }
 
 /* Messaggi */
@@ -156,8 +156,8 @@
 }
 .uscita {
   align-self: flex-end;
-  background: var(--mantine-color-tomellini-0);
-  border-color: var(--mantine-color-tomellini-1);
+  background: var(--mantine-color-blue-0);
+  border-color: var(--mantine-color-blue-1);
 }
 .nota {
   align-self: center;
