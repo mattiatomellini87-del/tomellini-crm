@@ -36,11 +36,13 @@ from app.modules.anagrafiche.schemas import (
     ConversazioneInfo,
     DatiAppuntamento,
     DatiIndirizzo,
+    DatiMittente,
     DatiRecapito,
     DatiReferente,
     DatiSoggetto,
     DatiValidazione,
     Direzione,
+    EsitoInserimento,
     FiltriConversazioni,
     FiltriSoggetti,
     FiltriSoggettiCantiere,
@@ -242,7 +244,9 @@ def _info_recapito(r: Recapito) -> RecapitoInfo:
     )
 
 
-def _info_contatto(c: Contatto, allegati: list[AllegatoInfo] | None = None) -> ContattoInfo:
+def _info_contatto(
+    c: Contatto, allegati: list[AllegatoInfo] | None = None, suggerito: Soggetto | None = None
+) -> ContattoInfo:
     return ContattoInfo(
         id=c.ana_con_id,
         soggetto_id=c.ana_con_ana_sog_id,
@@ -257,6 +261,9 @@ def _info_contatto(c: Contatto, allegati: list[AllegatoInfo] | None = None) -> C
         esito=c.ana_con_esito,
         id_esterno=c.ana_con_id_esterno,
         mittente=c.ana_con_mittente,
+        nome_mittente=c.ana_con_nome_mittente,
+        suggerito_id=suggerito.ana_sog_id if suggerito else None,
+        suggerito_nome=_denominazione(suggerito) if suggerito else None,
         appuntamento_id=c.ana_con_cor_cal_id,
         allegati=allegati or [],
     )
@@ -976,7 +983,17 @@ def _allegati(sessione: Session, contatti: list[Contatto]) -> dict[uuid.UUID, li
 
 def _con_allegati(sessione: Session, contatti: list[Contatto]) -> list[ContattoInfo]:
     allegati = _allegati(sessione, contatti)
-    return [_info_contatto(c, allegati.get(c.ana_con_id)) for c in contatti]
+    return [
+        _info_contatto(
+            c,
+            allegati.get(c.ana_con_id),
+            # La sessione tiene in memoria le schede già lette: una lettura per scheda, non per contatto.
+            repository.soggetto(sessione, c.ana_con_suggerito_ana_sog_id)
+            if c.ana_con_ana_sog_id is None and c.ana_con_suggerito_ana_sog_id
+            else None,
+        )
+        for c in contatti
+    ]
 
 
 def get_contatto(sessione: Session, contatto_id: uuid.UUID) -> ContattoInfo | None:
@@ -1026,6 +1043,7 @@ def registra_contatto(sessione: Session, dati: NuovoContatto, utente_id: uuid.UU
         ana_con_esito=_testo(dati.esito),
         ana_con_id_esterno=id_esterno,
         ana_con_mittente=mittente,
+        ana_con_nome_mittente=_testo(dati.nome_mittente),
         ana_con_creato_da=utente_id,
         ana_con_modificato_da=utente_id,
     )
@@ -1308,6 +1326,112 @@ def abbina_contatto(
             utente_id,
         )
     return _con_allegati(sessione, [c])[0]
+
+
+# =====================================================================
+# Contatti automatici (specifica 01, sezione 5.6)
+# =====================================================================
+
+
+def cerca_schede_esistenti(sessione: Session, dati: DatiMittente, limite: int = 5) -> list[PossibileDuplicato]:
+    """Schede che potrebbero già essere di chi ha scritto: stessa email o PEC, nome uguale o simile
+    (anche tra i referenti). Il numero di telefono lo controlla già `registra_contatto`."""
+    trovate: dict[uuid.UUID, tuple[float, str]] = {}
+
+    def aggiungi(soggetto_id: uuid.UUID, motivo: str, punteggio: float) -> None:
+        if punteggio > trovate.get(soggetto_id, (0.0, ""))[0]:
+            trovate[soggetto_id] = (punteggio, motivo)
+
+    email = normalizza_email(dati.email)
+    if email:
+        for r in repository.recapiti_con_valore(sessione, [email]):
+            aggiungi(r.ana_rec_ana_sog_id, "stessa email", 0.95)
+        for s in repository.soggetti_con_pec(sessione, email):
+            aggiungi(s.ana_sog_id, "stessa email", 0.95)
+
+    cercati = {
+        n
+        for n in (_nome_confrontabile(dati.ditta, None, None), _nome_confrontabile(None, dati.nome, dati.cognome))
+        if len(n) >= 3
+    }
+    if cercati:
+        schede = [(i, _nome_confrontabile(*nomi)) for i, *nomi in repository.nomi_soggetti(sessione)]
+        schede += [(i, _nome_confrontabile(None, *nomi)) for i, *nomi in repository.nomi_referenti(sessione)]
+        for soggetto_id, confronto in schede:
+            for nome in cercati if confronto else ():
+                somiglianza = 1.0 if confronto == nome else SequenceMatcher(None, nome, confronto).ratio()
+                if somiglianza >= SOGLIA_SOMIGLIANZA_NOME:
+                    aggiungi(soggetto_id, "stesso nome" if somiglianza == 1 else "nome simile", round(0.9 * somiglianza, 2))
+
+    ordinate = sorted(trovate.items(), key=lambda kv: -kv[1][0])[:limite]
+    return [
+        PossibileDuplicato(soggetto=_info_soggetto(repository.soggetto(sessione, i)), motivi=[motivo], punteggio=punteggio)
+        for i, (punteggio, motivo) in ordinate
+    ]
+
+
+def inserisci_mittente(
+    sessione: Session, contatto_id: uuid.UUID, dati: DatiMittente, autore: uuid.UUID | None = None
+) -> EsitoInserimento:
+    """Crea la scheda di chi ha scritto e le collega tutti i suoi contatti da abbinare.
+
+    Prima controlla chi c'è già: con lo stesso numero collega a quella scheda; con email o nome già presenti
+    non crea e non collega, ma lascia il suggerimento in "da abbinare".
+    """
+    c = _contatto_o_errore(sessione, contatto_id)
+    if not c.ana_con_mittente:
+        raise ErroreAnagrafiche("Il contatto non ha un mittente")
+    if not (_testo(dati.ditta) or (_testo(dati.nome) and _testo(dati.cognome))):
+        raise ErroreAnagrafiche("Servono nome e cognome, oppure la ditta")
+    repository.blocca_mittente(sessione, c.ana_con_mittente)
+    sessione.refresh(c, with_for_update=True)
+    if c.ana_con_ana_sog_id is not None:  # abbinato nel frattempo
+        return EsitoInserimento(soggetto_id=c.ana_con_ana_sog_id)
+
+    soggetto_id, referente_id = _trova_da_mittente(sessione, Canale(c.ana_con_canale), c.ana_con_mittente)
+    creato = soggetto_id is None
+    if creato:
+        simili = cerca_schede_esistenti(sessione, dati)
+        if simili:
+            prima = {"ana_con_suggerito_ana_sog_id": c.ana_con_suggerito_ana_sog_id}
+            c.ana_con_suggerito_ana_sog_id = simili[0].soggetto.id
+            c.ana_con_modificato_da = autore
+            sessione.flush()
+            _audit(
+                sessione, "contatti", c.ana_con_id, AzioneAudit.MODIFICA, prima,
+                {"ana_con_suggerito_ana_sog_id": c.ana_con_suggerito_ana_sog_id}, autore,
+            )
+            return EsitoInserimento(simili=simili)
+        ditta = _testo(dati.ditta)
+        ruoli = [RuoloSoggetto.POTENZIALE]
+        if ditta:
+            soggetto_id = crea_soggetto(
+                sessione, DatiSoggetto(tipo=TipoSoggetto.AZIENDA, ruoli=ruoli, ragione_sociale=ditta), autore
+            ).id
+            if _testo(dati.nome) or _testo(dati.cognome):
+                referente_id = aggiungi_referente(
+                    sessione, soggetto_id, DatiReferente(nome=dati.nome, cognome=dati.cognome), autore
+                ).id
+        else:
+            soggetto_id = crea_soggetto(
+                sessione,
+                DatiSoggetto(tipo=TipoSoggetto.PRIVATO, ruoli=ruoli, nome=dati.nome, cognome=dati.cognome),
+                autore,
+            ).id
+        if dati.email:
+            aggiungi_recapito(
+                sessione,
+                soggetto_id,
+                DatiRecapito(tipo=TipoRecapito.EMAIL, valore=dati.email, referente_id=referente_id),
+                autore,
+            )
+    abbina_contatto(
+        sessione,
+        contatto_id,
+        Abbinamento(soggetto_id=soggetto_id, referente_id=referente_id, salva_recapito=True),
+        autore,
+    )
+    return EsitoInserimento(soggetto_id=soggetto_id, creato=creato)
 
 
 def fissa_appuntamento(

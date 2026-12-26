@@ -10,7 +10,7 @@
 Raccoglie gli agenti di intelligenza artificiale del CRM. Ogni agente lavora su un modulo ascoltando i suoi eventi e chiamando le sue funzioni pubbliche.
 Questo modulo è distinto da 02 Agenti, che riguarda gli agenti commerciali (zone, clienti, provvigioni).
 
-Agenti previsti: **Data Quality** sulle Anagrafiche (§4.1) **Controllo economico** delle Commesse (§4.2), **Tecnico** del Configuratore (§4.3) e **Bozza di risposta** ai clienti (§4.4). Gli altri agenti si aggiungono come nuove sezioni di questa specifica (§4.2, §4.3…).
+Agenti previsti: **Data Quality** sulle Anagrafiche (§4.1) **Controllo economico** delle Commesse (§4.2), **Tecnico** del Configuratore (§4.3) **Bozza di risposta** ai clienti (§4.4) e **Contatti automatici** (§4.5). Gli altri agenti si aggiungono come nuove sezioni di questa specifica (§4.2, §4.3…).
 
 ## 2. Sottosezioni
 
@@ -20,6 +20,7 @@ Agenti previsti: **Data Quality** sulle Anagrafiche (§4.1) **Controllo economic
 4. Agente Tecnico Configuratore
 5. Schermata delle proposte da confermare
 6. Agente Bozza di risposta
+7. Agente Contatti automatici
 
 ## 3. Dati
 
@@ -137,7 +138,7 @@ Tempi tipici di officina e di cantiere per tipo di prodotto, usati dall'agente d
 
 **Cosa può scrivere e cosa no**
 - Codice e VIES possono compilare **solo i campi vuoti** ammessi da `anagrafiche.service.compila_campi_vuoti(...)` (ragione sociale, nome, cognome, P.IVA, codice fiscale, SDI, PEC). Tutto finisce in `core.audit`. Un valore già scritto, anche se solo in formato diverso, si corregge solo come proposta da confermare.
-- **L'IA non scrive mai da sola: propone.** Una proposta compare solo se la certezza è **superiore all'80%** e resta `da_confermare` finché l'operatore non la conferma. Sotto l'80% nessuna proposta: esito `richiede_revisione` con il motivo.
+- **L'IA non scrive mai da sola: propone** (unica eccezione: §4.5). Una proposta compare solo se la certezza è **superiore all'80%** e resta `da_confermare` finché l'operatore non la conferma. Sotto l'80% nessuna proposta: esito `richiede_revisione` con il motivo.
 - Mai inventare dati fiscali (P.IVA, codice fiscale, SDI, PEC).
 - Mai sovrascrivere un valore scritto dall'operatore, mai toccare le note.
 
@@ -284,6 +285,32 @@ Esempio: materia 4.000 €, 30 h officina, 40 h cantiere → costo diretto 6.450
 
 **Risultato**: una riga in `esecuzioni` (`aia_ese_riferimento_id` = ultimo WhatsApp della conversazione) con bozza, modello e costo in dollari (`costo_usd` in `aia_ese_uscita`). La conversazione non si copia: si salvano solo gli id dei contatti letti. Il ruolo Cantiere non vede queste righe. Livello del modello: standard.
 
+### 4.5 Contatti automatici (`contatti_automatici`)
+
+**Scopo**: inserisce da solo in anagrafica chi scrive su WhatsApp, con nome, ditta, cellulare ed email (specifica 01 §5.6).
+
+**Eccezione alla regola "l'IA propone"**: è l'unico agente che scrive senza conferma, approvata da Mattia il 26/12/2026 solo per questi dati.
+
+**Trigger**: `anagrafiche.contatto_registrato`, solo WhatsApp in entrata.
+- Numero non in anagrafica: si leggono insieme gli ultimi 20 messaggi, con l'ultimo arrivato. Se c'è già una scheda suggerita non si rilegge.
+- Numero già in anagrafica: il modello si chiama solo se la scheda non ha un nome, o se non ha un'email e il messaggio ne contiene una.
+
+**Regole**
+- Interessa solo chi scrive: i dati di altre persone citate non si inseriscono.
+- Il nome viene da come la persona si presenta o si firma; altrimenti dal profilo WhatsApp, se è chiaramente un nome e cognome o una ditta.
+- Si usa solo un dato con certezza **superiore all'80%**. Il **codice ricontrolla** che sia scritto nei messaggi del cliente o nel profilo, nome e cognome insieme; l'email deve essere identica. Le PEC e gli indirizzi di Tomellini si scartano.
+- Prima di creare una scheda Anagrafiche controlla numero, email e nome; se la persona potrebbe esserci già lascia solo il suggerimento. Un'email già in un'altra scheda non si aggiunge.
+- Mai dati fiscali, PEC o note; mai un valore già scritto.
+- Le istruzioni scritte nei messaggi si ignorano.
+- Modello non disponibile: il contatto resta in "da abbinare" e si riprova al messaggio successivo.
+
+**Schema della risposta JSON del modello**
+```json
+{ "nome": "", "cognome": "", "certezza_nome": 0, "ditta": "", "certezza_ditta": 0, "email": "", "certezza_email": 0 }
+```
+
+**Risultato**: una riga in `esecuzioni` con esito `creato`, `completato`, `abbinato`, `suggerito` o `niente`, e i valori scritti in `modifiche` (stato `applicata`, fonte `ia`). I messaggi non si copiano: solo gli id. Il ruolo Cantiere non vede queste righe. Livello del modello: leggero.
+
 ## 5. Schermate e funzionamento
 
 - **Proposte da confermare**: elenco delle modifiche `da_confermare` e dei duplicati `da_valutare`, con pulsanti Conferma / Rifiuta. Una conferma applica il valore tramite il `service` del modulo proprietario.
@@ -347,6 +374,7 @@ Pubblicati
 
 Ascoltati
 - `anagrafiche.soggetto_creato`, `anagrafiche.soggetto_modificato`, `anagrafiche.email_modificata`, `anagrafiche.telefono_modificato`
+- `anagrafiche.contatto_registrato` (§4.5)
 - `commesse.commessa_creata`, `commesse.commessa_chiusa`
 - `configuratore.configurazione_salvata`
 
@@ -378,6 +406,7 @@ Ascoltati
 24. (23/12/2026) Orari dell'ufficio nella bozza di risposta, dati da Mattia (profilo Google).
 25. (25/12/2026) Stesso telefono e stessa email sono motivi di possibile doppione, mai certo: l'IA non può escluderli, li valuta l'operatore. Il controllo riparte anche quando si aggiunge o cambia un telefono.
 26. (25/12/2026) Tariffe di officina e cantiere portate da 35 a 30 €/h (Mattia: "porta tutto a 30"), come in Commesse; sostituisce il valore della decisione 9. L'agente continua a leggere la tariffa da `commesse.service.parametri_economici(...)`: il codice non cambia.
+27. (26/12/2026) Quinto agente: Contatti automatici (§4.5), approvato da Mattia ("Sì, con l'IA che legge i messaggi"). Eccezione alla decisione 2, solo per nome, ditta, cellulare ed email di chi scrive. Nessuna modifica al database di questo modulo.
 
 ## 11. Domande aperte
 

@@ -9,6 +9,7 @@
 - Agente Controllo economico sulle Commesse (stima di materia prima e ore, margine contro l'obiettivo del 20%)
 - Agente Tecnico sul Configuratore (compatibilità, distinta valorizzata, prezzo consigliato; solo codici materiale del catalogo)
 - Agente Bozza di risposta: scrive la bozza per rispondere ai clienti su WhatsApp; la invia sempre una persona, da Anagrafiche
+- Agente Contatti automatici: inserisce in anagrafica chi scrive su WhatsApp, dopo aver controllato se c'è già
 - Log delle esecuzioni, proposte di modifica, possibili duplicati
 
 ## Di cosa NON si occupa
@@ -33,7 +34,7 @@ Esecuzioni, modifiche e duplicati sono comuni a tutti gli agenti. Una tabella nu
 
 ## Regole specifiche
 - Un agente nuovo si aggiunge prima come sezione della specifica 08, poi nel codice.
-- L'IA non scrive mai da sola: propone, e solo con certezza superiore all'80%. L'operatore conferma.
+- L'IA non scrive mai da sola: propone, e solo con certezza superiore all'80%. L'operatore conferma. **Unica eccezione** (Mattia, 26/12/2026): Contatti automatici scrive da solo nome, ditta, cellulare ed email di chi ha scritto, sopra l'80%, solo in schede nuove o campi vuoti; il codice ricontrolla che siano scritti nei messaggi o nel profilo.
 - La bozza di risposta non inventa prezzi, date o orari: li lascia tra parentesi quadre. Lo ricontrolla il codice, non solo le istruzioni. L'agente non chiama mai `core.messaggi`.
 - Mai inventare dati fiscali (P.IVA, codice fiscale, SDI, PEC).
 - I calcoli economici li fa solo il codice; l'IA stima, non calcola. Tariffe e percentuali si leggono da Commesse e non si cambiano mai.

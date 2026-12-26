@@ -205,6 +205,7 @@ Riscritto il 21/12/2026 (decisione 24). Impianto: centralino **Yeastar S20 V4** 
 - **Limiti della coexistence:** l'app va aperta almeno ogni 13 giorni; WhatsApp per Windows si scollega; messaggi effimeri, visualizzazione singola e posizione in tempo reale non sono supportati; le liste broadcast diventano di sola lettura. Lo storico delle chat precedenti non si importa.
 - **Messaggi scritti dall'app:** arrivano al CRM come "echi" (campo webhook `smb_message_echoes`) e si registrano nella timeline come "in uscita". Meta li consegna "al meglio": la timeline non è garantita completa per i messaggi scritti dall'app.
 - **Invio dal CRM:** testo libero solo dentro la finestra di 24 ore; fuori finestra serve un modello approvato (`modello_meta` + `parametri_modello` di `RichiestaMessaggio`). Gli allegati (`cor_doc_id`) partono come documenti: con un modello, il primo allegato va nell'intestazione del modello; senza modello, ogni allegato è un messaggio a sé dopo il testo.
+- **Nome del profilo** (26/12/2026): Meta manda con ogni messaggio il nome del profilo WhatsApp di chi scrive; Integrazioni lo passa ad Anagrafiche con il messaggio (`nome_mittente`).
 - **Risposte dal CRM** (23/12/2026): il testo lo scrive e lo invia una persona dalla conversazione in Anagrafiche. Integrazioni salva chi ha inviato in `int_inv_creato_da`, lo riporta nella timeline e mostra nel gestionale i messaggi in attesa, consegnati, letti o non riusciti, con "Riprova" (`GET /api/integrazioni/whatsapp/risposte`, `POST .../{id}/riprova`; Amministratore, Ufficio, Agente). Si riprova entro 24 ore dalla scrittura.
 - **Costi (listino Meta, aggiornato il 23/12/2026):** dal 1° ottobre 2026 Meta fa pagare anche le risposte entro 24 ore; i primi 1.000 messaggi al mese del numero sono gratis, poi circa 0,025 € l'uno in Italia (da ricontrollare sul listino). Senza metodo di pagamento, oltre i 1.000 i messaggi non partono. Per i messaggi scritti a mano dall'app non risulta un costo; circa 0,025 € per i modelli di servizio e di autenticazione e circa 0,066 € per quelli promozionali, solo se inviati fuori finestra.
 - **Indirizzo per Meta (webhook):** `https://<indirizzo del CRM>/api/integrazioni/whatsapp/webhook`. La verifica iniziale usa `INT_WA_VERIFY_TOKEN`; ogni chiamata deve avere la firma `X-Hub-Signature-256` calcolata con `INT_WA_APP_SECRET`, altrimenti si rifiuta.
@@ -370,6 +371,9 @@ Il 23/12/2026:
 
 Il 25/12/2026:
 27. Firma con codice via WhatsApp eliminata (Mattia). Integrazioni non implementa `core.firma` e non pubblica `core.firma_completata` né `core.firma_rifiutata`; la tabella `integrazioni.firme` non si crea; tolti pagina pubblica di firma, modello "codice di firma" e `INT_FIRMA_URL_PUBBLICO`. L'invio di messaggi e preventivi via WhatsApp resta. Il cliente accetta con email scritta da lui o PDF firmato da lui, registrati in Preventivi.
+
+Il 26/12/2026:
+28. Il nome del profilo WhatsApp si passa ad Anagrafiche, per i contatti automatici (Mattia). Nessuna colonna nuova. Vedi 4.3.
 
 ## 9. Domande aperte
 

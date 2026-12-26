@@ -41,6 +41,7 @@ Tutte ricevono la `sessione` SQLAlchemy come primo argomento (il commit lo fa ch
 - `aggiungi_referente` / `modifica_referente`, `aggiungi_indirizzo` / `modifica_indirizzo`, `aggiungi_recapito` / `modifica_recapito`
 - `aggiungi_nota`, `abbina_contatto`, `fissa_appuntamento` (tramite `core.calendario`)
 - `allega_documento`, `salva_documento_soggetto`, `documenti_soggetto` (tramite `core.documenti`)
+- Contatti automatici (per l'agente del modulo Agenti IA): `cerca_schede_esistenti(dati)`; `inserisci_mittente(contatto_id, dati, autore)` crea la scheda di chi ha scritto, oppure lascia un suggerimento se potrebbe esserci già
 - `importa_excel(contenuto, nome_file)` — il file originale resta in `core.documenti`
 - `normalizza_telefono(numero)`, `normalizza_email(indirizzo)`
 - Validazione (per l'agente Data Quality del modulo Agenti IA): `cerca_possibili_duplicati(soggetto_id)`, `compila_campi_vuoti(soggetto_id, campi, autore)` (solo campi vuoti, mai le note), `imposta_stato_validazione(soggetto_id, stato, nota, autore, duplicato_di_id)`
