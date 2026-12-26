@@ -18,6 +18,7 @@ from difflib import SequenceMatcher
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Any, BinaryIO
+from zoneinfo import ZoneInfo
 
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -31,6 +32,7 @@ from app.modules.anagrafiche.schemas import (
     Abbinamento,
     AllegatoInfo,
     Canale,
+    ClienteConCoordinate,
     ContattoInfo,
     ConteggiViste,
     ConversazioneInfo,
@@ -45,6 +47,7 @@ from app.modules.anagrafiche.schemas import (
     FiltriSoggetti,
     FiltriSoggettiCantiere,
     FiltriTimeline,
+    FotoSoggetto,
     FinestraWhatsApp,
     IndirizzoInfo,
     ModificaSoggetto,
@@ -259,7 +262,21 @@ def _info_contatto(c: Contatto, allegati: list[AllegatoInfo] | None = None) -> C
         mittente=c.ana_con_mittente,
         appuntamento_id=c.ana_con_cor_cal_id,
         allegati=allegati or [],
+        collegamento=_collegamento(c),
     )
+
+
+def _collegamento(c: Contatto) -> str | None:
+    """Per le voci di cantiere, la pagina del cantiere nel gestionale (l'id del cantiere è nell'id esterno)."""
+    if c.ana_con_canale != Canale.CANTIERE.value or not c.ana_con_id_esterno:
+        return None
+    parti = c.ana_con_id_esterno.split(":")
+    if len(parti) >= 2 and parti[0] in ("cantiere_aperto", "cantiere_chiuso", "cantiere_foto"):
+        try:
+            return f"/cantieri/{uuid.UUID(parti[1])}"
+        except ValueError:
+            return None
+    return None
 
 
 def _soggetto_o_errore(sessione: Session, soggetto_id: uuid.UUID) -> Soggetto:
@@ -495,7 +512,11 @@ def cerca_soggetti_cantiere(
 
 
 def scheda_cantiere(sessione: Session, soggetto_id: uuid.UUID) -> SoggettoCantiereDettaglio | None:
-    """Scheda per il ruolo Cantiere: nome, indirizzi, telefoni fissi e cellulari, referenti (senza note)."""
+    """Scheda per il ruolo Cantiere: nome, telefoni fissi e cellulari, referenti (senza note).
+
+    Gli indirizzi del cliente non ci sono (decisione del 26/12/2026): il tecnico vede solo l'indirizzo del
+    cantiere, che mostra il modulo Cantieri.
+    """
     s = repository.soggetto(sessione, soggetto_id)
     if not s:
         return None
@@ -516,7 +537,6 @@ def scheda_cantiere(sessione: Session, soggetto_id: uuid.UUID) -> SoggettoCantie
     ]
     return SoggettoCantiereDettaglio(
         **_soggetto_cantiere(s).model_dump(),
-        indirizzi=[_info_indirizzo(i) for i in repository.indirizzi_di(sessione, soggetto_id)],
         telefoni=telefoni,
         referenti=referenti,
     )
@@ -789,6 +809,9 @@ def modifica_referente(
     return _info_referente(r)
 
 
+_CAMPI_POSIZIONE = ("ana_ind_via", "ana_ind_cap", "ana_ind_comune", "ana_ind_provincia", "ana_ind_nazione")
+
+
 def _valori_indirizzo(dati: DatiIndirizzo) -> dict:
     return {
         "ana_ind_tipo": TipoIndirizzo(dati.tipo).value,
@@ -827,7 +850,13 @@ def modifica_indirizzo(
     if not i:
         raise NonTrovato("Indirizzo non trovato")
     prima = _riga(i)
-    for colonna, valore in _valori_indirizzo(dati).items():
+    valori = _valori_indirizzo(dati)
+    # Le coordinate non mandate restano come sono se l'indirizzo è lo stesso; se cambia l'indirizzo si azzerano.
+    if "lat" not in dati.model_fields_set and "lng" not in dati.model_fields_set:
+        stesso = all(getattr(i, c) == valori[c] for c in _CAMPI_POSIZIONE)
+        valori["ana_ind_lat"] = i.ana_ind_lat if stesso else None
+        valori["ana_ind_lng"] = i.ana_ind_lng if stesso else None
+    for colonna, valore in valori.items():
         setattr(i, colonna, valore)
     i.ana_ind_modificato_da = utente_id
     sessione.flush()
@@ -932,13 +961,16 @@ def modifica_recapito(
 # =====================================================================
 
 
-def _collega_allegato(sessione: Session, contatto_id: uuid.UUID, documento_id: uuid.UUID, utente_id) -> None:
+def _collega_allegato(
+    sessione: Session, contatto_id: uuid.UUID, documento_id: uuid.UUID, utente_id, provenienza: str | None = None
+) -> None:
     if documenti.get(sessione, documento_id) is None:
         raise ErroreAnagrafiche(f"Documento {documento_id} non trovato")
     cdo = ContattoDocumento(
         ana_cdo_id=uuid.uuid4(),
         ana_cdo_ana_con_id=contatto_id,
         ana_cdo_cor_doc_id=documento_id,
+        ana_cdo_provenienza=provenienza,
         ana_cdo_creato_da=utente_id,
         ana_cdo_modificato_da=utente_id,
     )
@@ -969,6 +1001,7 @@ def _allegati(sessione: Session, contatti: list[Contatto]) -> dict[uuid.UUID, li
                 dimensione=d.dimensione,
                 stato_conversione=d.stato_conversione.value,
                 pdf_id=pdf_id,
+                provenienza=cdo.ana_cdo_provenienza,
             )
         )
     return risultato
@@ -1162,7 +1195,7 @@ def conteggi_viste(sessione: Session) -> ConteggiViste:
         conversazioni=totale,
         da_rispondere=da_rispondere,
         da_abbinare=repository.conta_da_abbinare(sessione),
-        canali={c: canali.get(c.value, 0) for c in Canale},
+        canali={c: canali.get(c.value, 0) for c in Canale if c != Canale.CANTIERE},
         contatti=attivi,
         ruoli={r: ruoli.get(r.value, 0) for r in RuoloSoggetto},
         archiviati=archiviati,
@@ -1403,6 +1436,187 @@ def documenti_soggetto(sessione: Session, soggetto_id: uuid.UUID) -> list[Docume
             if d.origine_id in trovati:
                 trovati[d.id] = d
     return sorted(trovati.values(), key=lambda d: d.creato_il, reverse=True)
+
+
+# =====================================================================
+# Foto e video del soggetto, cantieri nella cronologia (dagli eventi di Cantieri)
+# =====================================================================
+
+_ESTENSIONI_FOTO = {"jpg", "jpeg", "png", "webp", "gif", "heic", "heif"}
+_ESTENSIONI_VIDEO = {"mp4", "mov", "m4v", "webm", "3gp"}
+_PROVENIENZA_CANALE = {
+    Canale.WHATSAPP.value: "WhatsApp",
+    Canale.EMAIL.value: "Email",
+    Canale.TELEFONO.value: "Telefonata",
+    Canale.NOTA.value: "Nota",
+    Canale.CANTIERE.value: "Cantiere",
+}
+_FASI = {"prima", "durante", "dopo"}
+
+
+def _tipo_media(d: DocumentoInfo) -> str | None:
+    """'foto', 'video' o None. Conta l'estensione, non il tipo dichiarato da chi ha mandato il file."""
+    estensione = (d.estensione or "").lower().lstrip(".")
+    if estensione in _ESTENSIONI_FOTO:
+        return "foto"
+    if estensione in _ESTENSIONI_VIDEO:
+        return "video"
+    return None
+
+
+def foto_e_video_soggetto(sessione: Session, soggetto_id: uuid.UUID) -> list[FotoSoggetto]:
+    """Tutte le foto e i video del soggetto, ognuno una volta sola, dal più recente, con la provenienza.
+
+    Arrivano dalla scheda ("Scheda cliente"), dagli allegati della cronologia (es. "WhatsApp") e dalle foto
+    di cantiere collegate dagli eventi di Cantieri (es. "Cantiere C-2026/004 · prima"). Uso interno: il cliente
+    non le vede mai.
+    """
+    _soggetto_o_errore(sessione, soggetto_id)
+    trovate: dict[uuid.UUID, FotoSoggetto] = {}
+    contatti = {c.ana_con_id: c for c in repository.contatti_di(sessione, soggetto_id)}
+    for cdo in repository.allegati_di(sessione, contatti):
+        d = documenti.get(sessione, cdo.ana_cdo_cor_doc_id)
+        if d is None or d.stato != "attivo" or d.id in trovate or not (tipo := _tipo_media(d)):
+            continue
+        provenienza = cdo.ana_cdo_provenienza or _PROVENIENZA_CANALE.get(contatti[cdo.ana_cdo_ana_con_id].ana_con_canale, "Cronologia")
+        trovate[d.id] = FotoSoggetto(documento=d, tipo=tipo, provenienza=provenienza)
+    for d in documenti.di(sessione, MODULO, soggetto_id):
+        if d.stato == "attivo" and d.id not in trovate and (tipo := _tipo_media(d)):
+            trovate[d.id] = FotoSoggetto(documento=d, tipo=tipo, provenienza="Scheda cliente")
+    return sorted(trovate.values(), key=lambda f: f.documento.creato_il, reverse=True)
+
+
+def visibile_ai_tecnici(sessione: Session, d: DocumentoInfo) -> bool:
+    """Regola per il Core (decisione del 18/12/2026): il ruolo Cantiere apre solo le foto legate a un soggetto.
+
+    Sono le stesse della scheda ridotta: foto caricate nella scheda, allegati della cronologia (WhatsApp compreso)
+    e foto di cantiere collegate al cliente. Gli altri documenti e i contatti da abbinare no.
+    """
+    if d.stato != "attivo" or _tipo_media(d) != "foto":
+        return False
+    if d.modulo == MODULO and d.riferimento_id is not None and repository.soggetto(sessione, d.riferimento_id) is not None:
+        return True
+    return repository.documento_di_un_soggetto(sessione, d.id)
+
+
+def _uuid(valore: Any) -> uuid.UUID | None:
+    try:
+        return uuid.UUID(str(valore)) if valore else None
+    except ValueError:
+        return None
+
+
+def _momento(dati: dict) -> datetime:
+    """Momento dell'evento: "data_ora" con fuso; altrimenti la data a mezzogiorno di Roma; altrimenti adesso."""
+    if dati.get("data_ora"):
+        try:
+            momento = datetime.fromisoformat(str(dati["data_ora"]))
+            if momento.tzinfo is not None:
+                return momento
+        except ValueError:
+            pass
+    if dati.get("data"):
+        try:
+            giorno = datetime.fromisoformat(str(dati["data"])[:10])
+            return giorno.replace(hour=12, tzinfo=ZoneInfo("Europe/Rome"))
+        except ValueError:
+            pass
+    return datetime.now(UTC)
+
+
+def registra_cantiere(sessione: Session, dati: dict, chiuso: bool = False) -> ContattoInfo | None:
+    """Voce "Cantiere aperto" o "Cantiere chiuso" nella cronologia del cliente (eventi cantieri.cantiere_*).
+
+    Idempotente: lo stesso evento ricevuto due volte non crea due voci. Senza cliente non fa niente.
+    """
+    soggetto_id = _uuid(dati.get("soggetto_id") or dati.get("ana_sog_id"))
+    cantiere_id = _uuid(dati.get("cantiere_id") or dati.get("can_can_id"))
+    if soggetto_id is None or cantiere_id is None or repository.soggetto(sessione, soggetto_id) is None:
+        return None
+    momento = _momento(dati)
+    tipo = "cantiere_chiuso" if chiuso else "cantiere_aperto"
+    id_esterno = f"{tipo}:{cantiere_id}:{momento.astimezone(ZoneInfo('Europe/Rome')).date().isoformat()}"
+    esistente = repository.contatto_per_id_esterno(sessione, Canale.CANTIERE.value, id_esterno)
+    if esistente:
+        return _con_allegati(sessione, [esistente])[0]
+    testo = " · ".join(str(x) for x in (dati.get("codice"), dati.get("nome"), dati.get("indirizzo")) if x)
+    return registra_contatto(
+        sessione,
+        NuovoContatto(
+            canale=Canale.CANTIERE,
+            data_ora=momento,
+            soggetto_id=soggetto_id,
+            oggetto="Cantiere chiuso" if chiuso else "Cantiere aperto",
+            testo=testo or None,
+            id_esterno=id_esterno,
+        ),
+    )
+
+
+def collega_foto_cantiere(sessione: Session, dati: dict) -> bool:
+    """Collega alla scheda del cliente una foto o un video salvato da Cantieri (evento cantieri.foto_salvata).
+
+    Il file resta uno solo in core.documenti: qui si aggiunge solo il collegamento, con la provenienza.
+    Idempotente: se il file è già nella scheda del cliente non fa niente. Restituisce True se l'ha collegato.
+    """
+    soggetto_id = _uuid(dati.get("soggetto_id") or dati.get("ana_sog_id"))
+    documento_id = _uuid(dati.get("documento_id") or dati.get("cor_doc_id"))
+    if soggetto_id is None or documento_id is None or repository.soggetto(sessione, soggetto_id) is None:
+        return False
+    if documenti.get(sessione, documento_id) is None:
+        return False
+    contatti_id = repository.contatti_id_di(sessione, soggetto_id)
+    if any(cdo.ana_cdo_cor_doc_id == documento_id for cdo in repository.allegati_di(sessione, contatti_id)):
+        return False
+
+    cantiere_id = _uuid(dati.get("cantiere_id") or dati.get("can_can_id"))
+    codice = dati.get("codice") or dati.get("cantiere_codice")
+    fase = dati.get("fase") if dati.get("fase") in _FASI else None
+    if cantiere_id is not None:
+        provenienza = " · ".join(x for x in (f"Cantiere {codice}" if codice else "Cantiere", fase) if x)
+        id_esterno = f"cantiere_foto:{cantiere_id}"
+        oggetto = f"Foto del cantiere {codice}" if codice else "Foto del cantiere"
+    else:
+        provenienza = "Foto e video"
+        id_esterno = f"foto_senza_cantiere:{soggetto_id}"
+        oggetto = "Foto e video dal telefono"
+    # Tutte le foto dello stesso cantiere stanno in una sola voce della cronologia.
+    contenitore = repository.contatto_per_id_esterno(sessione, Canale.CANTIERE.value, id_esterno)
+    if contenitore is None:
+        info = registra_contatto(
+            sessione,
+            NuovoContatto(
+                canale=Canale.CANTIERE, data_ora=_momento({"data_ora": dati.get("scattata_il")}),
+                soggetto_id=soggetto_id, oggetto=oggetto, id_esterno=id_esterno,
+            ),
+        )
+        contenitore_id = info.id
+    else:
+        contenitore_id = contenitore.ana_con_id
+    _collega_allegato(sessione, contenitore_id, documento_id, None, provenienza)
+    _soggetto_modificato(sessione, soggetto_id, ["documenti"])
+    return True
+
+
+def clienti_con_coordinate(sessione: Session) -> list[ClienteConCoordinate]:
+    """Indirizzi con latitudine e longitudine dei soggetti attivi, per proporre il cliente vicino sul telefono."""
+    risultato = []
+    for i, s in repository.indirizzi_con_coordinate(sessione):
+        testo = ", ".join(
+            x for x in (i.ana_ind_via, " ".join(y for y in (i.ana_ind_cap, i.ana_ind_comune) if y), i.ana_ind_provincia) if x
+        )
+        risultato.append(
+            ClienteConCoordinate(
+                soggetto_id=s.ana_sog_id,
+                denominazione=_denominazione(s),
+                indirizzo_id=i.ana_ind_id,
+                tipo_indirizzo=TipoIndirizzo(i.ana_ind_tipo),
+                indirizzo=testo,
+                lat=i.ana_ind_lat,
+                lng=i.ana_ind_lng,
+            )
+        )
+    return risultato
 
 
 # =====================================================================

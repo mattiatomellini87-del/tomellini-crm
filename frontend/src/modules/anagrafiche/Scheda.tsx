@@ -14,6 +14,7 @@ import {
   type StatoValidazione,
 } from "./api";
 import { Documenti } from "./Documenti";
+import { FotoVideo } from "./FotoVideo";
 import { VALIDAZIONE, vuotoANull } from "./etichette";
 import { FormSoggetto } from "./FormSoggetto";
 import { Recapiti } from "./Recapiti";
@@ -196,6 +197,7 @@ export function Scheda({ s, modificabile }: { s: SoggettoDettaglio; modificabile
             </Text>
           )}
         </div>
+        <FotoVideo soggettoId={s.id} />
         <Documenti soggettoId={s.id} />
         <Validazione key={`${s.stato_validazione}-${s.validato_il}`} s={s} modificabile={modificabile} barra={barra} />
       </div>

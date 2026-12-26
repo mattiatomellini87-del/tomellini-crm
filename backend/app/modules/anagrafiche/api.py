@@ -1,8 +1,8 @@
 """Endpoint HTTP del modulo Anagrafiche (prefisso /api/anagrafiche).
 
 Permessi (specifica 01, sezione 10): Amministratore, Ufficio e Agente vedono tutti i soggetti per intero.
-Il ruolo Cantiere usa solo gli endpoint /cantiere/..., con la scheda ridotta (nome, indirizzi, telefoni,
-referenti e foto); gli altri endpoint di lettura gli rispondono 403.
+Il ruolo Cantiere usa solo gli endpoint /cantiere/..., con la scheda ridotta (nome, telefoni,
+referenti e foto; niente indirizzi del cliente); gli altri endpoint di lettura gli rispondono 403.
 Possono modificare Amministratore, Ufficio e Agente; l'import da Excel è riservato a Amministratore e Ufficio.
 """
 
@@ -18,6 +18,8 @@ from app.core.service import ErroreCore, FileTroppoGrande, ServizioNonDisponibil
 from app.modules.anagrafiche import service
 from app.modules.anagrafiche.schemas import (
     Abbinamento,
+    Canale,
+    ClienteConCoordinate,
     ContattoInfo,
     ConteggiViste,
     ConversazioneInfo,
@@ -31,6 +33,7 @@ from app.modules.anagrafiche.schemas import (
     FiltriSoggetti,
     FiltriSoggettiCantiere,
     FiltriTimeline,
+    FotoSoggetto,
     FinestraWhatsApp,
     IndirizzoInfo,
     ModificaSoggetto,
@@ -53,6 +56,7 @@ Lettura = Annotated[UtenteInfo, Depends(richiede_ruolo(Ruolo.UFFICIO, Ruolo.AGEN
 LetturaRidotta = Annotated[UtenteInfo, Depends(utente_corrente)]  # tutti i ruoli, Cantiere compreso
 Scrittura = Annotated[UtenteInfo, Depends(richiede_ruolo(Ruolo.UFFICIO, Ruolo.AGENTE))]
 Import = Annotated[UtenteInfo, Depends(richiede_ruolo(Ruolo.UFFICIO))]
+SoloUfficio = Import  # Ufficio e Amministratore
 
 
 def _esegui(funzione, *args, **kwargs):
@@ -179,6 +183,8 @@ def viste(sessione: Sessione, _u: Lettura):
 @router.post("/contatti", response_model=ContattoInfo, status_code=201)
 def nuovo_contatto(dati: NuovoContatto, sessione: Sessione, utente: Scrittura):
     """Inserimento manuale di una telefonata, una nota o un altro contatto. L'operatore è chi lo inserisce."""
+    if dati.canale == Canale.CANTIERE:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Le voci di cantiere arrivano da Cantieri")
     if dati.operatore_id is None:
         dati = dati.model_copy(update={"operatore_id": utente.id})
     return _esegui(service.registra_contatto, sessione, dati, utente.id)
@@ -280,6 +286,21 @@ def scheda_cantiere(soggetto_id: uuid.UUID, sessione: Sessione, _u: LetturaRidot
 @router.get("/cantiere/soggetti/{soggetto_id}/foto", response_model=list[DocumentoInfo])
 def foto_cantiere(soggetto_id: uuid.UUID, sessione: Sessione, _u: LetturaRidotta):
     return _esegui(service.foto_soggetto, sessione, soggetto_id)
+
+
+# ---------- Foto e video del soggetto, clienti vicini ----------
+
+
+@router.get("/soggetti/{soggetto_id}/foto", response_model=list[FotoSoggetto])
+def foto_e_video(soggetto_id: uuid.UUID, sessione: Sessione, _u: Lettura):
+    """Tutte le foto e i video del soggetto con la provenienza (uso interno, mai al cliente)."""
+    return _esegui(service.foto_e_video_soggetto, sessione, soggetto_id)
+
+
+@router.get("/clienti-con-coordinate", response_model=list[ClienteConCoordinate])
+def clienti_con_coordinate(sessione: Sessione, _u: SoloUfficio):
+    """Indirizzi con coordinate dei soggetti attivi, per il cliente vicino sul telefono. Solo Ufficio e Amministratore."""
+    return service.clienti_con_coordinate(sessione)
 
 
 # ---------- Import da Excel ----------

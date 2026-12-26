@@ -24,6 +24,7 @@ import {
 import { DatePickerInput, DateTimePicker } from "@mantine/dates";
 import { useInViewport } from "@mantine/hooks";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link } from "react-router-dom";
 import { apriDocumento } from "../../core/api";
 import { useUtente } from "../../core/autenticazione";
 import { adessoInItalia, daOraItaliana, formattaData, formattaOra, formattaTelefono, giornoItaliano } from "../../core/formati";
@@ -143,7 +144,7 @@ export function Fumetto({ c, chi }: { c: Contatto; chi: string }) {
   const breve = inizio(c.testo ?? "");
   const lungo = breve.length < (c.testo?.length ?? 0);
   const persa = c.esito === ESITO_PERSA;
-  const lato = c.canale === "nota" ? classi.nota : c.direzione === "uscita" ? classi.uscita : classi.entrata;
+  const lato = c.canale === "nota" || c.canale === "cantiere" ? classi.nota : c.direzione === "uscita" ? classi.uscita : classi.entrata;
   return (
     <div className={`${classi.fumetto} ${lato}`}>
       {c.canale === "telefono" && (
@@ -173,6 +174,11 @@ export function Fumetto({ c, chi }: { c: Contatto; chi: string }) {
         </Anchor>
       )}
       {c.allegati.map((a) => (FOTO.has(a.estensione.toLowerCase()) ? <Foto key={a.documento_id} a={a} /> : <VoceAllegato key={a.documento_id} a={a} />))}
+      {c.collegamento && (
+        <Anchor size="xs" component={Link} to={c.collegamento}>
+          Apri il cantiere ›
+        </Anchor>
+      )}
       {c.appuntamento_id && (
         <Badge variant="light" size="xs">
           appuntamento in calendario

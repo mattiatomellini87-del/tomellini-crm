@@ -18,3 +18,7 @@ TELEFONO_MODIFICATO = "anagrafiche.telefono_modificato"
 SOGGETTO_VERIFICATO = "anagrafiche.soggetto_verificato"
 CONTATTO_REGISTRATO = "anagrafiche.contatto_registrato"
 APPUNTAMENTO_FISSATO = "anagrafiche.appuntamento_fissato"
+
+from app.modules.anagrafiche import (  # noqa: E402
+    ascoltatori,  # noqa: F401  (iscrizione agli eventi di Cantieri)
+)

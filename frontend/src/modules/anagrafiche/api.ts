@@ -8,7 +8,7 @@ export type StatoSoggetto = "attivo" | "archiviato";
 export type StatoValidazione = "da_verificare" | "verificato" | "duplicato_rilevato" | "richiede_revisione";
 export type TipoIndirizzo = "sede legale" | "sede operativa" | "residenza" | "altro";
 export type TipoRecapito = "telefono" | "cellulare" | "email";
-export type Canale = "telefono" | "whatsapp" | "email" | "nota";
+export type Canale = "telefono" | "whatsapp" | "email" | "nota" | "cantiere";
 export type Direzione = "entrata" | "uscita";
 
 export interface DatiSoggetto {
@@ -91,6 +91,7 @@ export interface Allegato {
   dimensione: number;
   stato_conversione: string;
   pdf_id: string | null;
+  provenienza: string | null;
 }
 
 export interface Contatto {
@@ -108,6 +109,7 @@ export interface Contatto {
   mittente: string | null;
   appuntamento_id: string | null;
   allegati: Allegato[];
+  collegamento: string | null; // pagina da aprire, es. /cantieri/<id> per le voci di cantiere
 }
 
 export interface NuovoContatto {
@@ -188,7 +190,7 @@ export interface ConteggiViste {
   conversazioni: number;
   da_rispondere: number;
   da_abbinare: number;
-  canali: Record<Canale, number>;
+  canali: Record<Exclude<Canale, "cantiere">, number>;
   contatti: number;
   ruoli: Record<RuoloSoggetto, number>;
   archiviati: number;
@@ -279,10 +281,6 @@ export interface SoggettoCantiere {
   nome: string | null;
   cognome: string | null;
 }
-export interface IndirizzoCantiere extends Indirizzo {
-  lat: string | null;
-  lng: string | null;
-}
 export interface TelefonoCantiere {
   id: string;
   tipo: TipoRecapito;
@@ -296,8 +294,8 @@ export interface ReferenteCantiere {
   cognome: string | null;
   ruolo: string | null;
 }
+// Niente indirizzi del cliente per il ruolo Cantiere (26/12/2026): solo quello del cantiere, in Cantieri.
 export interface SoggettoCantiereDettaglio extends SoggettoCantiere {
-  indirizzi: IndirizzoCantiere[];
   telefoni: TelefonoCantiere[];
   referenti: ReferenteCantiere[];
 }
@@ -305,6 +303,14 @@ export const vedeSoloSchedaRidotta = (r: Ruolo) => r === "cantiere";
 export const cercaSoggettiCantiere = (filtri: { testo?: string; limite: number; salta: number }) =>
   chiamaApi<SoggettoCantiere[]>(`${B}/cantiere/soggetti`, { parametri: filtri });
 export const leggiSoggettoCantiere = (id: string) => chiamaApi<SoggettoCantiereDettaglio>(`${B}/cantiere/soggetti/${id}`);
+// Foto e video del soggetto con la provenienza (spec 01 §5.6). Uso interno: il cliente non le vede mai.
+export interface FotoSoggetto {
+  documento: Documento;
+  tipo: "foto" | "video";
+  provenienza: string;
+}
+export const fotoEVideo = (id: string) => chiamaApi<FotoSoggetto[]>(`${B}/soggetti/${id}/foto`);
+
 export const fotoSoggetto = (id: string) => chiamaApi<Documento[]>(`${B}/cantiere/soggetti/${id}/foto`);
 
 // Dal Core: utenti per operatori e partecipanti agli appuntamenti.

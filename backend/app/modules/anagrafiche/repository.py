@@ -343,6 +343,36 @@ def allegati_di(sessione: Session, contatti_id: Iterable[uuid.UUID]) -> list[Con
     return list(sessione.scalars(q))
 
 
+def contatti_di(sessione: Session, soggetto_id: uuid.UUID) -> list[Contatto]:
+    return list(sessione.scalars(select(Contatto).where(Contatto.ana_con_ana_sog_id == soggetto_id)))
+
+
+def indirizzi_con_coordinate(sessione: Session) -> list[tuple[Indirizzo, Soggetto]]:
+    """Indirizzi con latitudine e longitudine, dei soli soggetti attivi."""
+    q = (
+        select(Indirizzo, Soggetto)
+        .join(Soggetto, Soggetto.ana_sog_id == Indirizzo.ana_ind_ana_sog_id)
+        .where(
+            Soggetto.ana_sog_stato == "attivo",
+            Indirizzo.ana_ind_lat.is_not(None),
+            Indirizzo.ana_ind_lng.is_not(None),
+        )
+        .order_by(Soggetto.ana_sog_ragione_sociale, Soggetto.ana_sog_cognome, Indirizzo.ana_ind_creato_il)
+    )
+    return [(i, s) for i, s in sessione.execute(q)]
+
+
+def documento_di_un_soggetto(sessione: Session, documento_id: uuid.UUID) -> bool:
+    """Vero se il documento è allegato a un contatto che ha un soggetto (non nella coda "da abbinare")."""
+    q = (
+        select(ContattoDocumento.ana_cdo_id)
+        .join(Contatto, Contatto.ana_con_id == ContattoDocumento.ana_cdo_ana_con_id)
+        .where(ContattoDocumento.ana_cdo_cor_doc_id == documento_id, Contatto.ana_con_ana_sog_id.is_not(None))
+        .limit(1)
+    )
+    return sessione.scalars(q).first() is not None
+
+
 def contatti_id_di(sessione: Session, soggetto_id: uuid.UUID) -> list[uuid.UUID]:
     return list(sessione.scalars(select(Contatto.ana_con_id).where(Contatto.ana_con_ana_sog_id == soggetto_id)))
 

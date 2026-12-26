@@ -7,6 +7,8 @@ from enum import StrEnum
 
 from pydantic import BaseModel, Field
 
+from app.core.schemas import DocumentoInfo
+
 
 class TipoSoggetto(StrEnum):
     AZIENDA = "azienda"
@@ -51,6 +53,7 @@ class Canale(StrEnum):
     WHATSAPP = "whatsapp"
     EMAIL = "email"
     NOTA = "nota"
+    CANTIERE = "cantiere"  # "Cantiere aperto/chiuso" e foto di cantiere, dagli eventi di Cantieri (non si inserisce a mano)
 
 
 class Direzione(StrEnum):
@@ -187,7 +190,7 @@ class SoggettoCantiere(BaseModel):
 
 
 class SoggettoCantiereDettaglio(SoggettoCantiere):
-    indirizzi: list[IndirizzoInfo] = []
+    # Niente indirizzi del cliente (decisione del 26/12/2026): il tecnico vede solo l'indirizzo del cantiere, in Cantieri.
     telefoni: list[TelefonoCantiere] = []
     referenti: list[ReferenteCantiere] = []
 
@@ -266,6 +269,27 @@ class AllegatoInfo(BaseModel):
     dimensione: int
     stato_conversione: str
     pdf_id: uuid.UUID | None = None
+    provenienza: str | None = None
+
+
+class FotoSoggetto(BaseModel):
+    """Foto o video del soggetto con la sua provenienza (es. "Scheda cliente", "WhatsApp", "Cantiere C-2026/004 · prima")."""
+
+    documento: DocumentoInfo
+    tipo: str  # "foto" o "video"
+    provenienza: str
+
+
+class ClienteConCoordinate(BaseModel):
+    """Indirizzo con coordinate di un soggetto attivo, per proporre il cliente vicino sul telefono."""
+
+    soggetto_id: uuid.UUID
+    denominazione: str
+    indirizzo_id: uuid.UUID
+    tipo_indirizzo: TipoIndirizzo
+    indirizzo: str
+    lat: Decimal
+    lng: Decimal
 
 
 class ContattoInfo(BaseModel):
@@ -284,6 +308,7 @@ class ContattoInfo(BaseModel):
     mittente: str | None
     appuntamento_id: uuid.UUID | None
     allegati: list[AllegatoInfo] = []
+    collegamento: str | None = None  # pagina del gestionale da aprire (es. /cantieri/<id> per le voci di cantiere)
 
 
 class UltimoContatto(BaseModel):
