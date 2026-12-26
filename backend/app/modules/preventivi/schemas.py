@@ -441,6 +441,50 @@ class VersioneFirmata(VersioneInfo):
     firmata_il: datetime | None
 
 
+class TipoElementoLavoro(StrEnum):
+    POSIZIONE = "posizione"
+    SEZIONE = "sezione"
+    TESTO = "testo"
+
+
+class VoceLavoro(BaseModel):
+    descrizione: str
+    quantita: Decimal | None = None
+    unita_misura: str | None = None
+
+
+class ElementoLavoro(BaseModel):
+    """Una posizione del preventivo (prodotto o riga libera), oppure un titolo o un testo tra le posizioni."""
+
+    tipo: TipoElementoLavoro
+    numero: int | None = None  # "Pos." come nel PDF del cliente; solo per le posizioni
+    locale: str | None = None
+    codice: str | None = None
+    descrizione: str | None = None
+    quantita: Decimal | None = None
+    unita_misura: str | None = None
+    larghezza_mm: int | None = None
+    altezza_mm: int | None = None
+    disegno: str | None = None  # data URL, SVG del Configuratore o immagine dall'allegato
+    voci: list[VoceLavoro] = []  # varianti e accessori
+
+
+class SchedaLavoro(BaseModel):
+    """Preventivo firmato per i tecnici (§4.9): nessun campo per importi, sconti, IVA, costi, pagamento, note interne."""
+
+    versione_id: uuid.UUID
+    preventivo_id: uuid.UUID
+    numero: str
+    revisione: int
+    oggetto: str | None = None
+    firmata_il: datetime | None = None
+    cliente: str | None = None
+    referente: str | None = None
+    telefono: str | None = None
+    indirizzo_lavoro: str | None = None
+    elementi: list[ElementoLavoro] = []
+
+
 class VersioneBreve(BaseModel):
     id: uuid.UUID
     numero: int
