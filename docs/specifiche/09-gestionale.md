@@ -65,7 +65,17 @@ Ogni modulo ha le sue schermate in `frontend/src/modules/<modulo>/`, descritte n
 - **Schermate compatte** (22/12/2026): pensate per un monitor da 1920 × 1080 (Philips 273V), cioè circa 1920 × 900 utili nel browser al 100%. Titolo e pulsanti stanno in una barra fissa in alto (`core/Pagina.tsx`); la pagina non scorre, scorrono solo gli elenchi e i riquadri più lunghi dello spazio (`Scorre`). Sotto i 1200 px la pagina scorre normalmente. Preventivi, Configuratore, Anagrafiche, Calendario, Utenti e WhatsApp (23/12/2026) sono già così; gli altri moduli si adeguano uno alla volta.
 - Carattere **Montserrat** ovunque, quote dei disegni comprese: testi 11-12 px, titoli 16 px. Il carattere è dentro il gestionale (pacchetto `@fontsource-variable/montserrat`, licenza OFL), non si scarica da siti esterni. Misure e carattere stanno in `core/tema.ts`.
 - Niente testi di spiegazione dove il pulsante o il campo si capisce da solo.
-- Logo e colori aziendali presi dal sito tomellini.com (logo: `https://www.tomellini.com/assets/images/logo.png`). Il file del logo si salva nel repository, in `frontend/public/`, e i colori del gestionale si ricavano dal logo: rosso `#E30613` per pulsanti e voci attive, nero per testi e intestazione.
+- Logo e colori aziendali presi dal sito tomellini.com (logo: `https://www.tomellini.com/assets/images/logo.png`). Il file del logo si salva nel repository, in `frontend/public/`, e il rosso `#E30613` resta solo nel logo; testi in nero.
+- **Colori con un solo significato** (26/12/2026, decisione 11). Le tonalità stanno in `core/tema.ts`; PDF e stampe non cambiano.
+
+  | Colore | Significato | Esempi |
+  |---|---|---|
+  | Blu (principale) | dove sei, cosa puoi premere | voce attiva, pulsante principale, collegamenti, riga scelta |
+  | Verde | va a buon fine | Invia, Aggiungi al preventivo, Firmato |
+  | Arancione | aspetta te, da controllare | da rispondere, Scaduto, avvisi |
+  | Rosso | elimina, rifiutato o errore | Elimina, Rifiutato, chiamata persa |
+  | Grigio | neutro | Bozza, pulsanti secondari |
+  | Giallo | note interne e avvisi leggeri | note nelle conversazioni |
 - Le cancellazioni sono sempre "archivia": il gestionale non offre mai una cancellazione definitiva.
 - I messaggi di errore del backend si mostrano così come arrivano, in italiano.
 
@@ -110,6 +120,7 @@ Nessuno.
 8. (22/12/2026) Schermate compatte: menu e tutti i pulsanti in alto, dati visibili senza scorrere la pagina su un monitor 1920 × 1080, carattere Montserrat ovunque, via i testi superflui (Mattia, approvato sulle anteprime). Il tasto "← Indietro" della decisione 7 sta ora nella riga del menu. Vedi §4.5.
 9. (23/12/2026) Calendario compatto, con il link personale in una finestra al posto del riquadro in fondo (§4.3): approvato da Mattia sulle anteprime.
 10. (23/12/2026) Il tasto Indietro delle decisioni 7 e 8 si sposta dalla riga del menu a sinistra del titolo della pagina, come pulsante con il bordo. Funziona come prima; non compare nelle pagine principali del menu. Richiesta di Mattia.
+11. (26/12/2026) Meno rosso: ogni colore ha un solo significato (§4.5) e il rosso aziendale resta solo nel logo. Sostituisce i colori della decisione 4. Approvato da Mattia sulle anteprime.
 
 ## 9. Domande aperte
 

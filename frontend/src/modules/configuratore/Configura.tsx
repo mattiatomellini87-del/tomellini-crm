@@ -621,7 +621,7 @@ function Valida({ configurazione, onFatto }: { configurazione: Configurazione; o
   });
   return (
     <>
-      <Button color="teal" onClick={() => setAperta(true)}>
+      <Button color="green" onClick={() => setAperta(true)}>
         Valida
       </Button>
       <Modal opened={aperta} onClose={() => setAperta(false)} title="Valida il fuori standard">
@@ -632,7 +632,7 @@ function Valida({ configurazione, onFatto }: { configurazione: Configurazione; o
             <Button variant="default" onClick={() => setAperta(false)}>
               Annulla
             </Button>
-            <Button color="teal" disabled={!nota.trim()} loading={valida.isPending} onClick={() => valida.mutate()}>
+            <Button color="green" disabled={!nota.trim()} loading={valida.isPending} onClick={() => valida.mutate()}>
               Valida
             </Button>
           </Group>
@@ -646,7 +646,7 @@ function Valida({ configurazione, onFatto }: { configurazione: Configurazione; o
 function Maggiorazione({ testo }: { testo: string | null | undefined }) {
   if (!testo) return <Text span size="xs" c="dimmed">—</Text>;
   return (
-    <Text span size="xs" c="red.7" fw={600}>
+    <Text span size="xs" fw={600}>
       {testo}
     </Text>
   );
