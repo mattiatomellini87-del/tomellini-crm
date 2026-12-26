@@ -87,6 +87,18 @@ def test_ruolo_cantiere_non_scarica_dal_core(client, token_di):
         headers=ufficio,
     )
     doc = r.json()["id"]
+    foto = client.post(
+        "/api/core/documenti",
+        files={"file": ("foto.jpg", b"jpeg-finto", "image/jpeg")},
+        data={"modulo": "anagrafiche"},
+        headers=ufficio,
+    ).json()["id"]
     assert client.get(f"/api/core/documenti/{doc}/file", headers=ufficio).status_code == 200
     assert client.get(f"/api/core/documenti/{doc}/file", headers=tecnico).status_code == 403
     assert client.get(f"/api/core/documenti/{doc}", headers=tecnico).status_code == 403
+    assert client.get(f"/api/core/documenti/{foto}/file", headers=tecnico).status_code == 403
+
+    service.documenti.registra_visibile_ai_tecnici("anagrafiche", lambda _s, d: d.mime.startswith("image/"))
+    assert client.get(f"/api/core/documenti/{foto}/file", headers=tecnico).status_code == 200
+    assert client.get(f"/api/core/documenti/{foto}", headers=tecnico).status_code == 200
+    assert client.get(f"/api/core/documenti/{doc}/file", headers=tecnico).status_code == 403

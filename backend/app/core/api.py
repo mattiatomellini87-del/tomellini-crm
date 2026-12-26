@@ -126,35 +126,36 @@ def carica_documento(
     return documenti.get(sessione, documento_id)
 
 
-def _non_cantiere(utente: UtenteInfo = Depends(utente_corrente)) -> UtenteInfo:
-    # I tecnici scaricano solo dagli endpoint di Cantieri, che controllano cosa possono vedere.
-    if utente.ruolo == Ruolo.CANTIERE:
+def _controlla_visibile(sessione: Session, info: DocumentoInfo, utente: UtenteInfo) -> None:
+    # Il ruolo Cantiere apre solo i file che il modulo proprietario gli concede.
+    if not documenti.visibile_a(sessione, info, utente):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Permesso negato")
-    return utente
 
 
 @router.get("/documenti/{documento_id}", response_model=DocumentoInfo)
 def info_documento(
     documento_id: uuid.UUID,
-    _: UtenteInfo = Depends(_non_cantiere),
+    utente: UtenteInfo = Depends(utente_corrente),
     sessione: Session = Depends(get_sessione),
 ) -> DocumentoInfo:
     info = documenti.get(sessione, documento_id)
     if info is None:
         raise HTTPException(status_code=404, detail="Documento non trovato")
+    _controlla_visibile(sessione, info, utente)
     return info
 
 
 @router.get("/documenti/{documento_id}/file")
 def scarica_documento(
     documento_id: uuid.UUID,
-    _: UtenteInfo = Depends(_non_cantiere),
+    utente: UtenteInfo = Depends(utente_corrente),
     sessione: Session = Depends(get_sessione),
 ) -> FileResponse:
     trovato = documenti.scarica(sessione, documento_id)
     if trovato is None:
         raise HTTPException(status_code=404, detail="Documento non trovato")
     info, percorso = trovato
+    _controlla_visibile(sessione, info, utente)
     if not percorso.exists():
         raise HTTPException(status_code=404, detail="File non presente sul volume")
     return FileResponse(percorso, media_type=info.mime, filename=info.nome_originale)

@@ -665,7 +665,25 @@ def _documenti_per_backup(sessione: Session, dal: datetime, limite: int = 1000) 
     return risultato
 
 
+_visibili_ai_tecnici: dict[str, Callable[[Session, DocumentoInfo], bool]] = {}
+
+
+def _documenti_registra_visibile_ai_tecnici(
+    modulo: str, funzione: Callable[[Session, DocumentoInfo], bool]
+) -> None:
+    """Un modulo dice quali file il ruolo Cantiere può aprire dal Core (anche file caricati da altri moduli)."""
+    _visibili_ai_tecnici[modulo] = funzione
+
+
+def _documenti_visibile_a(sessione: Session, documento: DocumentoInfo, utente: UtenteInfo) -> bool:
+    if utente.ruolo != Ruolo.CANTIERE:
+        return True
+    return any(funzione(sessione, documento) for funzione in _visibili_ai_tecnici.values())
+
+
 documenti = SimpleNamespace(
+    registra_visibile_ai_tecnici=_documenti_registra_visibile_ai_tecnici,
+    visibile_a=_documenti_visibile_a,
     per_backup=_documenti_per_backup,
     salva=_documenti_salva,
     get=_documenti_get,
