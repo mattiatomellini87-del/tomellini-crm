@@ -15,7 +15,8 @@ Il modulo:
 - **converte** i file DWG/DXF in PDF quando il Core lo segnala con l'evento `core.documento_salvato`;
 - **parla con il calendario esterno** per conto di `core.calendario`, implementando l'interfaccia `core.calendario_esterno`;
 - **chiama il modello IA** (Claude di Anthropic) per conto degli altri moduli, implementando l'interfaccia `core.modello_ia`;
-- **verifica le partite IVA** con VIES, implementando l'interfaccia `core.dati_aziendali`.
+- **verifica le partite IVA** con VIES, implementando l'interfaccia `core.dati_aziendali`;
+- **trova il punto sulla mappa** di un indirizzo con Geoapify, implementando l'interfaccia `core.mappe`.
 
 Ogni operazione verso l'esterno ha uno stato, un numero di tentativi e l'eventuale errore: **nessun messaggio va perso e nessun messaggio viene registrato due volte**.
 
@@ -30,6 +31,7 @@ Ogni operazione verso l'esterno ha uno stato, un numero di tentativi e l'eventua
 7. Code di lavoro, tentativi e pannello di controllo
 8. Modello IA (Claude di Anthropic)
 9. Verifica partita IVA (VIES)
+10. Ricerca degli indirizzi sulla mappa (Geoapify)
 
 Fuori da questa versione: contabilità e fatturazione (vedi sezione 8).
 
@@ -245,6 +247,7 @@ Nomi indicativi, i valori non vanno mai nel repository:
 - `INT_WA_TOKEN` (token permanente di un utente di sistema Meta), `INT_WA_NUMERO_ID`, `INT_WA_APP_SECRET`, `INT_WA_VERIFY_TOKEN`, facoltativo `INT_WA_VERSIONE_API` (versione della Graph API); per la pagina "Collega WhatsApp" `INT_WA_APP_ID` e `INT_WA_CONFIG_ID` (id dell'app Meta e della configurazione di collegamento). WhatsApp si attiva solo se ci sono token e numero.
 - `INT_EMAIL_IMAP_HOST`, `INT_EMAIL_SMTP_HOST` (server Aruba), `INT_EMAIL_UTENTE`, `INT_EMAIL_PASSWORD`
 - `INT_IA_CHIAVE`, `INT_IA_MODELLO` (livello standard, di base Claude Sonnet 5.5), `INT_IA_MODELLO_LEGGERO` (livello leggero, di base Claude Haiku 5.5)
+- `INT_MAPPE_CHIAVE` (chiave di Geoapify). Senza chiave la ricerca degli indirizzi è spenta.
 
 ### 4.9 Schermate
 - **Pannello integrazioni** (solo Amministratore): stato di ogni collegamento (ultimo dato ricevuto, ultimo errore); elenco degli elementi in errore di ricezioni, invii e conversioni, con il pulsante "Riprova"; riepilogo di chiamate, costo e durata del modello IA per mese e per modulo.
@@ -280,6 +283,14 @@ Nomi indicativi, i valori non vanno mai nel repository:
 - Nessuna tabella: il risultato torna subito al modulo che chiede. Se VIES non risponde (succede quando il servizio del singolo Stato è fermo), si restituisce "non verificabile ora", senza indovinare.
 - Non si usano servizi camerali né codici ATECO (decisione del 04/12/2026).
 
+### 4.12 Ricerca degli indirizzi sulla mappa (Geoapify)
+- Implementa `core.mappe`: riceve via, CAP, comune, provincia e nazione e restituisce latitudine, longitudine e precisione (**civico**, **via** o **comune**), oppure niente se l'indirizzo non si trova.
+- **Dati inviati:** solo i cinque campi dell'indirizzo. Mai nome, telefono o altri dati del cliente. Si usa il collegamento europeo `api-eu.geoapify.com`. Indirizzo e chiave non si scrivono nei log né nei messaggi di errore.
+- **Precisione "civico"** solo se il numero trovato è quello scritto nell'indirizzo e il CAP non è diverso. Chi chiama salva il punto solo in questo caso.
+- Nessuna tabella e nessuna coda: se Geoapify non risponde, l'errore torna al modulo che chiede, con l'indicazione se ha senso riprovare.
+- **Costo:** piano gratuito, 3.000 ricerche al giorno. Dove si mostra la posizione va scritto "Powered by Geoapify · © OpenStreetMap".
+- **Prima di usarlo con indirizzi di clienti:** contratto sul trattamento dei dati (DPA) di Geoapify e informativa privacy aggiornata.
+
 ## 5. Cosa NON fa questo modulo
 
 - Non decide nulla su clienti, preventivi, commesse: riceve, trasforma e passa i dati.
@@ -303,6 +314,7 @@ Le firme esatte si decidono nella specifica del Core (`00-core.md`). Qui c'è so
 | `core.modello_ia` (`genera_json`, `genera_json_da_immagine`, `genera_json_da_documenti`) | chiama Claude, registra in `integrazioni.richieste_ia` e restituisce il JSON validato |
 | `core.anteprima_documenti().pagina_come_immagine(contenuto_pdf, pagina, dpi)` | trasforma una pagina di PDF in PNG (punto 4.10), senza salvare nulla |
 | `core.dati_aziendali` (verifica partita IVA) | interroga VIES e restituisce validità, ragione sociale e indirizzo |
+| `core.mappe().trova_posizione(via, cap, comune, provincia, nazione)` | cerca l'indirizzo su Geoapify e restituisce il punto con la precisione (punto 4.12) |
 
 La vecchia funzione `invia`, che il Core mantiene, passa a `invia_messaggio`. L'interfaccia `core.firma` non è implementata: la firma è eliminata dal 25/12/2026.
 
@@ -370,6 +382,9 @@ Il 23/12/2026:
 
 Il 25/12/2026:
 27. Firma con codice via WhatsApp eliminata (Mattia). Integrazioni non implementa `core.firma` e non pubblica `core.firma_completata` né `core.firma_rifiutata`; la tabella `integrazioni.firme` non si crea; tolti pagina pubblica di firma, modello "codice di firma" e `INT_FIRMA_URL_PUBBLICO`. L'invio di messaggi e preventivi via WhatsApp resta. Il cliente accetta con email scritta da lui o PDF firmato da lui, registrati in Preventivi.
+
+Il 26/12/2026:
+28. Ricerca degli indirizzi sulla mappa (Mattia): servizio Geoapify, piano gratuito. Google escluso perché obbliga a cancellare le coordinate dopo 30 giorni; il servizio pubblico di OpenStreetMap perché chiede di non inviare dati personali. Il servizio resta spento finché non ci sono contratto sul trattamento dei dati e informativa. Vedi 4.12.
 
 ## 9. Domande aperte
 
