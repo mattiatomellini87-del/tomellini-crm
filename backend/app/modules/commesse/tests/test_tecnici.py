@@ -36,12 +36,14 @@ def test_scheda_lavoro_con_varianti(sessione, firmato, commessa, monkeypatch):
         service.preventivi, "get_versione_firmata", lambda s, p: SimpleNamespace(id=ver_variante) if p == variante.pre_pre_id else None
     )
     monkeypatch.setattr(service.preventivi, "scheda_lavoro", lambda s, v: {"versione_id": v}, raising=False)
-    monkeypatch.setattr(service.preventivi, "scheda_lavoro_pdf", lambda s, *v: repr(v).encode(), raising=False)
+    monkeypatch.setattr(service.preventivi, "scheda_lavoro_pdf", lambda s, *v, indirizzo_cantiere=None: repr((v, indirizzo_cantiere)).encode(), raising=False)
 
     principale = service.get_commessa(sessione, commessa.id).versione_id
     assert service.schede_lavoro(sessione, commessa.id) == [{"versione_id": principale}, {"versione_id": ver_variante}]
     assert service.scheda_lavoro(sessione, commessa.id) == {"versione_id": principale}
-    assert service.scheda_lavoro_pdf(sessione, commessa.id) == repr((principale, ver_variante)).encode()
+    assert service.scheda_lavoro_pdf(sessione, commessa.id, indirizzo_cantiere="Via Prova 1") == repr(
+        ((principale, ver_variante), "Via Prova 1")
+    ).encode()
 
 
 def test_foto_del_preventivo_collegate(sessione, firmato, monkeypatch):

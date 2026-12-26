@@ -850,7 +850,11 @@ def scheda_lavoro(sessione: Session, commessa_id: uuid.UUID):
     return schede[0] if schede else None
 
 
-def scheda_lavoro_pdf(sessione: Session, commessa_id: uuid.UUID) -> bytes | None:
+def scheda_lavoro_pdf(
+    sessione: Session, commessa_id: uuid.UUID, indirizzo_cantiere: str | None = None
+) -> bytes | None:
     """Un solo PDF con contratto e varianti firmate, senza prezzi."""
     versioni = _versioni_firmate(sessione, commessa_id)
-    return preventivi.scheda_lavoro_pdf(sessione, *versioni) if versioni else None
+    if not versioni:
+        return None
+    return preventivi.scheda_lavoro_pdf(sessione, *versioni, indirizzo_cantiere=indirizzo_cantiere)
