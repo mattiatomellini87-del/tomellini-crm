@@ -116,7 +116,7 @@ def eventi_ricevuti(monkeypatch):
     """Ascolta gli eventi pubblici di Cantieri come farebbe Commesse. Restituisce {nome: [dati, ...]}."""
     ricevuti: dict[str, list[dict]] = {}
     for nome in (events.ORE_REGISTRATE, events.SCONTRINO_REGISTRATO, events.PROBLEMA_SEGNALATO,
-                 events.CANTIERE_APERTO, events.FINE_LAVORI_SEGNALATA):
+                 events.CANTIERE_APERTO, events.FINE_LAVORI_SEGNALATA, events.FOTO_SALVATA):
         lista = list(core._ascoltatori.get(nome, []))
 
         def ascolta(_sessione, dati, nome=nome):

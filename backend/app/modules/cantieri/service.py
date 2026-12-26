@@ -49,6 +49,8 @@ from app.modules.cantieri.models import (
     VoceDiario,
 )
 from app.modules.cantieri.schemas import (
+    FotoDaSalvare,
+    FotoSalvata,
     ORA_FINE_PREDEFINITA,
     ORA_INIZIO_PREDEFINITA,
     AppuntamentoDaNota,
@@ -1084,7 +1086,83 @@ def allega_foto(
         sessione.add(d)
         sessione.flush()
         _registra(sessione, "diario_documenti", d.can_ddo_id, AzioneAudit.CREA, None, _riga(d), utente_id)
+        c = _carica_cantiere(sessione, v.can_dia_can_can_id)
+        _pubblica_foto(sessione, documento_id, mime, c.can_can_ana_sog_id, c, v.can_dia_fase, v.can_dia_data_ora, utente_id)
     return _info_voce(sessione, v)
+
+
+def _preventivo_di(sessione: Session, commessa_id: uuid.UUID) -> uuid.UUID | None:
+    try:
+        commessa = _funzione_commesse("get_commessa")(sessione, commessa_id)
+    except ServizioMancante:
+        return None
+    return getattr(commessa, "preventivo_id", None) if commessa else None
+
+
+def _pubblica_foto(
+    sessione: Session,
+    documento_id: uuid.UUID,
+    mime: str | None,
+    soggetto_id: uuid.UUID | None,
+    c: Cantiere | None,
+    fase: str | None,
+    scattata_il: datetime | None,
+    utente_id: uuid.UUID,
+) -> None:
+    """Anagrafiche e Preventivi collegano lo stesso file alla scheda del cliente e al preventivo, senza copie.
+    Il cliente non vede mai foto e video (Mattia, 26/12/2026)."""
+    eventi.pubblica(
+        sessione,
+        events.FOTO_SALVATA,
+        {
+            "id_evento": uuid.uuid4(),
+            "documento_id": documento_id,
+            "tipo": "video" if (mime or "").startswith("video/") else "foto",
+            "soggetto_id": soggetto_id,
+            "cantiere_id": c.can_can_id if c else None,
+            "codice": c.can_can_codice if c else None,
+            "com_com_id": c.can_can_com_com_id if c else None,
+            "preventivo_id": _preventivo_di(sessione, c.can_can_com_com_id) if c else None,
+            "fase": fase,
+            "scattata_il": (scattata_il or _adesso()).isoformat(),
+            "cor_ute_id": utente_id,
+        },
+    )
+
+
+def salva_foto(
+    sessione: Session,
+    dati: FotoDaSalvare,
+    file: bytes,
+    nome_originale: str,
+    mime: str | None,
+    utente_id: uuid.UUID,
+) -> FotoSalvata:
+    """Foto o video da "Foto e video": nel diario del cantiere scelto, oppure solo nella scheda del cliente.
+    Le coordinate non arrivano al server: il telefono manda solo il cantiere o il cliente scelto."""
+    if not (mime or "").startswith(("image/", "video/")):
+        raise ErroreCantieri("Si possono caricare solo foto e video")
+    if dati.can_can_id is None:
+        if dati.ana_sog_id is None:
+            raise ErroreCantieri("Scegli il cantiere o il cliente")
+        documento_id = documenti.salva(sessione, file, MODULO, nome_originale, dati.ana_sog_id, utente_id, mime)
+        _pubblica_foto(sessione, documento_id, mime, dati.ana_sog_id, None, None, dati.scattata_il, utente_id)
+        return FotoSalvata(documento_id=documento_id, can_can_id=None, ana_sog_id=dati.ana_sog_id)
+    voce = registra_voce_da_app(
+        sessione,
+        VoceDiarioDaApp(
+            id=dati.id,
+            can_can_id=dati.can_can_id,
+            data_ora=dati.scattata_il or _adesso(),
+            tipo=TipoDiario.FOTO,
+            fase=dati.fase,
+            testo=dati.testo,
+        ),
+        utente_id,
+    )
+    info = allega_foto(sessione, voce.id, uuid.uuid5(voce.id, "foto"), file, nome_originale, mime, utente_id)
+    c = _carica_cantiere(sessione, dati.can_can_id)
+    return FotoSalvata(documento_id=info.documenti[-1], can_can_id=c.can_can_id, ana_sog_id=c.can_can_ana_sog_id)
 
 
 def diario_cantiere(sessione: Session, cantiere_id: uuid.UUID) -> list[VoceDiarioInfo]:

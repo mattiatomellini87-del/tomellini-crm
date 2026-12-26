@@ -123,6 +123,9 @@ export function Elenco() {
           <Button variant="default" component={Link} to="/cantieri/presenze">
             Presenze
           </Button>
+          <Button variant="default" component={Link} to="/cantieri/foto">
+            Foto e video
+          </Button>
           <Button variant="default" component={Link} to="/cantieri/scontrini">
             Scontrini da controllare
           </Button>

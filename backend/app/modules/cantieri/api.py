@@ -21,6 +21,9 @@ from app.core.schemas import Ruolo, UtenteInfo
 from app.core.service import ErroreCore, FileTroppoGrande, richiede_ruolo, utente_corrente
 from app.modules.cantieri import service
 from app.modules.cantieri.schemas import (
+    FaseFoto,
+    FotoDaSalvare,
+    FotoSalvata,
     AppuntamentoDaNota,
     CantiereApp,
     CollegaDocumento,
@@ -415,6 +418,35 @@ async def app_foto_diario(
         service.allega_foto, sessione, voce_id, collegamento_id, contenuto, file.filename or "foto.jpg",
         file.content_type, utente.id,
     )
+
+
+@router.post("/foto", response_model=FotoSalvata)
+async def foto_e_video(
+    sessione: Sessione,
+    utente: Lettura,
+    id: Annotated[uuid.UUID, Form()],
+    file: UploadFile = File(...),
+    can_can_id: Annotated[uuid.UUID | None, Form()] = None,
+    ana_sog_id: Annotated[uuid.UUID | None, Form()] = None,
+    fase: Annotated[FaseFoto | None, Form()] = None,
+    scattata_il: Annotated[datetime | None, Form()] = None,
+    testo: Annotated[str | None, Form()] = None,
+):
+    """Foto e video dal telefono: ufficio e amministratore scelgono cantiere o cliente; i tecnici solo il cantiere."""
+    if utente.ruolo == Ruolo.AGENTE:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Non hai i permessi per caricare foto di cantiere")
+    if utente.ruolo == Ruolo.CANTIERE and can_can_id is None:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Scegli il cantiere")
+    dati = FotoDaSalvare(
+        id=id,
+        can_can_id=can_can_id,
+        ana_sog_id=ana_sog_id if utente.ruolo != Ruolo.CANTIERE else None,
+        fase=fase,
+        scattata_il=scattata_il,
+        testo=testo,
+    )
+    contenuto = await file.read()
+    return _esegui(service.salva_foto, sessione, dati, contenuto, file.filename or "foto.jpg", file.content_type, utente.id)
 
 
 @router.post("/app/scontrini", response_model=ScontrinoInfo)

@@ -277,11 +277,17 @@ export const inviaLavoroManuale = (dati: { id: string; data: string; ore: string
 export const documentiPerTecnico = (id: string) => chiamaApi<Documento[]>(`${C}/app/cantieri/${id}/documenti`);
 export const percorsoFileTecnico = (cantiere: string, documento: string) => `${C}/app/cantieri/${cantiere}/documenti/${documento}/file`;
 
+// ---------- Foto e video (il cliente non le vede mai) ----------
+export const salvaFoto = (file: File, campi: { id: string; can_can_id?: string | null; ana_sog_id?: string | null; fase?: string | null; scattata_il?: string | null }) =>
+  inviaModulo<{ documento_id: string; can_can_id: string | null; ana_sog_id: string | null }>(`${C}/foto`, campi, file);
+
 // ---------- Letture da altri moduli ammessi ----------
 export const leggiCliente = (id: string) =>
   chiamaApi<{ id: string; denominazione: string; indirizzi: IndirizzoCliente[] }>(`/api/anagrafiche/soggetti/${id}`);
 export const documentiCliente = (id: string) =>
   chiamaApi<{ id: string; nome_originale: string; creato_il: string }[]>(`/api/anagrafiche/soggetti/${id}/documenti`);
+export const cercaClienti = (testo: string) =>
+  chiamaApi<{ id: string; denominazione: string }[]>("/api/anagrafiche/soggetti", { parametri: { testo, limite: 20 } });
 const elencoUtenti = () => chiamaApi<Utente[]>("/api/core/utenti");
 
 /** Utenti del CRM con i nomi, e i tecnici (ruolo Cantiere, attivi). */

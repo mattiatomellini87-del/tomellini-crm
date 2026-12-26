@@ -7,6 +7,7 @@ import { useUtente } from "../../core/autenticazione";
 import { avvisaErrore, avvisaOk } from "../../core/notifiche";
 import { cantieriAperti, inviaLavoroManuale, inviaOre, mieOre, mieOreMancanti, usciteDelGiorno, useUtenti, type GiornoMancante } from "./api";
 import { MOTIVI_NON_LAVORATO, STATI_PRESENZA, dataBreve, giorno, linkMaps, nuovoId, ore, oreLunghe } from "./etichette";
+import { AggiungiFoto } from "./FotoVideo";
 import { PromemoriaOre } from "./PromemoriaOre";
 import classi from "./cantieri.module.css";
 
@@ -84,6 +85,11 @@ function InserisciOre({ giornoIniziale, cantiereIniziale }: { giornoIniziale: st
               Vedi lavoro
             </Button>
           </Group>
+          {g === giorno(new Date()) && (
+            <Stack mt={6}>
+              <AggiungiFoto cantiereId={uscita.can_can_id} />
+            </Stack>
+          )}
         </Card>
       )}
       {persone.map((p) => (

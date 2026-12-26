@@ -208,6 +208,15 @@ Proposta e anteprime: `/mnt/project-files/cantieri/proposta-schermate-cantieri.m
 - **Note da fare**: ogni nota di un tecnico (Le mie ore, lavoro non in elenco) resta in evidenza finché l'ufficio preme **Fatta**. "Crea appuntamento" e "Aggiungi a cosa manca" aiutano ma non la chiudono.
 - **Telefono del tecnico** (dal browser, ruolo Cantiere, prima della PWA): "Le mie ore" con l'uscita di oggi già scelta, nota in evidenza, Apri in Maps, ore con − e + a passi di mezz'ora, note; "Lavoro non in elenco"; "Vedi lavoro" (preventivo firmato senza prezzi, tramite Commesse → Preventivi); disegni visibili; promemoria a ogni accesso per i giorni pianificati senza ore (lun-ven, escluso oggi, ultimi 60 giorni) con "Inserisci ore" o "Non ho lavorato" e motivo.
 
+### 4.1-ter Foto e video (26/12/2026, "Poi procedi con tutto")
+- Pagina **Foto e video** per ufficio e amministratore, fatta per il telefono: Scatta, Video, Galleria (più file insieme).
+- Al tocco di Scatta o Video il telefono legge la posizione e propone i cantieri aperti entro il loro raggio, dal più vicino; con un solo cantiere è già scelto. Per le foto dalla galleria si prova la posizione scritta nella foto. La vicinanza si calcola sul telefono: al server arriva solo il cantiere o il cliente scelto.
+- Foto di cantiere: nel diario, con la fase prima/durante/dopo. Senza cantiere: si cerca il cliente e la foto va nella sua scheda.
+- I tecnici hanno "Aggiungi foto" nel cantiere del giorno, senza lettura della posizione.
+- Video: limite di 50 MB come per tutti i file (scelta del coordinatore, cambiabile con `CRM_MAX_FILE_MB`).
+- **Il cliente non vede mai foto e video**: né nel PDF, né in email o WhatsApp, né con un link.
+- Rimandati: "Da collegare dopo" (serve una tabella nuova) e "cliente vicino" (servono le coordinate degli indirizzi, da scegliere il servizio).
+
 ### 4.2 App ragazzi cantiere (PWA)
 - I ragazzi usano il **proprio telefono personale** (Android o iPhone): l'app si installa dal browser, non chiede accesso a contatti, file o altro, solo fotocamera e posizione al momento dell'uso.
 - Login con l'utente di `core` (ruolo "cantiere"); la sessione resta attiva sul telefono.
@@ -272,6 +281,7 @@ Proposta e anteprime: `/mnt/project-files/cantieri/proposta-schermate-cantieri.m
 - `cantieri.scontrino_caricato` — uso interno del modulo: avvia la lettura in sottofondo.
 - `cantieri.problema_segnalato`
 - `cantieri.fine_lavori_segnalata`
+- `cantieri.foto_salvata` (26/12/2026) — per ogni foto o video del diario e di "Foto e video": `documento_id`, `tipo` (foto/video), `soggetto_id`, `cantiere_id` (vuoto senza cantiere), `codice`, `com_com_id`, `preventivo_id` (dalla commessa), `fase`, `scattata_il`, `cor_ute_id`. Anagrafiche e Preventivi collegano lo stesso file, senza copie.
 
 **Ascoltati**
 - `commesse.commessa_creata` — propone all'ufficio di creare il cantiere (non lo crea da solo)

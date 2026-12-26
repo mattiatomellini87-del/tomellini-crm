@@ -343,6 +343,23 @@ class VoceDiarioDaApp(BaseModel):
     testo: str | None = None
 
 
+class FotoDaSalvare(BaseModel):
+    """Una foto o un video di "Foto e video". L'id lo genera il telefono: reinviarla non crea doppioni."""
+
+    id: uuid.UUID
+    can_can_id: uuid.UUID | None = None
+    ana_sog_id: uuid.UUID | None = None  # solo senza cantiere: la foto va nella scheda del cliente
+    fase: FaseFoto | None = None
+    scattata_il: datetime | None = None
+    testo: str | None = None
+
+
+class FotoSalvata(BaseModel):
+    documento_id: uuid.UUID
+    can_can_id: uuid.UUID | None
+    ana_sog_id: uuid.UUID | None
+
+
 class VoceDiarioInfo(VoceDiarioDaApp):
     model_config = ConfigDict(from_attributes=True)
 
