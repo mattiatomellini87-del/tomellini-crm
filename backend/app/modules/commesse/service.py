@@ -23,10 +23,13 @@ from sqlalchemy.orm import Session
 from app.core.schemas import AzioneAudit
 from app.core.service import audit, documenti, eventi
 from app.modules.anagrafiche import service as anagrafiche
+from app.modules.preventivi import service as preventivi
 from app.modules.commesse import events, repository
 from app.modules.commesse.models import Commessa, Costo, DocumentoCommessa, Mancanza, Ricavo
 from app.modules.commesse.schemas import (
+    CATEGORIE_MAI_TECNICI,
     CATEGORIE_ORE,
+    CATEGORIE_SEMPRE_TECNICI,
     STATI_APERTI,
     CategoriaCosto,
     CategoriaDocumento,
@@ -172,6 +175,7 @@ def _info_documento(sessione: Session, d: DocumentoCommessa) -> DocumentoCommess
         documento_id=d.com_doc_cor_doc_id,
         categoria=CategoriaDocumento(d.com_doc_categoria),
         nome_originale=doc.nome_originale if doc else None,
+        visibile_tecnici=d.com_doc_visibile_tecnici,
         creato_il=d.com_doc_creato_il,
     )
 
@@ -775,3 +779,65 @@ def documenti_commessa(
     if categoria:
         righe = [d for d in righe if d.com_doc_categoria == categoria.value]
     return [_info_documento(sessione, d) for d in righe]
+
+
+# ---------- Per i tecnici (Cantieri) ----------
+
+
+def documenti_per_tecnici(sessione: Session, commessa_id: uuid.UUID) -> list[DocumentoCommessaInfo]:
+    """Disegni sempre, gli altri solo se spuntati; mai fatture, ordini e accettazione."""
+    _commessa_o_errore(sessione, commessa_id)
+    return [
+        _info_documento(sessione, d)
+        for d in repository.documenti_di(sessione, commessa_id)
+        if d.com_doc_categoria not in CATEGORIE_MAI_TECNICI
+        and (d.com_doc_categoria in CATEGORIE_SEMPRE_TECNICI or d.com_doc_visibile_tecnici)
+    ]
+
+
+def imposta_visibile_tecnici(
+    sessione: Session, documento_commessa_id: uuid.UUID, visibile: bool, utente_id: uuid.UUID | None = None
+) -> DocumentoCommessaInfo:
+    d = repository.documento(sessione, documento_commessa_id)
+    if d is None:
+        raise NonTrovato("Documento non trovato")
+    if visibile and d.com_doc_categoria in CATEGORIE_MAI_TECNICI:
+        raise ErroreCommesse("Fatture, ordini e accettazioni non si mostrano ai tecnici")
+    if d.com_doc_visibile_tecnici != visibile:
+        prima = _riga(d)
+        d.com_doc_visibile_tecnici = visibile
+        d.com_doc_modificato_da = utente_id
+        sessione.flush()
+        sessione.refresh(d)
+        _audit(sessione, "documenti", d.com_doc_id, AzioneAudit.MODIFICA, prima, _riga(d), utente_id)
+    return _info_documento(sessione, d)
+
+
+def _versioni_firmate(sessione: Session, commessa_id: uuid.UUID) -> list[uuid.UUID]:
+    """Versione firmata della commessa, poi quelle delle varianti valide."""
+    c = _commessa_o_errore(sessione, commessa_id)
+    versioni = [c.com_com_pre_ver_id] if c.com_com_pre_ver_id else []
+    for r in repository.ricavi_di(sessione, commessa_id):
+        if r.com_ric_tipo == TipoRicavo.VARIANTE and r.com_ric_stato == StatoRiga.VALIDO and r.com_ric_pre_pre_id:
+            v = preventivi.get_versione_firmata(sessione, r.com_ric_pre_pre_id)
+            if v and v.id not in versioni:
+                versioni.append(v.id)
+    return versioni
+
+
+def schede_lavoro(sessione: Session, commessa_id: uuid.UUID) -> list:
+    """Schede senza prezzi (preventivi.schemas.SchedaLavoro): contratto e varianti firmate."""
+    schede = (preventivi.scheda_lavoro(sessione, v) for v in _versioni_firmate(sessione, commessa_id))
+    return [s for s in schede if s is not None]
+
+
+def scheda_lavoro(sessione: Session, commessa_id: uuid.UUID):
+    """Scheda senza prezzi del contratto principale, None se manca."""
+    schede = schede_lavoro(sessione, commessa_id)
+    return schede[0] if schede else None
+
+
+def scheda_lavoro_pdf(sessione: Session, commessa_id: uuid.UUID) -> bytes | None:
+    """Un solo PDF con contratto e varianti firmate, senza prezzi."""
+    versioni = _versioni_firmate(sessione, commessa_id)
+    return preventivi.scheda_lavoro_pdf(sessione, *versioni) if versioni else None

@@ -38,6 +38,7 @@ class CategoriaCosto(StrEnum):
     ALTRO = "altro"
 
 
+
 CATEGORIE_ORE = (CategoriaCosto.ORE_OFFICINA, CategoriaCosto.ORE_CANTIERE)
 
 
@@ -72,6 +73,15 @@ class CategoriaDocumento(StrEnum):
     VERBALE = "verbale"
     FOTO = "foto"
     ALTRO = "altro"
+
+
+# Specifica 05, 4.5: i tecnici vedono sempre i disegni e mai questi documenti.
+CATEGORIE_SEMPRE_TECNICI = (CategoriaDocumento.PROGETTO,)
+CATEGORIE_MAI_TECNICI = (
+    CategoriaDocumento.FATTURA,
+    CategoriaDocumento.ORDINE_FORNITORE,
+    CategoriaDocumento.ACCETTAZIONE_CLIENTE,
+)
 
 
 # ---------- Commessa ----------
@@ -217,7 +227,12 @@ class DocumentoCommessaInfo(BaseModel):
     documento_id: uuid.UUID
     categoria: CategoriaDocumento
     nome_originale: str | None = None
+    visibile_tecnici: bool = False
     creato_il: datetime
+
+
+class VisibileTecnici(BaseModel):
+    visibile: bool
 
 
 # ---------- Economia ----------
