@@ -39,6 +39,7 @@ from app.core.service import (
 from app.modules.cantieri import events, repository
 from app.modules.cantieri.models import (
     Cantiere,
+    FotoDaCollegare,
     DiarioDocumento,
     LavoroManuale,
     Pianificazione,
@@ -49,6 +50,8 @@ from app.modules.cantieri.models import (
     VoceDiario,
 )
 from app.modules.cantieri.schemas import (
+    CollegaFoto,
+    FotoDaCollegareInfo,
     FotoDaSalvare,
     FotoSalvata,
     ORA_FINE_PREDEFINITA,
@@ -1142,9 +1145,27 @@ def salva_foto(
     Le coordinate non arrivano al server: il telefono manda solo il cantiere o il cliente scelto."""
     if not (mime or "").startswith(("image/", "video/")):
         raise ErroreCantieri("Si possono caricare solo foto e video")
+    if dati.can_can_id is None and dati.ana_sog_id is None and dati.piu_tardi:
+        documento_id = documenti.salva(sessione, file, MODULO, nome_originale, dati.id, utente_id, mime)
+        f = FotoDaCollegare(
+            can_fdc_id=dati.id,
+            can_fdc_cor_doc_id=documento_id,
+            can_fdc_cor_ute_id=utente_id,
+            can_fdc_scattata_il=dati.scattata_il or _adesso(),
+            can_fdc_lat=dati.lat,
+            can_fdc_lng=dati.lng,
+            can_fdc_tipo="video" if (mime or "").startswith("video/") else "foto",
+            can_fdc_stato="da_collegare",
+            can_fdc_creato_da=utente_id,
+            can_fdc_modificato_da=utente_id,
+        )
+        sessione.add(f)
+        sessione.flush()
+        _registra(sessione, "foto_da_collegare", f.can_fdc_id, AzioneAudit.CREA, None, _riga(f), utente_id)
+        return FotoSalvata(documento_id=documento_id, can_can_id=None, ana_sog_id=None)
     if dati.can_can_id is None:
         if dati.ana_sog_id is None:
-            raise ErroreCantieri("Scegli il cantiere o il cliente")
+            raise ErroreCantieri("Scegli il cantiere o il cliente, oppure Più tardi")
         documento_id = documenti.salva(sessione, file, MODULO, nome_originale, dati.ana_sog_id, utente_id, mime)
         _pubblica_foto(sessione, documento_id, mime, dati.ana_sog_id, None, None, dati.scattata_il, utente_id)
         return FotoSalvata(documento_id=documento_id, can_can_id=None, ana_sog_id=dati.ana_sog_id)
@@ -1163,6 +1184,81 @@ def salva_foto(
     info = allega_foto(sessione, voce.id, uuid.uuid5(voce.id, "foto"), file, nome_originale, mime, utente_id)
     c = _carica_cantiere(sessione, dati.can_can_id)
     return FotoSalvata(documento_id=info.documenti[-1], can_can_id=c.can_can_id, ana_sog_id=c.can_can_ana_sog_id)
+
+
+def _info_fdc(f: FotoDaCollegare) -> FotoDaCollegareInfo:
+    return FotoDaCollegareInfo(
+        id=f.can_fdc_id,
+        documento_id=f.can_fdc_cor_doc_id,
+        cor_ute_id=f.can_fdc_cor_ute_id,
+        scattata_il=f.can_fdc_scattata_il,
+        lat=f.can_fdc_lat,
+        lng=f.can_fdc_lng,
+        tipo=f.can_fdc_tipo,
+        stato=f.can_fdc_stato,
+        can_can_id=f.can_fdc_can_can_id,
+        ana_sog_id=f.can_fdc_ana_sog_id,
+    )
+
+
+def foto_da_collegare(sessione: Session) -> list[FotoDaCollegareInfo]:
+    return [_info_fdc(f) for f in repository.foto_da_collegare(sessione)]
+
+
+def collega_foto(sessione: Session, foto_id: uuid.UUID, dati: CollegaFoto, utente_id: uuid.UUID) -> FotoDaCollegareInfo:
+    """Collega a un cantiere (nel diario) o a un cliente lo stesso file, senza copie."""
+    f = sessione.get(FotoDaCollegare, foto_id)
+    if f is None:
+        raise NonTrovato("Foto non trovata")
+    if f.can_fdc_stato != "da_collegare":
+        raise ErroreCantieri("Questa foto è già stata sistemata")
+    if (dati.can_can_id is None) == (dati.ana_sog_id is None):
+        raise ErroreCantieri("Scegli il cantiere oppure il cliente")
+    prima = _riga(f)
+    mime = "video/" if f.can_fdc_tipo == "video" else "image/"
+    if dati.can_can_id:
+        c = _cantiere_per_registrare(sessione, dati.can_can_id)
+        voce = registra_voce_da_app(
+            sessione,
+            VoceDiarioDaApp(id=uuid.uuid5(f.can_fdc_id, "voce"), can_can_id=c.can_can_id, data_ora=f.can_fdc_scattata_il,
+                            tipo=TipoDiario.FOTO, fase=dati.fase),
+            utente_id,
+        )
+        d = DiarioDocumento(
+            can_ddo_id=uuid.uuid5(f.can_fdc_id, "foto"),
+            can_ddo_can_dia_id=voce.id,
+            can_ddo_cor_doc_id=f.can_fdc_cor_doc_id,
+            can_ddo_creato_da=utente_id,
+            can_ddo_modificato_da=utente_id,
+        )
+        sessione.add(d)
+        sessione.flush()
+        _registra(sessione, "diario_documenti", d.can_ddo_id, AzioneAudit.CREA, None, _riga(d), utente_id)
+        f.can_fdc_can_can_id = c.can_can_id
+        _pubblica_foto(sessione, f.can_fdc_cor_doc_id, mime, c.can_can_ana_sog_id, c,
+                       dati.fase.value if dati.fase else None, f.can_fdc_scattata_il, utente_id)
+    else:
+        f.can_fdc_ana_sog_id = dati.ana_sog_id
+        _pubblica_foto(sessione, f.can_fdc_cor_doc_id, mime, dati.ana_sog_id, None, None, f.can_fdc_scattata_il, utente_id)
+    f.can_fdc_stato = "collegata"
+    f.can_fdc_collegata_il = _adesso()
+    f.can_fdc_modificato_da = utente_id
+    sessione.flush()
+    _registra(sessione, "foto_da_collegare", f.can_fdc_id, AzioneAudit.MODIFICA, prima, _riga(f), utente_id)
+    return _info_fdc(f)
+
+
+def scarta_foto(sessione: Session, foto_id: uuid.UUID, utente_id: uuid.UUID) -> FotoDaCollegareInfo:
+    """Scarto logico: il file resta in core.documenti."""
+    f = sessione.get(FotoDaCollegare, foto_id)
+    if f is None:
+        raise NonTrovato("Foto non trovata")
+    prima = _riga(f)
+    f.can_fdc_stato = "scartata"
+    f.can_fdc_modificato_da = utente_id
+    sessione.flush()
+    _registra(sessione, "foto_da_collegare", f.can_fdc_id, AzioneAudit.ARCHIVIA, prima, _riga(f), utente_id)
+    return _info_fdc(f)
 
 
 def diario_cantiere(sessione: Session, cantiere_id: uuid.UUID) -> list[VoceDiarioInfo]:

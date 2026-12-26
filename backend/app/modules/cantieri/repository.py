@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from app.modules.cantieri.models import (
     Cantiere,
     DiarioDocumento,
+    FotoDaCollegare,
     LavoroManuale,
     Pianificazione,
     Presenza,
@@ -404,3 +405,13 @@ def cerca_scontrini_testo(sessione: Session, testo: str, cantiere_id: uuid.UUID 
     if cantiere_id:
         q = q.where(Scontrino.can_sco_can_can_id == cantiere_id)
     return list(sessione.scalars(q.order_by(Scontrino.can_sco_caricato_il.desc()).limit(limite)))
+
+
+def foto_da_collegare(sessione: Session) -> list[FotoDaCollegare]:
+    return list(
+        sessione.scalars(
+            select(FotoDaCollegare)
+            .where(FotoDaCollegare.can_fdc_stato == "da_collegare")
+            .order_by(FotoDaCollegare.can_fdc_scattata_il.desc())
+        )
+    )

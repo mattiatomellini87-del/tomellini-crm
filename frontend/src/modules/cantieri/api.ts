@@ -278,7 +278,23 @@ export const documentiPerTecnico = (id: string) => chiamaApi<Documento[]>(`${C}/
 export const percorsoFileTecnico = (cantiere: string, documento: string) => `${C}/app/cantieri/${cantiere}/documenti/${documento}/file`;
 
 // ---------- Foto e video (il cliente non le vede mai) ----------
-export const salvaFoto = (file: File, campi: { id: string; can_can_id?: string | null; ana_sog_id?: string | null; fase?: string | null; scattata_il?: string | null }) =>
+export interface FotoDaCollegare {
+  id: string;
+  documento_id: string;
+  cor_ute_id: string;
+  scattata_il: string;
+  lat: Numero | null;
+  lng: Numero | null;
+  tipo: string;
+}
+export const fotoDaCollegare = () => chiamaApi<FotoDaCollegare[]>(`${C}/foto-da-collegare`);
+export const collegaFoto = (id: string, dati: { can_can_id?: string | null; ana_sog_id?: string | null; fase?: string | null }) =>
+  chiamaApi<FotoDaCollegare>(`${C}/foto-da-collegare/${id}/collega`, { corpo: dati });
+export const scartaFoto = (id: string) => chiamaApi<FotoDaCollegare>(`${C}/foto-da-collegare/${id}/scarta`, { metodo: "POST" });
+export const salvaFoto = (
+  file: File,
+  campi: { id: string; can_can_id?: string | null; ana_sog_id?: string | null; fase?: string | null; scattata_il?: string | null; piu_tardi?: boolean; lat?: string | null; lng?: string | null },
+) =>
   inviaModulo<{ documento_id: string; can_can_id: string | null; ana_sog_id: string | null }>(`${C}/foto`, campi, file);
 
 // ---------- Letture da altri moduli ammessi ----------

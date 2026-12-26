@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import { Alert, Badge, Button, Card, Group, Radio, SegmentedControl, Select, Stack, Text, Title } from "@mantine/core";
 import { useDebouncedValue } from "@mantine/hooks";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link } from "react-router-dom";
 import { avvisaErrore, avvisaOk } from "../../core/notifiche";
 import { cercaClienti, elencoCantieri, salvaFoto, type Cantiere } from "./api";
 import { nuovoId } from "./etichette";
@@ -55,13 +56,20 @@ export function FotoVideo() {
     setScelta(v.length === 1 ? v[0].c.id : null);
     setCliente(null);
   };
-  const invia = async () => {
+  const invia = async (piuTardi = false) => {
     setInvio(true);
     try {
       const scattata = new Date().toISOString();
       for (const f of file)
-        await salvaFoto(f, scelta ? { id: nuovoId(), can_can_id: scelta, fase, scattata_il: scattata } : { id: nuovoId(), ana_sog_id: cliente, scattata_il: scattata });
-      avvisaOk(file.length > 1 ? `${file.length} file salvati` : "Salvato");
+        await salvaFoto(
+          f,
+          piuTardi
+            ? { id: nuovoId(), piu_tardi: true, scattata_il: scattata, lat: punto ? punto.lat.toFixed(6) : null, lng: punto ? punto.lng.toFixed(6) : null }
+            : scelta
+              ? { id: nuovoId(), can_can_id: scelta, fase, scattata_il: scattata }
+              : { id: nuovoId(), ana_sog_id: cliente, scattata_il: scattata },
+        );
+      avvisaOk(piuTardi ? "Messa in Da collegare: la sistemi dopo" : file.length > 1 ? `${file.length} file salvati` : "Salvato");
       setFile([]);
       coda.invalidateQueries({ queryKey: ["cantieri", "diario"] });
     } catch (e) {
@@ -73,7 +81,12 @@ export function FotoVideo() {
 
   return (
     <Stack className={classi.telefono} gap="sm" p="xs">
-      <Title order={3}>Foto e video</Title>
+      <Group justify="space-between">
+        <Title order={3}>Foto e video</Title>
+        <Button component={Link} to="/cantieri/foto-da-collegare" variant="subtle" size="xs">
+          Da collegare
+        </Button>
+      </Group>
       <Text size="xs" c="dimmed">
         Solo per uso interno: il cliente non vede mai foto e video.
       </Text>
@@ -153,9 +166,14 @@ export function FotoVideo() {
                 onChange={setCliente}
               />
             )}
-            <Button size="lg" color="green" disabled={!scelta && !cliente} loading={invio} onClick={invia}>
-              Salva
-            </Button>
+            <Group grow>
+              <Button size="lg" variant="default" loading={invio} onClick={() => invia(true)}>
+                Più tardi
+              </Button>
+              <Button size="lg" color="green" disabled={!scelta && !cliente} loading={invio} onClick={() => invia()}>
+                Salva
+              </Button>
+            </Group>
           </Stack>
         </Card>
       )}

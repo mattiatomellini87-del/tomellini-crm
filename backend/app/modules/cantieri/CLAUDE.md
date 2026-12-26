@@ -25,6 +25,7 @@
 | cantieri.diario_documenti | `can_ddo_` |
 | cantieri.scontrini | `can_sco_` |
 | cantieri.lavori_manuali | `can_lma_` |
+| cantieri.foto_da_collegare | `can_fdc_` |
 
 Ogni nuova tabella va aggiunta al registro in CLAUDE.md generale, previa approvazione.
 

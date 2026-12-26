@@ -133,6 +133,9 @@ Lavoro non in elenco cantieri, scritto dal tecnico dal telefono. L'id lo genera 
 | `can_lma_can_prs_id` | uuid | presenza creata quando l'ufficio lo collega a un cantiere |
 | `can_lma_nota_fatta_il`, `can_lma_nota_fatta_da`, `can_lma_cor_cal_id`, `can_lma_com_man_id` | | come per le presenze |
 
+### cantieri.foto_da_collegare — prefisso `can_fdc_` (26/12/2026)
+Foto e video salvati con "Più tardi". Colonne: `can_fdc_id`, `can_fdc_cor_doc_id` (file in core.documenti), `can_fdc_cor_ute_id`, `can_fdc_scattata_il`, `can_fdc_lat`, `can_fdc_lng`, `can_fdc_tipo` (foto/video), `can_fdc_stato` (da_collegare/collegata/scartata), `can_fdc_can_can_id`, `can_fdc_ana_sog_id`, `can_fdc_collegata_il` e le 4 colonne standard.
+
 ### cantieri.diario — prefisso `can_dia_`
 | Colonna | Tipo | Note |
 |---|---|---|
@@ -215,7 +218,8 @@ Proposta e anteprime: `/mnt/project-files/cantieri/proposta-schermate-cantieri.m
 - I tecnici hanno "Aggiungi foto" nel cantiere del giorno, senza lettura della posizione.
 - Video: limite di 50 MB come per tutti i file (scelta del coordinatore, cambiabile con `CRM_MAX_FILE_MB`).
 - **Il cliente non vede mai foto e video**: né nel PDF, né in email o WhatsApp, né con un link.
-- Rimandati: "Da collegare dopo" (serve una tabella nuova) e "cliente vicino" (servono le coordinate degli indirizzi, da scegliere il servizio).
+- **Più tardi**: senza cantiere né cliente, la foto va in "Foto da collegare" con data e luogo (solo ufficio e amministratore; dei tecnici il luogo non si salva mai). L'ufficio la collega a un cantiere o a un cliente senza copie, oppure la scarta (scarto logico).
+- Rimandato: "cliente vicino" (servono le coordinate degli indirizzi, da scegliere il servizio).
 
 ### 4.2 App ragazzi cantiere (PWA)
 - I ragazzi usano il **proprio telefono personale** (Android o iPhone): l'app si installa dal browser, non chiede accesso a contatti, file o altro, solo fotocamera e posizione al momento dell'uso.

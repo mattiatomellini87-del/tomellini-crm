@@ -2,6 +2,7 @@ import { Route, Routes } from "react-router-dom";
 import { useUtente } from "../../core/autenticazione";
 import { DaFare } from "./DaFare";
 import { Elenco } from "./Elenco";
+import { FotoDaCollegare } from "./FotoDaCollegare";
 import { FotoVideo } from "./FotoVideo";
 import { Lavoro } from "./Lavoro";
 import { MieOre } from "./MieOre";
@@ -33,6 +34,7 @@ export function Cantieri() {
       <Route path="da-fare" element={<DaFare />} />
       <Route path="le-mie-ore" element={<MieOre />} />
       <Route path="foto" element={<FotoVideo />} />
+      <Route path="foto-da-collegare" element={<FotoDaCollegare />} />
       <Route path=":id/lavoro" element={<Lavoro />} />
       <Route path=":id" element={<Scheda />} />
     </Routes>

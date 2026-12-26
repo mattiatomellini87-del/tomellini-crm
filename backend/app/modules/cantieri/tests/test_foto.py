@@ -57,3 +57,28 @@ def test_foto_permessi(client, token_di):
     assert client.post("/api/cantieri/foto", headers=age, data={"id": str(uuid.uuid4()), "can_can_id": str(c.id)}, files=file).status_code == 403
     r = client.post("/api/cantieri/foto", headers=uff, data={"id": str(uuid.uuid4()), "can_can_id": str(c.id)}, files={"file": ("a.txt", b"x", "text/plain")})
     assert r.status_code == 400
+
+
+def test_foto_piu_tardi_poi_collegata(client, token_di, eventi_ricevuti):
+    uff, uff_id = token_di(client, Ruolo.UFFICIO, "uff@esempio.test")
+    tec, _ = token_di(client, Ruolo.CANTIERE, "tec@esempio.test")
+    c = _cantiere(uff_id)
+    file = {"file": ("a.jpg", JPEG, "image/jpeg")}
+    r = client.post("/api/cantieri/foto", headers=uff, data={"id": str(uuid.uuid4()), "piu_tardi": "true", "lat": "45.1", "lng": "10.9"}, files=file)
+    assert r.status_code == 200, r.text
+    r = client.post("/api/cantieri/foto", headers=uff, data={"id": str(uuid.uuid4()), "piu_tardi": "true"}, files=file)
+    assert client.post("/api/cantieri/foto", headers=tec, data={"id": str(uuid.uuid4()), "piu_tardi": "true"}, files=file).status_code == 400
+    elenco = client.get("/api/cantieri/foto-da-collegare", headers=uff).json()
+    assert len(elenco) == 2 and {e["lat"] for e in elenco} == {"45.100000", None}
+    assert client.get("/api/cantieri/foto-da-collegare", headers=tec).status_code == 403
+    prima, seconda = elenco
+    r = client.post(f"/api/cantieri/foto-da-collegare/{prima['id']}/collega", headers=uff, json={"can_can_id": str(c.id), "fase": "dopo"})
+    assert r.status_code == 200 and r.json()["stato"] == "collegata"
+    assert client.post(f"/api/cantieri/foto-da-collegare/{prima['id']}/collega", headers=uff, json={"can_can_id": str(c.id)}).status_code == 400
+    assert client.post(f"/api/cantieri/foto-da-collegare/{seconda['id']}/scarta", headers=uff).json()["stato"] == "scartata"
+    assert client.get("/api/cantieri/foto-da-collegare", headers=uff).json() == []
+    diario = client.get(f"/api/cantieri/cantieri/{c.id}/diario", headers=uff).json()
+    assert diario[0]["documenti"] == [prima["documento_id"]]
+    elabora_eventi()
+    (evento,) = eventi_ricevuti[events.FOTO_SALVATA]
+    assert evento["documento_id"] == prima["documento_id"] and evento["fase"] == "dopo"

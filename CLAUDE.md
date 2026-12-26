@@ -207,6 +207,7 @@ Formato: `<mod>_<tab>_<nome>`, dove `<mod>` e `<tab>` sono codici di 3 lettere.
 | cantieri.diario_documenti | `ddo` | `can_ddo_` |
 | cantieri.scontrini | `sco` | `can_sco_` |
 | cantieri.lavori_manuali | `lma` | `can_lma_` |
+| cantieri.foto_da_collegare | `fdc` | `can_fdc_` |
 
 **Colonne di riferimento**: prefisso della tabella + nome completo della colonna di arrivo.
 - `ana_con_ana_sog_id` → contatto che punta a `ana_sog_id`

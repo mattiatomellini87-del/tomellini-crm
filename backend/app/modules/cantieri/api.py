@@ -9,6 +9,7 @@ Permessi (specifica 06):
 
 import uuid
 from datetime import date, datetime
+from decimal import Decimal
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
@@ -21,6 +22,8 @@ from app.core.schemas import Ruolo, UtenteInfo
 from app.core.service import ErroreCore, FileTroppoGrande, richiede_ruolo, utente_corrente
 from app.modules.cantieri import service
 from app.modules.cantieri.schemas import (
+    CollegaFoto,
+    FotoDaCollegareInfo,
     FaseFoto,
     FotoDaSalvare,
     FotoSalvata,
@@ -431,12 +434,17 @@ async def foto_e_video(
     fase: Annotated[FaseFoto | None, Form()] = None,
     scattata_il: Annotated[datetime | None, Form()] = None,
     testo: Annotated[str | None, Form()] = None,
+    piu_tardi: Annotated[bool, Form()] = False,
+    lat: Annotated[Decimal | None, Form()] = None,
+    lng: Annotated[Decimal | None, Form()] = None,
 ):
     """Foto e video dal telefono: ufficio e amministratore scelgono cantiere o cliente; i tecnici solo il cantiere."""
     if utente.ruolo == Ruolo.AGENTE:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Non hai i permessi per caricare foto di cantiere")
     if utente.ruolo == Ruolo.CANTIERE and can_can_id is None:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Scegli il cantiere")
+    if utente.ruolo == Ruolo.CANTIERE:  # dei tecnici non si salva mai il luogo (Statuto dei lavoratori)
+        piu_tardi, lat, lng = False, None, None
     dati = FotoDaSalvare(
         id=id,
         can_can_id=can_can_id,
@@ -444,9 +452,27 @@ async def foto_e_video(
         fase=fase,
         scattata_il=scattata_il,
         testo=testo,
+        piu_tardi=piu_tardi,
+        lat=lat if piu_tardi else None,
+        lng=lng if piu_tardi else None,
     )
     contenuto = await file.read()
     return _esegui(service.salva_foto, sessione, dati, contenuto, file.filename or "foto.jpg", file.content_type, utente.id)
+
+
+@router.get("/foto-da-collegare", response_model=list[FotoDaCollegareInfo])
+def elenco_foto_da_collegare(sessione: Sessione, _u: Ufficio):
+    return service.foto_da_collegare(sessione)
+
+
+@router.post("/foto-da-collegare/{foto_id}/collega", response_model=FotoDaCollegareInfo)
+def collega_foto(foto_id: uuid.UUID, dati: CollegaFoto, sessione: Sessione, utente: Ufficio):
+    return _esegui(service.collega_foto, sessione, foto_id, dati, utente.id)
+
+
+@router.post("/foto-da-collegare/{foto_id}/scarta", response_model=FotoDaCollegareInfo)
+def scarta_foto(foto_id: uuid.UUID, sessione: Sessione, utente: Ufficio):
+    return _esegui(service.scarta_foto, sessione, foto_id, utente.id)
 
 
 @router.post("/app/scontrini", response_model=ScontrinoInfo)

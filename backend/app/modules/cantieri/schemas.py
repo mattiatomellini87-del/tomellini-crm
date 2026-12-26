@@ -352,6 +352,29 @@ class FotoDaSalvare(BaseModel):
     fase: FaseFoto | None = None
     scattata_il: datetime | None = None
     testo: str | None = None
+    # "Più tardi" (solo ufficio e amministratore): né cantiere né cliente; il luogo resta per sistemarla dopo.
+    piu_tardi: bool = False
+    lat: Decimal | None = Field(default=None, ge=-90, le=90)
+    lng: Decimal | None = Field(default=None, ge=-180, le=180)
+
+
+class FotoDaCollegareInfo(BaseModel):
+    id: uuid.UUID
+    documento_id: uuid.UUID
+    cor_ute_id: uuid.UUID
+    scattata_il: datetime
+    lat: Decimal | None = None
+    lng: Decimal | None = None
+    tipo: str
+    stato: str  # da_collegare, collegata, scartata
+    can_can_id: uuid.UUID | None = None
+    ana_sog_id: uuid.UUID | None = None
+
+
+class CollegaFoto(BaseModel):
+    can_can_id: uuid.UUID | None = None
+    ana_sog_id: uuid.UUID | None = None
+    fase: FaseFoto | None = None
 
 
 class FotoSalvata(BaseModel):

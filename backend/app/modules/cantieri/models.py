@@ -278,3 +278,26 @@ class LavoroManuale(Base):
     can_lma_modificato_il: Mapped[datetime] = _modificato_il()
     can_lma_creato_da: Mapped[uuid.UUID | None] = _utente()
     can_lma_modificato_da: Mapped[uuid.UUID | None] = _utente()
+
+
+class FotoDaCollegare(Base):
+    """Foto o video salvati con "Più tardi": senza cantiere e senza cliente, finché l'ufficio non li collega.
+    Il luogo si salva solo qui e solo per ufficio e amministratore (proposta foto del 26/12/2026)."""
+
+    __tablename__ = "foto_da_collegare"
+
+    can_fdc_id: Mapped[uuid.UUID] = _id()
+    can_fdc_cor_doc_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    can_fdc_cor_ute_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    can_fdc_scattata_il: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    can_fdc_lat: Mapped[Decimal | None] = mapped_column(Numeric(9, 6))
+    can_fdc_lng: Mapped[Decimal | None] = mapped_column(Numeric(9, 6))
+    can_fdc_tipo: Mapped[str] = mapped_column(Text, nullable=False, default="foto")
+    can_fdc_stato: Mapped[str] = mapped_column(Text, nullable=False, default="da_collegare", index=True)
+    can_fdc_can_can_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, ForeignKey("cantieri.cantieri.can_can_id"))
+    can_fdc_ana_sog_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    can_fdc_collegata_il: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    can_fdc_creato_il: Mapped[datetime] = _creato_il()
+    can_fdc_modificato_il: Mapped[datetime] = _modificato_il()
+    can_fdc_creato_da: Mapped[uuid.UUID | None] = _utente()
+    can_fdc_modificato_da: Mapped[uuid.UUID | None] = _utente()
