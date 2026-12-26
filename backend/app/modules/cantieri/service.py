@@ -11,6 +11,7 @@ Ogni modifica viene registrata in core.audit; nulla si cancella (specifica 06).
 """
 
 import importlib.util
+import inspect
 import logging
 import mimetypes
 import re
@@ -323,8 +324,29 @@ def cambia_stato_cantiere(
     _registra(sessione, "cantieri", c.can_can_id, AzioneAudit.MODIFICA, prima, _riga(c), utente_id)
     evento = {StatoCantiere.APERTO: events.CANTIERE_APERTO, StatoCantiere.CHIUSO: events.CANTIERE_CHIUSO}.get(nuovo)
     if evento:
-        eventi.pubblica(sessione, evento, {"can_can_id": c.can_can_id, "com_com_id": c.can_can_com_com_id})
+        eventi.pubblica(sessione, evento, _dati_stato(sessione, c, nuovo, utente_id))
     return _info_cantiere(c)
+
+
+def _dati_stato(sessione: Session, c: Cantiere, nuovo: StatoCantiere, utente_id: uuid.UUID | None) -> dict:
+    """Dati per cantiere_aperto/chiuso: bastano ad Anagrafiche per la cronologia del cliente, senza leggere Cantieri."""
+    momento = c.can_can_aperto_il if nuovo == StatoCantiere.APERTO else c.can_can_chiuso_il
+    indirizzo = _indirizzo(c) or None
+    return {
+        "can_can_id": c.can_can_id,
+        "com_com_id": c.can_can_com_com_id,
+        "ana_sog_id": c.can_can_ana_sog_id,
+        "ana_ind_id": c.can_can_ana_ind_id,
+        "codice": c.can_can_codice,
+        "nome": c.can_can_nome,
+        "indirizzo": indirizzo,
+        "commessa_numero": _numero_commessa(sessione, c.can_can_com_com_id, {}),
+        "data": momento.astimezone(ROMA).date().isoformat(),
+        "data_ora": momento.isoformat(),
+        "cor_ute_id": utente_id,
+        "cantiere_id": c.can_can_id,
+        "soggetto_id": c.can_can_ana_sog_id,
+    }
 
 
 def _nome_cliente(sessione: Session, soggetto_id: uuid.UUID | None, cache: dict) -> str | None:
@@ -566,7 +588,13 @@ def _info_pianificazione(sessione: Session, p: Pianificazione, c: Cantiere | Non
         lng=c.can_can_lng,
         cor_cal_id=p.can_pia_cor_cal_id,
         annullata_il=p.can_pia_annullata_il,
+        caposquadra_id=_caposquadra(sessione, p.can_pia_can_squ_id),
     )
+
+
+def _caposquadra(sessione: Session, squadra_id: uuid.UUID | None) -> uuid.UUID | None:
+    s = sessione.get(Squadra, squadra_id) if squadra_id else None
+    return s.can_squ_cor_ute_id if s else None
 
 
 def _sincronizza_calendario(sessione: Session, p: Pianificazione, utente_id: uuid.UUID | None) -> None:
@@ -1864,12 +1892,18 @@ def scheda_lavoro(sessione: Session, cantiere_id: uuid.UUID) -> list[dict]:
     except ServizioMancante:
         scheda = _funzione_commesse("scheda_lavoro")(sessione, c.can_can_com_com_id)
         schede = [scheda] if scheda else []
-    return [s.model_dump(mode="json") if hasattr(s, "model_dump") else s for s in schede or []]
+    # I tecnici vedono solo l'indirizzo del cantiere, non gli altri indirizzi del cliente (Mattia, 26/12/2026).
+    return [
+        {**(s.model_dump(mode="json") if hasattr(s, "model_dump") else dict(s)), "indirizzo_lavoro": _indirizzo(c) or None}
+        for s in schede or []
+    ]
 
 
 def scheda_lavoro_pdf(sessione: Session, cantiere_id: uuid.UUID) -> bytes:
     c = _carica_cantiere(sessione, cantiere_id)
-    pdf = _funzione_commesse("scheda_lavoro_pdf")(sessione, c.can_can_com_com_id)
+    funzione = _funzione_commesse("scheda_lavoro_pdf")
+    extra = {"indirizzo_cantiere": _indirizzo(c) or None} if "indirizzo_cantiere" in inspect.signature(funzione).parameters else {}
+    pdf = funzione(sessione, c.can_can_com_com_id, **extra)
     if not pdf:
         raise NonTrovato("Nessun preventivo firmato per questa commessa")
     return pdf

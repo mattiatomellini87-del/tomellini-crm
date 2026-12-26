@@ -2,7 +2,11 @@
 
 Gli altri moduli si iscrivono con `app.core.service.eventi.ascolta(NOME, funzione)`.
 Dati di ogni evento (specifica 06, sezione 7):
-- CANTIERE_CREATO / CANTIERE_APERTO / CANTIERE_CHIUSO: {"can_can_id", "com_com_id"}
+- CANTIERE_CREATO: {"can_can_id", "com_com_id"}
+- CANTIERE_APERTO / CANTIERE_CHIUSO: {"can_can_id", "com_com_id", "ana_sog_id", "ana_ind_id", "codice", "nome",
+  "indirizzo", "commessa_numero", "data" (aaaa-mm-gg, Europe/Rome), "data_ora" (ISO), "cor_ute_id",
+  "cantiere_id", "soggetto_id"}. Gli ultimi due ripetono can_can_id e ana_sog_id con i nomi letti da Anagrafiche
+  (cronologia del cliente, richiesta di Mattia del 26/12/2026).
 - ORE_REGISTRATE: {"id_evento", "com_com_id", "can_can_id", "can_prs_id", "data", "ore", "cor_ute_id"}
   Parte alla conferma dell'ufficio. Una correzione successiva manda un nuovo evento con un nuovo
   id_evento e la DIFFERENZA di ore (anche negativa). Commesse salva id_evento in com_cos_id_esterno.

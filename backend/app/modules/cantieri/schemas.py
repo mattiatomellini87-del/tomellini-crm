@@ -238,6 +238,7 @@ class PianificazioneInfo(DatiPianificazione):
     lng: Decimal | None = None
     cor_cal_id: uuid.UUID | None = None
     annullata_il: datetime | None = None
+    caposquadra_id: uuid.UUID | None = None  # può inserire le ore dei colleghi della squadra
 
 
 # ---------- Presenze ----------

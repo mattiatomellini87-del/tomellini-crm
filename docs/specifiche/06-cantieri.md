@@ -198,7 +198,7 @@ Uno scontrino o una ricevuta di spesa fatta per un cantiere. L'id viene generato
 ### 4.1-bis Schermate approvate il 26/12/2026
 Proposta e anteprime: `/mnt/project-files/cantieri/proposta-schermate-cantieri.md`.
 - **Elenco cantieri** con ricerca generale (cantieri, clienti, indirizzi, tecnici, note, lavori non in elenco), tasti in alto, "Apri in Maps" (Google Maps, strada fino al cantiere).
-- **Scheda cantiere** con ricerca interna, mappa OpenStreetMap con segnaposto da spostare, schede Presenze / Pianificazione / Scontrini / Documenti. La scheda "Foto e diario" per ora è **nascosta** (Mattia, 26/12/2026): il diario resta nel backend.
+- **Scheda cantiere** con ricerca interna, mappa OpenStreetMap con segnaposto da spostare, schede Dati e mappa / Presenze / Pianificazione / Foto e diario / Scontrini / Documenti / Note da fare. "Foto e diario" la vedono ufficio e amministratore; **il cliente non vede mai foto e video** (Mattia, 26/12/2026): niente PDF, email, WhatsApp né link.
 - **Squadre e pianificazione**: griglia squadre × giorni e, con un tasto, vista Calendario (Mese / Settimana / Giorno). Finestra Pianifica: squadra o tecnici singoli, giorni scelti su due mesi a vista (come Booking), ora inizio/fine, nota in evidenza. Le ore qui non si scrivono.
 - **Calendario**: ogni uscita è un appuntamento del Calendario del Core a nome dei tecnici, con indirizzo, nota in evidenza e link Google Maps; spostarla o toglierla cambia anche il Calendario. Dal Calendario il tasto "Uscita in cantiere" apre la stessa finestra (inserti del Core). Gli appuntamenti di cantiere si cambiano solo da Cantieri.
 - **Presenze**: ricerca e filtri, l'ufficio aggiunge ore anche nel passato e corregge anche ore già confermate (alla commessa va solo la differenza, motivo nello storico), conferma di più righe, esportazione CSV, giorni mancanti, lavori da collegare.
@@ -306,7 +306,9 @@ Proposta e anteprime: `/mnt/project-files/cantieri/proposta-schermate-cantieri.m
 - 26/12/2026 — Lavori non in elenco: l'ufficio li collega a un cantiere (costo in commessa) o li lascia a sé (nessuna commessa) o li scarta.
 - 26/12/2026 — Note dei tecnici sempre "da fare" finché l'ufficio non preme Fatta.
 - 26/12/2026 — Riepilogo ore dal 10 al 9 del mese dopo.
-- 26/12/2026 — Scheda "Foto e diario" nascosta per ora.
+- 26/12/2026 — "Foto e diario" visibile a ufficio e amministratore; foto e video non arrivano mai al cliente (né PDF, né email o WhatsApp, né link).
+- 26/12/2026 — I tecnici vedono solo l'indirizzo del cantiere, non gli altri indirizzi del cliente: anche in "Vedi lavoro" e nel suo PDF (Cantieri passa l'indirizzo del cantiere a Commesse).
+- 26/12/2026 — `cantiere_aperto` e `cantiere_chiuso` portano anche cliente, codice, indirizzo e data: Anagrafiche li mostra nella cronologia del cliente.
 - 26/12/2026 — Posizione dei cantieri: niente geocodifica (Integrazioni non la offre ancora); coordinate dall'indirizzo del cliente se presenti, altrimenti clic sulla mappa.
 
 ## 9. Domande aperte
