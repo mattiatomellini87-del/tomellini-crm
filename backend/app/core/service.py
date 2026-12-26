@@ -802,10 +802,34 @@ def _calendario_eventi_di(sessione: Session, modulo: str, riferimento_id: uuid.U
     return [_info_appuntamento(a) for a in repository.appuntamenti_di(sessione, modulo, riferimento_id)]
 
 
+MODULO_CANTIERI = "cantieri"
+
+
+def _solo_modulo_per(ruolo: str) -> str | None:
+    """Il ruolo Cantiere vede nel Calendario e nel link .ics solo le uscite di cantiere."""
+    return MODULO_CANTIERI if ruolo == Ruolo.CANTIERE else None
+
+
 def _calendario_eventi_utente(
     sessione: Session, utente_id: uuid.UUID, dal: datetime, al: datetime
 ) -> list[AppuntamentoInfo]:
-    return [_info_appuntamento(a) for a in repository.appuntamenti_utente(sessione, utente_id, dal, al)]
+    u = repository.utente_per_id(sessione, utente_id)
+    solo = _solo_modulo_per(u.cor_ute_ruolo) if u else None
+    return [_info_appuntamento(a) for a in repository.appuntamenti_utente(sessione, utente_id, dal, al, solo)]
+
+
+def _calendario_puo_creare(utente: UtenteInfo) -> bool:
+    return utente.ruolo != Ruolo.CANTIERE
+
+
+def _calendario_puo_modificare(appuntamento: AppuntamentoInfo, utente: UtenteInfo) -> bool:
+    """Dal Calendario: chi l'ha creato, gli invitati dell'ufficio e l'amministratore.
+    Le uscite di cantiere si cambiano solo da Cantieri; il ruolo Cantiere non modifica."""
+    if appuntamento.modulo == MODULO_CANTIERI or utente.ruolo == Ruolo.CANTIERE:
+        return False
+    if utente.ruolo == Ruolo.AMMINISTRATORE or appuntamento.organizzatore_id == utente.id:
+        return True
+    return utente.ruolo == Ruolo.UFFICIO and utente.id in appuntamento.partecipanti
 
 
 def _calendario_registra_da_esterno(sessione: Session, dati: AppuntamentoEsterno) -> uuid.UUID:
@@ -906,6 +930,7 @@ def _calendario_ics_per_token(sessione: Session, token: str) -> str | None:
     appuntamenti = repository.appuntamenti_utente(
         sessione, u.cor_ute_id,
         adesso - timedelta(days=GIORNI_ICS_PASSATO), adesso + timedelta(days=GIORNI_ICS_FUTURO),
+        _solo_modulo_per(u.cor_ute_ruolo),
     )
     righe = [
         "BEGIN:VCALENDAR",
@@ -945,6 +970,8 @@ calendario = SimpleNamespace(
     get_evento=_calendario_get_evento,
     eventi_di=_calendario_eventi_di,
     eventi_utente=_calendario_eventi_utente,
+    puo_creare=_calendario_puo_creare,
+    puo_modificare=_calendario_puo_modificare,
     registra_da_esterno=_calendario_registra_da_esterno,
     link_personale=_calendario_link_personale,
     rigenera_link=_calendario_rigenera_link,
