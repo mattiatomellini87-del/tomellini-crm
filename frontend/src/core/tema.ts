@@ -14,10 +14,60 @@ const rossoTomellini: MantineColorsTuple = [
   "#9d0007",
 ];
 
+// Un significato per colore (specifica 09, §4.5): blu = si lavora qui, verde = a buon fine, arancione = aspetta te, rosso = elimina o errore.
+const blu: MantineColorsTuple = [
+  "#e8f1fd",
+  "#d0e2fa",
+  "#a1c4f4",
+  "#6fa3ed",
+  "#4687e6",
+  "#2b74e0",
+  "#1b62cc",
+  "#1453b0",
+  "#0e4594",
+  "#083675",
+];
+const verde: MantineColorsTuple = [
+  "#e6f6ec",
+  "#ccebd8",
+  "#9bd8b2",
+  "#66c38a",
+  "#3cb069",
+  "#22a154",
+  "#178344",
+  "#106c37",
+  "#0a572b",
+  "#05421f",
+];
+const arancione: MantineColorsTuple = [
+  "#fff2e2",
+  "#ffe3c4",
+  "#ffc88c",
+  "#ffab50",
+  "#fb9223",
+  "#ee7d08",
+  "#c65f00",
+  "#a94f00",
+  "#8b4000",
+  "#6e3200",
+];
+const rosso: MantineColorsTuple = [
+  "#fdecec",
+  "#f9d6d6",
+  "#f0abab",
+  "#e67d7d",
+  "#dc5656",
+  "#d23c3c",
+  "#c22626",
+  "#a81c1c",
+  "#8d1414",
+  "#720d0d",
+];
+
 export const tema = createTheme({
-  primaryColor: "tomellini",
+  primaryColor: "blue",
   primaryShade: 6,
-  colors: { tomellini: rossoTomellini },
+  colors: { tomellini: rossoTomellini, blue: blu, green: verde, orange: arancione, red: rosso },
   black: "#000000",
   fontFamily: "'Montserrat Variable', Montserrat, sans-serif",
   fontFamilyMonospace: "'Montserrat Variable', Montserrat, sans-serif",
