@@ -44,6 +44,7 @@ from app.core.schemas import (
     DocumentoInfo,
     DatiAziendali,
     DocumentoPerBackup,
+    Mappe,
     Messaggi,
     ModelloIA,
     ModificaAppuntamento,
@@ -248,6 +249,14 @@ def anteprima_documenti() -> AnteprimaDocumenti:
 
 def dati_aziendali() -> DatiAziendali:
     return _servizio("dati_aziendali")
+
+
+def registra_mappe(implementazione: Mappe) -> None:
+    _servizi["mappe"] = implementazione
+
+
+def mappe() -> Mappe:
+    return _servizio("mappe")
 
 
 def messaggi() -> Messaggi:

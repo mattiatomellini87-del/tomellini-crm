@@ -174,6 +174,7 @@ Lavori a orario (sezione 4.10). Una riga per lavoro.
 - `core.modello_ia`, parametri facoltativi di tutte e tre le funzioni (decisione 20): `livello` (`LivelloIA.STANDARD` di base, `LivelloIA.LEGGERO`) e `uso: list[UsoIA]`; per `genera_json_da_documenti` anche `testo` (parte variabile, dopo i documenti).
 - `core.anteprima_documenti`: `pagina_come_immagine(contenuto_pdf, pagina, dpi=150) -> bytes`. Restituisce una pagina di un PDF (contata da 1) come immagine PNG; PDF illeggibile o pagina inesistente: `ValueError`. Implementata da Integrazioni. Serve a Preventivi per prendere il disegno di una posizione dall'allegato quando il Configuratore non sa disegnarla.
 - `core.dati_aziendali`: `verifica_partita_iva(partita_iva, paese="IT") -> EsitoPartitaIva` (valida, nome e indirizzo se disponibili, data e ora della verifica). Implementata da Integrazioni (VIES).
+- `core.mappe`: `trova_posizione(via, cap, comune, provincia=None, nazione=None) -> PosizioneTrovata | None`. Coordinate di un indirizzo: `lat`, `lng` (6 decimali) e `precisione` (`PrecisionePosizione`: `civico`, `via`, `comune`). `None` = indirizzo non trovato o incompleto; `ErroreMappe` (con `da_riprovare`) = servizio non disponibile. Chi chiama salva il punto solo con precisione `civico`. Implementata da Integrazioni (Geoapify).
 - Utenti tecnici: righe di `core.utenti` con `cor_ute_tecnico = vero`, senza password utilizzabile; il login li rifiuta sempre. `utente_tecnico("agente_ia")` restituisce l'id dell'utente "Agente IA", creandolo la prima volta. Si usa come autore (`_creato_da`, `_modificato_da`, `audit.registra(..., utente)`).
 
 ### 4.10 Lavori a orario
@@ -229,6 +230,7 @@ Interfacce (implementate da Integrazioni)
 - `core.modello_ia` — risposta di un modello IA a schema JSON fisso (`genera_json`, `genera_json_da_immagine`, `genera_json_da_documenti`)
 - `core.anteprima_documenti` — pagina di un PDF come immagine PNG (`pagina_come_immagine`)
 - `core.dati_aziendali` — verifica della partita IVA su VIES (`verifica_partita_iva`)
+- `core.mappe` — coordinate di un indirizzo (`trova_posizione`)
 
 Lavori a orario
 - `lavori.pianifica(nome, orario, funzione)` — vedi sezione 4.10
@@ -277,6 +279,7 @@ Decisioni del 03/12/2026:
 20. (19/12/2026) Per ridurre il costo del preventivo da allegati (Mattia): le tre funzioni di `core.modello_ia` ricevono i parametri facoltativi `livello` (`LivelloIA`: `standard` di base, `leggero` per lavori semplici affidati a un modello più economico) e `uso` (lista in cui Integrazioni aggiunge un `UsoIA` per ogni chiamata: modello, token, costo stimato in dollari). `genera_json_da_documenti` riceve anche `testo`, la parte che cambia, letta dopo i documenti. Le `istruzioni` sono la parte fissa: Integrazioni può tenerle in memoria presso il fornitore (prompt caching) insieme ai documenti. Chi non usa i parametri nuovi non cambia nulla.
 21. (23/12/2026) Per rispondere ai clienti dal CRM (Anagrafiche, Mattia): `RichiestaMessaggio` ha il campo facoltativo `operatore_id`, così nella conversazione compare chi ha inviato il messaggio.
 21. (25/12/2026) Mattia elimina la firma del preventivo su WhatsApp. Dal Core escono l'interfaccia `core.firma` (`Firma`, `RichiestaFirma`, `registra_firma`, `firma()`) e gli eventi `core.firma_completata` e `core.firma_rifiutata`, che nessun modulo usa più. Restano l'invio su WhatsApp (`core.messaggi`) e l'accettazione per email o con il PDF firmato. Nessuna tabella o colonna viene cancellata (anche `integrazioni.firme` resta).
+24. (26/12/2026) Per mostrare gli indirizzi sulla mappa (proposta di Integrazioni approvata da Mattia, servizio Geoapify): interfaccia `core.mappe` con `trova_posizione`, `registra_mappe` e `mappe()`. Nessuna modifica al database.
 
 ## 9. Domande aperte
 
