@@ -56,6 +56,7 @@ Un **preventivo** è la pratica (numero, cliente, agente). Ha una o più **versi
 | `pre_pre_note_interne` | testo | non vanno nel PDF |
 | `pre_pre_variante_di_pre_pre_id` | uuid | facoltativo: preventivo originale di cui questo è una variante in corso d'opera |
 | `pre_pre_archiviato_il` | timestamptz | aggiunta 10/12/2026: quando il preventivo è stato messo in archivio; vuota se non è in archivio |
+| `pre_pre_foto` | jsonb | aggiunta 26/12/2026: foto e video del lavoro, solo interni: elenco di `{cor_doc_id, spuntata, provenienza}`; vuota se non ce ne sono |
 
 ### preventivi.versioni — prefisso `pre_ver_`
 | Colonna | Tipo | Note |
@@ -208,6 +209,16 @@ Testi standard da scegliere quando si prepara una versione. Il testo scelto vien
 - **Righe dettagliate:** una sola intestazione delle colonne, sempre visibile. A sinistra di ogni posizione casella di selezione, disegno, locale, misure, "Modifica", "Misure" e "Testo" (apre la descrizione del prodotto e il testo completo del Configuratore).
 - **Posizioni chiuse:** la freccia su una posizione, o "Chiudi tutte", la riduce a una riga di sola lettura con il totale; le frecce su e giù spostano tutta la posizione con le sue voci. È solo un modo di vedere le righe: non si salva e non cambia il PDF.
 
+### 4.2-nonies Foto e video interni (26/12/2026)
+Richiesta di Mattia: le foto del lavoro si vedono anche nel preventivo, ma "il cliente non deve vedere le foto".
+- **Scheda "Foto"** del preventivo, solo per Amministratore e Ufficio: foto e video della scheda del cliente (Anagrafiche) e quelli arrivati dal cantiere, con miniatura, data e provenienza. I file non si copiano: stanno in `core.documenti`.
+- **Mai al cliente:** né nel PDF, né in email, WhatsApp o link. L'invio allega solo il PDF della versione. Le foto non compaiono nemmeno nei dati del preventivo (`get_preventivo`, `get_versione`).
+- **Quali foto sono del preventivo:** se il cliente ha un solo preventivo valgono tutte; se ne ha più di uno, quelle spuntate dall'ufficio (i preventivi eliminati non contano).
+- **Già spuntate:** quelle caricate dal preventivo (il file va nella scheda del cliente) e quelle arrivate con `cantieri.foto_salvata`: sul preventivo indicato oppure, senza cantiere, sull'unico preventivo aperto del cliente. Con più preventivi aperti sceglie l'ufficio. Una spunta tolta non torna da sola.
+- Alla firma Commesse legge le foto con `foto_preventivo` e le collega alla commessa, senza copie. Cambiando cliente le spunte si azzerano.
+- Dati: colonna `pre_pre_foto` (migrazione 0012). Limite per file: quello del Core (oggi 50 MB).
+- API: `GET` e `POST /{id}/foto`, `PUT /{id}/foto/{documento}`, `GET /{id}/foto/{documento}/miniatura`.
+
 ### 4.2-quater Voci separate, costo materiale e ore (10/12/2026)
 - **Prodotto diviso in voci.** Quando si aggiunge un prodotto del Configuratore compaiono subito, tutte modificabili: un titolo di sezione (prodotto e codice), la riga del **serramento** (`prodotto_configurato`, voce `SERRAMENTO`) e una riga `voce_prodotto` per ogni opzione scelta con un prezzo proprio: tapparella, zanzariera, scuro, maggiorazioni (apertura, finiture, accessori…) e posa. Restano nel serramento le opzioni di forma e misura (tipologia, uso, forma) e quelle con prezzo negativo. Tutte le righe del gruppo portano la stessa `pre_rig_cfg_cnf_id`.
 - **Prezzi scorporati.** Il prezzo di listino di ogni voce è quello dell'opzione nel Configuratore (`opzioni[].prezzo`); il serramento ha il resto. La somma delle voci è il prezzo di listino della configurazione. Il limite di sconto del 20% vale voce per voce. Il backend ricalcola sempre il listino di ogni voce dal Configuratore.
@@ -329,6 +340,7 @@ Richiesta di Mattia: "inserisco uno o più allegati e tu inserisci i prezzi dagl
 - `elenca_preventivi_soggetto(ana_sog_id)` — per la scheda del cliente
 - `get_preventivo` restituisce anche `pre_pre_variante_di_pre_pre_id` e l'elenco delle varianti collegate
 - `get_versione_firmata(pre_pre_id)` — per Commesse: righe, importi, metodo e documento di accettazione
+- `foto_preventivo(pre_pre_id)` — per Commesse: `cor_doc_id` di foto e video del preventivo (§4.2-nonies)
 - In entrambe, ogni riga contiene almeno: `pre_rig_id`, tipo, descrizione, quantità, unità di misura, prezzo applicato, imponibile della riga e copia della configurazione (snapshot). Servono anche all'agente IA di controllo economico (specifica 08).
 
 ### Usa da altri moduli
@@ -355,6 +367,7 @@ Costanti in `core.events`, pubblicati da Integrazioni per conto del Core. Preven
 | Evento | Dati | Cosa fa Preventivi |
 |---|---|---|
 | `core.messaggio_aggiornato` | id_esterno, canale, stato (inviato / consegnato / letto / errore), data_ora, errore, modulo_origine, riferimento_id | aggiorna `pre_inv_stato` ed eventualmente `pre_inv_errore` dell'invio indicato da `riferimento_id` (= `pre_inv_id`) |
+| `cantieri.foto_salvata` | documento_id, soggetto_id, cantiere_id, codice, fase, tipo, preventivo_id | spunta la foto sul preventivo (§4.2-nonies) |
 
 ## 8. Decisioni prese
 
@@ -417,6 +430,7 @@ Costanti in `core.events`, pubblicati da Integrazioni per conto del Core. Preven
 - 24/12/2026 — Stampa "Interno" con listino e consigliato nello stesso formato, composizione, fonte e totali di entrambi; solo Amministratore e Ufficio, mai al cliente (Mattia). Nessuna colonna nuova. Vedi §4.4.
 - 25/12/2026 — Eliminata del tutto la firma con codice WhatsApp dal modulo (Mattia): tolti gli ascoltatori di `core.firma_completata` e `core.firma_rifiutata` e l'annullamento delle richieste. Sostituisce le decisioni del 03 e 04/12/2026 su codice, pagina di firma e link per firmare. Colonne e dati restano. Vedi §4.6.
 - 25/12/2026 — Tariffa oraria delle stime da 35 a 30 €/h (Mattia); sostituisce quella del 10/12/2026. Cambia solo il costo materiale stimato, non i prezzi. Versioni inviate o firmate invariate; nelle bozze le righe con l'etichetta "stima" si aggiornano quando si risalvano. Vedi §4.2-quater.
+- 26/12/2026 — Foto e video interni nel preventivo, mai al cliente (Mattia); colonna `pre_pre_foto` (migrazione 0012). Con più preventivi dello stesso cliente valgono le foto spuntate dall'ufficio: scelta proposta, da confermare con Mattia prima di unire. Vedi §4.2-nonies.
 
 ## 9. Domande aperte
 

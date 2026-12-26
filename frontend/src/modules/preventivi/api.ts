@@ -1,7 +1,7 @@
 // Chiamate a /api/preventivi (vedi backend/app/modules/preventivi/schemas.py)
 // e lettura dei clienti da /api/anagrafiche (dipendenza ammessa, spec 09 §4.7).
 // Gli importi arrivano dal backend come testo decimale (es. "1234.50").
-import { chiamaApi, inviaModulo, type Parametri } from "../../core/api";
+import { chiamaApi, inviaFile, inviaModulo, type Parametri } from "../../core/api";
 import type { Ruolo, Utente } from "../../core/tipi";
 
 export type StatoPreventivo = "bozza" | "inviato" | "firmato" | "rifiutato" | "scaduto" | "archiviato";
@@ -397,3 +397,24 @@ export const anteprimaBlocco = (versioneId: string, d: RichiestaBlocco) =>
   chiamaApi<{ posizioni: PosizioneBlocco[] }>(`${B}/versioni/${versioneId}/blocco/anteprima`, { corpo: d });
 export const modificaInBlocco = (versioneId: string, d: RichiestaBlocco) =>
   chiamaApi<Versione>(`${B}/versioni/${versioneId}/blocco`, { corpo: d });
+
+// ---------- Foto e video interni (spec 04 §4.2-nonies): solo Amministratore e Ufficio, mai al cliente ----------
+
+export interface Foto {
+  documento_id: string;
+  nome: string;
+  video: boolean;
+  creato_il: string;
+  spuntata: boolean;
+  provenienza: string | null;
+}
+export interface FotoDelPreventivo {
+  unico: boolean; // il cliente ha solo questo preventivo: valgono tutte
+  foto: Foto[];
+}
+export const vedeFoto = (r: Ruolo) => r === "amministratore" || r === "ufficio";
+export const fotoPreventivo = (id: string) => chiamaApi<FotoDelPreventivo>(`${B}/${id}/foto`);
+export const caricaFoto = (id: string, file: File) => inviaFile<FotoDelPreventivo>(`${B}/${id}/foto`, file);
+export const spuntaFoto = (id: string, documentoId: string, spuntata: boolean) =>
+  chiamaApi<FotoDelPreventivo>(`${B}/${id}/foto/${documentoId}`, { metodo: "PUT", corpo: { spuntata } });
+export const miniaturaFoto = (id: string, documentoId: string) => `${B}/${id}/foto/${documentoId}/miniatura`;

@@ -44,12 +44,14 @@ import {
   stampaInterna,
   testiModello,
   vedeCosti,
+  vedeFoto,
   type TipoTesto,
   type Layout,
   type Versione,
 } from "./api";
 import { descriviIndirizzo, useCliente, useRicercaClienti } from "./clienti";
 import { CANALI_INVIO, METODI_FIRMA, STATI_INVIO, STATI_PREVENTIVO, STATI_VERSIONE, numero, vuotoANull } from "./etichette";
+import { Foto } from "./Foto";
 import { Invio } from "./Invio";
 import { Righe } from "./Righe";
 import { Riepilogo } from "./Riepilogo";
@@ -392,6 +394,7 @@ function CambiaCliente({ preventivoId, attuale, chiudi }: { preventivoId: string
  *  e il prodotto tornato dal Configuratore non entrava nel preventivo (17/12/2026). */
 function Schede({ versione, modificabile, note }: { versione: Versione; modificabile: boolean; note: string | null }) {
   const [scheda, setScheda] = useState<string | null>("riepilogo");
+  const foto = vedeFoto(useUtente().ruolo);
   // I pulsanti della scheda aperta stanno nella stessa riga delle schede.
   const [barra, setBarra] = useState<HTMLDivElement | null>(null);
   return (
@@ -401,6 +404,7 @@ function Schede({ versione, modificabile, note }: { versione: Versione; modifica
           <Tabs.Tab value="riepilogo">Riepilogo</Tabs.Tab>
           <Tabs.Tab value="righe">Righe dettagliate</Tabs.Tab>
           <Tabs.Tab value="testi">Testi, sconto e PDF</Tabs.Tab>
+          {foto && <Tabs.Tab value="foto">Foto</Tabs.Tab>}
         </Tabs.List>
         <Pagamento versione={versione} modificabile={modificabile} />
         <div ref={setBarra} style={{ marginLeft: "auto" }} />
@@ -425,6 +429,11 @@ function Schede({ versione, modificabile, note }: { versione: Versione; modifica
           )}
         </div>
       </Tabs.Panel>
+      {foto && (
+        <Tabs.Panel value="foto" className={classi.pannello}>
+          <div className={classi.scorre}>{scheda === "foto" && <Foto preventivoId={versione.preventivo_id} barra={barra} />}</div>
+        </Tabs.Panel>
+      )}
     </Tabs>
   );
 }
