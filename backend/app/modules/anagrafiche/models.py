@@ -157,6 +157,11 @@ class Contatto(Base):
     ana_con_id_esterno: Mapped[str | None] = mapped_column(Text)
     ana_con_mittente: Mapped[str | None] = mapped_column(Text, index=True)
     ana_con_cor_cal_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    # Contatti automatici (specifica 01, sezione 5.6)
+    ana_con_nome_mittente: Mapped[str | None] = mapped_column(Text)
+    ana_con_suggerito_ana_sog_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid, ForeignKey("anagrafiche.soggetti.ana_sog_id")
+    )
     ana_con_creato_il: Mapped[datetime] = _creato_il()
     ana_con_modificato_il: Mapped[datetime] = _modificato_il()
     ana_con_creato_da: Mapped[uuid.UUID | None] = _utente()

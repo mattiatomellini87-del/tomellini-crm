@@ -251,6 +251,7 @@ class NuovoContatto(BaseModel):
     referente_id: uuid.UUID | None = None
     operatore_id: uuid.UUID | None = None
     mittente: str | None = None
+    nome_mittente: str | None = None  # come si presenta sul canale, es. nome del profilo WhatsApp
     oggetto: str | None = None
     testo: str | None = None
     durata_sec: int | None = Field(default=None, ge=0)
@@ -282,6 +283,9 @@ class ContattoInfo(BaseModel):
     esito: str | None
     id_esterno: str | None
     mittente: str | None
+    nome_mittente: str | None = None
+    suggerito_id: uuid.UUID | None = None  # scheda che sembra la stessa persona, da confermare
+    suggerito_nome: str | None = None
     appuntamento_id: uuid.UUID | None
     allegati: list[AllegatoInfo] = []
 
@@ -354,6 +358,24 @@ class Abbinamento(BaseModel):
     soggetto_id: uuid.UUID
     referente_id: uuid.UUID | None = None
     salva_recapito: bool = False
+
+
+class DatiMittente(BaseModel):
+    """Chi ha scritto, ricavato dai suoi messaggi (specifica 01, sezione 5.6). Mai dati fiscali."""
+
+    nome: str | None = None
+    cognome: str | None = None
+    ditta: str | None = None
+    email: str | None = None
+
+
+class EsitoInserimento(BaseModel):
+    """`soggetto_id`: la scheda a cui ora è collegato il contatto. Vuoto se resta da abbinare,
+    con in `simili` le schede che potrebbero essere la stessa persona."""
+
+    soggetto_id: uuid.UUID | None = None
+    creato: bool = False
+    simili: list[PossibileDuplicato] = []
 
 
 class DatiAppuntamento(BaseModel):

@@ -358,6 +358,17 @@ def soggetti_con_dominio_email(sessione: Session, domini: Iterable[str]) -> list
     return [(r[0], r[1]) for r in sessione.execute(q)]
 
 
+def nomi_referenti(sessione: Session) -> list[tuple[uuid.UUID, str | None, str | None]]:
+    """(soggetto_id, nome, cognome) di tutti i referenti, per il confronto dei nomi."""
+    q = select(Referente.ana_ref_ana_sog_id, Referente.ana_ref_nome, Referente.ana_ref_cognome)
+    return [tuple(r) for r in sessione.execute(q)]
+
+
+def blocca_mittente(sessione: Session, mittente: str) -> None:
+    """Fino al commit, un solo inserimento automatico alla volta per lo stesso mittente."""
+    sessione.execute(select(func.pg_advisory_xact_lock(func.hashtext(f"anagrafiche:{mittente}"))))
+
+
 def nomi_soggetti(sessione: Session) -> list[tuple[uuid.UUID, str | None, str | None, str | None]]:
     """(id, ragione sociale, nome, cognome) di tutti i soggetti, per il confronto dei nomi."""
     q = select(Soggetto.ana_sog_id, Soggetto.ana_sog_ragione_sociale, Soggetto.ana_sog_nome, Soggetto.ana_sog_cognome)
