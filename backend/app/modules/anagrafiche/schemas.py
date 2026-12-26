@@ -134,9 +134,16 @@ class DatiIndirizzo(BaseModel):
     lng: Decimal | None = None
 
 
+class OriginePosizione(StrEnum):
+    AUTOMATICA = "automatica"
+    MANUALE = "manuale"
+
+
 class IndirizzoInfo(DatiIndirizzo):
     id: uuid.UUID
     soggetto_id: uuid.UUID
+    posizione_origine: OriginePosizione | None = None
+    posizione_cercata_il: datetime | None = None
 
 
 class DatiRecapito(BaseModel):

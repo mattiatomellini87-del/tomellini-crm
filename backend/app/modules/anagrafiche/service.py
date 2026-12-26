@@ -11,6 +11,7 @@ Ogni modifica viene registrata in core.audit; un soggetto non si cancella, si ar
 """
 
 import io
+import logging
 import re
 import unicodedata
 import uuid
@@ -24,7 +25,8 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.schemas import AzioneAudit, CanaleMessaggio, DocumentoInfo, RichiestaMessaggio
-from app.core.service import ErroreCore, audit, calendario, documenti, eventi, messaggi
+from app.core import service as core_service
+from app.core.service import ErroreCore, ServizioNonDisponibile, audit, calendario, documenti, eventi, messaggi
 from app.modules.anagrafiche import events, repository
 from app.modules.anagrafiche.models import Contatto, ContattoDocumento, Indirizzo, Recapito, Referente, Soggetto
 from app.modules.anagrafiche.schemas import (
@@ -53,6 +55,7 @@ from app.modules.anagrafiche.schemas import (
     ModificaSoggetto,
     NuovaRisposta,
     NuovoContatto,
+    OriginePosizione,
     PossibileDuplicato,
     RecapitoInfo,
     ReferenteCantiere,
@@ -74,6 +77,7 @@ from app.modules.anagrafiche.schemas import (
 )
 
 MODULO = "anagrafiche"
+log = logging.getLogger(__name__)
 PREFISSO_PREDEFINITO = "+39"
 DURATA_FINESTRA_WHATSAPP = timedelta(hours=24)  # regola di Meta per il testo libero
 MAX_TESTO_WHATSAPP = 4096
@@ -230,6 +234,8 @@ def _info_indirizzo(i: Indirizzo) -> IndirizzoInfo:
         nazione=i.ana_ind_nazione,
         lat=i.ana_ind_lat,
         lng=i.ana_ind_lng,
+        posizione_origine=OriginePosizione(i.ana_ind_posizione_origine) if i.ana_ind_posizione_origine else None,
+        posizione_cercata_il=i.ana_ind_posizione_cercata_il,
     )
 
 
@@ -825,6 +831,69 @@ def _valori_indirizzo(dati: DatiIndirizzo) -> dict:
     }
 
 
+# ---------- Posizione degli indirizzi sulla mappa (core.mappe, spec 01 §5.7) ----------
+
+GIORNI_PRIMA_DI_RICERCARE = 30
+QUANTI_PER_NOTTE = 100
+
+
+def _da_cercare(sessione: Session, i: Indirizzo) -> None:
+    """Chiede la ricerca in sottofondo, dopo il salvataggio, se l'indirizzo non ha già un punto."""
+    if i.ana_ind_lat is None and i.ana_ind_via and i.ana_ind_comune:
+        eventi.pubblica(sessione, events.INDIRIZZO_DA_CERCARE, {"indirizzo_id": i.ana_ind_id})
+
+
+def _servizio_mappe():
+    """Il servizio delle mappe, o None se non c'è (Core senza mappe o Integrazioni senza chiave)."""
+    trova = getattr(core_service, "mappe", None)
+    if trova is None:
+        return None
+    try:
+        return trova()
+    except ServizioNonDisponibile:
+        return None
+
+
+def cerca_posizione(sessione: Session, indirizzo_id: uuid.UUID) -> bool:
+    """Cerca il punto dell'indirizzo con core.mappe. Restituisce True se l'ha salvato.
+
+    Al servizio vanno solo via, CAP, comune, provincia e nazione. Il punto si salva solo se il servizio trova
+    il numero civico; un punto messo a mano non si sostituisce mai. Se il servizio è spento non fa niente;
+    se non risponde, l'indirizzo resta da cercare e ci riprova la ricerca notturna.
+    """
+    i = repository.indirizzo(sessione, indirizzo_id)
+    if i is None or i.ana_ind_lat is not None or i.ana_ind_posizione_origine == OriginePosizione.MANUALE.value:
+        return False
+    if not (i.ana_ind_via and i.ana_ind_comune):
+        return False
+    mappe = _servizio_mappe()
+    if mappe is None:
+        return False
+    try:
+        trovata = mappe.trova_posizione(i.ana_ind_via, i.ana_ind_cap, i.ana_ind_comune, i.ana_ind_provincia, i.ana_ind_nazione)
+    except Exception as errore:  # noqa: BLE001 - ErroreMappe o altro: si riprova di notte
+        log.warning("Ricerca della posizione non riuscita per l'indirizzo %s: %s", indirizzo_id, type(errore).__name__)
+        return False
+    prima = _riga(i)
+    i.ana_ind_posizione_cercata_il = datetime.now(UTC)
+    salvata = trovata is not None and getattr(trovata.precisione, "value", trovata.precisione) == "civico"
+    if salvata:
+        i.ana_ind_lat, i.ana_ind_lng = trovata.lat, trovata.lng
+        i.ana_ind_posizione_origine = OriginePosizione.AUTOMATICA.value
+    sessione.flush()
+    if salvata:
+        _audit(sessione, "indirizzi", i.ana_ind_id, AzioneAudit.MODIFICA, prima, _riga(i), None)
+    return salvata
+
+
+def cerca_posizioni_mancanti(sessione: Session, quanti: int = QUANTI_PER_NOTTE) -> int:
+    """Ricerca notturna: pochi indirizzi senza punto alla volta. Restituisce quanti punti ha salvato."""
+    if _servizio_mappe() is None:
+        return 0
+    limite = datetime.now(UTC) - timedelta(days=GIORNI_PRIMA_DI_RICERCARE)
+    return sum(cerca_posizione(sessione, i.ana_ind_id) for i in repository.indirizzi_senza_posizione(sessione, limite, quanti))
+
+
 def aggiungi_indirizzo(
     sessione: Session, soggetto_id: uuid.UUID, dati: DatiIndirizzo, utente_id: uuid.UUID | None = None
 ) -> IndirizzoInfo:
@@ -836,10 +905,13 @@ def aggiungi_indirizzo(
         ana_ind_modificato_da=utente_id,
         **_valori_indirizzo(dati),
     )
+    if i.ana_ind_lat is not None and i.ana_ind_lng is not None:
+        i.ana_ind_posizione_origine = OriginePosizione.MANUALE.value
     sessione.add(i)
     sessione.flush()
     _audit(sessione, "indirizzi", i.ana_ind_id, AzioneAudit.CREA, None, _riga(i), utente_id)
     _soggetto_modificato(sessione, soggetto_id, ["indirizzi"])
+    _da_cercare(sessione, i)
     return _info_indirizzo(i)
 
 
@@ -852,16 +924,26 @@ def modifica_indirizzo(
     prima = _riga(i)
     valori = _valori_indirizzo(dati)
     # Le coordinate non mandate restano come sono se l'indirizzo è lo stesso; se cambia l'indirizzo si azzerano.
+    stesso = all(getattr(i, c) == valori[c] for c in _CAMPI_POSIZIONE)
     if "lat" not in dati.model_fields_set and "lng" not in dati.model_fields_set:
-        stesso = all(getattr(i, c) == valori[c] for c in _CAMPI_POSIZIONE)
         valori["ana_ind_lat"] = i.ana_ind_lat if stesso else None
         valori["ana_ind_lng"] = i.ana_ind_lng if stesso else None
+        if not stesso:
+            i.ana_ind_posizione_origine = None
+            i.ana_ind_posizione_cercata_il = None
+    elif (valori["ana_ind_lat"], valori["ana_ind_lng"]) != (i.ana_ind_lat, i.ana_ind_lng):
+        # Punto scritto da una persona: manuale, o nessuno se l'ha tolto.
+        manuale = valori["ana_ind_lat"] is not None and valori["ana_ind_lng"] is not None
+        i.ana_ind_posizione_origine = OriginePosizione.MANUALE.value if manuale else None
+        i.ana_ind_posizione_cercata_il = None
     for colonna, valore in valori.items():
         setattr(i, colonna, valore)
     i.ana_ind_modificato_da = utente_id
     sessione.flush()
     _audit(sessione, "indirizzi", i.ana_ind_id, AzioneAudit.MODIFICA, prima, _riga(i), utente_id)
     _soggetto_modificato(sessione, i.ana_ind_ana_sog_id, ["indirizzi"])
+    if not stesso:
+        _da_cercare(sessione, i)
     return _info_indirizzo(i)
 
 

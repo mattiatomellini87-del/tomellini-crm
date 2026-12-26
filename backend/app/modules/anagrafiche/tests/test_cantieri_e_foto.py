@@ -121,3 +121,62 @@ def test_regola_foto_visibili_ai_tecnici(sessione):
     assert service.visibile_ai_tecnici(sessione, documenti.get(sessione, foto_cantiere))
     assert not service.visibile_ai_tecnici(sessione, pdf_scheda)
     assert not service.visibile_ai_tecnici(sessione, estranea)
+
+
+# ---------- Posizione degli indirizzi (core.mappe, spec 01 §5.7) ----------
+
+from decimal import Decimal  # noqa: E402
+from types import SimpleNamespace  # noqa: E402
+
+from app.core import service as core_service  # noqa: E402
+
+
+class MappeFinte:
+    def __init__(self):
+        self.chiamate = []
+
+    def trova_posizione(self, via, cap, comune, provincia=None, nazione=None):
+        self.chiamate.append((via, cap, comune, provincia, nazione))
+        if "Rotta" in (via or ""):
+            raise RuntimeError("servizio non raggiungibile")
+        if "Solo via" in (via or ""):
+            return SimpleNamespace(lat=Decimal("45.1"), lng=Decimal("10.1"), precisione="via")
+        return SimpleNamespace(lat=Decimal("45.438400"), lng=Decimal("10.991600"), precisione="civico")
+
+
+def test_posizione_cercata_solo_con_civico_e_mai_sopra_un_punto_manuale(sessione, monkeypatch):
+    finte = MappeFinte()
+    monkeypatch.setattr(core_service, "mappe", lambda: finte, raising=False)
+    s = _cliente(sessione)
+    nuovo = lambda via, **altri: service.aggiungi_indirizzo(  # noqa: E731
+        sessione, s.id, DatiIndirizzo(tipo=TipoIndirizzo.RESIDENZA, via=via, cap="37100", comune="Verona", **altri)
+    )
+    civico = nuovo("Via Finta 10")
+    solo_via = nuovo("Solo via Finta")
+    rotta = nuovo("Via Rotta 1")
+    manuale = nuovo("Via Finta 11", lat="45.2", lng="10.2")
+
+    assert service.cerca_posizione(sessione, civico.id)
+    assert not service.cerca_posizione(sessione, solo_via.id)
+    assert not service.cerca_posizione(sessione, rotta.id)
+    assert not service.cerca_posizione(sessione, manuale.id)
+    per_id = {i.id: i for i in service.get_soggetto(sessione, s.id).indirizzi}
+    assert per_id[civico.id].posizione_origine == "automatica" and float(per_id[civico.id].lat) == 45.4384
+    assert per_id[solo_via.id].lat is None and per_id[solo_via.id].posizione_cercata_il is not None
+    assert per_id[rotta.id].posizione_cercata_il is None  # da riprovare di notte
+    assert per_id[manuale.id].posizione_origine == "manuale" and float(per_id[manuale.id].lat) == 45.2
+    # Al servizio va solo l'indirizzo, niente nome.
+    assert ("Via Finta 10", "37100", "Verona", None, None) in finte.chiamate and all("Cliente" not in str(c) for c in finte.chiamate)
+
+    # Di notte: si riprova solo quello non riuscito per errore (quello "solo via" è appena stato cercato).
+    finte.chiamate.clear()
+    assert service.cerca_posizioni_mancanti(sessione) == 0
+    assert [c[0] for c in finte.chiamate] == ["Via Rotta 1"]
+
+
+def test_senza_servizio_mappe_non_succede_niente(sessione, monkeypatch):
+    monkeypatch.delattr(core_service, "mappe", raising=False)
+    s = _cliente(sessione)
+    i = service.aggiungi_indirizzo(sessione, s.id, DatiIndirizzo(tipo=TipoIndirizzo.RESIDENZA, via="Via Finta 5", comune="Verona"))
+    assert not service.cerca_posizione(sessione, i.id)
+    assert service.cerca_posizioni_mancanti(sessione) == 0

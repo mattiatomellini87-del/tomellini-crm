@@ -58,6 +58,10 @@ export interface DatiIndirizzo {
 export interface Indirizzo extends DatiIndirizzo {
   id: string;
   soggetto_id: string;
+  lat?: string | null;
+  lng?: string | null;
+  posizione_origine?: "automatica" | "manuale" | null; // spec 01 §5.7
+  posizione_cercata_il?: string | null;
 }
 
 export interface DatiRecapito {

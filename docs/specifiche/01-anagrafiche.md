@@ -72,6 +72,8 @@ Email e cellulare del referente stanno nella tabella `recapiti`, collegati con `
 | `ana_ind_nazione` | testo | |
 | `ana_ind_lat` | numerico | |
 | `ana_ind_lng` | numerico | |
+| `ana_ind_posizione_origine` | testo | automatica / manuale (aggiunta il 26/12/2026, sezione 5.7) |
+| `ana_ind_posizione_cercata_il` | timestamptz | ultima ricerca automatica del punto, riuscita o no (aggiunta il 26/12/2026) |
 
 ### anagrafiche.recapiti — prefisso `ana_rec_`
 | Colonna | Tipo | Note |
@@ -172,6 +174,15 @@ Richiesta di Mattia: vedere nella scheda del cliente l'apertura dei cantieri e t
 - **Uso interno:** il cliente non le vede mai (né PDF, né email, né WhatsApp, né link). Le vedono Amministratore, Ufficio e Agente; il ruolo Cantiere come da sezione 10.
 - **Clienti con coordinate:** l'elenco degli indirizzi con latitudine e longitudine dei soggetti attivi, per proporre sul telefono il cliente vicino a dove si scatta. Solo Ufficio e Amministratore.
 
+### 5.7 Posizione degli indirizzi sulla mappa (26/12/2026)
+Scelta di Mattia: Geoapify, tramite `core.mappe` (implementata da Integrazioni). Il servizio resta spento finché Geoapify non conferma che le coordinate si possono salvare.
+- Quando si salva o si cambia un indirizzo, il CRM ne cerca il punto **in sottofondo**, senza far aspettare. Al servizio vanno **solo via, CAP, comune, provincia e nazione**, mai nome o altri dati.
+- Il punto si salva solo se il servizio trova il **numero civico**. Se trova solo la via o il comune, non si salva niente e la ricerca non si ripete per 30 giorni.
+- Un punto messo a mano non viene **mai** sostituito. Se cambia l'indirizzo, il punto vecchio si toglie e si cerca di nuovo; se l'indirizzo non cambia, il punto resta.
+- **Di notte** (02:30) si cercano pochi indirizzi alla volta tra quelli senza punto.
+- Se il servizio non risponde o è spento, il CRM funziona come prima.
+- Nella scheda, sotto l'indirizzo: "Posizione trovata", "Posizione inserita a mano" o "Posizione non trovata"; con un punto automatico compare la scritta "Powered by Geoapify · © OpenStreetMap".
+
 ## 6. Documenti
 
 - Tutti gli allegati vengono salvati sul volume Railway tramite `core.documenti` (vedi CLAUDE.md, sezione 6).
@@ -246,6 +257,7 @@ Richiesta dal modulo Agenti IA (agente "Data Quality", specifica 08), approvata 
 15. (23/12/2026) Un clic su PDF e foto li apre in una nuova scheda invece di scaricarli (sezione 4). Scelta di Mattia.
 16. (26/12/2026) Cantiere aperto/chiuso e foto e video di cantiere nella scheda del cliente, dagli eventi di Cantieri (sezione 5.6); elenco dei clienti con coordinate per l'ufficio. Nuova colonna `ana_cdo_provenienza`, nuovo canale `cantiere`. Richiesta e ok di Mattia.
 17. (26/12/2026) Il ruolo Cantiere non vede più gli indirizzi del cliente, solo quello del cantiere in Cantieri (sezione 10). Scelta di Mattia.
+18. (26/12/2026) Posizione automatica degli indirizzi con Geoapify tramite `core.mappe` (sezione 5.7): nuove colonne `ana_ind_posizione_origine` e `ana_ind_posizione_cercata_il`. Scelta e ok di Mattia.
 
 ## 13. Domande aperte
 

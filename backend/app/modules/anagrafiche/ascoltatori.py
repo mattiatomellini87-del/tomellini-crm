@@ -7,8 +7,8 @@ Gli ascoltatori sono idempotenti, perché lo stesso evento può arrivare più di
 
 from sqlalchemy.orm import Session
 
-from app.core.service import documenti, eventi
-from app.modules.anagrafiche import service
+from app.core.service import documenti, eventi, lavori
+from app.modules.anagrafiche import events, service
 
 # Eventi pubblicati dal modulo Cantieri (nomi e dati concordati il 26/12/2026).
 # cantiere_aperto / cantiere_chiuso: {"cantiere_id", "soggetto_id", "codice", "nome", "indirizzo", "data_ora", "data", ...}
@@ -38,3 +38,20 @@ eventi.ascolta(FOTO_SALVATA, foto_salvata)
 # La funzione del Core arriva con la sua PR 153: finché non c'è, non si registra niente.
 if hasattr(documenti, "registra_visibile_ai_tecnici"):
     documenti.registra_visibile_ai_tecnici("anagrafiche", service.visibile_ai_tecnici)
+
+
+# Posizione degli indirizzi sulla mappa (spec 01 §5.7): in sottofondo dopo il salvataggio e di notte.
+LAVORO_POSIZIONI = "anagrafiche.posizioni_mancanti"
+ORARIO_POSIZIONI = "02:30"
+
+
+def indirizzo_da_cercare(sessione: Session, dati: dict) -> None:
+    service.cerca_posizione(sessione, service._uuid(dati.get("indirizzo_id")))
+
+
+def posizioni_mancanti(sessione: Session) -> None:
+    service.cerca_posizioni_mancanti(sessione)
+
+
+eventi.ascolta(events.INDIRIZZO_DA_CERCARE, indirizzo_da_cercare)
+lavori.pianifica(LAVORO_POSIZIONI, ORARIO_POSIZIONI, posizioni_mancanti)
