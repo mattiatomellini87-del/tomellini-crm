@@ -146,11 +146,11 @@ export function Calendario() {
     return (
       <UnstyledButton onClick={() => setBozza(bozzaDa(e))} w="100%">
         {vista === "mese" ? (
-          <Text size="xs" truncate bg="tomellini.0" px={4} style={{ borderRadius: 4 }}>
+          <Text size="xs" truncate bg="blue.0" px={4} style={{ borderRadius: 4 }}>
             <b>{formattaOra(e.inizio)}</b> {e.titolo}
           </Text>
         ) : (
-          <Text component="div" size="xs" bg="tomellini.0" px={6} py={3} style={{ borderRadius: 4 }}>
+          <Text component="div" size="xs" bg="blue.0" px={6} py={3} style={{ borderRadius: 4 }}>
             <b>
               {formattaOra(e.inizio)} – {formattaOra(e.fine)}
             </b>
@@ -233,7 +233,7 @@ export function Calendario() {
                 p={4}
                 className={classi.giorno}
                 bg={fuoriMese ? "gray.0" : undefined}
-                style={{ borderColor: oggi ? "var(--mantine-color-tomellini-6)" : undefined }}
+                style={{ borderColor: oggi ? "var(--mantine-color-blue-6)" : undefined }}
               >
                 <UnstyledButton
                   onClick={() => {

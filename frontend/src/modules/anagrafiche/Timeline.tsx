@@ -559,7 +559,7 @@ export function Timeline({ s, modificabile, onScheda }: { s: SoggettoDettaglio; 
               <FileInput label="Allegato" placeholder="Nessuno" clearable value={bozza.file} onChange={(f) => setBozza({ ...bozza, file: f })} />
 
               {bozza.canale === "telefono" && bozza.esito === ESITO_APPUNTAMENTO && (
-                <Paper withBorder p="sm" bg="tomellini.0">
+                <Paper withBorder p="sm" bg="blue.0">
                   <Stack gap="xs">
                     <Text fw={600} size="sm">
                       Appuntamento da mettere in calendario
