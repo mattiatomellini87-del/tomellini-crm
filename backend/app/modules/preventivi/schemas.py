@@ -80,6 +80,7 @@ class MetodoFirma(StrEnum):
     CODICE_WHATSAPP = "codice_whatsapp"  # eliminato il 25/12/2026: resta solo per leggere eventuali dati vecchi
     EMAIL_CLIENTE = "email_cliente"
     PDF_FIRMATO_CLIENTE = "pdf_firmato_cliente"
+    CONFERMA_UFFICIO = "conferma_ufficio"  # 28/12/2026: "Trasforma in commessa", senza firma né file
 
 
 class StatoFirma(StrEnum):
@@ -323,6 +324,10 @@ class DatiAccettazione(BaseModel):
     firmatario_recapito: str | None = None
     contatto_id: uuid.UUID | None = None  # email o messaggio della timeline del cliente
     conferma_fuori_validita: bool = False  # versione superata o scaduta: serve la conferma
+
+
+class DatiTrasformaInCommessa(BaseModel):
+    conferma_fuori_validita: bool = False
 
 
 class DatiTestoModello(BaseModel):
