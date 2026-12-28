@@ -72,6 +72,8 @@ Email e cellulare del referente stanno nella tabella `recapiti`, collegati con `
 | `ana_ind_nazione` | testo | |
 | `ana_ind_lat` | numerico | |
 | `ana_ind_lng` | numerico | |
+| `ana_ind_posizione_origine` | testo | automatica / manuale (aggiunta il 26/12/2026, sezione 5.7) |
+| `ana_ind_posizione_cercata_il` | timestamptz | ultima ricerca automatica del punto, riuscita o no (aggiunta il 26/12/2026) |
 
 ### anagrafiche.recapiti — prefisso `ana_rec_`
 | Colonna | Tipo | Note |
@@ -91,7 +93,7 @@ Email e cellulare del referente stanno nella tabella `recapiti`, collegati con `
 | `ana_con_ana_sog_id` | uuid | soggetto (vuoto se "da abbinare") |
 | `ana_con_ana_ref_id` | uuid | referente, facoltativo |
 | `ana_con_cor_ute_id` | uuid | operatore |
-| `ana_con_canale` | testo | telefono / whatsapp / email / nota |
+| `ana_con_canale` | testo | telefono / whatsapp / email / nota / cantiere (sezione 5.6) |
 | `ana_con_direzione` | testo | entrata / uscita |
 | `ana_con_data_ora` | timestamptz | momento reale dell'evento: la timeline si ordina su questo |
 | `ana_con_oggetto` | testo | |
@@ -111,6 +113,7 @@ Collega un contatto ai suoi allegati (un contatto può averne molti).
 | `ana_cdo_id` | uuid | chiave primaria |
 | `ana_cdo_ana_con_id` | uuid | contatto |
 | `ana_cdo_cor_doc_id` | uuid | documento in core |
+| `ana_cdo_provenienza` | testo | da dove arriva il file, es. "Cantiere C-2026/004 · prima" (aggiunta il 26/12/2026) |
 
 ## 4. Schermate
 
@@ -119,7 +122,7 @@ Disposizione a colonne come un programma di messaggistica (approvata il 23/12/20
 1. **Viste**, con il numero di elementi: Tutte, Da rispondere, Da abbinare; WhatsApp, Email, Telefonate, Note; tutti i contatti, Clienti, Potenziali, Fornitori, Progettisti, Archiviati.
 2. **Elenco delle conversazioni**: un elemento per soggetto con il suo ultimo contatto; in cima chi ha scritto o chiamato per ultimo. La ricerca trova anche i soggetti senza contatti.
 3. **Conversazione**: tutte le comunicazioni del soggetto in ordine cronologico, **la più recente in basso**. Il cliente a sinistra, noi a destra, le note in giallo al centro, con icona del canale e allegati scaricabili; le foto si vedono in piccolo. Un clic apre PDF e foto in una nuova scheda, qui e nel riquadro Documenti, con ⤓ per scaricarli; gli altri file si scaricano. "Filtri" contiene canale, direzione, operatore, periodo e il pulsante per invertire l'ordine. Sotto si scrive una nota o si registra una telefonata.
-4. **Scheda del soggetto**: recapiti, referenti, indirizzi, dati, documenti, validazione. In alto Modifica, Aggiungi (recapito, indirizzo, referente, file), Validazione, Archivia.
+4. **Scheda del soggetto**: recapiti, referenti, indirizzi, dati, foto e video (sezione 5.6), documenti, validazione. In alto Modifica, Aggiungi (recapito, indirizzo, referente, file), Validazione, Archivia.
 
 - Le viste dei contatti mostrano al posto delle colonne 2, 3 e 4 una **tabella**: nome, ruoli, telefono, email, comune, ultimo contatto, validazione. Un clic apre la conversazione.
 - **Da rispondere** (pallino rosso): l'ultimo contatto, escluse le note, è un messaggio in entrata o una chiamata persa in entrata. Si calcola dai contatti, non si salva. Una telefonata con risposta non conta.
@@ -163,6 +166,23 @@ Disposizione a colonne come un programma di messaggistica (approvata il 23/12/20
 ### 5.5 Appuntamenti
 - Gli appuntamenti si salvano nel calendario di `core`, consultabile da ogni utente con il suo link .ics personale.
 
+### 5.6 Cantieri, foto e video (26/12/2026)
+Richiesta di Mattia: vedere nella scheda del cliente l'apertura dei cantieri e tutte le sue foto. Anagrafiche non legge Cantieri: ascolta i suoi eventi, che portano tutti i dati.
+- **Cantiere aperto / Cantiere chiuso:** dagli eventi `cantieri.cantiere_aperto` e `cantieri.cantiere_chiuso` nasce una voce della conversazione con canale `cantiere`, la data, il codice, il nome e l'indirizzo del cantiere, e un clic che apre il cantiere. Se il cantiere non ha cliente non succede nulla. Lo stesso evento ricevuto due volte non crea doppioni. Le voci di cantiere non si inseriscono a mano.
+- **Foto e video:** l'evento `cantieri.foto_salvata` (foto di "Foto e video" e del diario di cantiere, anche video) collega lo stesso file di `core.documenti` alla scheda del cliente, **senza copie**, con la provenienza (es. "Cantiere C-2026/004 · prima"). Le foto di uno stesso cantiere stanno in un'unica voce della conversazione, "Foto del cantiere C-…".
+- Nella scheda, **Foto e video** mostra tutte le foto e i video del cliente, una volta sola, con la provenienza: "Scheda cliente", "WhatsApp", "Email" o il cantiere. Foto e video si riconoscono dall'estensione del file.
+- **Uso interno:** il cliente non le vede mai (né PDF, né email, né WhatsApp, né link). Le vedono Amministratore, Ufficio e Agente; il ruolo Cantiere come da sezione 10.
+- **Clienti con coordinate:** l'elenco degli indirizzi con latitudine e longitudine dei soggetti attivi, per proporre sul telefono il cliente vicino a dove si scatta. Solo Ufficio e Amministratore.
+
+### 5.7 Posizione degli indirizzi sulla mappa (26/12/2026)
+Scelta di Mattia: Geoapify, tramite `core.mappe` (implementata da Integrazioni). Il servizio resta spento finché Geoapify non conferma che le coordinate si possono salvare.
+- Quando si salva o si cambia un indirizzo, il CRM ne cerca il punto **in sottofondo**, senza far aspettare. Al servizio vanno **solo via, CAP, comune, provincia e nazione**, mai nome o altri dati.
+- Il punto si salva solo se il servizio trova il **numero civico**. Se trova solo la via o il comune, non si salva niente e la ricerca non si ripete per 30 giorni.
+- Un punto messo a mano non viene **mai** sostituito. Se cambia l'indirizzo, il punto vecchio si toglie e si cerca di nuovo; se l'indirizzo non cambia, il punto resta.
+- **Di notte** (02:30) si cercano pochi indirizzi alla volta tra quelli senza punto.
+- Se il servizio non risponde o è spento, il CRM funziona come prima.
+- Nella scheda, sotto l'indirizzo: "Posizione trovata", "Posizione inserita a mano" o "Posizione non trovata"; con un punto automatico compare la scritta "Powered by Geoapify · © OpenStreetMap".
+
 ## 6. Documenti
 
 - Tutti gli allegati vengono salvati sul volume Railway tramite `core.documenti` (vedi CLAUDE.md, sezione 6).
@@ -192,10 +212,12 @@ Disposizione a colonne come un programma di messaggistica (approvata il 23/12/20
 - `anagrafiche.contatto_registrato`
 - `anagrafiche.appuntamento_fissato`
 
+Eventi ascoltati (26/12/2026): `cantieri.cantiere_aperto`, `cantieri.cantiere_chiuso`, `cantieri.foto_salvata` (sezione 5.6).
+
 ## 10. Permessi
 
 - Amministratore, Ufficio, Agente e Cantiere vedono tutti i soggetti (gli agenti non sono limitati ai propri clienti).
-- Il ruolo Cantiere vede una scheda ridotta (decisione del 18/12/2026): nome e cognome o ragione sociale, indirizzi (con le coordinate, per aprire la posizione in una mappa), numeri di telefono fissi e cellulari, referenti (nome, cognome, ruolo e i loro numeri di telefono) e le foto del soggetto, cioè le immagini caricate nella scheda o arrivate come allegati della timeline (WhatsApp compreso). Non vede email, PEC, partita IVA, codice fiscale, codice SDI, note, agente, stato di validazione, timeline, contatti da abbinare, possibili duplicati e documenti che non sono immagini.
+- Il ruolo Cantiere vede una scheda ridotta (decisione del 18/12/2026, aggiornata il 26/12/2026): nome e cognome o ragione sociale, numeri di telefono fissi e cellulari, referenti (nome, cognome, ruolo e i loro numeri di telefono) e le foto del soggetto, cioè le immagini caricate nella scheda o arrivate come allegati della timeline (WhatsApp compreso). Dal 26/12/2026 non vede gli indirizzi del cliente: vede solo l'indirizzo del cantiere, nel modulo Cantieri. Non vede email, PEC, partita IVA, codice fiscale, codice SDI, note, agente, stato di validazione, timeline, contatti da abbinare, possibili duplicati e documenti che non sono immagini.
 
 ## 11. Importazione da Excel
 
@@ -233,6 +255,9 @@ Richiesta dal modulo Agenti IA (agente "Data Quality", specifica 08), approvata 
 13. (23/12/2026) Disposizione delle schermate come Superchat (sezione 4): viste, conversazioni, conversazione, scheda. Approvata da Mattia sulle anteprime. Nessuna modifica al database. Sostituisce la disposizione della decisione 12.
 14. (23/12/2026) Risposte WhatsApp dal CRM con bozza dell'IA e invio sempre di una persona (sezione 5.2), approvate da Mattia. Nessuna modifica al database. Le email restano fuori finché la posta non è collegata.
 15. (23/12/2026) Un clic su PDF e foto li apre in una nuova scheda invece di scaricarli (sezione 4). Scelta di Mattia.
+16. (26/12/2026) Cantiere aperto/chiuso e foto e video di cantiere nella scheda del cliente, dagli eventi di Cantieri (sezione 5.6); elenco dei clienti con coordinate per l'ufficio. Nuova colonna `ana_cdo_provenienza`, nuovo canale `cantiere`. Richiesta e ok di Mattia.
+17. (26/12/2026) Il ruolo Cantiere non vede più gli indirizzi del cliente, solo quello del cantiere in Cantieri (sezione 10). Scelta di Mattia.
+18. (26/12/2026) Posizione automatica degli indirizzi con Geoapify tramite `core.mappe` (sezione 5.7): nuove colonne `ana_ind_posizione_origine` e `ana_ind_posizione_cercata_il`. Scelta e ok di Mattia.
 
 ## 13. Domande aperte
 

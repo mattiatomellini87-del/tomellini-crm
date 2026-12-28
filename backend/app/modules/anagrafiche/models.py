@@ -98,6 +98,10 @@ class Indirizzo(Base):
     ana_ind_nazione: Mapped[str | None] = mapped_column(Text)
     ana_ind_lat: Mapped[Decimal | None] = mapped_column(Numeric(9, 6))
     ana_ind_lng: Mapped[Decimal | None] = mapped_column(Numeric(9, 6))
+    # "automatica" (trovata da core.mappe) o "manuale"; un punto manuale non si sostituisce mai.
+    ana_ind_posizione_origine: Mapped[str | None] = mapped_column(Text)
+    # Ultima ricerca automatica, riuscita o no: evita di ripetere ogni notte le ricerche fallite.
+    ana_ind_posizione_cercata_il: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     ana_ind_creato_il: Mapped[datetime] = _creato_il()
     ana_ind_modificato_il: Mapped[datetime] = _modificato_il()
     ana_ind_creato_da: Mapped[uuid.UUID | None] = _utente()
@@ -173,6 +177,8 @@ class ContattoDocumento(Base):
         Uuid, ForeignKey("anagrafiche.contatti.ana_con_id"), nullable=False, index=True
     )
     ana_cdo_cor_doc_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False, index=True)
+    # Da dove arriva il file, per le foto collegate da altri moduli (es. "Cantiere C-2026/004 · prima").
+    ana_cdo_provenienza: Mapped[str | None] = mapped_column(Text)
     ana_cdo_creato_il: Mapped[datetime] = _creato_il()
     ana_cdo_modificato_il: Mapped[datetime] = _modificato_il()
     ana_cdo_creato_da: Mapped[uuid.UUID | None] = _utente()
