@@ -341,6 +341,20 @@ export const datiDi = (r: DatiRiga & { descrizione_essenziale?: string | null; c
   compresa_chiave: "compresa_in_id" in r ? (r.compresa_in_id as string | null) : (r.compresa_chiave ?? null),
 });
 
+const metriDi = (r: DatiRiga, perPezzo: number) =>
+  ((numero(r.quantita) ?? 1) * perPezzo).toLocaleString("it-IT", { minimumFractionDigits: 2, maximumFractionDigits: 3 });
+
+/** Il prezzo della riga è a pezzo: qui sotto quello al metro, come nella stampa per il cliente. */
+function PrezzoAlMetro({ r, metri }: { r: DatiRiga; metri: number }) {
+  const prezzo = numero(r.prezzo_unitario);
+  if (!prezzo) return null;
+  return (
+    <Text size="xs" c="dimmed" ta="right" style={{ whiteSpace: "nowrap" }}>
+      {formattaEuro(prezzo / metri)}/{r.unita_misura}
+    </Text>
+  );
+}
+
 const num = (v: string | number) => (v === "" ? null : Number(v));
 // Campi nelle celle della tabella compatta: poco margine interno (18/12/2026).
 const CELLA = { paddingInline: 4 };
@@ -595,8 +609,28 @@ export function Righe({ versione, modificabile, barra }: { versione: Versione; m
     const v = importoNumero(r);
     return v === null ? "" : formattaEuro(v);
   };
+  /** Articoli a mq o ml: metri fatturati per un pezzo, finché l'ufficio non scrive a mano unità o quantità. */
+  const fatturataDi = (r: DatiRiga): number | null => {
+    const letta = versione.righe.find((x) => x.id === r.chiave);
+    const q = numero(r.quantita);
+    if (!letta?.fatturata_per_pezzo || letta.unita_misura !== r.unita_misura || (q !== null && !Number.isInteger(q))) return null;
+    return numero(letta.fatturata_per_pezzo);
+  };
   const rigaTabella = (i: number) => {
     const r = righe[i];
+    const metri = fatturataDi(r);
+    const campoQuantita = (
+      <NumberInput
+        size="xs"
+        aria-label={metri ? "Pezzi" : "Quantità"}
+        hideControls
+        min={0}
+        decimalSeparator=","
+        styles={{ input: { ...CELLA, textAlign: "right" } }}
+        value={r.quantita ?? ""}
+        onChange={(v) => cambia(i, { quantita: num(v) })}
+      />
+    );
     const prodotto = r.tipo === "prodotto_configurato";
     return (
       <Table.Tr key={i} bg={prodotto ? "blue.0" : undefined}>
@@ -627,18 +661,8 @@ export function Righe({ versione, modificabile, barra }: { versione: Versione; m
             />
           )}
         </Table.Td>
-        <Table.Td>
-          <NumberInput
-            size="xs"
-            aria-label="Quantità"
-            hideControls
-            min={0}
-            decimalSeparator=","
-            styles={{ input: { ...CELLA, textAlign: "right" } }}
-            value={r.quantita ?? ""}
-            onChange={(v) => cambia(i, { quantita: num(v) })}
-          />
-        </Table.Td>
+        <Table.Td ta="right">{metri ? campoQuantita : null}</Table.Td>
+        <Table.Td ta="right">{metri ? metriDi(r, metri) : campoQuantita}</Table.Td>
         <Table.Td>
           <TextInput size="xs" styles={{ input: CELLA }} aria-label="U.m." value={r.unita_misura ?? ""} onChange={(e) => cambia(i, { unita_misura: e.currentTarget.value || null })} />
         </Table.Td>
@@ -658,6 +682,7 @@ export function Righe({ versione, modificabile, barra }: { versione: Versione; m
             value={r.prezzo_unitario ?? ""}
             onChange={(v) => cambia(i, { prezzo_unitario: num(v) })}
           />
+          {metri && <PrezzoAlMetro r={r} metri={metri} />}
         </Table.Td>
         <Table.Td>
           <NumberInput
@@ -796,13 +821,15 @@ export function Righe({ versione, modificabile, barra }: { versione: Versione; m
     const r = righe[indici[0]];
     const totale = indici.reduce((t, j) => t + (importoNumero(righe[j]) ?? 0), 0);
     const n = blocchi.findIndex((b) => b.righe[0] === indici[0]);
+    const metriChiusa = fatturataDi(r);
     return (
       <Table.Tr bg="blue.0">
         <Table.Td style={{ whiteSpace: "nowrap", overflow: "hidden" }} title={r.codice ?? ""}>
           {r.codice}
         </Table.Td>
         <Table.Td fw={600}>{(r.descrizione ?? "").split("\n")[0] || "Prodotto"}</Table.Td>
-        <Table.Td ta="right">{numero(r.quantita)?.toLocaleString("it-IT")}</Table.Td>
+        <Table.Td ta="right">{metriChiusa ? numero(r.quantita)?.toLocaleString("it-IT") : ""}</Table.Td>
+        <Table.Td ta="right">{metriChiusa ? metriDi(r, metriChiusa) : numero(r.quantita)?.toLocaleString("it-IT")}</Table.Td>
         <Table.Td>{r.unita_misura}</Table.Td>
         <Table.Td colSpan={3} />
         <Table.Td ta="right" fw={600}>
@@ -861,9 +888,17 @@ export function Righe({ versione, modificabile, barra }: { versione: Versione; m
                     </Group>
                   </Table.Td>
                   <Table.Td ta="right">
-                    {numero(r.quantita)?.toLocaleString("it-IT")} {r.unita_misura}
+                    {numero(r.quantita)?.toLocaleString("it-IT")} {r.fatturata_per_pezzo ? "pz" : r.unita_misura}
+                    {r.fatturata_per_pezzo && (
+                      <Text size="xs" c="dimmed">
+                        {metriDi(r, numero(r.fatturata_per_pezzo)!)} {r.unita_misura}
+                      </Text>
+                    )}
                   </Table.Td>
-                  <Table.Td ta="right">{r.prezzo_unitario !== null ? formattaEuro(numero(r.prezzo_unitario)!) : ""}</Table.Td>
+                  <Table.Td ta="right">
+                    {r.prezzo_unitario !== null ? formattaEuro(numero(r.prezzo_unitario)!) : ""}
+                    {r.fatturata_per_pezzo && <PrezzoAlMetro r={r} metri={numero(r.fatturata_per_pezzo)!} />}
+                  </Table.Td>
                   <Table.Td ta="right">{numero(r.sconto_percentuale) ? `${numero(r.sconto_percentuale)!.toLocaleString("it-IT")}%` : ""}</Table.Td>
                   <Table.Td>{r.regime_iva ? REGIMI_IVA[r.regime_iva].split(" ")[0] : ""}</Table.Td>
                   <Table.Td ta="right">{r.imponibile !== null ? formattaEuro(numero(r.imponibile)!) : ""}</Table.Td>
@@ -880,6 +915,7 @@ export function Righe({ versione, modificabile, barra }: { versione: Versione; m
     <colgroup>
       <col style={{ width: 96 }} />
       <col />
+      <col style={{ width: 36 }} />
       <col style={{ width: 52 }} />
       <col style={{ width: 40 }} />
       <col style={{ width: 92 }} />
@@ -915,6 +951,9 @@ export function Righe({ versione, modificabile, barra }: { versione: Versione; m
           <Table.Tr style={{ whiteSpace: "nowrap" }}>
             <Table.Th w={96}>Codice</Table.Th>
             <Table.Th>Descrizione</Table.Th>
+            <Table.Th w={36} ta="right" title="Pezzi, per gli articoli a mq o a ml">
+              Pz
+            </Table.Th>
             <Table.Th w={52} ta="right">
               Qtà
             </Table.Th>

@@ -146,3 +146,50 @@ def test_pdf_di_piu_versioni(sessione, preventivo, firmato, monkeypatch):
     _firma(sessione, variante.versione_corrente_id)
     service.scheda_lavoro_pdf(sessione, firmato, variante.versione_corrente_id)
     assert [len(s) for s in schede] == [1, 2]
+
+
+def test_articolo_a_mq_nelle_stampe_e_nelle_righe(sessione, firmato, monkeypatch):
+    """Articolo a mq: Pz = pezzi, Qtà = mq fatturati (minimo compreso), prezzo al mq. Totali fermi (Mattia, 28/12/2026)."""
+    salvate = service.repository.righe_di(sessione, firmato)
+    stampate = {}
+    monkeypatch.setattr(service.pdf, "genera", lambda dati: stampate.update(cliente=dati.righe) or b"")
+    monkeypatch.setattr(service.pdf_interno, "genera", lambda dati: stampate.update(interna=dati.voci) or b"")
+    service.anteprima_pdf(sessione, firmato)
+    service.stampa_interna(sessione, firmato)
+    schermo = service.get_versione(sessione, firmato).righe
+    assert [r.totale for r in stampate["cliente"]] == [r.pre_rig_totale for r in salvate]
+    profili = 0
+    for salvata, cliente, interna, riga_info in zip(
+            salvate, stampate["cliente"], stampate["interna"], schermo, strict=True):
+        if not salvata.pre_rig_cfg_cnf_id:
+            assert cliente.quantita == salvata.pre_rig_quantita and cliente.pezzi is None
+            assert riga_info.fatturata_per_pezzo is None
+            continue
+        assert riga_info.quantita == interna.quantita == 3  # la quantità salvata sono i pezzi
+        assert riga_info.prezzo_unitario == interna.prezzo_unitario == salvata.pre_rig_prezzo_unitario
+        assert riga_info.unita_misura == cliente.unita_misura
+        if salvata.pre_rig_voce == "TOM_PROFILI_NEW":
+            profili += 1
+            assert (cliente.pezzi, cliente.quantita, cliente.unita_misura) == (3, D("4.5"), "mq")  # minimo 1,5 mq
+            assert cliente.quantita * cliente.prezzo_unitario == cliente.totale
+        elif (salvata.pre_rig_voce or "").startswith("TOM_TRASPORTO"):
+            assert (cliente.pezzi, cliente.quantita, cliente.unita_misura) == (None, 3, "pz")
+    assert profili == 1
+
+
+def test_articolo_a_pezzi_e_quantita_scritte_a_mano(sessione, preventivo):
+    a_pezzi = next(p for p in configuratore.elenca_prodotti(sessione) if p.codice_esterno and p.unita_misura == "pz"
+                   and not configuratore.get_prodotto(sessione, p.id).opzioni)
+    a_mq = next(p for p in configuratore.elenca_prodotti(sessione) if p.codice_esterno == "SERR 1 ANTA DK TEST")
+    a_mq = configuratore.get_prodotto(sessione, a_mq.id)
+    scelte = [{"opzione": o.codice, "valori": [v.codice for v in o.valori if v.id == o.predefinito_id]}
+              for o in a_mq.opzioni]
+    pezzi, mq = (configuratore.salva_configurazione(sessione, DatiConfigurazione(
+        prodotto_id=p.id, quantita=2, larghezza_mm=980, altezza_mm=1260, scelte=s))
+        for p, s in ((a_pezzi, []), (a_mq, scelte)))
+    a_mano = [r.model_copy(update={"quantita": D("3.70")}) for r in service.voci_configurazione(sessione, mq.id)]
+    righe = service.imposta_righe(sessione, preventivo.versione_corrente_id, [
+        *service.voci_configurazione(sessione, pezzi.id), *a_mano]).righe
+    assert {(r.unita_misura, r.fatturata_per_pezzo) for r in righe if r.configurazione_id == pezzi.id} == {("pz", None)}
+    assert {(r.unita_misura, r.quantita, r.fatturata_per_pezzo) for r in righe if r.configurazione_id == mq.id} == {
+        ("mq", D("3.70"), None)}
