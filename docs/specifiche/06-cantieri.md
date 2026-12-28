@@ -1,6 +1,6 @@
 # Modulo Cantieri — Specifica
 
-> Stato: APPROVATA (04/12/2026, scontrini aggiunti e approvati il 05/12/2026)
+> Stato: APPROVATA (04/12/2026, scontrini aggiunti e approvati il 05/12/2026, schermate del gestionale e ore dal telefono approvate il 26/12/2026)
 > Codice modulo: `can` · Schema Postgres: `cantieri`
 > Regole del modulo: `backend/app/modules/cantieri/CLAUDE.md`
 > Dipende da: `core`, `anagrafiche`, `commesse`
@@ -88,7 +88,13 @@ Nomi delle colonne secondo CLAUDE.md, sezione 5-bis. Ogni tabella ha anche le 4 
 | `can_pia_cor_ute_id` | uuid | singola persona, facoltativo |
 | `can_pia_dal` | data | |
 | `can_pia_al` | data | |
-| `can_pia_note` | testo | |
+| `can_pia_note` | testo | **DEPRECATA dal 26/12/2026**: nelle uscite resta solo la nota in evidenza |
+| `can_pia_tecnici_cor_ute_id` | uuid[] | tecnici singoli dell'uscita (in più alla squadra, o senza squadra) — 26/12/2026 |
+| `can_pia_nota_evidenza` | testo | cosa portare o cosa ritirare; sempre in evidenza (giallo) — 26/12/2026 |
+| `can_pia_ora_inizio` | ora | di base 08:00 — 26/12/2026 |
+| `can_pia_ora_fine` | ora | di base 17:00 — 26/12/2026 |
+| `can_pia_cor_cal_id` | uuid | appuntamento del Calendario del Core (modulo "cantieri") — 26/12/2026 |
+| `can_pia_annullata_il` | timestamptz | uscita tolta (non si cancella) — 26/12/2026 |
 
 ### cantieri.presenze — prefisso `can_prs_`
 Una riga per persona, cantiere e giorno: si registrano le ore lavorate, senza orari di entrata e uscita. Se una persona lavora su due cantieri nello stesso giorno, ci sono due righe. L'id viene generato dall'app sul telefono: così una presenza registrata senza rete e inviata più volte non crea doppioni.
@@ -106,6 +112,29 @@ Una riga per persona, cantiere e giorno: si registrano le ore lavorate, senza or
 | `can_prs_stato` | testo | da_confermare / confermata / corretta |
 | `can_prs_note` | testo | |
 | `can_prs_sincronizzata_il` | timestamptz | quando è arrivata al server |
+| `can_prs_nota_fatta_il` | timestamptz | la nota del tecnico è stata chiusa con "Fatta" — 26/12/2026 |
+| `can_prs_nota_fatta_da` | uuid | chi l'ha chiusa — 26/12/2026 |
+| `can_prs_cor_cal_id` | uuid | appuntamento creato dalla nota — 26/12/2026 |
+| `can_prs_com_man_id` | uuid | voce di "cosa manca" della commessa creata dalla nota — 26/12/2026 |
+| `can_prs_non_lavorato` | booleano | il tecnico ha dichiarato "Non ho lavorato" — 26/12/2026 |
+| `can_prs_motivo_non_lavorato` | testo | ferie / malattia / programma_cambiato / altro — 26/12/2026 |
+
+### cantieri.lavori_manuali — prefisso `can_lma_` (26/12/2026)
+Lavoro non in elenco cantieri, scritto dal tecnico dal telefono. L'id lo genera il telefono.
+| Colonna | Tipo | Note |
+|---|---|---|
+| `can_lma_id` | uuid | chiave primaria, generata dal telefono |
+| `can_lma_cor_ute_id` | uuid | tecnico |
+| `can_lma_data` | data | |
+| `can_lma_ore` | numerico | a passi di mezz'ora |
+| `can_lma_cliente`, `can_lma_luogo`, `can_lma_descrizione`, `can_lma_note` | testo | scritti dal tecnico |
+| `can_lma_stato` | testo | da_collegare / collegato / a_se / scartato |
+| `can_lma_motivo_scarto` | testo | |
+| `can_lma_can_prs_id` | uuid | presenza creata quando l'ufficio lo collega a un cantiere |
+| `can_lma_nota_fatta_il`, `can_lma_nota_fatta_da`, `can_lma_cor_cal_id`, `can_lma_com_man_id` | | come per le presenze |
+
+### cantieri.foto_da_collegare — prefisso `can_fdc_` (26/12/2026)
+Foto e video salvati con "Più tardi". Colonne: `can_fdc_id`, `can_fdc_cor_doc_id` (file in core.documenti), `can_fdc_cor_ute_id`, `can_fdc_scattata_il`, `can_fdc_lat`, `can_fdc_lng`, `can_fdc_tipo` (foto/video), `can_fdc_stato` (da_collegare/collegata/scartata), `can_fdc_can_can_id`, `can_fdc_ana_sog_id`, `can_fdc_collegata_il` e le 4 colonne standard.
 
 ### cantieri.diario — prefisso `can_dia_`
 | Colonna | Tipo | Note |
@@ -168,6 +197,29 @@ Uno scontrino o una ricevuta di spesa fatta per un cantiere. L'id viene generato
 - **Presenze:** riepilogo delle ore per persona/cantiere/periodo, conferma o correzione da parte dell'ufficio (ogni correzione finisce in `core.audit`), esportazione. Alla conferma parte l'evento `cantieri.ore_registrate` verso Commesse.
 - **Foto:** visibili solo a ufficio e amministratore, divise in prima / durante / dopo.
 - **Scontrini da controllare:** elenco degli scontrini con stato `da_controllare`, con la foto accanto ai campi letti e i motivi del controllo. L'ufficio corregge i campi e conferma, oppure scarta (cancellazione logica). Ogni correzione finisce in `core.audit`.
+
+### 4.1-bis Schermate approvate il 26/12/2026
+Proposta e anteprime: `/mnt/project-files/cantieri/proposta-schermate-cantieri.md`.
+- **Elenco cantieri** con ricerca generale (cantieri, clienti, indirizzi, tecnici, note, lavori non in elenco), tasti in alto, "Apri in Maps" (Google Maps, strada fino al cantiere).
+- **Scheda cantiere** con ricerca interna, mappa OpenStreetMap con segnaposto da spostare, schede Dati e mappa / Presenze / Pianificazione / Foto e diario / Scontrini / Documenti / Note da fare. "Foto e diario" la vedono ufficio e amministratore; **il cliente non vede mai foto e video** (Mattia, 26/12/2026): niente PDF, email, WhatsApp né link.
+- **Squadre e pianificazione**: griglia squadre × giorni e, con un tasto, vista Calendario (Mese / Settimana / Giorno). Finestra Pianifica: squadra o tecnici singoli, giorni scelti su due mesi a vista (come Booking), ora inizio/fine, nota in evidenza. Le ore qui non si scrivono.
+- **Calendario**: ogni uscita è un appuntamento del Calendario del Core a nome dei tecnici, con indirizzo, nota in evidenza e link Google Maps; spostarla o toglierla cambia anche il Calendario. Dal Calendario il tasto "Uscita in cantiere" apre la stessa finestra (inserti del Core). Gli appuntamenti di cantiere si cambiano solo da Cantieri.
+- **Presenze**: ricerca e filtri, l'ufficio aggiunge ore anche nel passato e corregge anche ore già confermate (alla commessa va solo la differenza, motivo nello storico), conferma di più righe, esportazione CSV, giorni mancanti, lavori da collegare.
+- **Riepilogo ore**: periodo dal 10 al 9 del mese dopo, si apre sull'ultimo periodo chiuso; ore per tecnico e per cantiere, lavori a sé, giorni non lavorati, totali.
+- **Scontrini da controllare**, anche caricati dall'ufficio.
+- **Documenti** del cantiere = documenti della commessa (nessuna copia): carica, collega dalla scheda del cliente, spunta "Visibile ai tecnici". I tecnici vedono sempre i disegni, mai fatture, ordini e accettazione del cliente (regola in Commesse).
+- **Note da fare**: ogni nota di un tecnico (Le mie ore, lavoro non in elenco) resta in evidenza finché l'ufficio preme **Fatta**. "Crea appuntamento" e "Aggiungi a cosa manca" aiutano ma non la chiudono.
+- **Telefono del tecnico** (dal browser, ruolo Cantiere, prima della PWA): "Le mie ore" con l'uscita di oggi già scelta, nota in evidenza, Apri in Maps, ore con − e + a passi di mezz'ora, note; "Lavoro non in elenco"; "Vedi lavoro" (preventivo firmato senza prezzi, tramite Commesse → Preventivi); disegni visibili; promemoria a ogni accesso per i giorni pianificati senza ore (lun-ven, escluso oggi, ultimi 60 giorni) con "Inserisci ore" o "Non ho lavorato" e motivo.
+
+### 4.1-ter Foto e video (26/12/2026, "Poi procedi con tutto")
+- Pagina **Foto e video** per ufficio e amministratore, fatta per il telefono: Scatta, Video, Galleria (più file insieme).
+- Al tocco di Scatta o Video il telefono legge la posizione e propone i cantieri aperti entro il loro raggio, dal più vicino; con un solo cantiere è già scelto. Per le foto dalla galleria si prova la posizione scritta nella foto. La vicinanza si calcola sul telefono: al server arriva solo il cantiere o il cliente scelto.
+- Foto di cantiere: nel diario, con la fase prima/durante/dopo. Senza cantiere: si cerca il cliente e la foto va nella sua scheda.
+- I tecnici hanno "Aggiungi foto" nel cantiere del giorno, senza lettura della posizione.
+- Video: limite di 50 MB come per tutti i file (scelta del coordinatore, cambiabile con `CRM_MAX_FILE_MB`).
+- **Il cliente non vede mai foto e video**: né nel PDF, né in email o WhatsApp, né con un link.
+- **Più tardi**: senza cantiere né cliente, la foto va in "Foto da collegare" con data e luogo (solo ufficio e amministratore; dei tecnici il luogo non si salva mai). L'ufficio la collega a un cantiere o a un cliente senza copie, oppure la scarta (scarto logico).
+- Rimandato: "cliente vicino" (servono le coordinate degli indirizzi, da scegliere il servizio).
 
 ### 4.2 App ragazzi cantiere (PWA)
 - I ragazzi usano il **proprio telefono personale** (Android o iPhone): l'app si installa dal browser, non chiede accesso a contatti, file o altro, solo fotocamera e posizione al momento dell'uso.
@@ -233,6 +285,7 @@ Uno scontrino o una ricevuta di spesa fatta per un cantiere. L'id viene generato
 - `cantieri.scontrino_caricato` — uso interno del modulo: avvia la lettura in sottofondo.
 - `cantieri.problema_segnalato`
 - `cantieri.fine_lavori_segnalata`
+- `cantieri.foto_salvata` (26/12/2026) — per ogni foto o video del diario e di "Foto e video": `documento_id`, `tipo` (foto/video), `soggetto_id`, `cantiere_id` (vuoto senza cantiere), `codice`, `com_com_id`, `preventivo_id` (dalla commessa), `fase`, `scattata_il`, `cor_ute_id`. Anagrafiche e Preventivi collegano lo stesso file, senza copie.
 
 **Ascoltati**
 - `commesse.commessa_creata` — propone all'ufficio di creare il cantiere (non lo crea da solo)
@@ -261,6 +314,16 @@ Uno scontrino o una ricevuta di spesa fatta per un cantiere. L'id viene generato
 - 05/12/2026 — Scontrini da foto con lettura automatica (OCR tramite il modello IA). Il ragazzo indica solo il cantiere; la commessa si ricava dal cantiere.
 - 05/12/2026 — Lo scontrino diventa costo della commessa in automatico se la lettura è sicura (criteri al punto 4.4); altrimenti lo controlla l'ufficio.
 - 05/12/2026 — In commessa va l'imponibile, senza IVA. Totale e IVA si salvano comunque.
+- 26/12/2026 — Le ore le inseriscono i tecnici dal telefono; l'ufficio può inserirle anche nel passato e correggerle.
+- 26/12/2026 — Ore solo a passi di mezz'ora (controllo anche nel backend).
+- 26/12/2026 — Nelle uscite solo la nota in evidenza (`can_pia_note` DEPRECATA).
+- 26/12/2026 — Lavori non in elenco: l'ufficio li collega a un cantiere (costo in commessa) o li lascia a sé (nessuna commessa) o li scarta.
+- 26/12/2026 — Note dei tecnici sempre "da fare" finché l'ufficio non preme Fatta.
+- 26/12/2026 — Riepilogo ore dal 10 al 9 del mese dopo.
+- 26/12/2026 — "Foto e diario" visibile a ufficio e amministratore; foto e video non arrivano mai al cliente (né PDF, né email o WhatsApp, né link).
+- 26/12/2026 — I tecnici vedono solo l'indirizzo del cantiere, non gli altri indirizzi del cliente: anche in "Vedi lavoro" e nel suo PDF (Cantieri passa l'indirizzo del cantiere a Commesse).
+- 26/12/2026 — `cantiere_aperto` e `cantiere_chiuso` portano anche cliente, codice, indirizzo e data: Anagrafiche li mostra nella cronologia del cliente.
+- 26/12/2026 — Posizione dei cantieri: niente geocodifica (Integrazioni non la offre ancora); coordinate dall'indirizzo del cliente se presenti, altrimenti clic sulla mappa.
 
 ## 9. Domande aperte
 

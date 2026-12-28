@@ -14,11 +14,14 @@ import { Elenco as ElencoPreventivi } from "./modules/preventivi/Elenco";
 import { Scheda as SchedaPreventivo } from "./modules/preventivi/Scheda";
 import { TestiModello } from "./modules/preventivi/TestiModello";
 import { Calendario } from "./modules/core/Calendario";
+import { UscitaDaCalendario, UscitaInCalendario } from "./modules/cantieri/InseritiCalendario";
 import { CollegaWhatsApp } from "./modules/integrazioni/CollegaWhatsApp";
 import { StatoRisposte } from "./modules/integrazioni/StatoRisposte";
 import { Utenti } from "./modules/core/Utenti";
+import { Cantieri } from "./modules/cantieri/Cantieri";
 
 // Parti di altri moduli nella casella di risposta di Anagrafiche: un modulo non importa da un altro (spec 09 §4.7).
+const insertiCalendario = { Azioni: UscitaDaCalendario, perModulo: { cantieri: UscitaInCalendario } };
 const insertiRisposta = { Bozza: BozzaRisposta, Stato: StatoRisposte };
 
 // Collega le pagine dei moduli al menu. Le schermate dei moduli si aggiungono qui,
@@ -36,8 +39,9 @@ export function App() {
 
   return (
     <Routes>
+      <Route path="/" element={<Navigate to={utente.ruolo === "cantiere" ? "/cantieri" : "/calendario"} replace />} />
       <Route element={<Struttura />}>
-        <Route path="/calendario" element={<Calendario />} />
+        <Route path="/calendario" element={<Calendario inserti={insertiCalendario} />} />
         <Route path="/utenti" element={<Utenti />} />
         <Route path="/whatsapp" element={<CollegaWhatsApp />} />
         <Route path="/anagrafiche/da-abbinare" element={<Anagrafiche vista="da-abbinare" inserti={insertiRisposta} />} />
@@ -54,7 +58,7 @@ export function App() {
         <Route path="/preventivi/testi-modello" element={<TestiModello />} />
         <Route path="/preventivi/:id" element={<SchedaPreventivo />} />
         <Route path="/commesse/*" element={<PaginaInArrivo titolo="Commesse" />} />
-        <Route path="/cantieri/*" element={<PaginaInArrivo titolo="Cantieri" />} />
+        <Route path="/cantieri/*" element={<Cantieri />} />
         <Route path="/proposte-ia/*" element={<PaginaInArrivo titolo="Proposte IA" />} />
         <Route path="*" element={<Navigate to="/calendario" replace />} />
       </Route>

@@ -113,6 +113,8 @@ def test_percorso_anagrafica_commessa_ore_e_scontrino(client, token_di, modello,
     (spesa,) = eventi_ricevuti[events.SCONTRINO_REGISTRATO]
     assert spesa["com_com_id"] == commessa_id and spesa["imponibile"] == "100.00"
     assert eventi_ricevuti[events.CANTIERE_APERTO][0]["can_can_id"] == cantiere["id"]
+    dati_apertura = eventi_ricevuti[events.CANTIERE_APERTO][0]
+    assert dati_apertura["cantiere_id"] == dati_apertura["can_can_id"] and dati_apertura["codice"] and dati_apertura["data"]
 
     r = client.get(f"/api/cantieri/commesse/{commessa_id}/ore", headers=ufficio)
     assert r.json()["ore"] == "8.00"

@@ -11,23 +11,37 @@ Ogni modifica viene registrata in core.audit; nulla si cancella (specifica 06).
 """
 
 import importlib.util
+import inspect
 import logging
 import mimetypes
 import re
 import uuid
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
+from urllib.parse import quote
+from zoneinfo import ZoneInfo
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
 from pydantic import ValidationError
 from sqlalchemy.orm import Session
 
-from app.core.schemas import FORMATI_IMMAGINE_IA, AzioneAudit
-from app.core.service import ServizioNonDisponibile, audit, documenti, eventi, modello_ia
+from app.core.schemas import FORMATI_IMMAGINE_IA, AzioneAudit, ModificaAppuntamento
+from app.core.service import (
+    ErroreCore,
+    ServizioNonDisponibile,
+    audit,
+    calendario,
+    documenti,
+    elenco_utenti,
+    eventi,
+    modello_ia,
+)
 from app.modules.cantieri import events, repository
 from app.modules.cantieri.models import (
     Cantiere,
+    FotoDaCollegare,
     DiarioDocumento,
+    LavoroManuale,
     Pianificazione,
     Presenza,
     Scontrino,
@@ -36,7 +50,27 @@ from app.modules.cantieri.models import (
     VoceDiario,
 )
 from app.modules.cantieri.schemas import (
+    CollegaFoto,
+    FotoDaCollegareInfo,
+    FotoDaSalvare,
+    FotoSalvata,
+    ORA_FINE_PREDEFINITA,
+    ORA_INIZIO_PREDEFINITA,
+    AppuntamentoDaNota,
     CantiereApp,
+    CollegaLavoro,
+    CosaMancaDaNota,
+    DocumentoCantiere,
+    GiornoMancante,
+    LavoroManualeDaApp,
+    LavoroManualeInfo,
+    ModificaPianificazione,
+    ModificaSquadra,
+    NonLavorato,
+    NotaDaFare,
+    RisultatoRicerca,
+    StatoLavoroManuale,
+    TipoNota,
     CantiereInfo,
     CategoriaSpesa,
     CommessaSenzaCantiere,
@@ -91,12 +125,22 @@ class PermessoNegato(ErroreCantieri):
     pass
 
 
+class ServizioMancante(ErroreCantieri):
+    """Serve una funzione di un altro modulo non ancora presente (es. Commesse o Preventivi)."""
+
+
+ROMA = ZoneInfo("Europe/Rome")
+GIORNI_PROMEMORIA = 60
+ORA_INIZIO = ORA_INIZIO_PREDEFINITA
+ORA_FINE = ORA_FINE_PREDEFINITA
+
+
 def _adesso() -> datetime:
     return datetime.now(UTC)
 
 
 def _testo(v: Any) -> Any:
-    if isinstance(v, Decimal):
+    if isinstance(v, (Decimal, time)):
         return str(v)
     return v
 
@@ -285,13 +329,69 @@ def cambia_stato_cantiere(
     _registra(sessione, "cantieri", c.can_can_id, AzioneAudit.MODIFICA, prima, _riga(c), utente_id)
     evento = {StatoCantiere.APERTO: events.CANTIERE_APERTO, StatoCantiere.CHIUSO: events.CANTIERE_CHIUSO}.get(nuovo)
     if evento:
-        eventi.pubblica(sessione, evento, {"can_can_id": c.can_can_id, "com_com_id": c.can_can_com_com_id})
+        eventi.pubblica(sessione, evento, _dati_stato(sessione, c, nuovo, utente_id))
     return _info_cantiere(c)
+
+
+def _dati_stato(sessione: Session, c: Cantiere, nuovo: StatoCantiere, utente_id: uuid.UUID | None) -> dict:
+    """Dati per cantiere_aperto/chiuso: bastano ad Anagrafiche per la cronologia del cliente, senza leggere Cantieri."""
+    momento = c.can_can_aperto_il if nuovo == StatoCantiere.APERTO else c.can_can_chiuso_il
+    indirizzo = _indirizzo(c) or None
+    return {
+        "can_can_id": c.can_can_id,
+        "com_com_id": c.can_can_com_com_id,
+        "ana_sog_id": c.can_can_ana_sog_id,
+        "ana_ind_id": c.can_can_ana_ind_id,
+        "codice": c.can_can_codice,
+        "nome": c.can_can_nome,
+        "indirizzo": indirizzo,
+        "commessa_numero": _numero_commessa(sessione, c.can_can_com_com_id, {}),
+        "data": momento.astimezone(ROMA).date().isoformat(),
+        "data_ora": momento.isoformat(),
+        "cor_ute_id": utente_id,
+        "cantiere_id": c.can_can_id,
+        "soggetto_id": c.can_can_ana_sog_id,
+    }
+
+
+def _nome_cliente(sessione: Session, soggetto_id: uuid.UUID | None, cache: dict) -> str | None:
+    if soggetto_id is None:
+        return None
+    if soggetto_id not in cache:
+        from app.modules.anagrafiche import service as anagrafiche  # dipendenza ammessa (CLAUDE.md, 4.5)
+
+        s = anagrafiche.get_soggetto(sessione, soggetto_id)
+        cache[soggetto_id] = getattr(s, "denominazione", None) if s else None
+    return cache[soggetto_id]
+
+
+def _numero_commessa(sessione: Session, commessa_id: uuid.UUID, cache: dict) -> str | None:
+    if commessa_id not in cache:
+        commesse = _commesse()
+        funzione = getattr(commesse, "get_commessa", None) if commesse else None
+        c = funzione(sessione, commessa_id) if funzione else None
+        cache[commessa_id] = getattr(c, "numero", None) if c else None
+    return cache[commessa_id]
+
+
+def _arricchisci(sessione: Session, cantieri: list[Cantiere]) -> list[CantiereInfo]:
+    """Aggiunge il nome del cliente (Anagrafiche) e il numero della commessa (Commesse)."""
+    clienti: dict = {}
+    numeri: dict = {}
+    return [
+        _info_cantiere(c).model_copy(
+            update={
+                "cliente": _nome_cliente(sessione, c.can_can_ana_sog_id, clienti),
+                "commessa_numero": _numero_commessa(sessione, c.can_can_com_com_id, numeri),
+            }
+        )
+        for c in cantieri
+    ]
 
 
 def get_cantiere(sessione: Session, cantiere_id: uuid.UUID) -> CantiereInfo | None:
     c = repository.cantiere(sessione, cantiere_id)
-    return _info_cantiere(c) if c else None
+    return _arricchisci(sessione, [c])[0] if c else None
 
 
 def cerca_cantieri(sessione: Session, filtri: FiltriCantieri | None = None) -> list[CantiereInfo]:
@@ -299,7 +399,7 @@ def cerca_cantieri(sessione: Session, filtri: FiltriCantieri | None = None) -> l
     trovati = repository.cerca_cantieri(
         sessione, f.testo, f.stato.value if f.stato else None, f.comune, f.limite, f.salta
     )
-    return [_info_cantiere(c) for c in trovati]
+    return _arricchisci(sessione, trovati)
 
 
 def cantiere_di_commessa(sessione: Session, com_com_id: uuid.UUID) -> CantiereInfo | None:
@@ -429,46 +529,221 @@ def togli_membro(
     return _info_squadra(sessione, s)
 
 
-def pianifica(sessione: Session, dati: DatiPianificazione, utente_id: uuid.UUID | None = None) -> PianificazioneInfo:
-    _carica_cantiere(sessione, dati.can_can_id)
-    if (dati.can_squ_id is None) == (dati.cor_ute_id is None):
-        raise ErroreCantieri("Indica una squadra oppure una persona")
-    if dati.can_squ_id:
-        _carica_squadra(sessione, dati.can_squ_id)
-    if dati.al < dati.dal:
+def modifica_squadra(
+    sessione: Session, squadra_id: uuid.UUID, dati: ModificaSquadra, utente_id: uuid.UUID | None = None
+) -> SquadraInfo:
+    """Rinomina, cambia caposquadra o note, oppure scioglie la squadra (resta nel database)."""
+    s = _carica_squadra(sessione, squadra_id)
+    prima = _riga(s)
+    valori = dati.model_dump(exclude_unset=True)
+    if "nome" in valori and valori["nome"]:
+        s.can_squ_nome = valori["nome"].strip()
+    if "caposquadra_id" in valori:
+        s.can_squ_cor_ute_id = valori["caposquadra_id"]
+    if "note" in valori:
+        s.can_squ_note = valori["note"]
+    if valori.get("sciolta") is not None:
+        s.can_squ_stato = "sciolta" if valori["sciolta"] else "attiva"
+    s.can_squ_modificato_da = utente_id
+    sessione.flush()
+    azione = AzioneAudit.ARCHIVIA if valori.get("sciolta") else AzioneAudit.MODIFICA
+    _registra(sessione, "squadre", s.can_squ_id, azione, prima, _riga(s), utente_id)
+    return _info_squadra(sessione, s)
+
+
+def _persone_pianificate(sessione: Session, p: Pianificazione) -> list[uuid.UUID]:
+    """Tecnici dell'uscita: membri della squadra il primo giorno, tecnici singoli e la vecchia persona singola."""
+    persone: list[uuid.UUID] = []
+    if p.can_pia_can_squ_id:
+        persone += [m.can_sme_cor_ute_id for m in repository.membri_attivi(sessione, p.can_pia_can_squ_id, p.can_pia_dal)]
+    persone += list(p.can_pia_tecnici_cor_ute_id or [])
+    if p.can_pia_cor_ute_id:
+        persone.append(p.can_pia_cor_ute_id)
+    return list(dict.fromkeys(persone))
+
+
+def link_maps(c: Cantiere) -> str:
+    """Link che apre Google Maps con la strada fino al cantiere."""
+    if c.can_can_lat is not None and c.can_can_lng is not None:
+        destinazione = f"{c.can_can_lat},{c.can_can_lng}"
+    else:
+        destinazione = _indirizzo(c)
+    return f"https://www.google.com/maps/dir/?api=1&destination={quote(destinazione)}"
+
+
+def _info_pianificazione(sessione: Session, p: Pianificazione, c: Cantiere | None = None) -> PianificazioneInfo:
+    c = c or _carica_cantiere(sessione, p.can_pia_can_can_id)
+    return PianificazioneInfo(
+        id=p.can_pia_id,
+        can_can_id=p.can_pia_can_can_id,
+        can_squ_id=p.can_pia_can_squ_id,
+        cor_ute_id=p.can_pia_cor_ute_id,
+        tecnici=list(p.can_pia_tecnici_cor_ute_id or []),
+        dal=p.can_pia_dal,
+        al=p.can_pia_al,
+        ora_inizio=p.can_pia_ora_inizio or ORA_INIZIO,
+        ora_fine=p.can_pia_ora_fine or ORA_FINE,
+        nota_evidenza=p.can_pia_nota_evidenza,
+        note=p.can_pia_note,
+        persone=_persone_pianificate(sessione, p),
+        cantiere_codice=c.can_can_codice,
+        cantiere_nome=c.can_can_nome,
+        indirizzo=_indirizzo(c),
+        lat=c.can_can_lat,
+        lng=c.can_can_lng,
+        cor_cal_id=p.can_pia_cor_cal_id,
+        annullata_il=p.can_pia_annullata_il,
+        caposquadra_id=_caposquadra(sessione, p.can_pia_can_squ_id),
+    )
+
+
+def _caposquadra(sessione: Session, squadra_id: uuid.UUID | None) -> uuid.UUID | None:
+    s = sessione.get(Squadra, squadra_id) if squadra_id else None
+    return s.can_squ_cor_ute_id if s else None
+
+
+def _sincronizza_calendario(sessione: Session, p: Pianificazione, utente_id: uuid.UUID | None) -> None:
+    """Ogni uscita è un appuntamento del Calendario del Core, a nome dei tecnici (modulo "cantieri")."""
+    try:
+        if p.can_pia_annullata_il is not None:
+            if p.can_pia_cor_cal_id:
+                calendario.annulla_evento(sessione, p.can_pia_cor_cal_id, utente_id)
+            return
+        c = _carica_cantiere(sessione, p.can_pia_can_can_id)
+        titolo = f"Cantiere {c.can_can_codice} · {c.can_can_nome}"
+        if p.can_pia_nota_evidenza:
+            titolo += f" · ⚠ {p.can_pia_nota_evidenza}"
+        descrizione = "\n".join(
+            r for r in [f"⚠ {p.can_pia_nota_evidenza}" if p.can_pia_nota_evidenza else None, f"Google Maps: {link_maps(c)}"] if r
+        )
+        dati = dict(
+            titolo=titolo,
+            inizio=datetime.combine(p.can_pia_dal, p.can_pia_ora_inizio or ORA_INIZIO, ROMA),
+            fine=datetime.combine(p.can_pia_al, p.can_pia_ora_fine or ORA_FINE, ROMA),
+            luogo=_indirizzo(c) or None,
+            descrizione=descrizione,
+            partecipanti=_persone_pianificate(sessione, p),
+        )
+        if p.can_pia_cor_cal_id:
+            calendario.modifica_evento(sessione, p.can_pia_cor_cal_id, ModificaAppuntamento(**dati), utente_id)
+        else:
+            p.can_pia_cor_cal_id = calendario.crea_evento(
+                sessione, **dati, modulo=MODULO, riferimento_id=p.can_pia_id, utente_id=utente_id
+            )
+    except ErroreCore as e:
+        raise ErroreCantieri(str(e)) from e
+
+
+def _controlla_uscita(sessione: Session, p: Pianificazione) -> None:
+    _carica_cantiere(sessione, p.can_pia_can_can_id)
+    if p.can_pia_can_squ_id:
+        _carica_squadra(sessione, p.can_pia_can_squ_id)
+    if not _persone_pianificate(sessione, p) and not p.can_pia_can_squ_id:
+        raise ErroreCantieri("Indica una squadra oppure almeno un tecnico")
+    if p.can_pia_al < p.can_pia_dal:
         raise ErroreCantieri("La data di fine è prima di quella di inizio")
+    inizio = datetime.combine(p.can_pia_dal, p.can_pia_ora_inizio or ORA_INIZIO)
+    fine = datetime.combine(p.can_pia_al, p.can_pia_ora_fine or ORA_FINE)
+    if fine <= inizio:
+        raise ErroreCantieri("L'ora di fine deve essere dopo quella di inizio")
+
+
+def pianifica(sessione: Session, dati: DatiPianificazione, utente_id: uuid.UUID | None = None) -> PianificazioneInfo:
+    """Nuova uscita: crea anche l'appuntamento nel Calendario a nome dei tecnici."""
     p = Pianificazione(
         can_pia_id=uuid.uuid4(),
         can_pia_can_can_id=dati.can_can_id,
         can_pia_can_squ_id=dati.can_squ_id,
         can_pia_cor_ute_id=dati.cor_ute_id,
+        can_pia_tecnici_cor_ute_id=list(dict.fromkeys(dati.tecnici)),
         can_pia_dal=dati.dal,
         can_pia_al=dati.al,
+        can_pia_ora_inizio=dati.ora_inizio,
+        can_pia_ora_fine=dati.ora_fine,
+        can_pia_nota_evidenza=(dati.nota_evidenza or "").strip() or None,
         can_pia_note=dati.note,
         can_pia_creato_da=utente_id,
         can_pia_modificato_da=utente_id,
     )
+    _controlla_uscita(sessione, p)
     sessione.add(p)
     sessione.flush()
+    _sincronizza_calendario(sessione, p, utente_id)
+    sessione.flush()
     _registra(sessione, "pianificazioni", p.can_pia_id, AzioneAudit.CREA, None, _riga(p), utente_id)
-    return PianificazioneInfo(id=p.can_pia_id, **dati.model_dump())
+    return _info_pianificazione(sessione, p)
+
+
+def _carica_pianificazione(sessione: Session, pianificazione_id: uuid.UUID) -> Pianificazione:
+    p = repository.pianificazione(sessione, pianificazione_id)
+    if p is None or p.can_pia_annullata_il is not None:
+        raise NonTrovato("Uscita non trovata")
+    return p
+
+
+def modifica_pianificazione(
+    sessione: Session, pianificazione_id: uuid.UUID, dati: ModificaPianificazione, utente_id: uuid.UUID | None = None
+) -> PianificazioneInfo:
+    """Sposta o cambia un'uscita: cambia anche l'appuntamento nel Calendario."""
+    p = _carica_pianificazione(sessione, pianificazione_id)
+    prima = _riga(p)
+    valori = dati.model_dump(exclude_unset=True)
+    if "tecnici" in valori:
+        valori["tecnici_cor_ute_id"] = list(dict.fromkeys(valori.pop("tecnici") or []))
+    if "nota_evidenza" in valori:
+        valori["nota_evidenza"] = (valori["nota_evidenza"] or "").strip() or None
+    for campo, valore in valori.items():
+        setattr(p, f"can_pia_{campo}", valore)
+    p.can_pia_modificato_da = utente_id
+    _controlla_uscita(sessione, p)
+    sessione.flush()
+    _sincronizza_calendario(sessione, p, utente_id)
+    sessione.flush()
+    _registra(sessione, "pianificazioni", p.can_pia_id, AzioneAudit.MODIFICA, prima, _riga(p), utente_id)
+    return _info_pianificazione(sessione, p)
+
+
+def annulla_pianificazione(
+    sessione: Session, pianificazione_id: uuid.UUID, utente_id: uuid.UUID | None = None
+) -> PianificazioneInfo:
+    """Toglie un'uscita senza cancellarla: l'appuntamento del Calendario viene annullato."""
+    p = _carica_pianificazione(sessione, pianificazione_id)
+    prima = _riga(p)
+    p.can_pia_annullata_il = _adesso()
+    p.can_pia_modificato_da = utente_id
+    sessione.flush()
+    _sincronizza_calendario(sessione, p, utente_id)
+    _registra(sessione, "pianificazioni", p.can_pia_id, AzioneAudit.ARCHIVIA, prima, _riga(p), utente_id)
+    return _info_pianificazione(sessione, p)
+
+
+def get_pianificazione(sessione: Session, pianificazione_id: uuid.UUID) -> PianificazioneInfo | None:
+    p = repository.pianificazione(sessione, pianificazione_id)
+    return _info_pianificazione(sessione, p) if p else None
 
 
 def elenco_pianificazioni(
     sessione: Session, cantiere_id: uuid.UUID | None = None, dal: date | None = None, al: date | None = None
 ) -> list[PianificazioneInfo]:
-    return [
-        PianificazioneInfo(
-            id=p.can_pia_id,
-            can_can_id=p.can_pia_can_can_id,
-            can_squ_id=p.can_pia_can_squ_id,
-            cor_ute_id=p.can_pia_cor_ute_id,
-            dal=p.can_pia_dal,
-            al=p.can_pia_al,
-            note=p.can_pia_note,
-        )
-        for p in repository.pianificazioni(sessione, cantiere_id, dal, al)
-    ]
+    cantieri: dict[uuid.UUID, Cantiere] = {}
+    risultato = []
+    for p in repository.pianificazioni(sessione, cantiere_id, dal, al):
+        c = cantieri.setdefault(p.can_pia_can_can_id, _carica_cantiere(sessione, p.can_pia_can_can_id))
+        risultato.append(_info_pianificazione(sessione, p, c))
+    return risultato
+
+
+def uscite_di_persona(sessione: Session, utente_id: uuid.UUID, dal: date, al: date) -> list[PianificazioneInfo]:
+    """Uscite in cui la persona è pianificata (da sola, come tecnico singolo o con la squadra)."""
+    trovate: dict[uuid.UUID, Pianificazione] = {}
+    giorno = dal
+    while giorno <= al:
+        squadre = repository.squadre_di_utente(sessione, utente_id, giorno)
+        for p in repository.pianificazioni_di_persona(sessione, utente_id, squadre, giorno, giorno):
+            if utente_id in _persone_pianificate(sessione, p) or p.can_pia_can_squ_id in squadre:
+                trovate[p.can_pia_id] = p
+        giorno += timedelta(days=1)
+    return [_info_pianificazione(sessione, p) for p in sorted(trovate.values(), key=lambda x: x.can_pia_dal)]
 
 
 # =====================================================================
@@ -490,6 +765,12 @@ def _info_presenza(p: Presenza) -> PresenzaInfo:
         stato=StatoPresenza(p.can_prs_stato),
         note=p.can_prs_note,
         sincronizzata_il=p.can_prs_sincronizzata_il,
+        non_lavorato=bool(p.can_prs_non_lavorato),
+        motivo_non_lavorato=p.can_prs_motivo_non_lavorato,
+        nota_fatta_il=p.can_prs_nota_fatta_il,
+        nota_fatta_da=p.can_prs_nota_fatta_da,
+        cor_cal_id=p.can_prs_cor_cal_id,
+        com_man_id=p.can_prs_com_man_id,
     )
 
 
@@ -541,6 +822,8 @@ def registra_presenza_da_app(sessione: Session, dati: PresenzaDaApp, utente_id: 
         prima = _riga(p)
         if dati.ore is not None:
             p.can_prs_ore = _soldi(dati.ore)
+            p.can_prs_non_lavorato = False
+            p.can_prs_motivo_non_lavorato = None
         if dati.note is not None:
             p.can_prs_note = dati.note
         p.can_prs_sincronizzata_il = _adesso()
@@ -632,12 +915,20 @@ def conferma_presenza(
     p = _carica_presenza(sessione, presenza_id)
     if p.can_prs_stato != StatoPresenza.DA_CONFERMARE.value:
         return _info_presenza(p)
+    if p.can_prs_non_lavorato and not (dati and dati.ore):
+        prima = _riga(p)
+        p.can_prs_stato = StatoPresenza.CONFERMATA.value
+        p.can_prs_modificato_da = utente_id
+        sessione.flush()
+        _registra(sessione, "presenze", p.can_prs_id, AzioneAudit.MODIFICA, prima, _riga(p), utente_id)
+        return _info_presenza(p)
     ore = dati.ore if dati and dati.ore is not None else p.can_prs_ore
     if ore is None:
         raise ErroreCantieri("Mancano le ore: indicale prima di confermare")
     _controlla_ore_del_giorno(sessione, p.can_prs_cor_ute_id, p.can_prs_data, ore, p.can_prs_id)
     prima = _riga(p)
     p.can_prs_ore = _soldi(ore)
+    p.can_prs_non_lavorato = False
     p.can_prs_stato = StatoPresenza.CONFERMATA.value
     p.can_prs_modificato_da = utente_id
     sessione.flush()
@@ -798,7 +1089,176 @@ def allega_foto(
         sessione.add(d)
         sessione.flush()
         _registra(sessione, "diario_documenti", d.can_ddo_id, AzioneAudit.CREA, None, _riga(d), utente_id)
+        c = _carica_cantiere(sessione, v.can_dia_can_can_id)
+        _pubblica_foto(sessione, documento_id, mime, c.can_can_ana_sog_id, c, v.can_dia_fase, v.can_dia_data_ora, utente_id)
     return _info_voce(sessione, v)
+
+
+def _preventivo_di(sessione: Session, commessa_id: uuid.UUID) -> uuid.UUID | None:
+    try:
+        commessa = _funzione_commesse("get_commessa")(sessione, commessa_id)
+    except ServizioMancante:
+        return None
+    return getattr(commessa, "preventivo_id", None) if commessa else None
+
+
+def _pubblica_foto(
+    sessione: Session,
+    documento_id: uuid.UUID,
+    mime: str | None,
+    soggetto_id: uuid.UUID | None,
+    c: Cantiere | None,
+    fase: str | None,
+    scattata_il: datetime | None,
+    utente_id: uuid.UUID,
+) -> None:
+    """Anagrafiche e Preventivi collegano lo stesso file alla scheda del cliente e al preventivo, senza copie.
+    Il cliente non vede mai foto e video (Mattia, 26/12/2026)."""
+    eventi.pubblica(
+        sessione,
+        events.FOTO_SALVATA,
+        {
+            "id_evento": uuid.uuid4(),
+            "documento_id": documento_id,
+            "tipo": "video" if (mime or "").startswith("video/") else "foto",
+            "soggetto_id": soggetto_id,
+            "cantiere_id": c.can_can_id if c else None,
+            "codice": c.can_can_codice if c else None,
+            "com_com_id": c.can_can_com_com_id if c else None,
+            "preventivo_id": _preventivo_di(sessione, c.can_can_com_com_id) if c else None,
+            "fase": fase,
+            "scattata_il": (scattata_il or _adesso()).isoformat(),
+            "cor_ute_id": utente_id,
+        },
+    )
+
+
+def salva_foto(
+    sessione: Session,
+    dati: FotoDaSalvare,
+    file: bytes,
+    nome_originale: str,
+    mime: str | None,
+    utente_id: uuid.UUID,
+) -> FotoSalvata:
+    """Foto o video da "Foto e video": nel diario del cantiere scelto, oppure solo nella scheda del cliente.
+    Le coordinate non arrivano al server: il telefono manda solo il cantiere o il cliente scelto."""
+    if not (mime or "").startswith(("image/", "video/")):
+        raise ErroreCantieri("Si possono caricare solo foto e video")
+    if dati.can_can_id is None and dati.ana_sog_id is None and dati.piu_tardi:
+        documento_id = documenti.salva(sessione, file, MODULO, nome_originale, dati.id, utente_id, mime)
+        f = FotoDaCollegare(
+            can_fdc_id=dati.id,
+            can_fdc_cor_doc_id=documento_id,
+            can_fdc_cor_ute_id=utente_id,
+            can_fdc_scattata_il=dati.scattata_il or _adesso(),
+            can_fdc_lat=dati.lat,
+            can_fdc_lng=dati.lng,
+            can_fdc_tipo="video" if (mime or "").startswith("video/") else "foto",
+            can_fdc_stato="da_collegare",
+            can_fdc_creato_da=utente_id,
+            can_fdc_modificato_da=utente_id,
+        )
+        sessione.add(f)
+        sessione.flush()
+        _registra(sessione, "foto_da_collegare", f.can_fdc_id, AzioneAudit.CREA, None, _riga(f), utente_id)
+        return FotoSalvata(documento_id=documento_id, can_can_id=None, ana_sog_id=None)
+    if dati.can_can_id is None:
+        if dati.ana_sog_id is None:
+            raise ErroreCantieri("Scegli il cantiere o il cliente, oppure Più tardi")
+        documento_id = documenti.salva(sessione, file, MODULO, nome_originale, dati.ana_sog_id, utente_id, mime)
+        _pubblica_foto(sessione, documento_id, mime, dati.ana_sog_id, None, None, dati.scattata_il, utente_id)
+        return FotoSalvata(documento_id=documento_id, can_can_id=None, ana_sog_id=dati.ana_sog_id)
+    voce = registra_voce_da_app(
+        sessione,
+        VoceDiarioDaApp(
+            id=dati.id,
+            can_can_id=dati.can_can_id,
+            data_ora=dati.scattata_il or _adesso(),
+            tipo=TipoDiario.FOTO,
+            fase=dati.fase,
+            testo=dati.testo,
+        ),
+        utente_id,
+    )
+    info = allega_foto(sessione, voce.id, uuid.uuid5(voce.id, "foto"), file, nome_originale, mime, utente_id)
+    c = _carica_cantiere(sessione, dati.can_can_id)
+    return FotoSalvata(documento_id=info.documenti[-1], can_can_id=c.can_can_id, ana_sog_id=c.can_can_ana_sog_id)
+
+
+def _info_fdc(f: FotoDaCollegare) -> FotoDaCollegareInfo:
+    return FotoDaCollegareInfo(
+        id=f.can_fdc_id,
+        documento_id=f.can_fdc_cor_doc_id,
+        cor_ute_id=f.can_fdc_cor_ute_id,
+        scattata_il=f.can_fdc_scattata_il,
+        lat=f.can_fdc_lat,
+        lng=f.can_fdc_lng,
+        tipo=f.can_fdc_tipo,
+        stato=f.can_fdc_stato,
+        can_can_id=f.can_fdc_can_can_id,
+        ana_sog_id=f.can_fdc_ana_sog_id,
+    )
+
+
+def foto_da_collegare(sessione: Session) -> list[FotoDaCollegareInfo]:
+    return [_info_fdc(f) for f in repository.foto_da_collegare(sessione)]
+
+
+def collega_foto(sessione: Session, foto_id: uuid.UUID, dati: CollegaFoto, utente_id: uuid.UUID) -> FotoDaCollegareInfo:
+    """Collega a un cantiere (nel diario) o a un cliente lo stesso file, senza copie."""
+    f = sessione.get(FotoDaCollegare, foto_id)
+    if f is None:
+        raise NonTrovato("Foto non trovata")
+    if f.can_fdc_stato != "da_collegare":
+        raise ErroreCantieri("Questa foto è già stata sistemata")
+    if (dati.can_can_id is None) == (dati.ana_sog_id is None):
+        raise ErroreCantieri("Scegli il cantiere oppure il cliente")
+    prima = _riga(f)
+    mime = "video/" if f.can_fdc_tipo == "video" else "image/"
+    if dati.can_can_id:
+        c = _cantiere_per_registrare(sessione, dati.can_can_id)
+        voce = registra_voce_da_app(
+            sessione,
+            VoceDiarioDaApp(id=uuid.uuid5(f.can_fdc_id, "voce"), can_can_id=c.can_can_id, data_ora=f.can_fdc_scattata_il,
+                            tipo=TipoDiario.FOTO, fase=dati.fase),
+            utente_id,
+        )
+        d = DiarioDocumento(
+            can_ddo_id=uuid.uuid5(f.can_fdc_id, "foto"),
+            can_ddo_can_dia_id=voce.id,
+            can_ddo_cor_doc_id=f.can_fdc_cor_doc_id,
+            can_ddo_creato_da=utente_id,
+            can_ddo_modificato_da=utente_id,
+        )
+        sessione.add(d)
+        sessione.flush()
+        _registra(sessione, "diario_documenti", d.can_ddo_id, AzioneAudit.CREA, None, _riga(d), utente_id)
+        f.can_fdc_can_can_id = c.can_can_id
+        _pubblica_foto(sessione, f.can_fdc_cor_doc_id, mime, c.can_can_ana_sog_id, c,
+                       dati.fase.value if dati.fase else None, f.can_fdc_scattata_il, utente_id)
+    else:
+        f.can_fdc_ana_sog_id = dati.ana_sog_id
+        _pubblica_foto(sessione, f.can_fdc_cor_doc_id, mime, dati.ana_sog_id, None, None, f.can_fdc_scattata_il, utente_id)
+    f.can_fdc_stato = "collegata"
+    f.can_fdc_collegata_il = _adesso()
+    f.can_fdc_modificato_da = utente_id
+    sessione.flush()
+    _registra(sessione, "foto_da_collegare", f.can_fdc_id, AzioneAudit.MODIFICA, prima, _riga(f), utente_id)
+    return _info_fdc(f)
+
+
+def scarta_foto(sessione: Session, foto_id: uuid.UUID, utente_id: uuid.UUID) -> FotoDaCollegareInfo:
+    """Scarto logico: il file resta in core.documenti."""
+    f = sessione.get(FotoDaCollegare, foto_id)
+    if f is None:
+        raise NonTrovato("Foto non trovata")
+    prima = _riga(f)
+    f.can_fdc_stato = "scartata"
+    f.can_fdc_modificato_da = utente_id
+    sessione.flush()
+    _registra(sessione, "foto_da_collegare", f.can_fdc_id, AzioneAudit.ARCHIVIA, prima, _riga(f), utente_id)
+    return _info_fdc(f)
 
 
 def diario_cantiere(sessione: Session, cantiere_id: uuid.UUID) -> list[VoceDiarioInfo]:
@@ -1165,3 +1625,532 @@ def scontrini_di_commessa(sessione: Session, com_com_id: uuid.UUID) -> list[Scon
     return elenco_scontrini(
         sessione, FiltriScontrini(com_com_id=com_com_id, stato=StatoScontrino.CONFERMATO, limite=500)
     )
+
+
+# =====================================================================
+# Telefono del tecnico: uscita di oggi, ore mancanti, "non ho lavorato"
+# =====================================================================
+
+
+def _giorni_lavorativi(dal: date, al: date):
+    giorno = dal
+    while giorno <= al:
+        if giorno.weekday() < 5:  # sabato e domenica non si chiedono
+            yield giorno
+        giorno += timedelta(days=1)
+
+
+def giorni_mancanti(
+    sessione: Session, utente_id: uuid.UUID | None = None, oggi: date | None = None
+) -> list[GiornoMancante]:
+    """Giorni passati (non oggi, ultimi 60, lun-ven) in cui la persona era pianificata e non ha ore,
+    né un "non ho lavorato", né un lavoro non in elenco. Con utente_id=None vale per tutti (vista ufficio)."""
+    oggi = oggi or datetime.now(ROMA).date()
+    al = oggi - timedelta(days=1)
+    dal = oggi - timedelta(days=GIORNI_PROMEMORIA)
+    fatti: set[tuple[uuid.UUID, date]] = set()
+    for pr in repository.presenze_nel_periodo(sessione, dal, al):
+        if pr.can_prs_ore or pr.can_prs_non_lavorato:
+            fatti.add((pr.can_prs_cor_ute_id, pr.can_prs_data))
+    for lm in repository.lavori_manuali(sessione, utente_id, None, dal, al):
+        if lm.can_lma_stato != StatoLavoroManuale.SCARTATO.value:
+            fatti.add((lm.can_lma_cor_ute_id, lm.can_lma_data))
+    cantieri: dict[uuid.UUID, Cantiere] = {}
+    mancanti: dict[tuple[uuid.UUID, date], GiornoMancante] = {}
+    for p in repository.pianificazioni(sessione, None, dal, al):
+        c = cantieri.setdefault(p.can_pia_can_can_id, _carica_cantiere(sessione, p.can_pia_can_can_id))
+        for giorno in _giorni_lavorativi(max(p.can_pia_dal, dal), min(p.can_pia_al, al)):
+            persone = list(p.can_pia_tecnici_cor_ute_id or []) + ([p.can_pia_cor_ute_id] if p.can_pia_cor_ute_id else [])
+            if p.can_pia_can_squ_id:
+                persone += [m.can_sme_cor_ute_id for m in repository.membri_attivi(sessione, p.can_pia_can_squ_id, giorno)]
+            for persona in dict.fromkeys(persone):
+                if (utente_id and persona != utente_id) or (persona, giorno) in fatti:
+                    continue
+                mancanti.setdefault(
+                    (persona, giorno),
+                    GiornoMancante(
+                        data=giorno,
+                        cor_ute_id=persona,
+                        can_can_id=c.can_can_id,
+                        cantiere_codice=c.can_can_codice,
+                        cantiere_nome=c.can_can_nome,
+                        pianificazione_id=p.can_pia_id,
+                    ),
+                )
+    return sorted(mancanti.values(), key=lambda g: (g.data, g.cantiere_codice), reverse=True)
+
+
+def dichiara_non_lavorato(sessione: Session, dati: NonLavorato, utente_id: uuid.UUID) -> PresenzaInfo:
+    """Il tecnico dice che in un giorno pianificato non ha lavorato (ferie, malattia, programma cambiato...)."""
+    if dati.data > date.today():
+        raise ErroreCantieri("Non si può dichiarare un giorno futuro")
+    _carica_cantiere(sessione, dati.can_can_id)
+    p = repository.presenza(sessione, dati.id) or repository.presenza_del_giorno(
+        sessione, utente_id, dati.can_can_id, dati.data
+    )
+    if p is not None:
+        if p.can_prs_cor_ute_id != utente_id:
+            raise ErroreCantieri("Questo identificativo è già usato da un'altra presenza")
+        if p.can_prs_ore:
+            raise ErroreCantieri("Per questo giorno hai già inserito delle ore: chiedi all'ufficio di correggerle")
+        prima = _riga(p)
+        p.can_prs_non_lavorato = True
+        p.can_prs_motivo_non_lavorato = dati.motivo.value
+        if dati.note is not None:
+            p.can_prs_note = dati.note
+        p.can_prs_modificato_da = utente_id
+        sessione.flush()
+        _registra(sessione, "presenze", p.can_prs_id, AzioneAudit.MODIFICA, prima, _riga(p), utente_id)
+        return _info_presenza(p)
+    p = Presenza(
+        can_prs_id=dati.id,
+        can_prs_can_can_id=dati.can_can_id,
+        can_prs_cor_ute_id=utente_id,
+        can_prs_data=dati.data,
+        can_prs_modo=ModoPresenza.SCELTO_A_MANO.value,
+        can_prs_stato=StatoPresenza.DA_CONFERMARE.value,
+        can_prs_note=dati.note,
+        can_prs_non_lavorato=True,
+        can_prs_motivo_non_lavorato=dati.motivo.value,
+        can_prs_sincronizzata_il=_adesso(),
+        can_prs_creato_da=utente_id,
+        can_prs_modificato_da=utente_id,
+    )
+    sessione.add(p)
+    sessione.flush()
+    _registra(sessione, "presenze", p.can_prs_id, AzioneAudit.CREA, None, _riga(p), utente_id)
+    return _info_presenza(p)
+
+
+# =====================================================================
+# Lavori non in elenco cantieri
+# =====================================================================
+
+
+def _info_lavoro(lm: LavoroManuale) -> LavoroManualeInfo:
+    return LavoroManualeInfo(
+        id=lm.can_lma_id,
+        data=lm.can_lma_data,
+        ore=lm.can_lma_ore,
+        cliente=lm.can_lma_cliente,
+        luogo=lm.can_lma_luogo,
+        descrizione=lm.can_lma_descrizione,
+        note=lm.can_lma_note,
+        cor_ute_id=lm.can_lma_cor_ute_id,
+        stato=StatoLavoroManuale(lm.can_lma_stato),
+        motivo_scarto=lm.can_lma_motivo_scarto,
+        can_prs_id=lm.can_lma_can_prs_id,
+        nota_fatta_il=lm.can_lma_nota_fatta_il,
+        nota_fatta_da=lm.can_lma_nota_fatta_da,
+        cor_cal_id=lm.can_lma_cor_cal_id,
+        com_man_id=lm.can_lma_com_man_id,
+        creato_il=lm.can_lma_creato_il,
+    )
+
+
+def registra_lavoro_manuale(sessione: Session, dati: LavoroManualeDaApp, utente_id: uuid.UUID) -> LavoroManualeInfo:
+    """Lavoro non in elenco scritto dal tecnico. Reinviarlo (stesso id) aggiorna finché l'ufficio non lo ha gestito."""
+    if dati.data > date.today():
+        raise ErroreCantieri("La data del lavoro è nel futuro")
+    lm = repository.lavoro_manuale(sessione, dati.id)
+    if lm is not None:
+        if lm.can_lma_cor_ute_id != utente_id:
+            raise ErroreCantieri("Questo identificativo è già usato da un altro lavoro")
+        if lm.can_lma_stato != StatoLavoroManuale.DA_COLLEGARE.value:
+            return _info_lavoro(lm)
+        prima = _riga(lm)
+    else:
+        prima = None
+        lm = LavoroManuale(
+            can_lma_id=dati.id,
+            can_lma_cor_ute_id=utente_id,
+            can_lma_stato=StatoLavoroManuale.DA_COLLEGARE.value,
+            can_lma_creato_da=utente_id,
+        )
+        sessione.add(lm)
+    lm.can_lma_data = dati.data
+    lm.can_lma_ore = _soldi(dati.ore)
+    lm.can_lma_cliente = dati.cliente
+    lm.can_lma_luogo = dati.luogo
+    lm.can_lma_descrizione = dati.descrizione
+    lm.can_lma_note = dati.note
+    lm.can_lma_modificato_da = utente_id
+    sessione.flush()
+    sessione.refresh(lm)
+    _registra(
+        sessione, "lavori_manuali", lm.can_lma_id, AzioneAudit.MODIFICA if prima else AzioneAudit.CREA, prima, _riga(lm), utente_id
+    )
+    return _info_lavoro(lm)
+
+
+def elenco_lavori_manuali(
+    sessione: Session,
+    utente_id: uuid.UUID | None = None,
+    stato: StatoLavoroManuale | None = None,
+    dal: date | None = None,
+    al: date | None = None,
+) -> list[LavoroManualeInfo]:
+    return [_info_lavoro(lm) for lm in repository.lavori_manuali(sessione, utente_id, [stato.value] if stato else None, dal, al)]
+
+
+def _carica_lavoro(sessione: Session, lavoro_id: uuid.UUID) -> LavoroManuale:
+    lm = repository.lavoro_manuale(sessione, lavoro_id)
+    if lm is None:
+        raise NonTrovato("Lavoro non trovato")
+    return lm
+
+
+def _cambia_stato_lavoro(
+    sessione: Session, lm: LavoroManuale, stato: StatoLavoroManuale, utente_id, **campi
+) -> LavoroManualeInfo:
+    if lm.can_lma_stato == StatoLavoroManuale.COLLEGATO.value:
+        raise ErroreCantieri("Il lavoro è già collegato a un cantiere: correggi la presenza")
+    prima = _riga(lm)
+    lm.can_lma_stato = stato.value
+    for campo, valore in campi.items():
+        setattr(lm, f"can_lma_{campo}", valore)
+    lm.can_lma_modificato_da = utente_id
+    sessione.flush()
+    _registra(sessione, "lavori_manuali", lm.can_lma_id, AzioneAudit.MODIFICA, prima, _riga(lm), utente_id)
+    return _info_lavoro(lm)
+
+
+def collega_lavoro(
+    sessione: Session, lavoro_id: uuid.UUID, dati: CollegaLavoro, utente_id: uuid.UUID | None = None
+) -> LavoroManualeInfo:
+    """L'ufficio collega il lavoro a un cantiere: diventa una presenza confermata e va nei costi della commessa."""
+    lm = _carica_lavoro(sessione, lavoro_id)
+    if lm.can_lma_stato == StatoLavoroManuale.COLLEGATO.value:
+        return _info_lavoro(lm)
+    presenza = registra_presenza_da_ufficio(
+        sessione,
+        PresenzaDaUfficio(
+            can_can_id=dati.can_can_id,
+            cor_ute_id=lm.can_lma_cor_ute_id,
+            data=lm.can_lma_data,
+            ore=lm.can_lma_ore,
+            note=" · ".join(x for x in [lm.can_lma_cliente, lm.can_lma_luogo, lm.can_lma_descrizione] if x) or None,
+        ),
+        utente_id,
+    )
+    return _cambia_stato_lavoro(sessione, lm, StatoLavoroManuale.COLLEGATO, utente_id, can_prs_id=presenza.id)
+
+
+def lavoro_a_se(sessione: Session, lavoro_id: uuid.UUID, utente_id: uuid.UUID | None = None) -> LavoroManualeInfo:
+    """Le ore restano contate per la persona ma non vanno in nessuna commessa."""
+    return _cambia_stato_lavoro(sessione, _carica_lavoro(sessione, lavoro_id), StatoLavoroManuale.A_SE, utente_id)
+
+
+def scarta_lavoro(
+    sessione: Session, lavoro_id: uuid.UUID, motivo: str | None, utente_id: uuid.UUID | None = None
+) -> LavoroManualeInfo:
+    return _cambia_stato_lavoro(
+        sessione, _carica_lavoro(sessione, lavoro_id), StatoLavoroManuale.SCARTATO, utente_id, motivo_scarto=motivo
+    )
+
+
+# =====================================================================
+# Note dei tecnici: restano "da fare" finché l'ufficio non preme Fatta
+# =====================================================================
+
+
+def note_da_fare(sessione: Session) -> list[NotaDaFare]:
+    cantieri: dict[uuid.UUID, Cantiere] = {}
+    note = []
+    for p in repository.note_presenze_da_fare(sessione):
+        c = cantieri.setdefault(p.can_prs_can_can_id, _carica_cantiere(sessione, p.can_prs_can_can_id))
+        note.append(
+            NotaDaFare(
+                tipo=TipoNota.PRESENZA,
+                id=p.can_prs_id,
+                cor_ute_id=p.can_prs_cor_ute_id,
+                data=p.can_prs_data,
+                testo=p.can_prs_note,
+                can_can_id=c.can_can_id,
+                cantiere_codice=c.can_can_codice,
+                cantiere_nome=c.can_can_nome,
+                com_com_id=c.can_can_com_com_id,
+                cor_cal_id=p.can_prs_cor_cal_id,
+                com_man_id=p.can_prs_com_man_id,
+                creato_il=p.can_prs_creato_il,
+            )
+        )
+    for lm in repository.note_lavori_da_fare(sessione):
+        c = None
+        if lm.can_lma_can_prs_id:
+            pr = repository.presenza(sessione, lm.can_lma_can_prs_id)
+            c = cantieri.setdefault(pr.can_prs_can_can_id, _carica_cantiere(sessione, pr.can_prs_can_can_id)) if pr else None
+        note.append(
+            NotaDaFare(
+                tipo=TipoNota.LAVORO,
+                id=lm.can_lma_id,
+                cor_ute_id=lm.can_lma_cor_ute_id,
+                data=lm.can_lma_data,
+                testo=" · ".join(x for x in [lm.can_lma_descrizione, lm.can_lma_note] if x),
+                can_can_id=c.can_can_id if c else None,
+                cantiere_codice=c.can_can_codice if c else None,
+                cantiere_nome=c.can_can_nome if c else None,
+                com_com_id=c.can_can_com_com_id if c else None,
+                cliente=lm.can_lma_cliente,
+                luogo=lm.can_lma_luogo,
+                cor_cal_id=lm.can_lma_cor_cal_id,
+                com_man_id=lm.can_lma_com_man_id,
+                creato_il=lm.can_lma_creato_il,
+            )
+        )
+    return sorted(note, key=lambda n: (n.data, n.creato_il), reverse=True)
+
+
+def _oggetto_nota(sessione: Session, tipo: TipoNota, nota_id: uuid.UUID):
+    if tipo == TipoNota.PRESENZA:
+        return "presenze", "can_prs", _carica_presenza(sessione, nota_id)
+    return "lavori_manuali", "can_lma", _carica_lavoro(sessione, nota_id)
+
+
+def _aggiorna_nota(sessione: Session, tipo: TipoNota, nota_id: uuid.UUID, utente_id, **campi) -> None:
+    tabella, prefisso, o = _oggetto_nota(sessione, tipo, nota_id)
+    prima = _riga(o)
+    for campo, valore in campi.items():
+        setattr(o, f"{prefisso}_{campo}", valore)
+    setattr(o, f"{prefisso}_modificato_da", utente_id)
+    sessione.flush()
+    _registra(sessione, tabella, nota_id, AzioneAudit.MODIFICA, prima, _riga(o), utente_id)
+
+
+def segna_nota_fatta(sessione: Session, tipo: TipoNota, nota_id: uuid.UUID, utente_id: uuid.UUID | None = None) -> None:
+    _aggiorna_nota(sessione, tipo, nota_id, utente_id, nota_fatta_il=_adesso(), nota_fatta_da=utente_id)
+
+
+def _nota(sessione: Session, tipo: TipoNota, nota_id: uuid.UUID) -> NotaDaFare:
+    nota = next((n for n in note_da_fare(sessione) if n.tipo == tipo and n.id == nota_id), None)
+    if nota is None:
+        raise NonTrovato("Nota non trovata o già fatta")
+    return nota
+
+
+def appuntamento_da_nota(
+    sessione: Session, tipo: TipoNota, nota_id: uuid.UUID, dati: AppuntamentoDaNota, utente_id: uuid.UUID | None = None
+) -> NotaDaFare:
+    """Crea un appuntamento nel Calendario partendo dalla nota. La nota resta da fare."""
+    nota = _nota(sessione, tipo, nota_id)
+    try:
+        appuntamento_id = calendario.crea_evento(
+            sessione,
+            titolo=dati.titolo or f"Da nota di cantiere: {nota.testo[:80]}",
+            inizio=dati.inizio,
+            fine=dati.fine,
+            luogo=nota.luogo,
+            descrizione=nota.testo,
+            partecipanti=dati.partecipanti,
+            modulo=MODULO,
+            riferimento_id=nota.can_can_id,
+            utente_id=utente_id,
+        )
+    except ErroreCore as e:
+        raise ErroreCantieri(str(e)) from e
+    _aggiorna_nota(sessione, tipo, nota_id, utente_id, cor_cal_id=appuntamento_id)
+    return _nota(sessione, tipo, nota_id)
+
+
+def cosa_manca_da_nota(
+    sessione: Session, tipo: TipoNota, nota_id: uuid.UUID, dati: CosaMancaDaNota, utente_id: uuid.UUID | None = None
+) -> NotaDaFare:
+    """Aggiunge la nota alla lista "cosa manca" della commessa del cantiere. La nota resta da fare."""
+    nota = _nota(sessione, tipo, nota_id)
+    if nota.com_com_id is None:
+        raise ErroreCantieri("Questa nota non è collegata a un cantiere: collegala prima")
+    commesse = _commesse()
+    funzione = getattr(commesse, "aggiungi_mancanza", None) if commesse else None
+    if funzione is None:
+        raise ServizioMancante("Il modulo Commesse non è ancora disponibile")
+    from app.modules.commesse.schemas import NuovaMancanza  # dipendenza ammessa (CLAUDE.md, 4.5)
+
+    try:
+        mancanza = funzione(sessione, nota.com_com_id, NuovaMancanza(descrizione=dati.descrizione or nota.testo), utente_id)
+    except Exception as e:  # errori di validazione di Commesse (commessa chiusa, ecc.)
+        if type(e).__name__ != "ErroreCommesse":
+            raise
+        raise ErroreCantieri(str(e)) from e
+    _aggiorna_nota(sessione, tipo, nota_id, utente_id, com_man_id=mancanza.id)
+    return _nota(sessione, tipo, nota_id)
+
+
+# =====================================================================
+# Ricerca generale e nel singolo cantiere
+# =====================================================================
+
+
+def cerca(sessione: Session, testo: str, cantiere_id: uuid.UUID | None = None, limite: int = 20) -> list[RisultatoRicerca]:
+    """Cerca in cantieri, clienti, indirizzi, tecnici, note, uscite, lavori non in elenco e scontrini."""
+    testo = (testo or "").strip()
+    if len(testo) < 2:
+        return []
+    t = testo.lower()
+    risultati: list[RisultatoRicerca] = []
+    cantieri: dict[uuid.UUID, Cantiere] = {}
+
+    def cantiere(cid: uuid.UUID) -> Cantiere:
+        return cantieri.setdefault(cid, _carica_cantiere(sessione, cid))
+
+    if cantiere_id is None:
+        visti = set()
+        for c in repository.cerca_cantieri(sessione, testo, None, None, limite, 0):
+            visti.add(c.can_can_id)
+            risultati.append(
+                RisultatoRicerca(tipo="cantiere", id=c.can_can_id, can_can_id=c.can_can_id,
+                                 titolo=f"{c.can_can_codice} {c.can_can_nome}", dettaglio=_indirizzo(c))
+            )
+        from app.modules.anagrafiche import service as anagrafiche  # dipendenza ammessa
+        from app.modules.anagrafiche.schemas import FiltriSoggetti
+
+        clienti = {s.id: s.denominazione for s in anagrafiche.cerca_soggetti(sessione, FiltriSoggetti(testo=testo, limite=limite))}
+        if clienti:
+            for c in repository.cerca_cantieri(sessione, None, None, None, 500, 0):
+                if c.can_can_ana_sog_id in clienti and c.can_can_id not in visti:
+                    risultati.append(
+                        RisultatoRicerca(tipo="cantiere", id=c.can_can_id, can_can_id=c.can_can_id,
+                                         titolo=f"{c.can_can_codice} {c.can_can_nome}",
+                                         dettaglio=f"Cliente: {clienti[c.can_can_ana_sog_id]}")
+                    )
+        for lm in repository.cerca_lavori_testo(sessione, testo, limite):
+            risultati.append(
+                RisultatoRicerca(tipo="lavoro", id=lm.can_lma_id, titolo=f"Lavoro non in elenco: {lm.can_lma_cliente or ''}".strip(),
+                                 dettaglio=" · ".join(x for x in [lm.can_lma_luogo, lm.can_lma_descrizione] if x), data=lm.can_lma_data)
+            )
+    nomi = {u.id: f"{u.nome} {u.cognome}".strip() for u in elenco_utenti(sessione)}
+    tecnici = [uid for uid, nome in nomi.items() if t in nome.lower()]
+    presenze = {p.can_prs_id: p for p in repository.cerca_presenze_testo(sessione, testo, cantiere_id, limite)}
+    presenze.update({p.can_prs_id: p for p in repository.cerca_presenze_di(sessione, tecnici, cantiere_id, limite)})
+    for p in sorted(presenze.values(), key=lambda x: x.can_prs_data, reverse=True)[:limite]:
+        c = cantiere(p.can_prs_can_can_id)
+        ore = "non ha lavorato" if p.can_prs_non_lavorato else f"{p.can_prs_ore or 0} h"
+        risultati.append(
+            RisultatoRicerca(tipo="presenza", id=p.can_prs_id, can_can_id=c.can_can_id,
+                             titolo=f"{nomi.get(p.can_prs_cor_ute_id, 'Tecnico')} · {ore} · {c.can_can_codice}",
+                             dettaglio=p.can_prs_note, data=p.can_prs_data)
+        )
+    for p in repository.cerca_pianificazioni_testo(sessione, testo, cantiere_id, limite):
+        c = cantiere(p.can_pia_can_can_id)
+        risultati.append(
+            RisultatoRicerca(tipo="pianificazione", id=p.can_pia_id, can_can_id=c.can_can_id,
+                             titolo=f"Uscita {c.can_can_codice} dal {p.can_pia_dal:%d/%m/%Y}", dettaglio=p.can_pia_nota_evidenza,
+                             data=p.can_pia_dal)
+        )
+    for s in repository.cerca_scontrini_testo(sessione, testo, cantiere_id, limite):
+        risultati.append(
+            RisultatoRicerca(tipo="scontrino", id=s.can_sco_id, can_can_id=s.can_sco_can_can_id,
+                             titolo=f"Scontrino {s.can_sco_fornitore or ''} {s.can_sco_totale or ''}".strip(),
+                             dettaglio=s.can_sco_descrizione, data=s.can_sco_data)
+        )
+    return risultati
+
+
+# =====================================================================
+# Lavoro da fare (senza prezzi) e documenti della commessa, tramite Commesse
+# =====================================================================
+
+
+def _funzione_commesse(nome: str):
+    commesse = _commesse()
+    funzione = getattr(commesse, nome, None) if commesse else None
+    if funzione is None:
+        raise ServizioMancante("Questa funzione arriverà con il prossimo aggiornamento di Commesse")
+    return funzione
+
+
+def scheda_lavoro(sessione: Session, cantiere_id: uuid.UUID) -> list[dict]:
+    """Preventivo firmato (contratto e varianti) senza alcun importo: lo toglie Preventivi, non la schermata."""
+    c = _carica_cantiere(sessione, cantiere_id)
+    try:
+        schede = _funzione_commesse("schede_lavoro")(sessione, c.can_can_com_com_id)
+    except ServizioMancante:
+        scheda = _funzione_commesse("scheda_lavoro")(sessione, c.can_can_com_com_id)
+        schede = [scheda] if scheda else []
+    # I tecnici vedono solo l'indirizzo del cantiere, non gli altri indirizzi del cliente (Mattia, 26/12/2026).
+    return [
+        {**(s.model_dump(mode="json") if hasattr(s, "model_dump") else dict(s)), "indirizzo_lavoro": _indirizzo(c) or None}
+        for s in schede or []
+    ]
+
+
+def scheda_lavoro_pdf(sessione: Session, cantiere_id: uuid.UUID) -> bytes:
+    c = _carica_cantiere(sessione, cantiere_id)
+    funzione = _funzione_commesse("scheda_lavoro_pdf")
+    extra = {"indirizzo_cantiere": _indirizzo(c) or None} if "indirizzo_cantiere" in inspect.signature(funzione).parameters else {}
+    pdf = funzione(sessione, c.can_can_com_com_id, **extra)
+    if not pdf:
+        raise NonTrovato("Nessun preventivo firmato per questa commessa")
+    return pdf
+
+
+def _documento_cantiere(d: Any) -> DocumentoCantiere:
+    return DocumentoCantiere(
+        id=d.id,
+        documento_id=d.documento_id,
+        categoria=str(getattr(d.categoria, "value", d.categoria)),
+        nome_originale=getattr(d, "nome_originale", None),
+        visibile_tecnici=bool(getattr(d, "visibile_tecnici", False)),
+        creato_il=getattr(d, "creato_il", None),
+    )
+
+
+def documenti_cantiere(sessione: Session, cantiere_id: uuid.UUID, per_tecnici: bool = False) -> list[DocumentoCantiere]:
+    """Documenti della commessa del cantiere (nessuna copia). Per i tecnici solo disegni e quelli spuntati."""
+    c = _carica_cantiere(sessione, cantiere_id)
+    nome = "documenti_per_tecnici" if per_tecnici else "documenti_commessa"
+    return [_documento_cantiere(d) for d in _funzione_commesse(nome)(sessione, c.can_can_com_com_id)]
+
+
+def _errore_commesse(funzione, *args):
+    try:
+        return funzione(*args)
+    except Exception as e:
+        if type(e).__name__ != "ErroreCommesse":
+            raise
+        raise ErroreCantieri(str(e)) from e
+
+
+def carica_documento_cantiere(
+    sessione: Session, cantiere_id: uuid.UUID, file: bytes, nome_originale: str, categoria: str, utente_id: uuid.UUID | None
+) -> DocumentoCantiere:
+    from app.modules.commesse.schemas import CategoriaDocumento  # dipendenza ammessa
+
+    c = _carica_cantiere(sessione, cantiere_id)
+    d = _errore_commesse(
+        _funzione_commesse("carica_documento"), sessione, c.can_can_com_com_id, file, nome_originale,
+        CategoriaDocumento(categoria), utente_id,
+    )
+    return _documento_cantiere(d)
+
+
+def collega_documento_cantiere(
+    sessione: Session, cantiere_id: uuid.UUID, documento_id: uuid.UUID, categoria: str, utente_id: uuid.UUID | None
+) -> DocumentoCantiere:
+    """Collega alla commessa un file già presente (per esempio dalla scheda del cliente), senza copiarlo."""
+    from app.modules.commesse.schemas import CategoriaDocumento  # dipendenza ammessa
+
+    c = _carica_cantiere(sessione, cantiere_id)
+    d = _errore_commesse(
+        _funzione_commesse("collega_documento"), sessione, c.can_can_com_com_id, documento_id,
+        CategoriaDocumento(categoria), utente_id,
+    )
+    return _documento_cantiere(d)
+
+
+def imposta_visibile_tecnici(
+    sessione: Session, cantiere_id: uuid.UUID, collegamento_id: uuid.UUID, visibile: bool, utente_id: uuid.UUID | None
+) -> DocumentoCantiere:
+    if all(d.id != collegamento_id for d in documenti_cantiere(sessione, cantiere_id)):
+        raise NonTrovato("Documento non trovato in questo cantiere")
+    d = _errore_commesse(_funzione_commesse("imposta_visibile_tecnici"), sessione, collegamento_id, visibile, utente_id)
+    return _documento_cantiere(d)
+
+
+def file_documento_per_tecnico(sessione: Session, cantiere_id: uuid.UUID, documento_id: uuid.UUID):
+    """Il file solo se è tra quelli visibili ai tecnici per quel cantiere (il controllo sta qui, nel server)."""
+    if all(d.documento_id != documento_id for d in documenti_cantiere(sessione, cantiere_id, per_tecnici=True)):
+        raise PermessoNegato("Questo documento non è visibile ai tecnici")
+    trovato = documenti.scarica(sessione, documento_id)
+    if trovato is None:
+        raise NonTrovato("Documento non trovato")
+    return trovato

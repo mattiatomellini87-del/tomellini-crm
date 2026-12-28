@@ -1,0 +1,52 @@
+.griglia {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 12px;
+}
+.griglia th,
+.griglia td {
+  border: 1px solid var(--mantine-color-gray-3);
+  padding: 3px 4px;
+  vertical-align: top;
+}
+.griglia th {
+  background: var(--mantine-color-gray-0);
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+.oggi {
+  background: var(--mantine-color-blue-0);
+}
+.festivo {
+  background: var(--mantine-color-gray-1);
+}
+.cella {
+  min-height: 34px;
+  cursor: pointer;
+}
+.cella:hover {
+  background: var(--mantine-color-blue-0);
+}
+.uscita {
+  border-left: 3px solid var(--mantine-color-blue-6);
+  background: var(--mantine-color-blue-0);
+  border-radius: 3px;
+  padding: 2px 4px;
+  margin-bottom: 2px;
+  cursor: pointer;
+}
+.nota {
+  background: var(--mantine-color-yellow-1);
+  border-radius: 3px;
+  padding: 1px 4px;
+  font-weight: 600;
+}
+.daFare {
+  border-left: 4px solid var(--mantine-color-orange-6);
+  background: var(--mantine-color-yellow-0);
+}
+.telefono {
+  max-width: 480px;
+  margin: 0 auto;
+}
