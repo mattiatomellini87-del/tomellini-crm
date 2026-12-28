@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { numero } from "./etichette";
 import { Anchor, Button, Group, SegmentedControl, Select, Table, Text, Title } from "@mantine/core";
 import { useDebouncedValue } from "@mantine/hooks";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -105,7 +106,7 @@ export function FotoDaCollegare() {
   const { nomi } = useUtenti();
   const { data = [] } = useQuery({ queryKey: ["cantieri", "foto-da-collegare"], queryFn: fotoDaCollegare });
   const { data: cantieri = [] } = useQuery({ queryKey: ["cantieri", "elenco", null], queryFn: () => elencoCantieri({}) });
-  const opzioni = cantieri.filter((c) => c.stato !== "archiviato").map((c) => ({ value: c.id, label: `${c.codice} · ${c.nome}` }));
+  const opzioni = cantieri.filter((c) => c.stato !== "archiviato").map((c) => ({ value: c.id, label: `${numero(c)} · ${c.nome}` }));
   return (
     <Pagina titolo={<Title order={2}>Foto da collegare ({data.length})</Title>}>
       <Scorre>

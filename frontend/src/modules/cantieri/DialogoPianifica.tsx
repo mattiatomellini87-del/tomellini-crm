@@ -4,7 +4,7 @@ import { DatePicker, TimeInput } from "@mantine/dates";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { avvisaErrore, avvisaOk } from "../../core/notifiche";
 import { creaUscita, elencoCantieri, elencoSquadre, leggiUscita, modificaUscita, togliUscita, useUtenti, type DatiUscita } from "./api";
-import { dataBreve, linkMaps } from "./etichette";
+import { dataBreve, linkMaps, numero } from "./etichette";
 
 type Chi = "squadra" | "tecnici";
 
@@ -107,7 +107,7 @@ function Modulo({
         label="Cantiere"
         required
         searchable
-        data={cantieri.map((x) => ({ value: x.id, label: `${x.codice} · ${x.nome}` }))}
+        data={cantieri.map((x) => ({ value: x.id, label: `${numero(x)} · ${x.nome}` }))}
         value={cantiere}
         onChange={setCantiere}
       />

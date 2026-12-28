@@ -22,7 +22,7 @@ import {
   type Presenza,
 } from "./api";
 import { scaricaCsv } from "./csv";
-import { MOTIVI_NON_LAVORATO, STATI_PRESENZA, dataBreve, giorno, ore } from "./etichette";
+import { MOTIVI_NON_LAVORATO, STATI_PRESENZA, dataBreve, giorno, ore, numero } from "./etichette";
 
 const MEZZORA = { step: 0.5, min: 0.5, max: 24, decimalScale: 1, decimalSeparator: "," } as const;
 const mezzora = (n: number) => Math.round(n * 2) / 2 === n;
@@ -44,7 +44,7 @@ function AggiungiOre({ cantieri, tecnici, onFatto }: { cantieri: Cantiere[]; tec
   const n = Number(valore);
   return (
     <Stack>
-      <Select label="Cantiere" searchable data={cantieri.map((c) => ({ value: c.id, label: `${c.codice} · ${c.nome}` }))} value={cantiere} onChange={setCantiere} />
+      <Select label="Cantiere" searchable data={cantieri.map((c) => ({ value: c.id, label: `${numero(c)} · ${c.nome}` }))} value={cantiere} onChange={setCantiere} />
       <Select label="Tecnico" searchable data={tecnici} value={tecnico} onChange={setTecnico} />
       <DatePickerInput label="Giorno (anche nel passato)" value={data} onChange={(v) => setData(v as string | null)} maxDate={new Date()} />
       <NumberInput label="Ore" {...MEZZORA} value={valore} onChange={setValore} error={n && !mezzora(n) ? "Solo mezz'ore (es. 7,5)" : undefined} />
@@ -107,7 +107,7 @@ function Mancanti({ nomi }: { nomi: Record<string, string> }) {
             <Table.Td>{dataBreve(g.data)}</Table.Td>
             <Table.Td>{nomi[g.cor_ute_id] ?? "…"}</Table.Td>
             <Table.Td>
-              <Link to={`/cantieri/${g.can_can_id}`}>
+              <Link to={`/commesse/${g.can_can_id}`}>
                 {g.cantiere_codice} · {g.cantiere_nome}
               </Link>
             </Table.Td>
@@ -162,7 +162,7 @@ function LavoriDaCollegare({ nomi, cantieri }: { nomi: Record<string, string>; c
                 size="xs"
                 searchable
                 placeholder="Cantiere"
-                data={cantieri.map((c) => ({ value: c.id, label: `${c.codice} · ${c.nome}` }))}
+                data={cantieri.map((c) => ({ value: c.id, label: `${numero(c)} · ${c.nome}` }))}
                 value={scelte[l.id] ?? null}
                 onChange={(v) => setScelte((s) => ({ ...s, [l.id]: v }))}
               />
@@ -213,7 +213,7 @@ export function Presenze({ cantiereId }: { cantiereId?: string }) {
   const perId = Object.fromEntries(cantieri.map((c) => [c.id, c]));
   const t = testo.trim().toLowerCase();
   const righe = t
-    ? presenze.filter((p) => [nomi[p.cor_ute_id], perId[p.can_can_id]?.codice, perId[p.can_can_id]?.nome, p.note].some((v) => v?.toLowerCase().includes(t)))
+    ? presenze.filter((p) => [nomi[p.cor_ute_id], (perId[p.can_can_id] && numero(perId[p.can_can_id])), perId[p.can_can_id]?.nome, p.note].some((v) => v?.toLowerCase().includes(t)))
     : presenze;
   const daConfermare = righe.filter((p) => p.stato === "da_confermare" && p.ore !== null);
   const aggiorna = () => coda.invalidateQueries({ queryKey: ["cantieri"] });
@@ -236,7 +236,7 @@ export function Presenze({ cantiereId }: { cantiereId?: string }) {
       ...righe.map((p) => [
         dataBreve(p.data),
         nomi[p.cor_ute_id],
-        `${perId[p.can_can_id]?.codice ?? ""} ${perId[p.can_can_id]?.nome ?? ""}`,
+        `${(perId[p.can_can_id] && numero(perId[p.can_can_id])) ?? ""} ${perId[p.can_can_id]?.nome ?? ""}`,
         p.non_lavorato ? "non lavorato" : ore(p.ore),
         STATI_PRESENZA[p.stato].etichetta,
         p.note,
@@ -274,7 +274,7 @@ export function Presenze({ cantiereId }: { cantiereId?: string }) {
             <Table.Td>{nomi[p.cor_ute_id] ?? "…"}</Table.Td>
             {!cantiereId && (
               <Table.Td>
-                <Link to={`/cantieri/${p.can_can_id}`}>{perId[p.can_can_id]?.codice ?? "…"}</Link> {perId[p.can_can_id]?.nome}
+                <Link to={`/commesse/${p.can_can_id}`}>{(perId[p.can_can_id] && numero(perId[p.can_can_id])) ?? "…"}</Link> {perId[p.can_can_id]?.nome}
               </Table.Td>
             )}
             <Table.Td ta="right" fw={600}>
@@ -328,7 +328,7 @@ export function Presenze({ cantiereId }: { cantiereId?: string }) {
           clearable
           searchable
           w={220}
-          data={cantieri.map((c) => ({ value: c.id, label: `${c.codice} · ${c.nome}` }))}
+          data={cantieri.map((c) => ({ value: c.id, label: `${numero(c)} · ${c.nome}` }))}
           value={cantiere}
           onChange={setCantiere}
         />
@@ -402,7 +402,7 @@ export function Presenze({ cantiereId }: { cantiereId?: string }) {
       azioni={
         <>
           {pulsanti}
-          <Button variant="default" component={Link} to="/cantieri/riepilogo-ore">
+          <Button variant="default" component={Link} to="/commesse/riepilogo-ore">
             Riepilogo ore
           </Button>
         </>

@@ -5,7 +5,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { avvisaErrore, avvisaOk } from "../../core/notifiche";
 import { cercaClienti, elencoCantieri, salvaFoto, type Cantiere } from "./api";
-import { nuovoId } from "./etichette";
+import { nuovoId, numero } from "./etichette";
 import { distanza, posizioneAdesso, posizioneNellaFoto, type Punto } from "./posizione";
 import classi from "./cantieri.module.css";
 
@@ -83,7 +83,7 @@ export function FotoVideo() {
     <Stack className={classi.telefono} gap="sm" p="xs">
       <Group justify="space-between">
         <Title order={3}>Foto e video</Title>
-        <Button component={Link} to="/cantieri/foto-da-collegare" variant="subtle" size="xs">
+        <Button component={Link} to="/commesse/foto-da-collegare" variant="subtle" size="xs">
           Da collegare
         </Button>
       </Group>
@@ -120,7 +120,7 @@ export function FotoVideo() {
               <Radio.Group label="Cantiere qui vicino" value={scelta} onChange={setScelta}>
                 <Stack gap={6} mt={4}>
                   {proposti.map(({ c, metri }) => (
-                    <Radio key={c.id} value={c.id} label={`${c.codice} · ${c.nome} (${metri} m)`} />
+                    <Radio key={c.id} value={c.id} label={`${numero(c)} · ${c.nome} (${metri} m)`} />
                   ))}
                 </Stack>
               </Radio.Group>
@@ -134,7 +134,7 @@ export function FotoVideo() {
               label="Altro cantiere"
               searchable
               clearable
-              data={cantieri.map((c) => ({ value: c.id, label: `${c.codice} · ${c.nome}` }))}
+              data={cantieri.map((c) => ({ value: c.id, label: `${numero(c)} · ${c.nome}` }))}
               value={proposti.some((x) => x.c.id === scelta) ? null : scelta}
               onChange={(v) => {
                 setScelta(v);

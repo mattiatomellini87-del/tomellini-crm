@@ -68,7 +68,7 @@ export function DaFare({ cantiereId }: { cantiereId?: string }) {
                   {dataBreve(n.data)} · {nomi[n.cor_ute_id] ?? "…"}
                 </Text>
                 {n.can_can_id ? (
-                  <Link to={`/cantieri/${n.can_can_id}`}>
+                  <Link to={`/commesse/${n.can_can_id}`}>
                     {n.cantiere_codice} · {n.cantiere_nome}
                   </Link>
                 ) : (

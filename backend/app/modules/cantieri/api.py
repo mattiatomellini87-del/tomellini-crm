@@ -110,6 +110,15 @@ def nuovo_cantiere(dati: NuovoCantiere, sessione: Sessione, utente: Ufficio):
     return _esegui(service.crea_cantiere, sessione, dati, utente.id)
 
 
+@router.post("/commesse/{com_com_id}/apri-cantiere", response_model=CantiereInfo, status_code=status.HTTP_201_CREATED)
+def apri_cantiere_di_commessa(com_com_id: uuid.UUID, sessione: Sessione, _u: Ufficio):
+    """Per le commesse nate prima del 28/12/2026: apre il cantiere con i dati della commessa."""
+    c = service.apri_cantiere_di_commessa(sessione, com_com_id)
+    if c is None:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="La commessa ha già il cantiere o non esiste")
+    return c
+
+
 @router.get("/commesse-senza-cantiere", response_model=list[CommessaSenzaCantiere])
 def commesse_senza_cantiere(sessione: Sessione, _u: Ufficio):
     elenco = service.commesse_senza_cantiere(sessione)

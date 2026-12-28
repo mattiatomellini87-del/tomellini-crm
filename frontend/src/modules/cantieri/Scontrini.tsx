@@ -16,7 +16,7 @@ import {
   scartaScontrino,
   type Scontrino,
 } from "./api";
-import { STATI_SCONTRINO, dataBreve } from "./etichette";
+import { STATI_SCONTRINO, dataBreve, numero } from "./etichette";
 
 const euro = (v: string | number | null) => (v === null || v === "" ? "" : formattaEuro(Number(v)));
 
@@ -117,7 +117,7 @@ export function Scontrini({ cantiereId }: { cantiereId?: string }) {
           clearable
           searchable
           w={260}
-          data={cantieri.map((c) => ({ value: c.id, label: `${c.codice} · ${c.nome}` }))}
+          data={cantieri.map((c) => ({ value: c.id, label: `${numero(c)} · ${c.nome}` }))}
           value={cantiere}
           onChange={setCantiere}
         />
@@ -158,7 +158,7 @@ export function Scontrini({ cantiereId }: { cantiereId?: string }) {
         {scontrini.map((s) => (
           <Table.Tr key={s.id} style={{ cursor: "pointer" }} onClick={() => setAperto(s)}>
             <Table.Td>{s.data ? dataBreve(s.data) : ""}</Table.Td>
-            {!cantiereId && <Table.Td>{perId[s.can_can_id]?.codice ?? "…"}</Table.Td>}
+            {!cantiereId && <Table.Td>{(perId[s.can_can_id] && numero(perId[s.can_can_id])) ?? "…"}</Table.Td>}
             <Table.Td>{s.fornitore}</Table.Td>
             <Table.Td>{s.descrizione}</Table.Td>
             <Table.Td ta="right" fw={600}>

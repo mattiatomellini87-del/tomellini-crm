@@ -94,3 +94,6 @@ export const dataBreve = (s: string) => {
 export const GIORNI = ["Dom", "Lun", "Mar", "Mer", "Gio", "Ven", "Sab"];
 
 export const nuovoId = () => crypto.randomUUID();
+
+/** Nel gestionale si mostra solo il numero della commessa (Mattia, 28/12/2026). */
+export const numero = (c: { codice: string; commessa_numero?: string | null }) => c.commessa_numero ?? c.codice;
