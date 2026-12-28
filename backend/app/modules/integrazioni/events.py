@@ -7,6 +7,7 @@ Evento interno (lo ascolta solo Integrazioni):
 All'avvio (l'app importa events.py) registra nel Core le proprie implementazioni:
 - core.anteprima_documenti: pagine di PDF come immagini (sempre, non serve nessuna chiave);
 - core.modello_ia: Claude di Anthropic, solo se su Railway c'è la variabile INT_IA_CHIAVE;
+- core.mappe: Geoapify, solo se su Railway c'è INT_MAPPE_CHIAVE;
 - core.messaggi: WhatsApp, solo se su Railway ci sono INT_WA_TOKEN e INT_WA_NUMERO_ID.
 La coda si elabora a ogni nuovo arrivo o invio e comunque ogni ora (lavori a orario del Core).
 """
@@ -18,6 +19,7 @@ from sqlalchemy.orm import Session
 from app.core import service as core
 from app.modules.integrazioni import coda
 from app.modules.integrazioni.coda import CODA_DA_ELABORARE
+from app.modules.integrazioni.mappe import MappeGeoapify
 from app.modules.integrazioni.pdf import AnteprimaPdf
 from app.modules.integrazioni.whatsapp import ClientWhatsApp, ConfigurazioneWhatsApp
 
@@ -34,6 +36,10 @@ if os.environ.get("INT_IA_CHIAVE"):
     from app.modules.integrazioni.modello_ia import ModelloClaude
 
     core.registra_modello_ia(ModelloClaude.da_ambiente())
+
+_mappe = MappeGeoapify.da_ambiente()
+if _mappe is not None:
+    core.registra_mappe(_mappe)
 
 _configurazione_wa = ConfigurazioneWhatsApp.da_ambiente()
 if _configurazione_wa is not None:
