@@ -1520,8 +1520,19 @@ def _valori_testi(p: Preventivo, v: Versione, snapshot: dict | None) -> dict[str
     }
 
 
+def _unita_stampa(r: Riga, configurazione: dict | None) -> str | None:
+    """Con larghezza e altezza la quantità sono i pezzi e il prezzo è a pezzo, anche se l'articolo si vende al mq
+    (Mattia, 28/12/2026). Una quantità con i decimali l'ha scritta l'ufficio in mq: resta com'è."""
+    misure = configurazione and configurazione.get("larghezza_mm") and configurazione.get("altezza_mm")
+    a_misura = (r.pre_rig_unita_misura or "").strip().lower() in ("mq", "ml")
+    intera = r.pre_rig_quantita is None or r.pre_rig_quantita % 1 == 0
+    return "pz" if misure and a_misura and intera else r.pre_rig_unita_misura
+
+
 def _genera_pdf(sessione: Session, p: Preventivo, v: Versione, snapshot: dict) -> bytes:
     righe = repository.righe_di(sessione, v.pre_ver_id)
+    configurazioni = {r.pre_rig_cfg_cnf_id: r.pre_rig_configurazione_snapshot
+                      for r in righe if r.pre_rig_configurazione_snapshot}
     importi = _importi_pdf(righe)
     layout = _layout(sessione, v)
     dati = pdf.DatiPdf(
@@ -1542,7 +1553,7 @@ def _genera_pdf(sessione: Session, p: Preventivo, v: Versione, snapshot: dict) -
                 tipo=r.pre_rig_tipo,
                 codice=r.pre_rig_codice,
                 descrizione=_testo_pdf_con_uw(r, v.pre_ver_mostra_uw),
-                unita_misura=r.pre_rig_unita_misura,
+                unita_misura=_unita_stampa(r, configurazioni.get(r.pre_rig_cfg_cnf_id)),
                 quantita=r.pre_rig_quantita,
                 prezzo_unitario=importi[r.pre_rig_id][0],
                 sconto_percentuale=importi[r.pre_rig_id][1],
@@ -1683,8 +1694,6 @@ def scheda_lavoro(sessione: Session, versione_id: uuid.UUID) -> SchedaLavoro | N
         if prima.pre_rig_tipo == TipoRiga.SCONTO:  # conta nella numerazione del PDF del cliente, ma qui non si vede
             continue
         snapshot = gruppo[0].pre_rig_configurazione_snapshot or {}
-        # Con le misure la quantità sono i pezzi, anche se l'articolo si vende al mq: "3 mq" ingannerebbe chi monta.
-        a_pezzi = bool(snapshot.get("larghezza_mm") and snapshot.get("altezza_mm"))
         elementi.append(ElementoLavoro(
             tipo=tipo,
             numero=numero,
@@ -1692,13 +1701,13 @@ def scheda_lavoro(sessione: Session, versione_id: uuid.UUID) -> SchedaLavoro | N
             codice=prima.pre_rig_codice,
             descrizione=_testo_pdf(prima),
             quantita=prima.pre_rig_quantita,
-            unita_misura="pz" if a_pezzi else prima.pre_rig_unita_misura,
+            unita_misura=_unita_stampa(prima, snapshot),
             larghezza_mm=snapshot.get("larghezza_mm"),
             altezza_mm=snapshot.get("altezza_mm"),
             disegno=_disegno_lavoro(sessione, gruppo[0]),
             voci=[
                 VoceLavoro(descrizione=r.pre_rig_descrizione, quantita=r.pre_rig_quantita,
-                           unita_misura="pz" if a_pezzi else r.pre_rig_unita_misura)
+                           unita_misura=_unita_stampa(r, snapshot))
                 for r in altre if r.pre_rig_descrizione
             ],
         ))
