@@ -38,6 +38,7 @@ CAMPI_PREVENTIVO_FIRMATO = {
     "agente_id": "age_age_id",
     "variante_di_id": "variante_di_pre_pre_id",
     "documento_id": "cor_doc_id",
+    "indirizzo_id": "ana_ind_id",
 }
 
 
