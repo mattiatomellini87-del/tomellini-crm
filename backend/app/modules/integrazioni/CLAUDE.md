@@ -6,7 +6,7 @@
 ## Di cosa si occupa
 - Collegamenti con servizi esterni: WhatsApp Business Platform, posta, centralino VoIP, futura contabilità/fatturazione
 - Conversione DWG/DXF → PDF
-- Implementa le interfacce `core.messaggi`, `core.conversioni`, `core.calendario_esterno`, `core.modello_ia` (Claude di Anthropic) e `core.dati_aziendali` (VIES)
+- Implementa le interfacce `core.messaggi`, `core.conversioni`, `core.calendario_esterno`, `core.modello_ia` (Claude di Anthropic), `core.dati_aziendali` (VIES) e `core.mappe` (Geoapify)
 - Riceve messaggi, chiamate ed email e li passa a `anagrafiche.service.registra_contatto`
 
 ## Di cosa NON si occupa
@@ -31,5 +31,6 @@ Ogni nuova tabella va aggiunta al registro in CLAUDE.md generale, previa approva
 ## Regole specifiche
 - Credenziali e token solo nelle variabili d'ambiente di Railway.
 - Ogni messaggio ricevuto ha un id esterno: mai registrarlo due volte.
+- Mappe: a Geoapify vanno solo via, CAP, comune, provincia e nazione. Indirizzi e chiave mai nei log né negli errori.
 - Se un servizio esterno non risponde, si riprova: nessun messaggio va perso.
 - Centralino: il CRM non si collega mai alla rete dell'ufficio. Parla con il centralino solo il **ponte** sul PC dell'ufficio, che manda eventi al CRM e prende le richieste "chiama" in HTTPS con `INT_YEASTAR_TOKEN_PONTE`. Si registrano **solo le chiamate in entrata** (con avviso): l'audio si trascrive sul server dell'ufficio, non arriva mai al CRM e si cancella dopo 3 giorni; il testo (`int_ric_trascrizione`) non si mostra a nessun utente e si svuota a proposte concluse o dopo 3 giorni.
