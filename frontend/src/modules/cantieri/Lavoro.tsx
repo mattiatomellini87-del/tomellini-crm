@@ -5,7 +5,7 @@ import { apriFile } from "../../core/api";
 import { immagineSvg } from "../../core/disegni";
 import { avvisaErrore } from "../../core/notifiche";
 import { documentiPerTecnico, leggiCantiere, percorsoFileTecnico, percorsoPdfLavoro, schedeLavoro } from "./api";
-import { CATEGORIE_DOCUMENTO, indirizzo, linkMaps } from "./etichette";
+import { CATEGORIE_DOCUMENTO, indirizzo, linkMaps, numero } from "./etichette";
 import classi from "./cantieri.module.css";
 
 interface Voce {
@@ -83,7 +83,7 @@ export function Lavoro() {
   return (
     <Stack className={classi.telefono} gap="sm" p="xs">
       <Title order={3}>
-        {c.codice} · {c.nome}
+        {numero(c)} · {c.nome}
       </Title>
       <Text size="sm">{indirizzo(c)}</Text>
       {c.istruzioni_accesso && <Text size="sm">Come si entra: {c.istruzioni_accesso}</Text>}

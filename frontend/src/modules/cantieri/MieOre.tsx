@@ -81,7 +81,7 @@ function InserisciOre({ giornoIniziale, cantiereIniziale }: { giornoIniziale: st
             <Button component="a" href={linkMaps(uscita)} target="_blank" rel="noreferrer" variant="light">
               Apri in Google Maps
             </Button>
-            <Button component={Link} to={`/cantieri/${uscita.can_can_id}/lavoro`} variant="default">
+            <Button component={Link} to={`/commesse/${uscita.can_can_id}/lavoro`} variant="default">
               Vedi lavoro
             </Button>
           </Group>

@@ -314,3 +314,80 @@ export function useUtenti() {
   const tecnici = data.filter((u) => u.ruolo === "cantiere" && u.attivo);
   return { utenti: data, nomi, tecnici };
 }
+
+// ---------- Commesse: lettura ammessa (Cantieri dipende da Commesse), "Commesse" unica del 28/12/2026 ----------
+
+const M = "/api/commesse";
+
+export type StatoCommessa = "aperta" | "da_finire" | "chiusa" | "archiviata";
+
+export interface Commessa {
+  id: string;
+  numero: string;
+  titolo: string;
+  cliente_id: string;
+  indirizzo_id: string | null;
+  preventivo_id: string;
+  versione_id: string | null;
+  metodo_accettazione: string | null;
+  stato: StatoCommessa;
+  data_accettazione: string;
+  data_chiusura: string | null;
+  importo_contratto: Numero;
+  note: string | null;
+}
+
+export interface Mancanza {
+  id: string;
+  descrizione: string;
+  stato: "da_fare" | "fatta" | "annullata";
+  fatta_il: string | null;
+}
+
+export interface Costo {
+  id: string;
+  categoria: string;
+  descrizione: string | null;
+  data: string;
+  quantita: Numero | null;
+  unita: string | null;
+  importo: Numero;
+  fonte: string;
+  stato?: string;
+}
+
+export interface Ricavo {
+  id: string;
+  tipo: string;
+  descrizione: string | null;
+  data: string;
+  importo: Numero;
+  stato: string;
+}
+
+export interface RiepilogoEconomico {
+  ricavi_contratto: Numero;
+  ricavi_varianti: Numero;
+  ricavi_totali: Numero;
+  costi_per_categoria: Record<string, Numero>;
+  ore_per_categoria: Record<string, Numero>;
+  costi_totali: Numero;
+  margine: Numero;
+  margine_perc: Numero | null;
+}
+
+export interface CommessaDettaglio extends Commessa {
+  mancanze: Mancanza[];
+  costi: Costo[];
+  ricavi: Ricavo[];
+  riepilogo: RiepilogoEconomico;
+  proponi_chiusura: boolean;
+}
+
+export const elencoCommesse = () => chiamaApi<Commessa[]>(`${M}/commesse`);
+export const leggiCommessa = (id: string) => chiamaApi<CommessaDettaglio>(`${M}/commesse/${id}`);
+export const aggiungiMancanza = (id: string, descrizione: string) =>
+  chiamaApi<Mancanza>(`${M}/commesse/${id}/mancanze`, { corpo: { descrizione } });
+export const mancanzaFatta = (id: string) => chiamaApi<Mancanza>(`${M}/mancanze/${id}/fatta`, { metodo: "POST" });
+export const chiudiCommessa = (id: string) => chiamaApi<Commessa>(`${M}/commesse/${id}/chiudi`, { metodo: "POST" });
+export const apriCantiereDiCommessa = (id: string) => chiamaApi<Cantiere>(`${C}/commesse/${id}/apri-cantiere`, { metodo: "POST" });

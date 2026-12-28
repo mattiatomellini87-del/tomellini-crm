@@ -61,6 +61,7 @@ from app.modules.preventivi.schemas import (
     AnteprimaBlocco,
     CanaleInvio,
     DatiAccettazione,
+    DatiTrasformaInCommessa,
     DatiRiga,
     DatiTestoModello,
     DisegnoFinestra,
@@ -1947,8 +1948,56 @@ def _segna_firmata(sessione: Session, p: Preventivo, v: Versione, f: Firma, uten
             "totale_imponibile": str(v.pre_ver_totale_imponibile),
             "totale": str(v.pre_ver_totale),
             "documento_id": f.pre_fir_cor_doc_id,
+            "titolo": p.pre_pre_oggetto,
+            "indirizzo_id": p.pre_pre_ana_ind_id,
         },
     )
+
+
+def _controlla_validita(p: Preventivo, v: Versione, confermato: bool) -> None:
+    fuori_validita = (
+        v.pre_ver_id != p.pre_pre_corrente_pre_ver_id
+        or v.pre_ver_stato in (StatoVersione.SUPERATA, StatoVersione.SCADUTA, StatoVersione.RIFIUTATA)
+        or (v.pre_ver_valida_fino is not None and v.pre_ver_valida_fino < _oggi())
+    )
+    if fuori_validita and not confermato:
+        raise ConfermaNecessaria(
+            "Il cliente ha accettato una versione superata, rifiutata o scaduta: conferma per registrarla"
+        )
+
+
+def trasforma_in_commessa(
+    sessione: Session,
+    versione_id: uuid.UUID,
+    dati: DatiTrasformaInCommessa,
+    utente_id: uuid.UUID | None = None,
+) -> VersioneInfo:
+    """"Trasforma in commessa" (Mattia, 28/12/2026): l'ufficio conferma il preventivo senza firma né file.
+
+    Una versione mai inviata si blocca come al primo invio; poi parte preventivo_firmato come per le altre accettazioni.
+    """
+    v, p = _versione_e_preventivo(sessione, versione_id)
+    _controlla_modificabile(p)
+    if v.pre_ver_bloccata_il is None:
+        if v.pre_ver_id != p.pre_pre_corrente_pre_ver_id:
+            raise ErrorePreventivi("Si trasforma in commessa solo la versione corrente")
+        _blocca(sessione, p, v, utente_id)
+    _controlla_validita(p, v, dati.conferma_fuori_validita)
+    f = Firma(
+        pre_fir_id=uuid.uuid4(),
+        pre_fir_pre_ver_id=v.pre_ver_id,
+        pre_fir_metodo=MetodoFirma.CONFERMA_UFFICIO.value,
+        pre_fir_stato=StatoFirma.FIRMATA.value,
+        pre_fir_richiesta_il=_adesso(),
+        pre_fir_esito_il=_adesso(),
+        pre_fir_creato_da=utente_id,
+        pre_fir_modificato_da=utente_id,
+    )
+    sessione.add(f)
+    sessione.flush()
+    _audit(sessione, "firme", f.pre_fir_id, AzioneAudit.CREA, None, _valori(f), utente_id)
+    _segna_firmata(sessione, p, v, f, utente_id)
+    return get_versione(sessione, v.pre_ver_id)
 
 
 def registra_accettazione(
@@ -1962,19 +2011,13 @@ def registra_accettazione(
     """"Registra accettazione": il cliente ha accettato con un'email scritta da lui o rimandando il PDF firmato."""
     if dati.metodo == MetodoFirma.CODICE_WHATSAPP:
         raise ErrorePreventivi("La firma con codice WhatsApp non è più prevista: usa l'email o il PDF firmato")
+    if dati.metodo == MetodoFirma.CONFERMA_UFFICIO:
+        raise ErrorePreventivi("Per confermare senza documento usa \"Trasforma in commessa\"")
     v, p = _versione_e_preventivo(sessione, versione_id)
     _controlla_modificabile(p)
     if v.pre_ver_bloccata_il is None:
         raise ErrorePreventivi("La versione non è ancora stata inviata al cliente")
-    fuori_validita = (
-        v.pre_ver_id != p.pre_pre_corrente_pre_ver_id
-        or v.pre_ver_stato in (StatoVersione.SUPERATA, StatoVersione.SCADUTA, StatoVersione.RIFIUTATA)
-        or (v.pre_ver_valida_fino is not None and v.pre_ver_valida_fino < _oggi())
-    )
-    if fuori_validita and not dati.conferma_fuori_validita:
-        raise ConfermaNecessaria(
-            "Il cliente ha accettato una versione superata, rifiutata o scaduta: conferma per registrarla"
-        )
+    _controlla_validita(p, v, dati.conferma_fuori_validita)
     if dati.contatto_id is None and not file:
         raise ErrorePreventivi("Collega il messaggio del cliente dalla timeline oppure carica il file")
 

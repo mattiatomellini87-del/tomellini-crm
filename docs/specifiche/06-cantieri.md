@@ -324,6 +324,11 @@ Proposta e anteprime: `/mnt/project-files/cantieri/proposta-schermate-cantieri.m
 - 26/12/2026 — I tecnici vedono solo l'indirizzo del cantiere, non gli altri indirizzi del cliente: anche in "Vedi lavoro" e nel suo PDF (Cantieri passa l'indirizzo del cantiere a Commesse).
 - 26/12/2026 — `cantiere_aperto` e `cantiere_chiuso` portano anche cliente, codice, indirizzo e data: Anagrafiche li mostra nella cronologia del cliente.
 - 26/12/2026 — Posizione dei cantieri: niente geocodifica (Integrazioni non la offre ancora); coordinate dall'indirizzo del cliente se presenti, altrimenti clic sulla mappa.
+- 28/12/2026 — "Commesse" unica (Mattia, "Ok procedi" sulle anteprime in /mnt/project-files/cantieri/commesse-unite/):
+  - Il cantiere si apre da solo, "pianificato", quando nasce la commessa: Cantieri ascolta `commesse.commessa_creata`, una volta sola per commessa. L'indirizzo è quello dei lavori della commessa; se manca, si usa quello del cliente (prima la residenza, poi la sede operativa, poi gli altri). Il tasto "Nuovo cantiere" non c'è più. Per le commesse nate prima di questa modifica c'è "Apri cantiere" (`POST /commesse/{id}/apri-cantiere`).
+  - Nel gestionale si mostra solo il numero della commessa. `can_can_codice` resta nel database e negli eventi.
+  - Una sola voce di menu, "Commesse" (`/commesse`). Il tecnico la vede come "Le mie ore". I vecchi link `/cantieri/...` portano a `/commesse/...`.
+  - La pagina della commessa ha le schede Riepilogo (dati della commessa, cosa manca, cantiere e mappa), Pianificazione, Ore, Scontrini, Documenti e disegni, Foto e diario, Note da fare ed Economia. L'Economia legge le API di Commesse; i tecnici non la vedono.
 
 ## 9. Domande aperte
 

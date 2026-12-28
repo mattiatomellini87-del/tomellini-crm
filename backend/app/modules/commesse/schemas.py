@@ -100,7 +100,8 @@ class PreventivoFirmato(BaseModel):
     totale: Decimal | None = None
     cor_doc_id: uuid.UUID | None = None
     data_accettazione: date | None = None  # se manca: oggi (ora italiana)
-    titolo: str | None = None
+    titolo: str | None = None  # oggetto del preventivo
+    ana_ind_id: uuid.UUID | None = None  # indirizzo dei lavori del preventivo (28/12/2026)
 
 
 class CommessaInfo(BaseModel):

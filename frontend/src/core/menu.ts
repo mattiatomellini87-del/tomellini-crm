@@ -15,8 +15,9 @@ export const MENU: VoceMenu[] = [
   { etichetta: "Anagrafiche", percorso: "/anagrafiche", ruoli: TUTTI },
   { etichetta: "Configuratore", percorso: "/configuratore", ruoli: ["amministratore", "ufficio"] },
   { etichetta: "Preventivi", percorso: "/preventivi", ruoli: ["amministratore", "ufficio", "agente"] },
+  // Commesse e Cantieri in una sola voce (Mattia, 28/12/2026). Il tecnico ci trova le sue ore e i lavori.
   { etichetta: "Commesse", percorso: "/commesse", ruoli: ["amministratore", "ufficio", "agente"] },
-  { etichetta: "Cantieri", percorso: "/cantieri", ruoli: ["amministratore", "ufficio", "cantiere"] },
+  { etichetta: "Le mie ore", percorso: "/commesse", ruoli: ["cantiere"] },
   { etichetta: "Proposte IA", percorso: "/proposte-ia", ruoli: ["amministratore", "ufficio"] },
   { etichetta: "Utenti", percorso: "/utenti", ruoli: ["amministratore"] },
   { etichetta: "WhatsApp", percorso: "/whatsapp", ruoli: ["amministratore"] },

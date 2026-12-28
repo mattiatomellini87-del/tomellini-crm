@@ -223,6 +223,7 @@ Ascoltati:
 - 05/12/2026: niente evento `cantieri.materiale_registrato`: i materiali usati in cantiere non si registrano (decisione della specifica 06).
 - 05/12/2026: gli scontrini registrati in Cantieri entrano nei costi della commessa all'imponibile, con la foto come giustificativo (evento `cantieri.scontrino_registrato`).
 - 26/12/2026: documenti visibili ai tecnici (colonna `com_doc_visibile_tecnici`, migrazione 0003) e scheda lavoro senza prezzi per Cantieri (Mattia, "Ok procedi" sulla proposta schermate Cantieri).
+- 28/12/2026: "Commesse" unica nel gestionale (Mattia). Commesse e Cantieri restano due moduli con le loro tabelle, ma nelle schermate sono una sola pagina per commessa: le schermate stanno nella cartella di Cantieri, che legge le API di Commesse. La commessa nasce anche senza firma, con il metodo `conferma_ufficio` ("Trasforma in commessa" di Preventivi). Dall'evento `preventivo_firmato` si prendono anche il titolo (l'oggetto del preventivo) e l'indirizzo dei lavori (`com_com_ana_ind_id`, colonna già presente).
 
 ## 10. Domande aperte
 
