@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ComponentType } from "react";
 import {
   ActionIcon,
   Button,
@@ -18,6 +18,7 @@ import {
 import { DateTimePicker } from "@mantine/dates";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type Dayjs } from "dayjs";
+import { useUtente } from "../../core/autenticazione";
 import { adessoInItalia, daOraItaliana, formattaOra, giornoItaliano, inOraItaliana } from "../../core/formati";
 import { avvisaErrore, avvisaOk } from "../../core/notifiche";
 import { Pagina, Scorre } from "../../core/Pagina";
@@ -35,6 +36,16 @@ import {
 import classi from "./calendario.module.css";
 
 type Vista = "mese" | "settimana" | "giorno";
+
+/** Parti che un modulo aggiunge al Calendario (App.tsx le passa), senza che il Core lo importi. */
+export interface InsertiCalendario {
+  /** Nella barra in alto, es. il tasto "Uscita in cantiere". */
+  Azioni?: ComponentType<{ dataIniziale?: Date; onFatto: () => void }>;
+  /** Si apre al posto della finestra di modifica per gli appuntamenti di quel modulo. */
+  perModulo?: Record<string, ComponentType<{ appuntamentoId: string; riferimentoId: string; onChiudi: () => void }>>;
+}
+
+const MODULO_CANTIERI = "cantieri";
 
 interface Bozza {
   id: string | null;
@@ -95,8 +106,10 @@ function bozzaDa(a: Appuntamento): Bozza {
 }
 
 /** Calendario personale con vista mese, settimana e giorno (specifica 09 §4.3). */
-export function Calendario() {
+export function Calendario({ inserti = {} }: { inserti?: InsertiCalendario }) {
   const qc = useQueryClient();
+  const io = useUtente();
+  const [aperto, setAperto] = useState<Appuntamento | null>(null);
   const [vista, setVista] = useState<Vista>("settimana");
   const [giorno, setGiorno] = useState(() => adessoInItalia());
   const [bozza, setBozza] = useState<Bozza | null>(null);
@@ -139,18 +152,33 @@ export function Calendario() {
     onError: avvisaErrore,
   });
 
+  // Stesse regole del server (calendario.puo_modificare in core/service.py).
+  const puoCreare = io.ruolo !== "cantiere";
+  const puoModificare = (a: Appuntamento) =>
+    a.modulo !== MODULO_CANTIERI &&
+    io.ruolo !== "cantiere" &&
+    (io.ruolo === "amministratore" || a.organizzatore_id === io.id || (io.ruolo === "ufficio" && a.partecipanti.includes(io.id)));
+
+  function apri(a: Appuntamento) {
+    if (a.modulo && a.riferimento_id && inserti.perModulo?.[a.modulo]) setAperto(a);
+    else setBozza(bozzaDa(a));
+  }
+  const Inserto = aperto?.modulo ? inserti.perModulo?.[aperto.modulo] : undefined;
+  const inModifica = bozza?.id ? eventi.find((e) => e.id === bozza.id) : undefined;
+  const sola = inModifica ? !puoModificare(inModifica) : false;
+
   const passo = vista === "mese" ? "month" : vista === "settimana" ? "week" : "day";
   const giorni = giorniTra(dal, al);
 
   function Evento({ e }: { e: Appuntamento }) {
     return (
-      <UnstyledButton onClick={() => setBozza(bozzaDa(e))} w="100%">
+      <UnstyledButton onClick={() => apri(e)} w="100%">
         {vista === "mese" ? (
-          <Text size="xs" truncate bg="tomellini.0" px={4} style={{ borderRadius: 4 }}>
+          <Text size="xs" truncate bg="blue.0" px={4} style={{ borderRadius: 4 }}>
             <b>{formattaOra(e.inizio)}</b> {e.titolo}
           </Text>
         ) : (
-          <Text component="div" size="xs" bg="tomellini.0" px={6} py={3} style={{ borderRadius: 4 }}>
+          <Text component="div" size="xs" bg="blue.0" px={6} py={3} style={{ borderRadius: 4 }}>
             <b>
               {formattaOra(e.inizio)} – {formattaOra(e.fine)}
             </b>
@@ -194,7 +222,8 @@ export function Calendario() {
             ]}
           />
           <LinkPersonale />
-          <Button onClick={() => setBozza(nuovaBozza(giorno))}>Nuovo appuntamento</Button>
+          {inserti.Azioni && <inserti.Azioni dataIniziale={giorno.toDate()} onFatto={aggiorna} />}
+          {puoCreare && <Button onClick={() => setBozza(nuovaBozza(giorno))}>Nuovo appuntamento</Button>}
         </>
       }
     >
@@ -202,7 +231,7 @@ export function Calendario() {
         <Scorre>
           <Stack gap="xs">
             {(perGiorno.get(giorno.format("YYYY-MM-DD")) ?? []).map((e) => (
-              <Paper key={e.id} withBorder p="sm" onClick={() => setBozza(bozzaDa(e))} style={{ cursor: "pointer" }}>
+              <Paper key={e.id} withBorder p="sm" onClick={() => apri(e)} style={{ cursor: "pointer" }}>
                 <Group justify="space-between">
                   <Text fw={600}>{e.titolo}</Text>
                   <Text size="sm" c="dimmed">
@@ -233,7 +262,7 @@ export function Calendario() {
                 p={4}
                 className={classi.giorno}
                 bg={fuoriMese ? "gray.0" : undefined}
-                style={{ borderColor: oggi ? "var(--mantine-color-tomellini-6)" : undefined }}
+                style={{ borderColor: oggi ? "var(--mantine-color-blue-6)" : undefined }}
               >
                 <UnstyledButton
                   onClick={() => {
@@ -259,7 +288,7 @@ export function Calendario() {
       <Modal
         opened={bozza !== null}
         onClose={() => setBozza(null)}
-        title={bozza?.id ? "Modifica appuntamento" : "Nuovo appuntamento"}
+        title={bozza?.id ? (sola ? "Appuntamento" : "Modifica appuntamento") : "Nuovo appuntamento"}
       >
         {bozza && (
           <form
@@ -279,7 +308,7 @@ export function Calendario() {
               });
             }}
           >
-            <Stack>
+            <Stack component="fieldset" {...{ disabled: sola }} style={{ border: 0, padding: 0, margin: 0 }}>
               <TextInput
                 label="Titolo"
                 required
@@ -317,7 +346,7 @@ export function Calendario() {
                 value={bozza.descrizione}
                 onChange={(e) => setBozza({ ...bozza, descrizione: e.currentTarget.value })}
               />
-              <Group justify="space-between">
+              <Group justify="space-between" hidden={sola}>
                 {bozza.id ? (
                   <Button color="gray" variant="subtle" loading={annulla.isPending} onClick={() => annulla.mutate(bozza.id!)}>
                     Annulla appuntamento
@@ -333,6 +362,17 @@ export function Calendario() {
           </form>
         )}
       </Modal>
+
+      {aperto && Inserto && (
+        <Inserto
+          appuntamentoId={aperto.id}
+          riferimentoId={aperto.riferimento_id!}
+          onChiudi={() => {
+            setAperto(null);
+            aggiorna();
+          }}
+        />
+      )}
     </Pagina>
   );
 }
