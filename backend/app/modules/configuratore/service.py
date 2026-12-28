@@ -78,6 +78,8 @@ from app.modules.configuratore.schemas import (
     PassoPercorso,
     ProdottoDettaglio,
     ProdottoInfo,
+    QuantitaFatturate,
+    QuantitaVoce,
     RigaDistintaInfo,
     Scelta,
     StatoConfigurazione,
@@ -495,6 +497,24 @@ def _scelte_dalle_ante(scelte: list[Scelta], ante: list[Anta]) -> list[Scelta]:
     return [*altre, Scelta(opzione="TIPOLOGIA", valori=[tipologia]), Scelta(opzione="APERTURA", valori=[apertura])]
 
 
+def _righe_prezzo(sessione: Session, listino, prodotto_id: uuid.UUID, giorno: date,
+                  valori: list[uuid.UUID] | None = None) -> list[prezzi.RigaPrezzo]:
+    return [
+        prezzi.RigaPrezzo(
+            valore_id=r.cfg_prz_cfg_val_id, tipo=r.cfg_prz_tipo, importo=r.cfg_prz_importo,
+            larghezza_fino_mm=r.cfg_prz_larghezza_fino_mm, altezza_fino_mm=r.cfg_prz_altezza_fino_mm,
+            minimo_mq=r.cfg_prz_minimo_mq, minimo_ml=r.cfg_prz_minimo_ml,
+            larghezza_da_mm=r.cfg_prz_larghezza_da_mm,
+            importo_consigliato=r.cfg_prz_importo_consigliato,
+            formula_quantita=r.cfg_prz_formula_quantita, minimo_quantita=r.cfg_prz_minimo_quantita,
+            fonte=r.cfg_prz_fonte_consigliato, tipo_fonte=r.cfg_prz_tipo_fonte_consigliato,
+            fonte_breve=r.cfg_prz_fonte_breve_consigliato, ore_officina=r.cfg_prz_ore_officina_consigliato,
+            ore_montaggio=r.cfg_prz_ore_montaggio_consigliato, composizione=r.cfg_prz_composizione_consigliato,
+        )
+        for r in repository.prezzi(sessione, listino.cfg_lis_id, prodotto_id, giorno, valori=valori)
+    ]
+
+
 class _Lavoro:
     """Catalogo di un prodotto e scelte già lette, per controllo, prezzo e salvataggio."""
 
@@ -908,20 +928,7 @@ class _Lavoro:
     def prezzo(self) -> tuple[DettaglioPrezzo, dict]:
         righe = []
         if self.listino is not None:
-            righe = [
-                prezzi.RigaPrezzo(
-                    valore_id=r.cfg_prz_cfg_val_id, tipo=r.cfg_prz_tipo, importo=r.cfg_prz_importo,
-                    larghezza_fino_mm=r.cfg_prz_larghezza_fino_mm, altezza_fino_mm=r.cfg_prz_altezza_fino_mm,
-                    minimo_mq=r.cfg_prz_minimo_mq, minimo_ml=r.cfg_prz_minimo_ml,
-                    larghezza_da_mm=r.cfg_prz_larghezza_da_mm,
-                    importo_consigliato=r.cfg_prz_importo_consigliato,
-                    formula_quantita=r.cfg_prz_formula_quantita, minimo_quantita=r.cfg_prz_minimo_quantita,
-                    fonte=r.cfg_prz_fonte_consigliato, tipo_fonte=r.cfg_prz_tipo_fonte_consigliato,
-                    fonte_breve=r.cfg_prz_fonte_breve_consigliato, ore_officina=r.cfg_prz_ore_officina_consigliato,
-                    ore_montaggio=r.cfg_prz_ore_montaggio_consigliato, composizione=r.cfg_prz_composizione_consigliato,
-                )
-                for r in repository.prezzi(self._sessione, self.listino.cfg_lis_id, self.prodotto.cfg_prd_id, self.giorno)
-            ]
+            righe = _righe_prezzo(self._sessione, self.listino, self.prodotto.cfg_prd_id, self.giorno)
         return prezzi.calcola(
             righe,
             self.valori_scelti(),
@@ -1574,6 +1581,38 @@ def fonti_consigliate(sessione: Session, cfg_cnf_id: uuid.UUID) -> list[FonteCon
         )
         for v in dettaglio.voci
     ]
+
+
+def quantita_fatturate(sessione: Session, cfg_cnf_id: uuid.UUID) -> QuantitaFatturate | None:
+    """Metri quadri o lineari fatturati per un pezzo, per la stampa e le righe di Preventivi (Allegato P.16).
+
+    None se l'articolo non si vende al mq o al ml. Senza un listino in vigore valgono le misure, senza minimo.
+    """
+    c = repository.configurazione(sessione, cfg_cnf_id)
+    if c is None or c.cfg_cnf_unita_misura not in ("mq", "ml"):
+        return None
+    larghezza, altezza, oggi = c.cfg_cnf_larghezza_mm, c.cfg_cnf_altezza_mm, _oggi()
+    # Dalle scelte salvate e non da _Lavoro, che legge tutto il catalogo: serve a ogni apertura del preventivo.
+    scelti = {
+        o.valore_id: prezzi.ValoreScelto(o.opzione_codice or "", o.opzione, o.valore, o.valore_codice)
+        for o in _info(sessione, c).opzioni if o.valore_id
+    }
+    voci, superficie = [], Decimal(larghezza * altezza) / 1_000_000
+    listino = repository.listino_in_vigore(sessione, c.cfg_cnf_cfg_prd_id, oggi)
+    if listino is not None:
+        dettaglio = prezzi.calcola(
+            _righe_prezzo(sessione, listino, c.cfg_cnf_cfg_prd_id, oggi, list(scelti)), scelti, larghezza, altezza,
+            max(len(c.cfg_cnf_ante or []), 1), c.cfg_cnf_quantita, listino_id=listino.cfg_lis_id,
+        )[0]
+        voci, superficie = dettaglio.voci, dettaglio.superficie_fatturata_mq
+    unita = c.cfg_cnf_unita_misura
+    base = next((v.quantita for v in voci if v.opzione_codice is None and v.unita == unita), None)
+    if base is None:
+        base = superficie if unita == "mq" else Decimal(larghezza) / 1000
+    return QuantitaFatturate(
+        unita=unita, quantita=base,
+        voci=[QuantitaVoce(**v.model_dump(include=set(QuantitaVoce.model_fields))) for v in voci],
+    )
 
 
 def cerca_configurazioni(sessione: Session, filtri: FiltriConfigurazioni) -> list[ConfigurazionePrezzata]:

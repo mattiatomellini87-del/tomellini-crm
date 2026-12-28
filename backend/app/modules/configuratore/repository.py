@@ -91,16 +91,19 @@ def chiave_prezzo(r: Prezzo) -> tuple:
 
 
 def prezzi(sessione: Session, listino_id: uuid.UUID, prodotto_id: uuid.UUID, giorno: date | None = None,
-           solo_varianti: bool = False) -> list[Prezzo]:
+           solo_varianti: bool = False, valori: list[uuid.UUID] | None = None) -> list[Prezzo]:
     """Righe di prezzo in vigore nel giorno (Allegato R): per ogni chiave vale la riga più recente.
 
     Una riga senza data vale da inizio listino; a parità di data vince l'ultima inserita.
     solo_varianti: solo le righe delle varianti senza misure (Allegato AC: più veloce, salta le tabelle).
+    valori: solo il prezzo base e quello di questi valori.
     """
     q = select(Prezzo).where(Prezzo.cfg_prz_cfg_lis_id == listino_id, Prezzo.cfg_prz_cfg_prd_id == prodotto_id)
     if solo_varianti:
         q = q.where(Prezzo.cfg_prz_cfg_val_id.is_not(None), Prezzo.cfg_prz_larghezza_fino_mm.is_(None),
                     Prezzo.cfg_prz_altezza_fino_mm.is_(None), Prezzo.cfg_prz_larghezza_da_mm.is_(None))
+    if valori is not None:
+        q = q.where(or_(Prezzo.cfg_prz_cfg_val_id.is_(None), Prezzo.cfg_prz_cfg_val_id.in_(valori)))
     righe = list(sessione.scalars(q))
     if not any(r.cfg_prz_valido_dal is not None for r in righe):
         return righe
