@@ -5,7 +5,8 @@ Dati di ogni evento (gli id arrivano come testo):
 - PREVENTIVO_CREATO: {"preventivo_id", "soggetto_id", "agente_id", "variante_di_id"}
 - PREVENTIVO_INVIATO: {"preventivo_id", "versione_id", "canali", "totale"} (importi come testo, es. "1220.00")
 - PREVENTIVO_FIRMATO: {"preventivo_id", "versione_id", "soggetto_id", "agente_id", "variante_di_id",
-  "metodo", "totale_imponibile", "totale", "documento_id"}
+  "metodo" (anche "conferma_ufficio" dal 28/12/2026), "totale_imponibile", "totale", "documento_id", "titolo" (oggetto),
+  "indirizzo_id" (indirizzo dei lavori)}
 - PREVENTIVO_RIFIUTATO: {"preventivo_id", "versione_id", "motivo"}
 - PREVENTIVO_SCADUTO: {"preventivo_id", "versione_id"}
 

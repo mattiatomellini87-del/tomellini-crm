@@ -10,7 +10,7 @@ export type TipoRiga = "prodotto_configurato" | "voce_prodotto" | "libera" | "se
 export type RegimeIva = "ordinaria_22" | "ridotta_10" | "mista_10_22";
 export type CanaleInvio = "email" | "whatsapp" | "a_mano";
 export type Layout = "privato" | "azienda"; // PDF e messaggi (spec 04 §4.4, 23/12/2026)
-export type MetodoFirma = "codice_whatsapp" | "email_cliente" | "pdf_firmato_cliente";
+export type MetodoFirma = "codice_whatsapp" | "email_cliente" | "pdf_firmato_cliente" | "conferma_ufficio";
 export type TipoTesto = "introduzione" | "condizioni" | "pagamento" | "messaggio_invio" | "messaggio_promemoria";
 
 export type Importo = string | number;
@@ -232,6 +232,10 @@ export const registraAccettazione = (
   campi: { metodo: MetodoFirma; firmatario_nome: string | null; firmatario_cognome: string | null; firmatario_recapito: string | null; contatto_id: string | null; conferma_fuori_validita: boolean },
   file: File | null,
 ) => inviaModulo<Versione>(`${B}/versioni/${id}/accettazione`, campi, file);
+
+// "Trasforma in commessa" (28/12/2026): conferma dell'ufficio senza firma né file. Solo Amministratore e Ufficio.
+export const trasformaInCommessa = (id: string, conferma_fuori_validita: boolean) =>
+  chiamaApi<Versione>(`${B}/versioni/${id}/trasforma-in-commessa`, { corpo: { conferma_fuori_validita } });
 
 export const elencoConfigurazioni = (testo: string) =>
   chiamaApi<Configurazione[]>(`${B}/configurazioni`, { parametri: { testo: testo || undefined, limite: 50 } });

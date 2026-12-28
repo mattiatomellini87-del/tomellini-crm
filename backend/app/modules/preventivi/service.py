@@ -1939,6 +1939,8 @@ def _segna_firmata(sessione: Session, p: Preventivo, v: Versione, f: Firma, uten
             "totale_imponibile": str(v.pre_ver_totale_imponibile),
             "totale": str(v.pre_ver_totale),
             "documento_id": f.pre_fir_cor_doc_id,
+            "titolo": p.pre_pre_oggetto,
+            "indirizzo_id": p.pre_pre_ana_ind_id,
         },
     )
 

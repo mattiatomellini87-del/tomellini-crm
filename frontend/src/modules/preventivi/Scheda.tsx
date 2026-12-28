@@ -29,6 +29,7 @@ import { useUtente } from "../../core/autenticazione";
 import { adessoInItalia, formattaData, formattaDataOra } from "../../core/formati";
 import { avvisaErrore, avvisaOk } from "../../core/notifiche";
 import { Accettazione } from "./Accettazione";
+import { TrasformaInCommessa } from "./TrasformaInCommessa";
 import {
   anteprimaPdf,
   archiviaPreventivo,
@@ -501,6 +502,7 @@ export function Scheda() {
   const [versioneScelta, setVersioneScelta] = useState<string | null>(null);
   const [invio, setInvio] = useState(false);
   const [accettazione, setAccettazione] = useState(false);
+  const [trasforma, setTrasforma] = useState(false);
   const [confermaArchivia, setConfermaArchivia] = useState(false);
   const [nuovoNumero, setNuovoNumero] = useState<string | null>(null);
   const [cambiaCliente, setCambiaCliente] = useState(false);
@@ -644,6 +646,16 @@ export function Scheda() {
                   Registra accettazione
                 </Button>
               )}
+              {vedeCosti(utente.ruolo) && corrente && v && !firmato && aperto && (
+                <Button color="green" onClick={() => setTrasforma(true)}>
+                  Trasforma in commessa
+                </Button>
+              )}
+              {firmato && (
+                <Button variant="light" component={Link} to={`/commesse?preventivo=${p.id}`}>
+                  Apri la commessa
+                </Button>
+              )}
               {lavora && aperto && (firmato || (v && v.stato !== "bozza")) && (
                 <Menu position="bottom-end">
                   <Menu.Target>
@@ -691,6 +703,7 @@ export function Scheda() {
       <Modal opened={cambiaCliente} onClose={() => setCambiaCliente(false)} title="Cambia cliente">
         {cambiaCliente && <CambiaCliente preventivoId={p.id} attuale={p.soggetto_id} chiudi={() => setCambiaCliente(false)} />}
       </Modal>
+      {v && trasforma && <TrasformaInCommessa versione={v} preventivoId={p.id} aperto={trasforma} onChiudi={() => setTrasforma(false)} />}
       {v && accettazione && <Accettazione versione={v} soggettoId={p.soggetto_id} aperto={accettazione} onChiudi={() => setAccettazione(false)} />}
 
       <Modal opened={nuovoNumero !== null} onClose={() => setNuovoNumero(null)} title="Cambia numero del preventivo">
