@@ -224,25 +224,29 @@ class _CanvasNumerato(canvas_pdf.Canvas):
         super().save()
 
 
-def _posizioni(righe: list[RigaPdf]) -> list[tuple[str, list[RigaPdf]]]:
+def raggruppa(righe: list, tipo, configurazione, voce) -> list[tuple[str, list]]:
     """Raggruppa le righe: un prodotto con le sue voci è una posizione; ogni altra riga con importo, la sua.
 
     Titoli e testi restano fuori dalle posizioni: ("sezione", [riga]) e ("testo", [riga]).
     """
-    gruppi: list[tuple[str, list[RigaPdf]]] = []
+    gruppi: list[tuple[str, list]] = []
     for r in righe:
-        if r.tipo in ("sezione", "testo"):
-            gruppi.append((r.tipo, [r]))
+        if tipo(r) in ("sezione", "testo"):
+            gruppi.append((tipo(r), [r]))
         elif (
-            r.tipo == "voce_prodotto" and gruppi and gruppi[-1][0] == "posizione"
-            and gruppi[-1][1][0].configurazione_id == r.configurazione_id
+            tipo(r) == "voce_prodotto" and gruppi and gruppi[-1][0] == "posizione"
+            and configurazione(gruppi[-1][1][0]) == configurazione(r)
         ):
             gruppi[-1][1].append(r)
         else:
             gruppi.append(("posizione", [r]))
     # La Posa sempre in fondo alla posizione (Mattia, 15/12/2026); le altre voci restano nel loro ordine.
-    return [(t, [g[0]] + sorted(g[1:], key=lambda r: r.voce == "POSA")) if t == "posizione" else (t, g)
+    return [(t, [g[0]] + sorted(g[1:], key=lambda r: voce(r) == "POSA")) if t == "posizione" else (t, g)
             for t, g in gruppi]
+
+
+def _posizioni(righe: list[RigaPdf]) -> list[tuple[str, list[RigaPdf]]]:
+    return raggruppa(righe, lambda r: r.tipo, lambda r: r.configurazione_id, lambda r: r.voce)
 
 
 def _tabella_posizione(numero: int, righe: list[RigaPdf], stili: dict) -> Table:

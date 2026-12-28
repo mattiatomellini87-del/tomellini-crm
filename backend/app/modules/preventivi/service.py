@@ -15,6 +15,7 @@ Regole principali:
   codice WhatsApp non esiste più (Mattia, 25/12/2026).
 """
 
+import base64
 import logging
 import re
 import uuid
@@ -43,7 +44,7 @@ from app.modules.configuratore.schemas import (
     StatoConfigurazione,
     TipoOpzione,
 )
-from app.modules.preventivi import calcoli, descrizioni, events, pdf, pdf_interno, repository, stime, vendita
+from app.modules.preventivi import calcoli, descrizioni, events, pdf, pdf_interno, pdf_lavoro, repository, stime, vendita
 from app.modules.preventivi.models import Firma, Invio, Preventivo, Riga, TestoModello, Versione
 from app.modules.preventivi.schemas import (
     AnteprimaBlocco,
@@ -52,6 +53,7 @@ from app.modules.preventivi.schemas import (
     DatiRiga,
     DatiTestoModello,
     DisegnoFinestra,
+    ElementoLavoro,
     FiltriPreventivi,
     FirmaInfo,
     Layout,
@@ -70,11 +72,13 @@ from app.modules.preventivi.schemas import (
     RichiestaBlocco,
     RichiestaInvio,
     RigaInfo,
+    SchedaLavoro,
     StatoFirma,
     StatoInvio,
     StatoPreventivo,
     StatoVersione,
     TestoModelloInfo,
+    TipoElementoLavoro,
     TipoInvio,
     TipoRiga,
     TipoTesto,
@@ -83,6 +87,7 @@ from app.modules.preventivi.schemas import (
     VersioneFirmata,
     VersioneInfo,
     VoceIva,
+    VoceLavoro,
 )
 
 log = logging.getLogger("crm.preventivi")
@@ -1615,6 +1620,91 @@ def stampa_interna(sessione: Session, versione_id: uuid.UUID) -> tuple[str, byte
     ))
     numero = re.sub(r"[^0-9A-Za-z]+", "-", p.pre_pre_numero).strip("-")
     return f"INTERNO-{numero}.pdf", contenuto
+
+
+def _data_url(contenuto: bytes, mime: str) -> str:
+    return f"data:{mime};base64,{base64.b64encode(contenuto).decode('ascii')}"
+
+
+def _disegno_lavoro(sessione: Session, r: Riga) -> str | None:
+    svg = _disegno_per_pdf(sessione, r)
+    if svg:
+        return _data_url(svg.encode("utf-8"), "image/svg+xml")
+    immagine = _disegno_allegato_pdf(sessione, r)
+    return _data_url(immagine, "image/png") if immagine else None
+
+
+def scheda_lavoro(sessione: Session, versione_id: uuid.UUID) -> SchedaLavoro | None:
+    """Per Commesse: il lavoro di una versione firmata, senza importi (§4.9). None se non esiste o non è firmata."""
+    v = repository.versione(sessione, versione_id)
+    if v is None or v.pre_ver_stato != StatoVersione.FIRMATA:
+        return None
+    p = _preventivo(sessione, v.pre_ver_pre_pre_id)
+    firma = next(
+        (f for f in reversed(repository.firme_di(sessione, v.pre_ver_id)) if f.pre_fir_stato == StatoFirma.FIRMATA),
+        None,
+    )
+    gruppi = pdf.raggruppa(
+        repository.righe_di(sessione, v.pre_ver_id),
+        tipo=lambda r: r.pre_rig_tipo, configurazione=lambda r: r.pre_rig_cfg_cnf_id, voce=lambda r: r.pre_rig_voce,
+    )
+    elementi, numero = [], 0
+    for tipo, gruppo in gruppi:
+        # Come nel PDF del cliente: le righe nascoste non si vedono e una posizione tutta nascosta non ha numero.
+        visibili = [r for r in gruppo if not r.pre_rig_nascondi_pdf]
+        if not visibili:
+            continue
+        prima, *altre = visibili
+        if tipo != TipoElementoLavoro.POSIZIONE:
+            elementi.append(ElementoLavoro(tipo=tipo, descrizione=_testo_pdf(prima)))
+            continue
+        numero += 1
+        if prima.pre_rig_tipo == TipoRiga.SCONTO:  # conta nella numerazione del PDF del cliente, ma qui non si vede
+            continue
+        snapshot = gruppo[0].pre_rig_configurazione_snapshot or {}
+        # Con le misure la quantità sono i pezzi, anche se l'articolo si vende al mq: "3 mq" ingannerebbe chi monta.
+        a_pezzi = bool(snapshot.get("larghezza_mm") and snapshot.get("altezza_mm"))
+        elementi.append(ElementoLavoro(
+            tipo=tipo,
+            numero=numero,
+            locale=gruppo[0].pre_rig_locale,
+            codice=prima.pre_rig_codice,
+            descrizione=_testo_pdf(prima),
+            quantita=prima.pre_rig_quantita,
+            unita_misura="pz" if a_pezzi else prima.pre_rig_unita_misura,
+            larghezza_mm=snapshot.get("larghezza_mm"),
+            altezza_mm=snapshot.get("altezza_mm"),
+            disegno=_disegno_lavoro(sessione, gruppo[0]),
+            voci=[
+                VoceLavoro(descrizione=r.pre_rig_descrizione, quantita=r.pre_rig_quantita,
+                           unita_misura="pz" if a_pezzi else r.pre_rig_unita_misura)
+                for r in altre if r.pre_rig_descrizione
+            ],
+        ))
+    cliente = v.pre_ver_cliente_snapshot or {}
+    return SchedaLavoro(
+        versione_id=v.pre_ver_id,
+        preventivo_id=p.pre_pre_id,
+        numero=p.pre_pre_numero,
+        revisione=v.pre_ver_numero,
+        oggetto=p.pre_pre_oggetto,
+        firmata_il=firma.pre_fir_esito_il if firma else None,
+        cliente=cliente.get("denominazione"),
+        referente=cliente.get("referente"),
+        telefono=cliente.get("telefono"),
+        elementi=elementi,
+    )
+
+
+def scheda_lavoro_pdf(
+    sessione: Session, *versioni_id: uuid.UUID, indirizzo_cantiere: str | None = None
+) -> bytes | None:
+    """PDF "Scheda lavoro" di una o più versioni firmate (preventivo e varianti), generato al momento e non salvato.
+
+    L'indirizzo del cantiere lo passa Cantieri tramite Commesse; se manca il PDF non ne stampa nessuno.
+    """
+    schede = [s for s in (scheda_lavoro(sessione, i) for i in versioni_id) if s is not None]
+    return pdf_lavoro.genera(schede, indirizzo_cantiere) if schede else None
 
 
 def _nome_file(p: Preventivo, v: Versione) -> str:
