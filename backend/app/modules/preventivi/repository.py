@@ -66,6 +66,14 @@ def cerca(
     return list(sessione.scalars(q))
 
 
+def del_soggetto(sessione: Session, soggetto_id: uuid.UUID) -> list[Preventivo]:
+    """Tutti i preventivi del cliente non eliminati, compresi quelli in archivio."""
+    q = select(Preventivo).where(
+        Preventivo.pre_pre_ana_sog_id == soggetto_id, Preventivo.pre_pre_stato != "archiviato"
+    )
+    return list(sessione.scalars(q))
+
+
 def numero_usato(sessione: Session, numero: str, escluso: uuid.UUID | None = None) -> bool:
     q = select(Preventivo.pre_pre_id).where(func.lower(Preventivo.pre_pre_numero) == numero.lower())
     if escluso is not None:

@@ -19,7 +19,7 @@ from app.core.db import get_sessione
 from app.core.schemas import Ruolo, UtenteInfo
 from app.core.service import ErroreCore, FileTroppoGrande, richiede_ruolo
 from app.modules.configuratore.schemas import ArticoloInfo, ConfigurazionePrezzata, FiltriConfigurazioni
-from app.modules.preventivi import allegati, service
+from app.modules.preventivi import allegati, foto, service
 from app.modules.preventivi.schemas import (
     AllegatoCaricato,
     AnteprimaBlocco,
@@ -29,6 +29,7 @@ from app.modules.preventivi.schemas import (
     DisegnoAllegato,
     DisegnoFinestra,
     FiltriPreventivi,
+    FotoPreventivo,
     MetodoFirma,
     ModificaPreventivo,
     ModificaTestoModello,
@@ -44,6 +45,7 @@ from app.modules.preventivi.schemas import (
     RichiestaInvio,
     RichiestaProposta,
     RigaInfo,
+    SceltaFoto,
     TestoModelloInfo,
     TipoTesto,
     VersioneInfo,
@@ -224,6 +226,38 @@ def nuova_versione(preventivo_id: uuid.UUID, sessione: Sessione, utente: Operato
 @router.post("/{preventivo_id}/variante", response_model=PreventivoDettaglio, status_code=status.HTTP_201_CREATED)
 def variante(preventivo_id: uuid.UUID, sessione: Sessione, utente: Operatore):
     return _senza_costi(_esegui(service.nuova_variante, sessione, preventivo_id, utente.id), utente)
+
+
+# ---------- Foto e video interni (§4.2-nonies): solo Amministratore e Ufficio, mai al cliente ----------
+
+
+@router.get("/{preventivo_id}/foto", response_model=FotoPreventivo)
+def foto_del_preventivo(preventivo_id: uuid.UUID, sessione: Sessione, _u: Ufficio):
+    return foto.elenco(sessione, _esegui(service._preventivo, sessione, preventivo_id))
+
+
+@router.post("/{preventivo_id}/foto", response_model=FotoPreventivo, status_code=status.HTTP_201_CREATED)
+def carica_foto(preventivo_id: uuid.UUID, sessione: Sessione, utente: Ufficio, file: Annotated[UploadFile, File()]):
+    nome = file.filename or ""
+    if not foto.ammessa(nome):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"{nome}: non è una foto o un video")
+    p = _esegui(service._preventivo, sessione, preventivo_id, per_modifica=True)
+    _esegui(foto.carica, sessione, p, file.file, nome, utente.id)
+    return foto.elenco(sessione, p)
+
+
+@router.put("/{preventivo_id}/foto/{documento_id}", response_model=FotoPreventivo)
+def spunta_foto(preventivo_id: uuid.UUID, documento_id: uuid.UUID, dati: SceltaFoto, sessione: Sessione, utente: Ufficio):
+    p = _esegui(service._preventivo, sessione, preventivo_id, per_modifica=True)
+    _trovato(foto.spunta(sessione, p, documento_id, dati.spuntata, utente.id) or None, "Foto non trovata")
+    return foto.elenco(sessione, p)
+
+
+@router.get("/{preventivo_id}/foto/{documento_id}/miniatura")
+def miniatura_foto(preventivo_id: uuid.UUID, documento_id: uuid.UUID, sessione: Sessione, _u: Ufficio) -> Response:
+    p = _esegui(service._preventivo, sessione, preventivo_id)
+    contenuto = _trovato(foto.miniatura(sessione, p, documento_id), "Anteprima non disponibile")
+    return Response(content=contenuto, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=86400"})
 
 
 # ---------- Versioni ----------

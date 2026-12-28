@@ -525,6 +525,26 @@ class TestoModelloInfo(DatiTestoModello):
     stato: str
 
 
+class FotoInfo(BaseModel):
+    """Foto o video del cliente nel preventivo, solo per l'ufficio (§4.2-nonies)."""
+
+    documento_id: uuid.UUID
+    nome: str
+    video: bool
+    creato_il: datetime
+    spuntata: bool  # vale per questo preventivo
+    provenienza: str | None = None  # es. "Cantiere C-2026/004 · prima"
+
+
+class FotoPreventivo(BaseModel):
+    unico: bool  # il cliente ha solo questo preventivo: valgono tutte le foto, anche senza spunta
+    foto: list[FotoInfo]
+
+
+class SceltaFoto(BaseModel):
+    spuntata: bool
+
+
 class NuoveMisure(BaseModel):
     """"Modifica misure" su una riga prodotto: il Configuratore ricalcola prezzo, disegno e controlli."""
 

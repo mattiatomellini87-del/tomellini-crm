@@ -44,7 +44,18 @@ from app.modules.configuratore.schemas import (
     StatoConfigurazione,
     TipoOpzione,
 )
-from app.modules.preventivi import calcoli, descrizioni, events, pdf, pdf_interno, pdf_lavoro, repository, stime, vendita
+from app.modules.preventivi import (
+    calcoli,
+    descrizioni,
+    events,
+    foto,
+    pdf,
+    pdf_interno,
+    pdf_lavoro,
+    repository,
+    stime,
+    vendita,
+)
 from app.modules.preventivi.models import Firma, Invio, Preventivo, Riga, TestoModello, Versione
 from app.modules.preventivi.schemas import (
     AnteprimaBlocco,
@@ -449,6 +460,15 @@ def get_versione_firmata(sessione: Session, preventivo_id: uuid.UUID) -> Version
     )
 
 
+def foto_preventivo(sessione: Session, preventivo_id: uuid.UUID) -> list[uuid.UUID]:
+    """Per Commesse: cor_doc_id delle foto e dei video del preventivo (§4.2-nonies). Vuoto se non ce ne sono."""
+    p = repository.preventivo(sessione, preventivo_id)
+    if p is None:
+        return []
+    elenco = foto.elenco(sessione, p)
+    return [f.documento_id for f in elenco.foto if elenco.unico or f.spuntata]
+
+
 def cerca_configurazioni(sessione: Session, filtri: FiltriConfigurazioni) -> list[ConfigurazionePrezzata]:
     """Configurazioni salvate nel Configuratore, per scegliere il prodotto da aggiungere (anche per gli Agenti)."""
     return configuratore.cerca_configurazioni(sessione, filtri)
@@ -627,6 +647,7 @@ def modifica_preventivo(
 ) -> PreventivoDettaglio:
     p = _preventivo(sessione, preventivo_id, per_modifica=True)
     _controlla_modificabile(p)
+    prima = _valori(p)
     cambi = dati.model_dump(exclude_unset=True)
     if "numero" in cambi:
         nuovo = (cambi.pop("numero") or "").strip()
@@ -643,12 +664,12 @@ def modifica_preventivo(
         # Cambio cliente (decisione 18/12/2026): solo finché il preventivo non è mai stato inviato.
         if p.pre_pre_stato != StatoPreventivo.BOZZA:
             raise ErrorePreventivi("Il cliente si cambia solo finché il preventivo è in bozza")
+        p.pre_pre_foto = None  # le foto spuntate erano del cliente di prima
         cambi.setdefault("referente_id", None)
         cambi.setdefault("indirizzo_id", None)
     _controlla_cliente(
         sessione, cambi.get("soggetto_id", p.pre_pre_ana_sog_id), cambi.get("referente_id"), cambi.get("indirizzo_id")
     )
-    prima = _valori(p)
     colonne = {
         "numero": "pre_pre_numero",
         "soggetto_id": "pre_pre_ana_sog_id",
