@@ -629,7 +629,7 @@ export function Scheda() {
                   Stampa interna
                 </Button>
               )}
-              {lavora && inBozza && cliente && <Button onClick={() => setInvio(true)}>Invia</Button>}
+              {lavora && inBozza && cliente && <Button color="green" onClick={() => setInvio(true)}>Invia</Button>}
               {lavora && corrente && v && v.stato !== "bozza" && !firmato && aperto && (
                 <Button variant="default" onClick={() => setAccettazione(true)}>
                   Registra accettazione
