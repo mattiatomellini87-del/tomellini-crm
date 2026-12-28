@@ -11,6 +11,7 @@ from app.core.schemas import NuovoUtente, Ruolo
 def pulizia():
     servizi = dict(service._servizi)
     lavori = dict(service._lavori)
+    visibili = dict(service._visibili_ai_tecnici)
     # Ogni test del Core vede solo i lavori che registra lui (non quelli degli altri moduli).
     service._lavori.clear()
     yield
@@ -18,6 +19,8 @@ def pulizia():
     service._servizi.update(servizi)
     service._lavori.clear()
     service._lavori.update(lavori)
+    service._visibili_ai_tecnici.clear()
+    service._visibili_ai_tecnici.update(visibili)
     with motore().begin() as conn:
         conn.execute(
             text("TRUNCATE core.calendario, core.documenti, core.audit, core.eventi, core.lavori, core.utenti CASCADE")

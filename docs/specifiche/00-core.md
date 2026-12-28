@@ -129,10 +129,14 @@ Lavori a orario (sezione 4.10). Una riga per lavoro.
   3. alla fine Integrazioni chiama `documenti.registra_conversione(id, pdf, errore)`: se c'è il PDF, il Core lo salva come nuovo documento collegato all'originale con `cor_doc_origine_cor_doc_id` e imposta `riuscita`; altrimenti imposta `non_riuscita`. L'originale resta sempre scaricabile;
   4. il Core pubblica `core.conversione_completata` con l'esito.
 - `Convertitore.converti_in_pdf` e `documenti.converti_in_sospeso` (conversione eseguita dal Core): **DEPRECATE il 04/12/2026**. Restano nel codice ma il Core non le usa più.
+- Il ruolo Cantiere apre da `/api/core/documenti/{id}` e `/api/core/documenti/{id}/file` solo i file che un modulo gli concede, altrimenti riceve 403 (dal 26/12/2026). Ogni modulo lo dice con `documenti.registra_visibile_ai_tecnici(modulo, funzione(sessione, DocumentoInfo) -> bool)`, registrata all'avvio; il file si apre se almeno una funzione risponde sì. Un modulo può concedere anche file caricati da altri (per esempio Anagrafiche le foto arrivate da WhatsApp nella timeline del cliente). Le altre regole di ruolo restano quelle dei moduli. `documenti.visibile_a(sessione, documento, utente)` applica la regola.
 
 ### 4.3 Calendario
 - Gli appuntamenti si creano e si modificano solo nel CRM.
 - Ogni utente ha un **link personale** (formato .ics) da aggiungere al calendario del telefono o di Outlook: vede gli appuntamenti di cui è organizzatore o partecipante, in sola lettura, dai 90 giorni precedenti ai 12 mesi successivi. Gli appuntamenti annullati compaiono come annullati.
+- Chi modifica o annulla un appuntamento dal Calendario (`PATCH /api/core/calendario/{id}`, `POST .../annulla`): chi l'ha creato, gli invitati del ruolo Ufficio e l'amministratore; gli altri ricevono 403. Gli appuntamenti con `cor_cal_modulo = 'cantieri'` (uscite di cantiere) si cambiano solo da Cantieri. Le funzioni di `service.calendario` chiamate dai moduli non cambiano; le regole sono in `calendario.puo_creare` e `calendario.puo_modificare` (dal 26/12/2026).
+- Ruolo Cantiere: nel Calendario e nel link .ics vede solo le uscite di cantiere, anche se è invitato ad altri appuntamenti, e non crea né modifica appuntamenti dal Calendario (dal 26/12/2026).
+- Il gestionale permette ai moduli di aggiungere parti al Calendario (`InsertiCalendario` in `Calendario.tsx`, passati da `App.tsx`): `Azioni` nella barra in alto e `perModulo`, che apre la finestra del modulo per i suoi appuntamenti. Il Core non importa nessun modulo.
 - Il link contiene un codice segreto (`cor_ute_calendario_token`). L'utente può rigenerarlo: il link vecchio smette di funzionare.
 - Le colonne `cor_cal_origine`, `cor_cal_id_esterno`, `cor_cal_sincronizzato_il` e l'interfaccia `core.calendario_esterno` restano disponibili per un eventuale passaggio futuro a Microsoft 365 (sincronizzazione nei due versi). Finché nessuno registra `core.calendario_esterno`, non si sincronizza nulla.
 
@@ -163,7 +167,7 @@ Lavori a orario (sezione 4.10). Una riga per lavoro.
 ### 4.8 Messaggi e firma (interfacce per Integrazioni)
 - Invio: un modulo chiama `messaggi().invia_messaggio(RichiestaMessaggio)` e riceve subito l'id dell'invio registrato nel CRM (`int_inv_id`, come testo). L'id esterno (WhatsApp, posta) arriva dopo nell'evento `core.messaggio_aggiornato`.
   `RichiestaMessaggio`: canale (email / whatsapp), destinatario, oggetto, testo, allegati (lista di `cor_doc_id`), modello_meta e parametri_modello (per i modelli WhatsApp approvati da Meta), modulo_origine, riferimento_id, chiave_idempotenza (facoltativa: la stessa chiave non genera un secondo invio), operatore_id (facoltativo: l'utente che ha premuto Invia).
-- Firma (`core.firma`, `RichiestaFirma`, `avvia_firma`, `annulla`): ELIMINATA il 25/12/2026 (decisione 21). Il preventivo si accetta per email o con il PDF firmato, registrati da Preventivi; l'invio su WhatsApp resta.
+- Firma (`core.firma`, `RichiestaFirma`, `avvia_firma`, `annulla`): ELIMINATA il 25/12/2026 (decisione 22). Il preventivo si accetta per email o con il PDF firmato, registrati da Preventivi; l'invio su WhatsApp resta.
 - Gli esiti arrivano come eventi pubblicati da Integrazioni tramite `core.eventi` (vedi sezione 7).
 - La funzione `invia` già presente resta (le firme approvate non cambiano); `invia_messaggio` è la preferita.
 
@@ -225,7 +229,7 @@ Interfacce (implementate da Integrazioni)
 - `core.conversioni` — conversione DWG/DXF → PDF (`converti_in_pdf`, DEPRECATA il 04/12/2026: ora la conversione passa dalla coda di Integrazioni, vedi 4.2)
 - `core.calendario_esterno` — sincronizzazione con un calendario esterno (non usata per ora)
 - `core.messaggi` — invio di email e WhatsApp (`invia_messaggio`)
-- `core.firma` — ELIMINATA il 25/12/2026 (decisione 21)
+- `core.firma` — ELIMINATA il 25/12/2026 (decisione 22)
 - `core.modello_ia` — risposta di un modello IA a schema JSON fisso (`genera_json`, `genera_json_da_immagine`, `genera_json_da_documenti`)
 - `core.anteprima_documenti` — pagina di un PDF come immagine PNG (`pagina_come_immagine`)
 - `core.dati_aziendali` — verifica della partita IVA su VIES (`verifica_partita_iva`)
@@ -246,7 +250,7 @@ Pubblicati
 
 Pubblicati da Integrazioni per conto del Core (nomi definiti in `app/core/events.py`)
 - `core.messaggio_aggiornato` — {invio_id, id_esterno, canale, stato: inviato / consegnato / letto / errore, data_ora, errore, modulo_origine, riferimento_id}
-- `core.firma_completata`, `core.firma_rifiutata` — ELIMINATI il 25/12/2026 (decisione 21)
+- `core.firma_completata`, `core.firma_rifiutata` — ELIMINATI il 25/12/2026 (decisione 22)
 
 Ascoltati
 - Nessuno.
@@ -276,7 +280,8 @@ Decisioni del 03/12/2026:
 19. (17/12/2026) Per il preventivo da allegati (Preventivi): `core.modello_ia` riceve `genera_json_da_documenti` con `DocumentoIA` e `FORMATI_DOCUMENTI_IA`, e nasce l'interfaccia `core.anteprima_documenti` (`pagina_come_immagine`), entrambe implementate da Integrazioni. Le funzioni esistenti non cambiano.
 20. (19/12/2026) Per ridurre il costo del preventivo da allegati (Mattia): le tre funzioni di `core.modello_ia` ricevono i parametri facoltativi `livello` (`LivelloIA`: `standard` di base, `leggero` per lavori semplici affidati a un modello più economico) e `uso` (lista in cui Integrazioni aggiunge un `UsoIA` per ogni chiamata: modello, token, costo stimato in dollari). `genera_json_da_documenti` riceve anche `testo`, la parte che cambia, letta dopo i documenti. Le `istruzioni` sono la parte fissa: Integrazioni può tenerle in memoria presso il fornitore (prompt caching) insieme ai documenti. Chi non usa i parametri nuovi non cambia nulla.
 21. (23/12/2026) Per rispondere ai clienti dal CRM (Anagrafiche, Mattia): `RichiestaMessaggio` ha il campo facoltativo `operatore_id`, così nella conversazione compare chi ha inviato il messaggio.
-21. (25/12/2026) Mattia elimina la firma del preventivo su WhatsApp. Dal Core escono l'interfaccia `core.firma` (`Firma`, `RichiestaFirma`, `registra_firma`, `firma()`) e gli eventi `core.firma_completata` e `core.firma_rifiutata`, che nessun modulo usa più. Restano l'invio su WhatsApp (`core.messaggi`) e l'accettazione per email o con il PDF firmato. Nessuna tabella o colonna viene cancellata (anche `integrazioni.firme` resta).
+22. (25/12/2026) Mattia elimina la firma del preventivo su WhatsApp. Dal Core escono l'interfaccia `core.firma` (`Firma`, `RichiestaFirma`, `registra_firma`, `firma()`) e gli eventi `core.firma_completata` e `core.firma_rifiutata`, che nessun modulo usa più. Restano l'invio su WhatsApp (`core.messaggi`) e l'accettazione per email o con il PDF firmato. Nessuna tabella o colonna viene cancellata (anche `integrazioni.firme` resta).
+23. (26/12/2026) Correzioni di sicurezza e Calendario per Cantieri (proposta di Cantieri approvata da Mattia): modifica e annullamento degli appuntamenti solo per chi ne ha diritto (sezione 4.3); il ruolo Cantiere vede nel Calendario e nel .ics solo le uscite di cantiere e dal Core apre solo i file che un modulo gli concede (4.2, `documenti.registra_visibile_ai_tecnici`: per esempio le foto dei clienti decise per Anagrafiche il 18/12); inserti del Calendario nel gestionale. Nessuna modifica al database.
 
 ## 9. Domande aperte
 
