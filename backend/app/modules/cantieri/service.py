@@ -283,6 +283,42 @@ def crea_cantiere_da_commessa(
     return crea_cantiere(sessione, NuovoCantiere(com_com_id=com_com_id, **dati.model_dump()), utente_id)
 
 
+ORDINE_INDIRIZZI = ("residenza", "sede operativa", "altro", "sede legale")
+
+
+def apri_cantiere_di_commessa(sessione: Session, com_com_id: uuid.UUID) -> CantiereInfo | None:
+    """Ascoltatore di commesse.commessa_creata: apre il cantiere "da pianificare" una volta sola per commessa.
+
+    Indirizzo: quello dei lavori della commessa; se manca, quello principale del cliente. Si cambia dalla scheda.
+    """
+    if repository.cantiere_di_commessa(sessione, com_com_id):
+        return None
+    commesse = _commesse()
+    commessa = commesse.get_commessa(sessione, com_com_id) if commesse else None
+    if commessa is None:
+        return None
+    from app.modules.anagrafiche import service as anagrafiche  # dipendenza ammessa (CLAUDE.md, 4.5)
+
+    cliente = anagrafiche.get_soggetto(sessione, commessa.cliente_id)
+    indirizzi = list(cliente.indirizzi) if cliente else []
+    ind = next((i for i in indirizzi if i.id == commessa.indirizzo_id), None)
+    if ind is None and indirizzi:
+        ind = min(indirizzi, key=lambda i: ORDINE_INDIRIZZI.index(i.tipo) if i.tipo in ORDINE_INDIRIZZI else 9)
+    dati = DatiCantiere(
+        nome=commessa.titolo or "Cantiere",
+        ana_sog_id=commessa.cliente_id,
+        ana_ind_id=ind.id if ind else None,
+        via=ind.via if ind else None,
+        cap=ind.cap if ind else None,
+        comune=ind.comune if ind else None,
+        provincia=ind.provincia if ind else None,
+        nazione=(ind.nazione if ind and ind.nazione else "IT"),
+        lat=ind.lat if ind else None,
+        lng=ind.lng if ind else None,
+    )
+    return crea_cantiere(sessione, NuovoCantiere(com_com_id=com_com_id, **dati.model_dump()))
+
+
 def modifica_cantiere(
     sessione: Session, cantiere_id: uuid.UUID, dati: ModificaCantiere, utente_id: uuid.UUID | None = None
 ) -> CantiereInfo:

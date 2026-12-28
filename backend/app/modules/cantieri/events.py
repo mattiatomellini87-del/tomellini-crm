@@ -37,5 +37,6 @@ PROBLEMA_SEGNALATO = "cantieri.problema_segnalato"
 FINE_LAVORI_SEGNALATA = "cantieri.fine_lavori_segnalata"
 
 from app.modules.cantieri import (  # noqa: E402
+    ascoltatori,  # noqa: F401  (iscrizione agli eventi)
     lettura_scontrini,  # noqa: F401  (iscrizione agli eventi)
 )
