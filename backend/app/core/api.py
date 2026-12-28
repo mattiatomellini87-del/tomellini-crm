@@ -126,34 +126,50 @@ def carica_documento(
     return documenti.get(sessione, documento_id)
 
 
+def _controlla_visibile(sessione: Session, info: DocumentoInfo, utente: UtenteInfo) -> None:
+    # Il ruolo Cantiere apre solo i file che il modulo proprietario gli concede.
+    if not documenti.visibile_a(sessione, info, utente):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Permesso negato")
+
+
 @router.get("/documenti/{documento_id}", response_model=DocumentoInfo)
 def info_documento(
     documento_id: uuid.UUID,
-    _: UtenteInfo = Depends(utente_corrente),
+    utente: UtenteInfo = Depends(utente_corrente),
     sessione: Session = Depends(get_sessione),
 ) -> DocumentoInfo:
     info = documenti.get(sessione, documento_id)
     if info is None:
         raise HTTPException(status_code=404, detail="Documento non trovato")
+    _controlla_visibile(sessione, info, utente)
     return info
 
 
 @router.get("/documenti/{documento_id}/file")
 def scarica_documento(
     documento_id: uuid.UUID,
-    _: UtenteInfo = Depends(utente_corrente),
+    utente: UtenteInfo = Depends(utente_corrente),
     sessione: Session = Depends(get_sessione),
 ) -> FileResponse:
     trovato = documenti.scarica(sessione, documento_id)
     if trovato is None:
         raise HTTPException(status_code=404, detail="Documento non trovato")
     info, percorso = trovato
+    _controlla_visibile(sessione, info, utente)
     if not percorso.exists():
         raise HTTPException(status_code=404, detail="File non presente sul volume")
     return FileResponse(percorso, media_type=info.mime, filename=info.nome_originale)
 
 
 # ---------- Calendario ----------
+
+
+def _controlla_modifica(sessione: Session, appuntamento_id: uuid.UUID, utente: UtenteInfo) -> None:
+    a = calendario.get_evento(sessione, appuntamento_id)
+    if a is None:
+        raise HTTPException(status_code=404, detail="Appuntamento non trovato")
+    if not calendario.puo_modificare(a, utente):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Permesso negato")
 
 
 @router.get("/calendario", response_model=list[AppuntamentoInfo])
@@ -172,6 +188,8 @@ def nuovo_appuntamento(
     utente: UtenteInfo = Depends(utente_corrente),
     sessione: Session = Depends(get_sessione),
 ) -> AppuntamentoInfo:
+    if not calendario.puo_creare(utente):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Permesso negato")
     try:
         appuntamento_id = calendario.crea_evento(sessione, **dati.model_dump(), utente_id=utente.id)
     except ErroreCore as e:
@@ -186,6 +204,7 @@ def modifica_appuntamento(
     utente: UtenteInfo = Depends(utente_corrente),
     sessione: Session = Depends(get_sessione),
 ) -> AppuntamentoInfo:
+    _controlla_modifica(sessione, appuntamento_id, utente)
     try:
         return calendario.modifica_evento(sessione, appuntamento_id, modifiche, utente.id)
     except ErroreCore as e:
@@ -198,6 +217,7 @@ def annulla_appuntamento(
     utente: UtenteInfo = Depends(utente_corrente),
     sessione: Session = Depends(get_sessione),
 ) -> None:
+    _controlla_modifica(sessione, appuntamento_id, utente)
     try:
         calendario.annulla_evento(sessione, appuntamento_id, utente.id)
     except ErroreCore as e:

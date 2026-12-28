@@ -108,21 +108,20 @@ def appuntamenti_di(sessione: Session, modulo: str, riferimento_id: uuid.UUID) -
     )
 
 
-def appuntamenti_utente(sessione: Session, utente_id: uuid.UUID, dal, al) -> list[Appuntamento]:
-    return list(
-        sessione.scalars(
-            select(Appuntamento)
-            .where(
-                or_(
-                    Appuntamento.cor_cal_cor_ute_id == utente_id,
-                    utente_id == any_(Appuntamento.cor_cal_partecipanti),
-                ),
-                Appuntamento.cor_cal_fine >= dal,
-                Appuntamento.cor_cal_inizio <= al,
-            )
-            .order_by(Appuntamento.cor_cal_inizio)
-        )
+def appuntamenti_utente(
+    sessione: Session, utente_id: uuid.UUID, dal, al, solo_modulo: str | None = None
+) -> list[Appuntamento]:
+    q = select(Appuntamento).where(
+        or_(
+            Appuntamento.cor_cal_cor_ute_id == utente_id,
+            utente_id == any_(Appuntamento.cor_cal_partecipanti),
+        ),
+        Appuntamento.cor_cal_fine >= dal,
+        Appuntamento.cor_cal_inizio <= al,
     )
+    if solo_modulo is not None:
+        q = q.where(Appuntamento.cor_cal_modulo == solo_modulo)
+    return list(sessione.scalars(q.order_by(Appuntamento.cor_cal_inizio)))
 
 
 # ---------- Audit ----------
