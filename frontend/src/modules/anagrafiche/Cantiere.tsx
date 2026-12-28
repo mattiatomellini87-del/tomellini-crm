@@ -1,5 +1,6 @@
 // Vista ridotta delle anagrafiche per il ruolo Cantiere (spec 01 §10, decisione del 18/12/2026):
-// nome e cognome o ragione sociale, indirizzi, telefoni fissi e cellulari, referenti e foto. Nient'altro.
+// nome e cognome o ragione sociale, telefoni fissi e cellulari, referenti e foto. Nient'altro.
+// Gli indirizzi del cliente no (26/12/2026): il tecnico vede solo l'indirizzo del cantiere, in Cantieri.
 import { useEffect, useState } from "react";
 import { Alert, Anchor, Badge, Group, Image, Paper, SimpleGrid, Stack, Table, Text, TextInput, Title } from "@mantine/core";
 import { useDebouncedValue } from "@mantine/hooks";
@@ -18,7 +19,7 @@ import {
   type TelefonoCantiere,
 } from "./api";
 import { apriOScarica } from "./Documenti";
-import { TIPI, TIPI_INDIRIZZO, TIPI_RECAPITO } from "./etichette";
+import { TIPI, TIPI_RECAPITO } from "./etichette";
 import { Pagine } from "./Pagine";
 
 const PER_PAGINA = 50;
@@ -148,27 +149,6 @@ export function SchedaCantiere() {
     >
       <Scorre>
         <SimpleGrid cols={{ base: 1, md: 2 }} spacing={6}>
-          <Paper withBorder p="sm">
-            <Title order={4} mb={4}>
-              Indirizzi
-            </Title>
-            {!s.indirizzi.length && <Text size="sm" c="dimmed">Nessun indirizzo.</Text>}
-            <Stack gap="xs">
-              {s.indirizzi.map((i) => (
-                <div key={i.id}>
-                  <Text size="xs" c="dimmed">
-                    {TIPI_INDIRIZZO[i.tipo]}
-                  </Text>
-                  <Text size="sm">
-                    {[i.via, [i.cap, i.comune, i.provincia && `(${i.provincia})`].filter(Boolean).join(" "), i.nazione]
-                      .filter(Boolean)
-                      .join(", ")}
-                  </Text>
-                </div>
-              ))}
-            </Stack>
-          </Paper>
-
           <Paper withBorder p="sm">
             <Title order={4} mb={4}>
               Telefoni

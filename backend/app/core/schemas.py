@@ -327,3 +327,36 @@ class DatiAziendali(Protocol):
     """core.dati_aziendali: verifica dei dati di un'azienda (partita IVA su VIES)."""
 
     def verifica_partita_iva(self, partita_iva: str, paese: str = "IT") -> EsitoPartitaIva: ...
+
+
+class PrecisionePosizione(StrEnum):
+    CIVICO = "civico"
+    VIA = "via"
+    COMUNE = "comune"
+
+
+class PosizioneTrovata(BaseModel):
+    lat: Decimal = Field(max_digits=9, decimal_places=6)
+    lng: Decimal = Field(max_digits=9, decimal_places=6)
+    precisione: PrecisionePosizione
+
+
+class ErroreMappe(Exception):
+    """Servizio delle mappe non raggiungibile o in errore."""
+
+    def __init__(self, messaggio: str, da_riprovare: bool = True) -> None:
+        super().__init__(messaggio)
+        self.da_riprovare = da_riprovare
+
+
+class Mappe(Protocol):
+    """core.mappe: coordinate di un indirizzo. None = indirizzo non trovato o incompleto."""
+
+    def trova_posizione(
+        self,
+        via: str | None,
+        cap: str | None,
+        comune: str | None,
+        provincia: str | None = None,
+        nazione: str | None = None,
+    ) -> PosizioneTrovata | None: ...

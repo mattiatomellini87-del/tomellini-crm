@@ -11,7 +11,7 @@ import uuid
 from datetime import date, datetime
 from decimal import Decimal
 
-from sqlalchemy import Date, DateTime, ForeignKey, Index, Numeric, Text, Uuid, func, text
+from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Index, Numeric, Text, Uuid, func, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.db import crea_base
@@ -154,6 +154,7 @@ class DocumentoCommessa(Base):
     )
     com_doc_cor_doc_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
     com_doc_categoria: Mapped[str] = mapped_column(Text, nullable=False)
+    com_doc_visibile_tecnici: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("false"))
     com_doc_creato_il: Mapped[datetime] = _creato_il()
     com_doc_modificato_il: Mapped[datetime] = _modificato_il()
     com_doc_creato_da: Mapped[uuid.UUID | None] = _utente()

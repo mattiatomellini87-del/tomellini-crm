@@ -287,7 +287,7 @@ Esempio: materia 4.000 €, 30 h officina, 40 h cantiere → costo diretto 6.450
 
 ### 4.5 Contatti automatici (`contatti_automatici`)
 
-**Scopo**: inserisce da solo in anagrafica chi scrive su WhatsApp, con nome, ditta, cellulare ed email (specifica 01 §5.6).
+**Scopo**: inserisce da solo in anagrafica chi scrive su WhatsApp, con nome, ditta, cellulare ed email (specifica 01 §5.8).
 
 **Eccezione alla regola "l'IA propone"**: è l'unico agente che scrive senza conferma, approvata da Mattia il 26/12/2026 solo per questi dati.
 

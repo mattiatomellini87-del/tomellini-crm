@@ -12,6 +12,8 @@
 ## Di cosa NON si occupa
 - Non si collega a WhatsApp, posta o centralino: riceve i dati da Integrazioni tramite `registra_contatto` e invia le risposte tramite `core.messaggi`. Non registra da sé i messaggi inviati: lo fa Integrazioni quando partono.
 - Non converte file (DWG/DXF): lo chiede a `core.documenti`.
+- Non cerca da sé le coordinate degli indirizzi: le chiede a `core.mappe` (implementata da Integrazioni), in sottofondo e di notte (spec 01 §5.7).
+- Non legge Cantieri: ascolta i suoi eventi in `ascoltatori.py` (spec 01 §5.6).
 - Non gestisce agenti, preventivi, commesse: salva solo l'id dell'agente (`ana_sog_age_age_id`).
 
 ## Tabelle

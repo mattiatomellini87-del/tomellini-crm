@@ -266,7 +266,7 @@ export function Riepilogo({
               return (
                 <Table.Tr
                   key={r.id}
-                  bg={i === scelta ? "var(--mantine-color-red-light)" : undefined}
+                  bg={i === scelta ? "var(--mantine-color-blue-light)" : undefined}
                   style={{ cursor: "pointer" }}
                   onClick={() => setScelta(i)}
                   onDoubleClick={() => modificabile && (setScelta(i), modifica())}

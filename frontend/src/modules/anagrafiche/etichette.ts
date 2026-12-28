@@ -31,6 +31,7 @@ export const CANALI: Record<Canale, { etichetta: string; colore: string; icona: 
   whatsapp: { etichetta: "WhatsApp", colore: "green", icona: "✆" },
   email: { etichetta: "Email", colore: "grape", icona: "✉" },
   nota: { etichetta: "Nota", colore: "gray", icona: "✎" },
+  cantiere: { etichetta: "Cantiere", colore: "orange", icona: "⚒" },
 };
 
 /** Ogni quanto si cercano messaggi nuovi mentre la pagina è aperta. */

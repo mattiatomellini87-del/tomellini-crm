@@ -1,4 +1,4 @@
-"""Inserimento di chi scrive e controllo di chi c'è già (specifica 01, sezione 5.6). Solo dati finti."""
+"""Inserimento di chi scrive e controllo di chi c'è già (specifica 01, sezione 5.8). Solo dati finti."""
 
 import uuid
 from datetime import UTC, datetime

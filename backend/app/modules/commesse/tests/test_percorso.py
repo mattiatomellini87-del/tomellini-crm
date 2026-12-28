@@ -50,18 +50,18 @@ def test_percorso_anagrafica_commessa_ore_cantiere():
         )
     )
 
-    # 2. Preventivo firmato (evento di Preventivi): nasce la commessa.
+    # 2. Preventivo firmato (evento di Preventivi, con i nomi di preventivi/events.py): nasce la commessa.
     preventivo_id, versione_id = uuid.uuid4(), uuid.uuid4()
     firma = {
-        "pre_pre_id": preventivo_id,
-        "pre_ver_id": versione_id,
-        "ana_sog_id": cliente.id,
-        "age_age_id": None,
-        "variante_di_pre_pre_id": None,
-        "metodo": "codice_whatsapp",
+        "preventivo_id": preventivo_id,
+        "versione_id": versione_id,
+        "soggetto_id": cliente.id,
+        "agente_id": None,
+        "variante_di_id": None,
+        "metodo": "email",
         "totale_imponibile": "8000.00",
         "totale": "8800.00",
-        "cor_doc_id": None,
+        "documento_id": None,
     }
     _passo(lambda s: core.eventi.pubblica(s, ascoltatori.PREVENTIVO_FIRMATO, firma))
     _passo(lambda s: core.eventi.pubblica(s, ascoltatori.PREVENTIVO_FIRMATO, firma))  # evento ripetuto

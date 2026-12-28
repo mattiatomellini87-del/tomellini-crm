@@ -20,7 +20,7 @@ from app.modules.cantieri import service
 from app.modules.cantieri.schemas import NuovoCantiere, StatoCantiere
 
 TABELLE = (
-    "cantieri.scontrini, cantieri.diario_documenti, cantieri.diario, cantieri.presenze, "
+    "cantieri.foto_da_collegare, cantieri.lavori_manuali, cantieri.scontrini, cantieri.diario_documenti, cantieri.diario, cantieri.presenze, "
     "cantieri.pianificazioni, cantieri.squadre_membri, cantieri.squadre, cantieri.cantieri, "
     "anagrafiche.contatti_documenti, anagrafiche.contatti, anagrafiche.recapiti, anagrafiche.indirizzi, "
     "anagrafiche.referenti, anagrafiche.soggetti, "
@@ -116,7 +116,7 @@ def eventi_ricevuti(monkeypatch):
     """Ascolta gli eventi pubblici di Cantieri come farebbe Commesse. Restituisce {nome: [dati, ...]}."""
     ricevuti: dict[str, list[dict]] = {}
     for nome in (events.ORE_REGISTRATE, events.SCONTRINO_REGISTRATO, events.PROBLEMA_SEGNALATO,
-                 events.CANTIERE_APERTO, events.FINE_LAVORI_SEGNALATA):
+                 events.CANTIERE_APERTO, events.FINE_LAVORI_SEGNALATA, events.FOTO_SALVATA):
         lista = list(core._ascoltatori.get(nome, []))
 
         def ascolta(_sessione, dati, nome=nome):

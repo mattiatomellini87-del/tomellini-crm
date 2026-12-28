@@ -74,6 +74,8 @@ class Preventivo(Base):
     )
     # Archivio (10/12/2026): diverso da "Elimina" (stato archiviato); il preventivo tiene il suo stato e si ripristina.
     pre_pre_archiviato_il: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Foto e video del lavoro (§4.2-nonies, 26/12/2026), solo interni: [{cor_doc_id, spuntata, provenienza}].
+    pre_pre_foto: Mapped[list | None] = mapped_column(JSONB)
     pre_pre_creato_il: Mapped[datetime] = _creato_il()
     pre_pre_modificato_il: Mapped[datetime] = _modificato_il()
     pre_pre_creato_da: Mapped[uuid.UUID | None] = _utente()

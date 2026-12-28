@@ -134,7 +134,7 @@ def test_validazione_via_api(client, token_di):
 
 
 def test_scheda_ridotta_cantiere(client, token_di):
-    """Specifica 01 §10: il Cantiere vede nome, indirizzi, telefoni, referenti e foto; nient'altro."""
+    """Specifica 01 §10: il Cantiere vede nome, telefoni, referenti e foto; nient'altro (niente indirizzi dal 26/12)."""
     ufficio = token_di(client, Ruolo.UFFICIO, "ufficio@esempio.test")
     cantiere = token_di(client, Ruolo.CANTIERE, "cantiere@esempio.test")
 
@@ -167,10 +167,10 @@ def test_scheda_ridotta_cantiere(client, token_di):
     assert r.json() == [{"id": sid, "tipo": "privato", "denominazione": "Mario Finto", "ragione_sociale": None, "nome": "Mario", "cognome": "Finto"}]
 
     scheda = client.get(f"/api/anagrafiche/cantiere/soggetti/{sid}", headers=cantiere).json()
-    assert set(scheda) == {"id", "tipo", "denominazione", "ragione_sociale", "nome", "cognome", "indirizzi", "telefoni", "referenti"}
+    assert set(scheda) == {"id", "tipo", "denominazione", "ragione_sociale", "nome", "cognome", "telefoni", "referenti"}
     assert sorted(t["valore"] for t in scheda["telefoni"]) == ["+390451234567", "+393331111111"]
     assert scheda["referenti"] == [{"id": rif["id"], "nome": "Anna", "cognome": "Finta", "ruolo": "tecnico"}]
-    assert scheda["indirizzi"][0]["comune"] == "Verona"
+    assert "Verona" not in str(scheda)  # gli indirizzi del cliente no: solo quello del cantiere, in Cantieri
     assert "riservato" not in str(scheda) and "esempio.test" not in str(scheda)
 
     # Foto: quelle della scheda e quelle arrivate su WhatsApp, niente PDF.

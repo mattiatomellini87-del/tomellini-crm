@@ -11,6 +11,7 @@ import {
   modificaRecapito,
   modificaReferente,
   type DatiIndirizzo,
+  type Indirizzo,
   type DatiRecapito,
   type DatiReferente,
   type Recapito,
@@ -87,6 +88,24 @@ function useSalva<T>(salva: (id: string | null, dati: T) => Promise<unknown>, ch
     },
     onError: avvisaErrore,
   });
+}
+
+/** Se l'indirizzo ha un punto sulla mappa (spec 01 §5.7). */
+function Posizione({ i }: { i: Indirizzo }) {
+  const testo =
+    i.lat && i.lng
+      ? i.posizione_origine === "automatica"
+        ? "Posizione trovata"
+        : "Posizione inserita a mano"
+      : i.posizione_cercata_il
+        ? "Posizione non trovata"
+        : null;
+  if (!testo) return null;
+  return (
+    <Text size="xs" c="dimmed">
+      {testo}
+    </Text>
+  );
 }
 
 /** Referenti, indirizzi e recapiti del soggetto, ognuno con aggiungi e modifica (spec 01 §3). */
@@ -190,8 +209,15 @@ export function Recapiti({ s, modificabile, barra }: { s: SoggettoDettaglio; mod
         {s.indirizzi.map((i) => (
           <Riga key={i.id} etichetta={TIPI_INDIRIZZO[i.tipo]} onModifica={modificabile ? () => setInd({ id: i.id, dati: i }) : null}>
             {[i.via, [i.cap, i.comune, i.provincia && `(${i.provincia})`].filter(Boolean).join(" ")].filter(Boolean).join(", ")}
+            <Posizione i={i} />
           </Riga>
         ))}
+        {s.indirizzi.some((i) => i.posizione_origine === "automatica") && (
+          // Scritta richiesta dal piano gratuito di Geoapify (spec 01 §5.7).
+          <Text size="xs" c="dimmed">
+            Powered by Geoapify · © OpenStreetMap
+          </Text>
+        )}
       </Sezione>
 
       <Modal opened={nuovi !== null} onClose={() => setNuovi(null)} title="Nuovo recapito">

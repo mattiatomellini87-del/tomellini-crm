@@ -1,7 +1,7 @@
 """nome del mittente e scheda suggerita
 
-Revision ID: 0003
-Revises: 0002
+Revision ID: 0005
+Revises: 0004
 Create Date: 2026-12-26
 
 Regola: le migrazioni possono solo AGGIUNGERE colonne, tabelle e indici.
@@ -11,8 +11,8 @@ from alembic import op
 import sqlalchemy as sa
 
 
-revision = '0003'
-down_revision = '0002'
+revision = '0005'
+down_revision = '0004'
 branch_labels = None
 depends_on = None
 
