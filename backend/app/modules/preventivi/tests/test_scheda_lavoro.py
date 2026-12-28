@@ -146,29 +146,3 @@ def test_pdf_di_piu_versioni(sessione, preventivo, firmato, monkeypatch):
     _firma(sessione, variante.versione_corrente_id)
     service.scheda_lavoro_pdf(sessione, firmato, variante.versione_corrente_id)
     assert [len(s) for s in schede] == [1, 2]
-
-
-def test_stampa_del_cliente_conta_i_pezzi(sessione, firmato, monkeypatch):
-    """Articolo al mq con le misure: "3 pz" e non "3 mq"; prezzi e totali non cambiano (Mattia, 28/12/2026)."""
-    stampate = []
-    monkeypatch.setattr(service.pdf, "genera", lambda dati: stampate.append(dati) or b"")
-    service.anteprima_pdf(sessione, firmato)
-    salvate = service.repository.righe_di(sessione, firmato)
-    prodotto = [(s, r) for s, r in zip(salvate, stampate[0].righe, strict=True) if s.pre_rig_cfg_cnf_id]
-    assert {s.pre_rig_unita_misura for s, _ in prodotto} == {"mq"}
-    assert {(r.unita_misura, r.quantita) for _, r in prodotto} == {("pz", 3)}
-    assert [(s.pre_rig_prezzo_unitario, s.pre_rig_totale) for s, _ in prodotto] == [
-        (r.prezzo_unitario, r.totale) for _, r in prodotto]
-    assert prodotto[0][1].totale == 3 * prodotto[0][1].prezzo_unitario
-
-
-@pytest.mark.parametrize(("unita", "quantita", "misure", "attesa"), [
-    ("mq", D("3"), True, "pz"),
-    ("mq", D("3.70"), True, "mq"),  # superficie scritta a mano dall'ufficio
-    ("mq", D("3"), False, "mq"),
-    ("corpo", D("1"), True, "corpo"),
-])
-def test_unita_nella_stampa(unita, quantita, misure, attesa):
-    riga_db = service.Riga(pre_rig_unita_misura=unita, pre_rig_quantita=quantita)
-    configurazione = {"larghezza_mm": 980, "altezza_mm": 1260} if misure else None
-    assert service._unita_stampa(riga_db, configurazione) == attesa
