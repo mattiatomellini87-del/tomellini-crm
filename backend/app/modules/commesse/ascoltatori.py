@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 
 from app.core import service as core
 from app.modules.commesse import service
+from app.modules.preventivi import service as preventivi
 from app.modules.commesse.schemas import CategoriaCosto, FonteCosto, FontePrezzo, NuovoCosto, PreventivoFirmato
 
 # Specifica 04, sezione 7.
@@ -29,7 +30,23 @@ CATEGORIE_SCONTRINO = {
 }
 
 
+# Nomi dei campi pubblicati da Preventivi (preventivi/events.py) → nomi di PreventivoFirmato.
+CAMPI_PREVENTIVO_FIRMATO = {
+    "preventivo_id": "pre_pre_id",
+    "versione_id": "pre_ver_id",
+    "soggetto_id": "ana_sog_id",
+    "agente_id": "age_age_id",
+    "variante_di_id": "variante_di_pre_pre_id",
+    "documento_id": "cor_doc_id",
+}
+
+
 def preventivo_firmato(sessione: Session, dati: dict) -> None:
+    dati = {CAMPI_PREVENTIVO_FIRMATO.get(k, k): v for k, v in dati.items()}
+    if not dati.get("data_accettazione"):
+        versione = preventivi.get_versione_firmata(sessione, uuid.UUID(str(dati["pre_pre_id"])))
+        if versione and versione.firmata_il:
+            dati["data_accettazione"] = versione.firmata_il.astimezone(service.FUSO_ITALIA).date()
     service.crea_da_preventivo(sessione, PreventivoFirmato.model_validate(dati))
 
 

@@ -109,6 +109,7 @@ Collega una commessa ai suoi file, che stanno in `core.documenti`.
 | `com_doc_com_com_id` | uuid | commessa |
 | `com_doc_cor_doc_id` | uuid | documento in core (foreign key ammessa verso core) |
 | `com_doc_categoria` | testo | accettazione cliente / progetto / ordine fornitore / DDT / fattura / verbale / foto / altro |
+| `com_doc_visibile_tecnici` | booleano | spuntato dall'ufficio: il documento si vede nell'app dei tecnici (aggiunta 26/12/2026) |
 
 ### commesse.impostazioni — prefisso `com_imp_`
 Una sola riga con i parametri del modulo, modificabili dall'Amministratore.
@@ -157,6 +158,9 @@ Una sola riga con i parametri del modulo, modificabili dall'Amministratore.
 ### 4.5 Documenti
 - Caricamento tramite `core.documenti` (percorso `/data/documenti/commesse/...`).
 - Elenco filtrabile per categoria.
+- **Documenti per i tecnici** (26/12/2026): i tecnici vedono sempre i `progetto` (disegni) e gli altri documenti solo se spuntati `com_doc_visibile_tecnici`. Mai `fattura`, `ordine_fornitore` e `accettazione_cliente` (contiene il preventivo con i prezzi): per queste categorie la spunta non si può mettere. Il controllo sta nel server.
+- **Foto del preventivo** (26/12/2026): quando nasce la commessa o arriva una variante firmata, le foto e i video del preventivo firmato (`preventivi.service.foto_preventivo`) si collegano alla commessa come `foto`, senza copia e senza doppioni.
+- **Scheda lavoro** (26/12/2026): Commesse inoltra a Preventivi la richiesta della scheda senza prezzi della versione firmata della commessa (`com_com_pre_ver_id`), per il tasto "Vedi lavoro" di Cantieri.
 
 ### 4.6 Permessi
 - Amministratore, Ufficio e Agente vedono tutto, economia compresa, e possono modificare.
@@ -180,6 +184,9 @@ Una sola riga con i parametri del modulo, modificabili dall'Amministratore.
 - `registra_costo(dati)` — idempotente su `com_cos_id_esterno`
 - `riepilogo_economico(com_com_id)` — ricavi, costi reali per categoria, margine
 - `parametri_economici(com_com_id=None)` — tariffe e percentuali in vigore per la commessa (generali se `None`)
+- `documenti_per_tecnici(com_com_id)` — disegni più documenti spuntati, mai fatture, ordini e accettazione (26/12/2026)
+- `imposta_visibile_tecnici(com_doc_id, visibile)` — spunta "Visibile ai tecnici" (26/12/2026)
+- `scheda_lavoro(com_com_id)`, `scheda_lavoro_pdf(com_com_id)` — scheda senza prezzi della versione firmata, letta da Preventivi (26/12/2026)
 - `storico_commesse_chiuse(filtri)` — commesse chiuse con importi e costi per categoria, per le medie usate nelle stime
 
 ## 7. Eventi pubblicati e ascoltati
@@ -215,6 +222,7 @@ Ascoltati:
 - 04/12/2026: specifica approvata da Mattia.
 - 05/12/2026: niente evento `cantieri.materiale_registrato`: i materiali usati in cantiere non si registrano (decisione della specifica 06).
 - 05/12/2026: gli scontrini registrati in Cantieri entrano nei costi della commessa all'imponibile, con la foto come giustificativo (evento `cantieri.scontrino_registrato`).
+- 26/12/2026: documenti visibili ai tecnici (colonna `com_doc_visibile_tecnici`, migrazione 0003) e scheda lavoro senza prezzi per Cantieri (Mattia, "Ok procedi" sulla proposta schermate Cantieri).
 
 ## 10. Domande aperte
 

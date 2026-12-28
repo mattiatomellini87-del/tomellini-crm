@@ -33,6 +33,7 @@ from app.modules.commesse.schemas import (
     ParametriEconomici,
     RicavoInfo,
     RiepilogoEconomico,
+    VisibileTecnici,
 )
 
 router = APIRouter(prefix="/api/commesse", tags=["commesse"])
@@ -165,6 +166,11 @@ def annulla_ricavo(ricavo_id: uuid.UUID, sessione: Sessione, utente: Ufficio):
 @router.get("/commesse/{commessa_id}/documenti", response_model=list[DocumentoCommessaInfo])
 def documenti(commessa_id: uuid.UUID, sessione: Sessione, _u: Ufficio, categoria: CategoriaDocumento | None = None):
     return _esegui(service.documenti_commessa, sessione, commessa_id, categoria)
+
+
+@router.put("/documenti/{documento_commessa_id}/visibile-tecnici", response_model=DocumentoCommessaInfo)
+def visibile_tecnici(documento_commessa_id: uuid.UUID, dati: VisibileTecnici, sessione: Sessione, utente: Ufficio):
+    return _esegui(service.imposta_visibile_tecnici, sessione, documento_commessa_id, dati.visibile, utente.id)
 
 
 @router.post("/commesse/{commessa_id}/documenti", response_model=DocumentoCommessaInfo, status_code=201)

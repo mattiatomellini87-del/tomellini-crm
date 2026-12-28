@@ -128,6 +128,10 @@ def documenti_di(sessione: Session, commessa_id: uuid.UUID) -> list[DocumentoCom
     return list(sessione.scalars(q))
 
 
+def documento(sessione: Session, documento_commessa_id: uuid.UUID) -> DocumentoCommessa | None:
+    return sessione.get(DocumentoCommessa, documento_commessa_id)
+
+
 def documento_collegato(sessione: Session, commessa_id: uuid.UUID, documento_id: uuid.UUID) -> DocumentoCommessa | None:
     q = select(DocumentoCommessa).where(
         DocumentoCommessa.com_doc_com_com_id == commessa_id, DocumentoCommessa.com_doc_cor_doc_id == documento_id
