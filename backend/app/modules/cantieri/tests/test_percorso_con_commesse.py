@@ -17,7 +17,7 @@ from app.core import service as core  # noqa: E402
 from app.core.db import nuova_sessione  # noqa: E402
 from app.core.schemas import Ruolo  # noqa: E402
 from app.modules.anagrafiche import service as anagrafiche  # noqa: E402
-from app.modules.anagrafiche.schemas import DatiSoggetto, RuoloSoggetto, TipoSoggetto  # noqa: E402
+from app.modules.anagrafiche.schemas import DatiIndirizzo, DatiSoggetto, RuoloSoggetto, TipoIndirizzo, TipoSoggetto  # noqa: E402
 from app.modules.cantieri import service  # noqa: E402
 from app.modules.cantieri.schemas import (  # noqa: E402
     ConfermaPresenza,
@@ -55,6 +55,9 @@ def test_percorso_anagrafica_commessa_cantiere_ore_scontrino(modello):
     cliente = _passo(lambda s: anagrafiche.crea_soggetto(
         s, DatiSoggetto(tipo=TipoSoggetto.PRIVATO, ruoli=[RuoloSoggetto.CLIENTE], nome="Lucia", cognome="Finta")
     ))
+    _passo(lambda s: anagrafiche.aggiungi_indirizzo(
+        s, cliente.id, DatiIndirizzo(tipo=TipoIndirizzo.RESIDENZA, via="Via Finta 1", cap="37100", comune="Verona")
+    ))
 
     # 2. Preventivo firmato → nasce la commessa (in Commesse).
     _passo(lambda s: core.eventi.pubblica(s, "preventivi.preventivo_firmato", {
@@ -62,12 +65,15 @@ def test_percorso_anagrafica_commessa_cantiere_ore_scontrino(modello):
         "metodo": "firma_otp", "totale_imponibile": "10000.00", "totale": "12200.00", "titolo": "Pergola",
     }))
     (commessa,) = _passo(lambda s: commesse.elenco_commesse_aperte(s))
-    senza = _passo(lambda s: service.commesse_senza_cantiere(s))
-    assert [c.com_com_id for c in senza] == [commessa.id]
+    assert _passo(lambda s: service.commesse_senza_cantiere(s)) == []
 
-    # 3. Cantiere della commessa: il cliente si prende dalla commessa.
-    cantiere = _passo(lambda s: service.crea_cantiere_da_commessa(s, commessa.id, DatiCantiere(nome="Finta – Pergola"), ufficio))
+    # 3. Il cantiere si apre da solo con la commessa (28/12/2026): nome e cliente dalla commessa.
+    cantiere = _passo(lambda s: service.cantiere_di_commessa(s, commessa.id))
     assert cantiere.ana_sog_id == cliente.id
+    assert cantiere.nome == "Pergola"
+    assert (cantiere.via, cantiere.comune) == ("Via Finta 1", "Verona")
+    assert cantiere.stato == StatoCantiere.PIANIFICATO
+    _passo(lambda s: service.apri_cantiere_di_commessa(s, commessa.id))  # ripetuto: nessun doppione
     _passo(lambda s: service.modifica_cantiere(s, cantiere.id, ModificaCantiere(lat=Decimal("45.4"), lng=Decimal("10.9")), ufficio))
     _passo(lambda s: service.cambia_stato_cantiere(s, cantiere.id, StatoCantiere.APERTO, ufficio))
     with pytest.raises(service.ErroreCantieri, match="già un cantiere"):

@@ -112,3 +112,17 @@ def test_numero_manuale_e_archivio(client, token_di):
     assert client.get("/api/preventivi", headers=ufficio).json() == []
     assert [x["id"] for x in client.get("/api/preventivi?archiviati=true", headers=ufficio).json()] == [p["id"]]
     assert client.post(f"/api/preventivi/{p['id']}/ripristina", headers=ufficio).json()["archiviato_il"] is None
+
+
+def test_trasforma_in_commessa_senza_firma_ne_invio(client, token_di):
+    h = token_di(client, Ruolo.UFFICIO)
+    p = client.post("/api/preventivi", json={"soggetto_id": _cliente()}, headers=h).json()
+    v_id = p["versione_corrente_id"]
+    client.put(f"/api/preventivi/versioni/{v_id}/righe", json=[RIGA], headers=h)
+    agente = token_di(client, Ruolo.AGENTE)
+    assert client.post(f"/api/preventivi/versioni/{v_id}/trasforma-in-commessa", json={}, headers=agente).status_code == 403
+    r = client.post(f"/api/preventivi/versioni/{v_id}/trasforma-in-commessa", json={}, headers=h)
+    assert r.status_code == 200, r.text
+    assert r.json()["stato"] == "firmata"
+    assert client.get(f"/api/preventivi/{p['id']}", headers=h).json()["stato"] == "firmato"
+    assert client.post(f"/api/preventivi/versioni/{v_id}/trasforma-in-commessa", json={}, headers=h).status_code == 400

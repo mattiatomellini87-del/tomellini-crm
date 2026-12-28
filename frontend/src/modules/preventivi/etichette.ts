@@ -36,6 +36,7 @@ export const METODI_FIRMA: Record<MetodoFirma, string> = {
   codice_whatsapp: "Codice WhatsApp",
   email_cliente: "Email del cliente",
   pdf_firmato_cliente: "PDF firmato dal cliente",
+  conferma_ufficio: "Confermato dall'ufficio",
 };
 
 export const TIPI_TESTO: Record<TipoTesto, string> = {

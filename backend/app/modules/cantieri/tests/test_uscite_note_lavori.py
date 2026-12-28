@@ -124,7 +124,7 @@ def test_note_restano_da_fare_finche_fatta(sessione, ufficio, ragazzo):
         ragazzo,
     )
     note = service.note_da_fare(sessione)
-    assert [n.id for n in note] == [p.id] and note[0].cantiere_codice == c.codice
+    assert [n.id for n in note] == [p.id] and note[0].cantiere_codice == service.get_cantiere(sessione, c.id).commessa_numero
     from datetime import datetime, timezone
 
     inizio = datetime.now(timezone.utc) + timedelta(days=1)

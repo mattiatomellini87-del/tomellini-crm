@@ -24,6 +24,7 @@ from app.modules.preventivi.schemas import (
     AllegatoCaricato,
     AnteprimaBlocco,
     DatiAccettazione,
+    DatiTrasformaInCommessa,
     DatiRiga,
     DatiTestoModello,
     DisegnoAllegato,
@@ -332,6 +333,12 @@ def accettazione(
     contenuto = file.file.read() if file is not None else None
     nome = file.filename if file is not None else None
     return _senza_costi(_esegui(service.registra_accettazione, sessione, versione_id, dati, contenuto or None, nome, utente.id), utente)
+
+
+@router.post("/versioni/{versione_id}/trasforma-in-commessa", response_model=VersioneInfo)
+def trasforma_in_commessa(versione_id: uuid.UUID, dati: DatiTrasformaInCommessa, sessione: Sessione, utente: Ufficio):
+    """Conferma dell'ufficio senza firma né file: il preventivo diventa accettato e nasce la commessa."""
+    return _senza_costi(_esegui(service.trasforma_in_commessa, sessione, versione_id, dati, utente.id), utente)
 
 
 # ---------- Preventivo da allegati (§4.8, 17/12/2026): solo Amministratore e Ufficio ----------

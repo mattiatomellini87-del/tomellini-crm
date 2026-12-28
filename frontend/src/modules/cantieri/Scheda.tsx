@@ -8,13 +8,14 @@ import { apriDocumento, apriFile } from "../../core/api";
 import { formattaDataOra } from "../../core/formati";
 import { avvisaErrore, avvisaOk } from "../../core/notifiche";
 import { cambiaStato, cerca, diario, elencoUscite, leggiCantiere, modificaCantiere, percorsoPdfLavoro, useUtenti, type Cantiere, type StatoCantiere, type Uscita } from "./api";
+import { ChiudiCommessa, DatiCommessa, Economia, STATI_COMMESSA, useCommessa } from "./Commessa";
 import { DaFare } from "./DaFare";
 import { DialogoPianifica } from "./DialogoPianifica";
 import { Documenti } from "./Documenti";
 import { Mappa } from "./Mappa";
 import { Presenze } from "./Presenze";
 import { Scontrini } from "./Scontrini";
-import { STATI_CANTIERE, dataBreve, indirizzo, linkMaps } from "./etichette";
+import { STATI_CANTIERE, dataBreve, indirizzo, linkMaps, numero } from "./etichette";
 import classi from "./cantieri.module.css";
 
 const AZIONI_STATO: { stato: StatoCantiere; etichetta: string; da: StatoCantiere[] }[] = [
@@ -177,7 +178,7 @@ function Diario({ c, nomi }: { c: Cantiere; nomi: Record<string, string> }) {
   );
 }
 
-/** Scheda del cantiere (proposta approvata il 26/12/2026). */
+/** Pagina della commessa con il suo cantiere: Commesse unica (Mattia, 28/12/2026). */
 export function Scheda() {
   const { id = "" } = useParams();
   const coda = useQueryClient();
@@ -195,6 +196,7 @@ export function Scheda() {
     },
     onError: avvisaErrore,
   });
+  const { data: m } = useCommessa(c?.com_com_id);
   if (!c) return <Text>Caricamento…</Text>;
 
   return (
@@ -202,20 +204,24 @@ export function Scheda() {
       titolo={
         <Group gap="xs">
           <Title order={2}>
-            {c.codice} · {c.nome}
+            Commessa {numero(c)} · {c.nome}
           </Title>
+          {m && (
+            <Badge variant="light" color={STATI_COMMESSA[m.stato]?.colore}>
+              {STATI_COMMESSA[m.stato]?.etichetta}
+            </Badge>
+          )}
           <Badge variant="light" color={STATI_CANTIERE[c.stato].colore}>
-            {STATI_CANTIERE[c.stato].etichetta}
+            Cantiere {STATI_CANTIERE[c.stato].etichetta.toLowerCase()}
           </Badge>
           <Text size="sm">
-            {c.cliente && c.ana_sog_id ? <Link to={`/anagrafiche/${c.ana_sog_id}`}>{c.cliente}</Link> : null}
-            {c.commessa_numero ? ` · commessa ${c.commessa_numero}` : ""} · {indirizzo(c)}
+            {c.cliente && c.ana_sog_id ? <Link to={`/anagrafiche/${c.ana_sog_id}`}>{c.cliente}</Link> : null} · {indirizzo(c)}
           </Text>
         </Group>
       }
       azioni={
         <>
-          <TextInput size="xs" w={220} placeholder="Cerca in questo cantiere" value={testo} onChange={(e) => setTesto(e.currentTarget.value)} />
+          <TextInput size="xs" w={220} placeholder="Cerca in questa commessa" value={testo} onChange={(e) => setTesto(e.currentTarget.value)} />
           <Button variant="default" component="a" href={linkMaps(c)} target="_blank" rel="noreferrer">
             Apri in Maps
           </Button>
@@ -227,6 +233,7 @@ export function Scheda() {
               {a.etichetta}
             </Button>
           ))}
+          {m && <ChiudiCommessa m={m} />}
         </>
       }
     >
@@ -249,17 +256,24 @@ export function Scheda() {
       )}
       <Tabs value={scheda} onChange={(v) => setScheda(v ?? "dati")}>
         <Tabs.List>
-          <Tabs.Tab value="dati">Dati e mappa</Tabs.Tab>
-          <Tabs.Tab value="presenze">Presenze</Tabs.Tab>
+          <Tabs.Tab value="dati">Riepilogo</Tabs.Tab>
           <Tabs.Tab value="pianificazione">Pianificazione</Tabs.Tab>
-          <Tabs.Tab value="diario">Foto e diario</Tabs.Tab>
+          <Tabs.Tab value="presenze">Ore</Tabs.Tab>
           <Tabs.Tab value="scontrini">Scontrini</Tabs.Tab>
-          <Tabs.Tab value="documenti">Documenti</Tabs.Tab>
+          <Tabs.Tab value="documenti">Documenti e disegni</Tabs.Tab>
+          <Tabs.Tab value="diario">Foto e diario</Tabs.Tab>
           <Tabs.Tab value="da-fare">Note da fare</Tabs.Tab>
+          {m && <Tabs.Tab value="economia">Economia</Tabs.Tab>}
         </Tabs.List>
       </Tabs>
       <Scorre>
-        {scheda === "dati" && <Dati key={c.id} c={c} />}
+        {scheda === "dati" && (
+          <>
+            {m && <DatiCommessa m={m} />}
+            <Dati key={c.id} c={c} />
+          </>
+        )}
+        {scheda === "economia" && m && <Economia m={m} />}
         {scheda === "presenze" && <Presenze cantiereId={c.id} />}
         {scheda === "pianificazione" && <Uscite c={c} nomi={nomi} />}
         {scheda === "diario" && <Diario c={c} nomi={nomi} />}

@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Pagina, Scorre } from "../../core/Pagina";
 import { elencoCantieri, elencoLavori, elencoPresenze, useUtenti } from "./api";
 import { scaricaCsv } from "./csv";
-import { dataBreve, ore, periodoRiepilogo } from "./etichette";
+import { dataBreve, ore, periodoRiepilogo, numero } from "./etichette";
 
 interface Riga {
   tecnico: string;
@@ -48,7 +48,7 @@ export function RiepilogoOre() {
   const elenco = Object.values(righe).sort((a, b) => (nomi[a.tecnico] ?? "").localeCompare(nomi[b.tecnico] ?? ""));
   const usati = [...new Set(elenco.flatMap((r) => Object.keys(r.perCantiere)))];
   const totali = elenco.reduce((s, r) => s + r.totale, 0);
-  const nomeCantiere = (id: string) => `${perId[id]?.codice ?? ""} ${perId[id]?.nome ?? ""}`.trim() || "…";
+  const nomeCantiere = (id: string) => `${(perId[id] && numero(perId[id])) ?? ""} ${perId[id]?.nome ?? ""}`.trim() || "…";
 
   const esporta = () =>
     scaricaCsv(`riepilogo-ore-${dal}-${al}.csv`, [

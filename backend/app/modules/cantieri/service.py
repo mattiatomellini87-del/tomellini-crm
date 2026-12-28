@@ -283,6 +283,42 @@ def crea_cantiere_da_commessa(
     return crea_cantiere(sessione, NuovoCantiere(com_com_id=com_com_id, **dati.model_dump()), utente_id)
 
 
+ORDINE_INDIRIZZI = ("residenza", "sede operativa", "altro", "sede legale")
+
+
+def apri_cantiere_di_commessa(sessione: Session, com_com_id: uuid.UUID) -> CantiereInfo | None:
+    """Ascoltatore di commesse.commessa_creata: apre il cantiere "da pianificare" una volta sola per commessa.
+
+    Indirizzo: quello dei lavori della commessa; se manca, quello principale del cliente. Si cambia dalla scheda.
+    """
+    if repository.cantiere_di_commessa(sessione, com_com_id):
+        return None
+    commesse = _commesse()
+    commessa = commesse.get_commessa(sessione, com_com_id) if commesse else None
+    if commessa is None:
+        return None
+    from app.modules.anagrafiche import service as anagrafiche  # dipendenza ammessa (CLAUDE.md, 4.5)
+
+    cliente = anagrafiche.get_soggetto(sessione, commessa.cliente_id)
+    indirizzi = list(cliente.indirizzi) if cliente else []
+    ind = next((i for i in indirizzi if i.id == commessa.indirizzo_id), None)
+    if ind is None and indirizzi:
+        ind = min(indirizzi, key=lambda i: ORDINE_INDIRIZZI.index(i.tipo) if i.tipo in ORDINE_INDIRIZZI else 9)
+    dati = DatiCantiere(
+        nome=commessa.titolo or "Cantiere",
+        ana_sog_id=commessa.cliente_id,
+        ana_ind_id=ind.id if ind else None,
+        via=ind.via if ind else None,
+        cap=ind.cap if ind else None,
+        comune=ind.comune if ind else None,
+        provincia=ind.provincia if ind else None,
+        nazione=(ind.nazione if ind and ind.nazione else "IT"),
+        lat=ind.lat if ind else None,
+        lng=ind.lng if ind else None,
+    )
+    return crea_cantiere(sessione, NuovoCantiere(com_com_id=com_com_id, **dati.model_dump()))
+
+
 def modifica_cantiere(
     sessione: Session, cantiere_id: uuid.UUID, dati: ModificaCantiere, utente_id: uuid.UUID | None = None
 ) -> CantiereInfo:
@@ -374,6 +410,12 @@ def _numero_commessa(sessione: Session, commessa_id: uuid.UUID, cache: dict) -> 
     return cache[commessa_id]
 
 
+def _codice_mostrato(sessione: Session, c: Cantiere) -> str:
+    """Nel gestionale si mostra solo il numero della commessa (Mattia, 28/12/2026); il codice resta di riserva."""
+    cache = sessione.info.setdefault("cantieri_numeri_commessa", {})
+    return _numero_commessa(sessione, c.can_can_com_com_id, cache) or c.can_can_codice
+
+
 def _arricchisci(sessione: Session, cantieri: list[Cantiere]) -> list[CantiereInfo]:
     """Aggiunge il nome del cliente (Anagrafiche) e il numero della commessa (Commesse)."""
     clienti: dict = {}
@@ -435,7 +477,7 @@ def cantieri_per_app(sessione: Session, utente_id: uuid.UUID, oggi: date | None 
     elenco = [
         CantiereApp(
             id=c.can_can_id,
-            codice=c.can_can_codice,
+            codice=_codice_mostrato(sessione, c),
             nome=c.can_can_nome,
             indirizzo=_indirizzo(c),
             lat=c.can_can_lat,
@@ -586,7 +628,7 @@ def _info_pianificazione(sessione: Session, p: Pianificazione, c: Cantiere | Non
         nota_evidenza=p.can_pia_nota_evidenza,
         note=p.can_pia_note,
         persone=_persone_pianificate(sessione, p),
-        cantiere_codice=c.can_can_codice,
+        cantiere_codice=_codice_mostrato(sessione, c),
         cantiere_nome=c.can_can_nome,
         indirizzo=_indirizzo(c),
         lat=c.can_can_lat,
@@ -1672,7 +1714,7 @@ def giorni_mancanti(
                         data=giorno,
                         cor_ute_id=persona,
                         can_can_id=c.can_can_id,
-                        cantiere_codice=c.can_can_codice,
+                        cantiere_codice=_codice_mostrato(sessione, c),
                         cantiere_nome=c.can_can_nome,
                         pianificazione_id=p.can_pia_id,
                     ),
@@ -1867,7 +1909,7 @@ def note_da_fare(sessione: Session) -> list[NotaDaFare]:
                 data=p.can_prs_data,
                 testo=p.can_prs_note,
                 can_can_id=c.can_can_id,
-                cantiere_codice=c.can_can_codice,
+                cantiere_codice=_codice_mostrato(sessione, c),
                 cantiere_nome=c.can_can_nome,
                 com_com_id=c.can_can_com_com_id,
                 cor_cal_id=p.can_prs_cor_cal_id,
@@ -1888,7 +1930,7 @@ def note_da_fare(sessione: Session) -> list[NotaDaFare]:
                 data=lm.can_lma_data,
                 testo=" · ".join(x for x in [lm.can_lma_descrizione, lm.can_lma_note] if x),
                 can_can_id=c.can_can_id if c else None,
-                cantiere_codice=c.can_can_codice if c else None,
+                cantiere_codice=_codice_mostrato(sessione, c) if c else None,
                 cantiere_nome=c.can_can_nome if c else None,
                 com_com_id=c.can_can_com_com_id if c else None,
                 cliente=lm.can_lma_cliente,

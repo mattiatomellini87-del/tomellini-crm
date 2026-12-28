@@ -444,6 +444,7 @@ Costanti in `core.events`, pubblicati da Integrazioni per conto del Core. Preven
 - 25/12/2026 — Tariffa oraria delle stime da 35 a 30 €/h (Mattia); sostituisce quella del 10/12/2026. Cambia solo il costo materiale stimato, non i prezzi. Versioni inviate o firmate invariate; nelle bozze le righe con l'etichetta "stima" si aggiornano quando si risalvano. Vedi §4.2-quater.
 - 26/12/2026 — Foto e video interni nel preventivo, mai al cliente (Mattia); colonna `pre_pre_foto` (migrazione 0012). Con più preventivi dello stesso cliente valgono le foto spuntate dall'ufficio: scelta proposta, da confermare con Mattia prima di unire. Vedi §4.2-nonies.
 - 26/12/2026 — Scheda lavoro per i tecnici: preventivo firmato senza prezzi, dati e PDF, per Cantieri tramite Commesse (Mattia). Nessuna colonna nuova. Vedi §4.9.
+- 28/12/2026 — "Trasforma in commessa" (Mattia: non è obbligatorio firmare e caricare il preventivo). Solo Amministratore e Ufficio. La versione corrente diventa firmata con il metodo `conferma_ufficio`, senza file e senza firmatario, registrando chi e quando. Se non era stata inviata, si blocca come al primo invio. Funzione `trasforma_in_commessa`, endpoint `POST /versioni/{id}/trasforma-in-commessa`. `preventivo_firmato` porta anche `titolo` (l'oggetto) e `indirizzo_id`. Nessuna colonna nuova.
 
 ## 9. Domande aperte
 

@@ -1,5 +1,5 @@
 import { Center, Loader } from "@mantine/core";
-import { Navigate, Route, Routes } from "react-router-dom";
+import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { useAccesso } from "./core/autenticazione";
 import { PaginaInArrivo } from "./core/PaginaInArrivo";
 import { Struttura } from "./core/Struttura";
@@ -39,7 +39,8 @@ export function App() {
 
   return (
     <Routes>
-      <Route path="/" element={<Navigate to={utente.ruolo === "cantiere" ? "/cantieri" : "/calendario"} replace />} />
+      <Route path="/" element={<Navigate to={utente.ruolo === "cantiere" ? "/commesse" : "/calendario"} replace />} />
+      <Route path="/cantieri/*" element={<DaCantieriACommesse />} />
       <Route element={<Struttura />}>
         <Route path="/calendario" element={<Calendario inserti={insertiCalendario} />} />
         <Route path="/utenti" element={<Utenti />} />
@@ -57,11 +58,16 @@ export function App() {
         <Route path="/preventivi" element={<ElencoPreventivi />} />
         <Route path="/preventivi/testi-modello" element={<TestiModello />} />
         <Route path="/preventivi/:id" element={<SchedaPreventivo />} />
-        <Route path="/commesse/*" element={<PaginaInArrivo titolo="Commesse" />} />
-        <Route path="/cantieri/*" element={<Cantieri />} />
+        <Route path="/commesse/*" element={<Cantieri />} />
         <Route path="/proposte-ia/*" element={<PaginaInArrivo titolo="Proposte IA" />} />
         <Route path="*" element={<Navigate to="/calendario" replace />} />
       </Route>
     </Routes>
   );
+}
+
+/** I vecchi link /cantieri/... (per esempio dalla scheda del cliente) portano a /commesse/... */
+function DaCantieriACommesse() {
+  const { pathname, search } = useLocation();
+  return <Navigate to={pathname.replace(/^\/cantieri/, "/commesse") + search} replace />;
 }

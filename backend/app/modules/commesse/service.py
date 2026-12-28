@@ -279,6 +279,7 @@ def crea_da_preventivo(
         com_com_numero=repository.prossimo_numero(sessione, _oggi().year),
         com_com_titolo=(dati.titolo or "").strip() or _titolo_predefinito(sessione, dati.ana_sog_id),
         com_com_ana_sog_id=dati.ana_sog_id,
+        com_com_ana_ind_id=dati.ana_ind_id,
         com_com_pre_pre_id=dati.pre_pre_id,
         com_com_pre_ver_id=dati.pre_ver_id,
         com_com_metodo_accettazione=dati.metodo,

@@ -120,7 +120,7 @@ export function Pianificazione() {
       titolo={<Title order={2}>Squadre e pianificazione</Title>}
       azioni={
         <>
-          <Button variant="default" component={Link} to="/cantieri/squadre">
+          <Button variant="default" component={Link} to="/commesse/squadre">
             Squadre e tecnici
           </Button>
           <Button onClick={() => setDialogo({ iniziale: { dal: oggi, al: oggi } })}>Pianifica uscita</Button>
