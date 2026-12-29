@@ -434,6 +434,17 @@ class VersioneInfo(BaseModel):
     righe: list[RigaInfo] = []
     invii: list[InvioInfo] = []
     firme: list[FirmaInfo] = []
+    # Bozza con posizioni cambiate nel Configuratore o in comune con un altro preventivo (§4.2-undecies).
+    da_allineare: bool = False
+
+
+class EsitoAllineamento(BaseModel):
+    """Cosa è cambiato aprendo la bozza (§4.2-undecies). Le posizioni si contano come nel Riepilogo."""
+
+    versione: VersioneInfo
+    aggiornate: list[int] = []
+    copiate: list[int] = []
+    avvisi: list[str] = []
 
 
 class VersioneFirmata(VersioneInfo):

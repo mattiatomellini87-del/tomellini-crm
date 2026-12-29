@@ -66,6 +66,7 @@ from app.modules.preventivi.schemas import (
     DatiRiga,
     DatiTestoModello,
     DisegnoFinestra,
+    EsitoAllineamento,
     ElementoLavoro,
     FiltriPreventivi,
     FirmaInfo,
@@ -420,6 +421,7 @@ def _info_versione(sessione: Session, v: Versione, completa: bool = True) -> Ver
         righe=_info_righe(sessione, repository.righe_di(sessione, v.pre_ver_id)) if completa else [],
         invii=[_info_invio(i) for i in repository.invii_di(sessione, v.pre_ver_id)] if completa else [],
         firme=[_info_firma(f) for f in repository.firme_di(sessione, v.pre_ver_id)] if completa else [],
+        da_allineare=completa and _da_allineare(sessione, v),
     )
 
 
@@ -1144,11 +1146,13 @@ def imposta_righe(
     utente_id: uuid.UUID | None = None,
     deroga_sconto: bool = False,
     vede_costi: bool = True,
+    rifatte: frozenset[uuid.UUID] = frozenset(),
 ) -> VersioneInfo:
     """Sostituisce tutte le righe di una versione in bozza, nell'ordine dato, e ricalcola i totali.
 
     Le righe precedenti restano nello storico di core.audit. Senza vede_costi (Agenti) costo e ore inviati si
     ignorano: restano quelli già salvati, o la stima per le righe nuove (§4.2-quater).
+    rifatte: configurazioni le cui righe sono appena state ricavate dal Configuratore.
     """
     v, p = _versione_e_preventivo(sessione, versione_id)
     _controlla_modificabile(p)
@@ -1163,7 +1167,7 @@ def imposta_righe(
             raise ErrorePreventivi(f"Riga {posizione}: la voce non ha più il suo prodotto nel preventivo")
     if not vede_costi:
         righe = _con_costi_precedenti(righe, repository.righe_di(sessione, v.pre_ver_id))
-    letti: dict = {}
+    letti: dict = _copie_da_tenere(sessione, righe, repository.righe_di(sessione, v.pre_ver_id), rifatte)
     complete = [_con_configurazione(sessione, posizione, r, letti) for posizione, r in enumerate(righe, start=1)]
     righe = [r for r, _ in complete]
     _controlla_sconti(sessione, v, righe, v.pre_ver_sconto_percentuale, deroga_sconto, utente_id)
@@ -1484,7 +1488,14 @@ def modifica_in_blocco(
         cfg = leggi_configurazione(sessione, pos.configurazione_id)
         dati = _dati_blocco(sessione, cfg, capo.quantita, richiesta, letti)[0]
         rifatte[pos.configurazione_id] = _rifai_posizione(sessione, cfg, dati, gruppo, letti, utente_id)
+    return _salva_rifatte(sessione, versione_id, righe, rifatte, utente_id, deroga_sconto)
 
+
+def _salva_rifatte(
+    sessione: Session, versione_id: uuid.UUID, righe: list[DatiRiga], rifatte: dict[uuid.UUID, list[DatiRiga]],
+    utente_id: uuid.UUID | None, deroga_sconto: bool,
+) -> VersioneInfo:
+    """Mette le righe rifatte al posto di quelle della stessa configurazione e salva la versione."""
     # "Compreso in" si indica con la posizione della riga: si riporta sulle posizioni nuove.
     nuove: list[DatiRiga] = []
     dove: dict[int, int] = {}  # posizione di prima → posizione nuova (da 1)
@@ -1511,7 +1522,209 @@ def modifica_in_blocco(
         r.model_copy(update={"compresa_in": dove.get(compresa[i]) if i in compresa else None})
         for i, r in enumerate(nuove, start=1)
     ]
-    return imposta_righe(sessione, versione_id, nuove, utente_id, deroga_sconto=deroga_sconto)
+    ricavate = frozenset(n.configurazione_id for gruppo in rifatte.values() for n in gruppo)
+    return imposta_righe(sessione, versione_id, nuove, utente_id, deroga_sconto=deroga_sconto, rifatte=ricavate)
+
+
+# =====================================================================
+# Una configurazione per ogni preventivo e bozze aggiornate dal Configuratore (§4.2-undecies, 29/12/2026)
+# =====================================================================
+
+
+def _forma(copia: dict | None) -> dict | None:
+    """Quello che si sceglie nel Configuratore, senza prezzi, nomi ed esiti: dice se una configurazione è cambiata."""
+    if not copia:
+        return None
+    return {
+        "prodotto": str(copia.get("prodotto_id")),
+        "misure": (copia.get("larghezza_mm"), copia.get("altezza_mm"), copia.get("altezza_sopraluce_mm")),
+        "quantita": Decimal(str(copia.get("quantita") or 0)),
+        "ante": [Anta(**a).model_dump(mode="json") for a in copia.get("ante") or []],
+        "opzioni": sorted(
+            (str(o.get("opzione_id")), str(o.get("valore_id") or ""), "" if o.get("valore_id") else str(o.get("valore")))
+            for o in copia.get("opzioni") or []
+        ),
+        "disegno": copia.get("varianti_disegno") or {},
+    }
+
+
+def _cambiata(copia: dict | None, cfg: ConfigurazionePrezzata | None) -> bool:
+    return bool(copia) and cfg is not None and _forma(copia) != _forma(cfg.model_dump(mode="json"))
+
+
+def _prodotti_di(righe: list[Riga]) -> list[Riga]:
+    return [r for r in righe if r.pre_rig_tipo == TipoRiga.PRODOTTO_CONFIGURATO and r.pre_rig_cfg_cnf_id]
+
+
+def _da_allineare(sessione: Session, v: Versione) -> bool:
+    if v.pre_ver_stato != StatoVersione.BOZZA:
+        return False
+    prodotti = _prodotti_di(repository.righe_di(sessione, v.pre_ver_id))
+    if repository.configurazioni_in_altri_preventivi(
+        sessione, {r.pre_rig_cfg_cnf_id for r in prodotti}, v.pre_ver_pre_pre_id
+    ):
+        return True
+    return any(
+        _cambiata(r.pre_rig_configurazione_snapshot, configuratore.get_configurazione(sessione, r.pre_rig_cfg_cnf_id))
+        for r in prodotti
+    )
+
+
+def _copie_da_tenere(
+    sessione: Session, righe: list[DatiRiga], vecchie: list[Riga], rifatte: frozenset[uuid.UUID]
+) -> dict[uuid.UUID, ConfigurazionePrezzata]:
+    """Posizioni cambiate nel Configuratore ma salvate con le righe di prima: valgono ancora la copia e il listino di
+    prima, così restano riconoscibili come da aggiornare."""
+    prima, adesso = {}, {}
+    for r in vecchie:
+        prima.setdefault(r.pre_rig_cfg_cnf_id, []).append((r.pre_rig_voce, r.pre_rig_descrizione, r.pre_rig_prezzo_unitario))
+    for r in righe:
+        adesso.setdefault(r.configurazione_id, []).append((r.voce, r.descrizione, r.prezzo_unitario))
+    tenute = {}
+    for capo in _prodotti_di(vecchie):
+        c, copia = capo.pre_rig_cfg_cnf_id, capo.pre_rig_configurazione_snapshot
+        if c in rifatte or prima[c] != adesso.get(c):
+            continue
+        if _cambiata(copia, configuratore.get_configurazione(sessione, c)):
+            try:
+                tenute[c] = ConfigurazionePrezzata.model_validate(copia)
+            except ValueError:
+                continue  # copia troppo vecchia: vale la configurazione di oggi
+    return tenute
+
+
+def _scritta_a_mano(capo: Riga, gruppo: list[Riga]) -> bool:
+    """Prezzi, testi o costi cambiati a mano su una posizione, rispetto alla copia salvata nella riga."""
+    if _descrizione_essenziale(capo) is None:
+        return True
+    try:
+        copia = ConfigurazionePrezzata.model_validate(capo.pre_rig_configurazione_snapshot)
+    except ValueError:
+        return True
+    for r in gruppo:
+        if r.pre_rig_prezzo_unitario != r.pre_rig_prezzo_listino:
+            return True
+        if r is not capo and r.pre_rig_descrizione != (stime.testo_di(copia, r.pre_rig_voce) or r.pre_rig_voce):
+            return True
+        costi = (r.pre_rig_costo_materiale, r.pre_rig_ore_officina, r.pre_rig_ore_montaggio)
+        if not r.pre_rig_costi_stimati and any(costi):
+            return True
+    return False
+
+
+def _copia_propria(
+    sessione: Session, capo: Riga, cfg: ConfigurazionePrezzata, cambiata: bool, utente_id: uuid.UUID | None
+) -> ConfigurazionePrezzata:
+    """Configurazione nuova solo per questo preventivo. Se quella in comune è cambiata si riparte dalla copia della
+    riga: il preventivo resta com'era."""
+    if not cambiata:
+        return configuratore.duplica_configurazione(sessione, cfg.id, utente_id)
+    copia = ConfigurazionePrezzata.model_validate(capo.pre_rig_configurazione_snapshot)
+    return configuratore.salva_configurazione(sessione, _dati_da_configurazione(copia), None, utente_id)
+
+
+def _dai_configurazione_propria(
+    sessione: Session, capo: Riga, gruppo: list[Riga], cfg: ConfigurazionePrezzata, cambiata: bool,
+    utente_id: uuid.UUID | None,
+) -> None:
+    """La posizione passa alla sua copia: cambia solo il collegamento (e il codice), non testi e prezzi."""
+    nuova = _copia_propria(sessione, capo, cfg, cambiata, utente_id)
+    for r in gruppo:
+        r.pre_rig_cfg_cnf_id = nuova.id
+        if r.pre_rig_codice == cfg.codice:
+            r.pre_rig_codice = nuova.codice
+        r.pre_rig_modificato_da = utente_id
+    capo.pre_rig_configurazione_snapshot = nuova.model_dump(mode="json")
+    sessione.flush()
+
+
+def _separa_altre_bozze(sessione: Session, cfg: ConfigurazionePrezzata, p: Preventivo, utente_id) -> None:
+    """Configurazione in comune già cambiata: anche le altre bozze prendono la loro copia com'era. Altrimenti
+    l'ultima rimasta sembrerebbe l'unica a usarla e prenderebbe la modifica fatta da un altro preventivo."""
+    per_versione: dict[uuid.UUID, list[Riga]] = {}
+    for r in repository.righe_in_altre_bozze(sessione, cfg.id, p.pre_pre_id):
+        per_versione.setdefault(r.pre_rig_pre_ver_id, []).append(r)
+    for versione_id, gruppo in per_versione.items():
+        capo = next(iter(_prodotti_di(gruppo)), None)
+        if capo is None or not _cambiata(capo.pre_rig_configurazione_snapshot, cfg):
+            continue
+        prima = [_valori(r) for r in gruppo]
+        _dai_configurazione_propria(sessione, capo, gruppo, cfg, True, utente_id)
+        _audit(sessione, "righe", versione_id, AzioneAudit.MODIFICA, {"righe": prima},
+               {"righe": [_valori(r) for r in gruppo]}, utente_id)
+
+
+def allinea_configurazioni(
+    sessione: Session, versione_id: uuid.UUID, utente_id: uuid.UUID | None = None
+) -> EsitoAllineamento:
+    """All'apertura di una bozza (§4.2-undecies).
+
+    - Configurazione in comune con un altro preventivo: questo riceve la sua copia; testi e prezzi non cambiano.
+    - Configurazione solo di questo preventivo, cambiata nel Configuratore: le righe si rifanno, come con "Aggiungi
+      al preventivo". Con prezzi, testi o costi scritti a mano non si tocca nulla e si avvisa.
+    """
+    v, p = _versione_e_preventivo(sessione, versione_id)
+    _controlla_modificabile(p)
+    _controlla_bozza(v)
+    righe = repository.righe_di(sessione, v.pre_ver_id)
+    prodotti = _prodotti_di(righe)
+    comuni = repository.configurazioni_in_altri_preventivi(
+        sessione, {r.pre_rig_cfg_cnf_id for r in prodotti}, p.pre_pre_id
+    )
+    con_importo = (TipoRiga.PRODOTTO_CONFIGURATO, TipoRiga.LIBERA, TipoRiga.SCONTO)
+    numeri = {r.pre_rig_id: n for n, r in enumerate((r for r in righe if r.pre_rig_tipo in con_importo), start=1)}
+    prima = [_valori(r) for r in righe]
+    aggiornate, copiate, avvisi, da_rifare = [], [], [], []
+    for capo in prodotti:
+        numero, id_cfg = numeri[capo.pre_rig_id], capo.pre_rig_cfg_cnf_id
+        cfg = configuratore.get_configurazione(sessione, id_cfg)
+        if cfg is None:
+            continue
+        gruppo = [r for r in righe if r.pre_rig_cfg_cnf_id == id_cfg]
+        cambiata = _cambiata(capo.pre_rig_configurazione_snapshot, cfg)
+        if id_cfg in comuni:
+            try:
+                with sessione.begin_nested():
+                    _dai_configurazione_propria(sessione, capo, gruppo, cfg, cambiata, utente_id)
+                    if cambiata:
+                        _separa_altre_bozze(sessione, cfg, p, utente_id)
+            except (configuratore.ErroreConfiguratore, ValueError) as e:
+                log.warning("Copia della configurazione %s non riuscita: %s", id_cfg, e)
+                avvisi.append(f"Posizione {numero}: è in comune con un altro preventivo e la copia non è riuscita. "
+                              "Rifalla dal Configuratore prima di modificarla")
+                continue
+            copiate.append(numero)
+            if cambiata:
+                avvisi.append(f"Posizione {numero}: la configurazione era in comune con un altro preventivo ed è stata "
+                              "cambiata. Qui è rimasta com'era: se vuoi la modifica, rifalla con Modifica")
+        elif cambiata:
+            if _scritta_a_mano(capo, gruppo):
+                avvisi.append(f"Posizione {numero}: cambiata nel Configuratore, ma qui ci sono prezzi, testi o costi "
+                              "scritti a mano. Per aggiornarla aprila con Modifica e salvala: tornano quelli del listino")
+            else:
+                da_rifare.append((numero, cfg.id))
+    sessione.flush()
+    if copiate:
+        dopo = [_valori(r) for r in repository.righe_di(sessione, v.pre_ver_id)]
+        _audit(sessione, "righe", v.pre_ver_id, AzioneAudit.MODIFICA, {"righe": prima}, {"righe": dopo}, utente_id)
+    if da_rifare:
+        attuali = righe_da_modificare(get_versione(sessione, versione_id))
+        letti: dict = {}
+        rifatte = {}
+        for numero, id_cfg in da_rifare:
+            try:
+                rifatte[id_cfg] = _con_le_scelte_di_prima(
+                    voci_configurazione(sessione, id_cfg, letti), _gruppo(attuali, id_cfg)
+                )
+                aggiornate.append(numero)
+            except ErrorePreventivi as e:
+                avvisi.append(f"Posizione {numero}: {e}")
+        if rifatte:
+            # Gli sconti sono quelli già salvati: la deroga evita di bloccare l'aggiornamento.
+            _salva_rifatte(sessione, versione_id, attuali, rifatte, utente_id, deroga_sconto=True)
+    return EsitoAllineamento(
+        versione=get_versione(sessione, versione_id), aggiornate=aggiornate, copiate=copiate, avvisi=avvisi
+    )
 
 
 def modifica_versione(

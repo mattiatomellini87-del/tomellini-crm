@@ -30,6 +30,7 @@ from app.modules.preventivi.schemas import (
     DatiTestoModello,
     DisegnoAllegato,
     DisegnoFinestra,
+    EsitoAllineamento,
     FiltriPreventivi,
     FotoPreventivo,
     MetodoFirma,
@@ -282,6 +283,13 @@ def righe(versione_id: uuid.UUID, dati: list[DatiRiga], sessione: Sessione, uten
         service.imposta_righe, sessione, versione_id, dati, utente.id,
         deroga_sconto=_deroga(utente), vede_costi=_vede_costi(utente),
     ), utente)
+
+
+@router.post("/versioni/{versione_id}/allinea", response_model=EsitoAllineamento)
+def allinea(versione_id: uuid.UUID, sessione: Sessione, utente: Operatore):
+    """Aprendo una bozza: posizioni aggiornate dal Configuratore e configurazioni proprie (§4.2-undecies)."""
+    esito = _esegui(service.allinea_configurazioni, sessione, versione_id, utente.id)
+    return esito.model_copy(update={"versione": _senza_costi(esito.versione, utente)})
 
 
 @router.post("/versioni/{versione_id}/togli-trasporto", response_model=VersioneInfo)

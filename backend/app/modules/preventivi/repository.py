@@ -100,6 +100,35 @@ def righe_di(sessione: Session, versione_id: uuid.UUID) -> list[Riga]:
     return list(sessione.scalars(q))
 
 
+def configurazioni_in_altri_preventivi(
+    sessione: Session, configurazioni: set[uuid.UUID], preventivo_id: uuid.UUID
+) -> set[uuid.UUID]:
+    """Quali di queste configurazioni stanno anche in un altro preventivo, in qualsiasi stato."""
+    if not configurazioni:
+        return set()
+    q = (
+        select(Riga.pre_rig_cfg_cnf_id).distinct()
+        .join(Versione, Versione.pre_ver_id == Riga.pre_rig_pre_ver_id)
+        .where(Riga.pre_rig_cfg_cnf_id.in_(configurazioni), Versione.pre_ver_pre_pre_id != preventivo_id)
+    )
+    return set(sessione.scalars(q))
+
+
+def righe_in_altre_bozze(sessione: Session, configurazione_id: uuid.UUID, preventivo_id: uuid.UUID) -> list[Riga]:
+    """Righe con questa configurazione nelle bozze degli altri preventivi."""
+    q = (
+        select(Riga)
+        .join(Versione, Versione.pre_ver_id == Riga.pre_rig_pre_ver_id)
+        .where(
+            Riga.pre_rig_cfg_cnf_id == configurazione_id,
+            Versione.pre_ver_pre_pre_id != preventivo_id,
+            Versione.pre_ver_stato == "bozza",
+        )
+        .order_by(Riga.pre_rig_pre_ver_id, Riga.pre_rig_ordine)
+    )
+    return list(sessione.scalars(q.with_for_update(of=Riga)))
+
+
 def invii_di(sessione: Session, versione_id: uuid.UUID) -> list[Invio]:
     q = select(Invio).where(Invio.pre_inv_pre_ver_id == versione_id).order_by(Invio.pre_inv_data_ora)
     return list(sessione.scalars(q))
