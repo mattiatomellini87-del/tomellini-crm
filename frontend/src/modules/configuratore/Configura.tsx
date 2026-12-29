@@ -1034,9 +1034,9 @@ export function Configura() {
 
   const aggiorna = () => qc.invalidateQueries({ queryKey: ["configuratore"] });
   const registra = () => (salvata ? modificaConfigurazione(salvata.id, dati!) : creaConfigurazione(dati!));
-  // "Aggiungi al preventivo" registra da solo (22/12/2026): prima, senza "Registra", le modifiche si perdevano.
+  // Dal preventivo un solo tasto (29/12/2026): registra e torna al preventivo, che aggiorna o aggiunge la posizione.
   const aggiungi = useMutation({
-    mutationFn: async () => (modificabile ? await registra() : salvata!),
+    mutationFn: registra,
     onSuccess: (c) => {
       aggiorna();
       naviga(urlRitorno(ritorno!, c.id));
@@ -1467,19 +1467,14 @@ export function Configura() {
           <Text size="md" fw={700} mr="sm">
             Totale {euro(prezzo?.prezzo_totale)}
           </Text>
-          {modificabile && (
-            <Button disabled={!dati || bloccante || calcolando} loading={salva.isPending || aggiungi.isPending} onClick={() => salva.mutate()}>
+          {modificabile && !ritorno && (
+            <Button disabled={!dati || bloccante || calcolando} loading={salva.isPending} onClick={() => salva.mutate()}>
               Registra
             </Button>
           )}
-          {ritorno && (
-            <Button
-              color="green"
-              disabled={modificabile && (!dati || bloccante || calcolando || salva.isPending)}
-              loading={aggiungi.isPending}
-              onClick={() => aggiungi.mutate()}
-            >
-              Aggiungi al preventivo
+          {modificabile && ritorno && (
+            <Button color="green" disabled={!dati || bloccante || calcolando} loading={aggiungi.isPending} onClick={() => aggiungi.mutate()}>
+              {salvata ? "Salva modifiche" : "Aggiungi al preventivo"}
             </Button>
           )}
           {salvata && !modificabile && (
@@ -1490,11 +1485,6 @@ export function Configura() {
           <Button variant="default" component={Link} to={indietro}>
             {ritorno ? "Annulla e torna al preventivo" : "Annulla"}
           </Button>
-          {ritorno && amministratore && (
-            <Button variant="default" component={Link} to="/configuratore">
-              Elenco
-            </Button>
-          )}
         </>
       }
     >
