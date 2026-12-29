@@ -29,7 +29,8 @@ from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
-from app.modules.configuratore.schemas import ComposizioneTotale, DettaglioPrezzo, VocePrezzo
+from app.modules.configuratore import consigliato
+from app.modules.configuratore.schemas import ComposizioneTotale, DettaglioPrezzo, MontaggioMedio, VocePrezzo
 
 CENTESIMO = Decimal("0.01")
 OPZIONE_SERVIZI = "POSA"
@@ -71,6 +72,29 @@ def componi(importo: Decimal, ore_officina: Decimal, ore_montaggio: Decimal) -> 
     }
 
 
+# Composizione dei profili dei serramenti (Allegato P.17): materiale al m² vero, ore di officina per il serramento intero.
+A_SERRAMENTO = frozenset({"serramento_calcolata", "serramento_stimata"})
+
+
+def componi_da_costi(costo_materiale: Decimal, ore_officina: Decimal) -> tuple[Decimal, dict[str, Decimal]]:
+    """Prezzo consigliato dal materiale e dalle ore, con le sue parti (la somma è sempre il prezzo)."""
+    materiale, manodopera = euro(costo_materiale), euro(ore_officina * TARIFFA_ORARIA)
+    base = materiale + manodopera
+    importo, generali = prezzo_da_costi(base), euro(base * COSTI_GENERALI)
+    return importo, {
+        "costo_materiale": materiale, "ore_officina": euro(ore_officina), "ore_montaggio": euro(Decimal(0)),
+        "manodopera": manodopera, "costi_generali": generali, "utile": importo - base - generali,
+    }
+
+
+def prezzo_da_costi(costo: Decimal) -> Decimal:
+    return euro(costo * (1 + COSTI_GENERALI) * (1 + UTILE))
+
+
+def montaggio_medio(ore: Decimal) -> MontaggioMedio:
+    return MontaggioMedio(ore_lavoro=ore, costo=euro(ore * TARIFFA_ORARIA), prezzo=prezzo_da_costi(ore * TARIFFA_ORARIA))
+
+
 def _num(valore: Decimal) -> str:
     testo = f"{valore.normalize():f}"
     return testo.replace(".", ",")
@@ -96,6 +120,7 @@ class RigaPrezzo:
     ore_officina: Decimal | None = None
     ore_montaggio: Decimal | None = None
     composizione: str | None = None
+    costo_materiale: Decimal | None = None
 
 
 _OPERAZIONI = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul, ast.Div: operator.truediv}
@@ -142,8 +167,14 @@ def calcola(
     quantita: Decimal,
     listino_id=None,
     listino_codice: str | None = None,
+    serramento: consigliato.Serramento | None = None,
+    ore_cantiere_medie: Decimal = Decimal(0),
 ) -> tuple[DettaglioPrezzo, dict[Any, Decimal]]:
-    """Restituisce il dettaglio del prezzo e la maggiorazione di ogni valore scelto."""
+    """Restituisce il dettaglio del prezzo e la maggiorazione di ogni valore scelto.
+
+    serramento: tipo del serramento, per il consigliato a serramento intero (Allegato P.17); None = consigliato al m².
+    ore_cantiere_medie: ore di lavoro medie in cantiere per un pezzo, mostrate a parte dal totale consigliato.
+    """
     superficie = (Decimal(larghezza_mm) * altezza_mm / Decimal(1_000_000)).quantize(Decimal("0.001"))
     perimetro = (Decimal(2) * (larghezza_mm + altezza_mm) / 1000).quantize(Decimal("0.001"))
     applicabili = [
@@ -171,6 +202,7 @@ def calcola(
     per_valore: dict[Any, Decimal] = {}
     fornitura = Decimal(0)
     fornitura_consigliata = Decimal(0)
+    officina_contata = False
     con_stime = any(r.importo_consigliato is not None for r in applicabili)
     avviso = None
 
@@ -183,30 +215,51 @@ def calcola(
             return s.valore_nome
         return f"{s.opzione_nome}: {s.valore_nome}"
 
+    def profilo_intero(r: RigaPrezzo) -> tuple[Decimal, dict[str, Any]] | None:
+        """Consigliato di un profilo sul serramento intero (Allegato P.17). None = si calcola sull'importo al m²."""
+        nonlocal officina_contata
+        if serramento is None or r.composizione not in A_SERRAMENTO or r.costo_materiale is None or r.valore_id is None:
+            return None
+        s = scelti[r.valore_id]
+        materiale = consigliato.materiale_profilo(s.opzione_codice, s.valore_nome)
+        if materiale is None:
+            return None
+        costo = r.costo_materiale * superficie * consigliato.rapporto_materiale(materiale, serramento, s.valore_nome)
+        ore, stimate = consigliato.ore_officina(materiale, serramento, s.valore_nome)
+        if officina_contata:  # secondo profilo sullo stesso serramento: le ore ci sono già
+            ore = Decimal(0)
+        officina_contata = True
+        importo, parti = componi_da_costi(costo, ore)
+        return importo, parti | {"composizione_stimata": stimate or r.composizione != "serramento_calcolata"}
+
     def aggiungi(r: RigaPrezzo, calcolo: str, quantita_riga: Decimal, base_consigliata: Decimal | None = None,
                  unita: str | None = None):
         """quantita_riga moltiplica l'importo della riga (per le percentuali: la base in euro / 100)."""
         nonlocal fornitura, fornitura_consigliata
         importo = euro(r.importo * quantita_riga)
         unitario_cons = r.importo if r.importo_consigliato is None else r.importo_consigliato
-        consigliato = euro(unitario_cons * (quantita_riga if base_consigliata is None else base_consigliata))
-        if r.valore_id is None and importo == 0 and consigliato == 0:
+        intero = profilo_intero(r) if r.importo_consigliato is not None else None
+        importo_cons = intero[0] if intero else euro(
+            unitario_cons * (quantita_riga if base_consigliata is None else base_consigliata))
+        if r.valore_id is None and importo == 0 and importo_cons == 0:
             # Prezzo base a 0 (voci del listino Tomellini: il prezzo viene dalle varianti): non si mostra (Mattia, 17/12/2026).
             return
         provenienza: dict[str, Any] = {}
         if r.importo_consigliato is not None:
             provenienza = {"fonte": r.fonte, "tipo_fonte": r.tipo_fonte, "fonte_breve": r.fonte_breve}
             # Le percentuali non hanno materiale né ore.
-            if r.composizione and base_consigliata is None:
-                parti = componi(consigliato, (r.ore_officina or Decimal(0)) * quantita_riga,
+            if intero:
+                provenienza |= intero[1]
+            elif r.composizione and base_consigliata is None:
+                parti = componi(importo_cons, (r.ore_officina or Decimal(0)) * quantita_riga,
                                 (r.ore_montaggio or Decimal(0)) * quantita_riga)
                 if parti:
                     provenienza |= parti
-                    provenienza["composizione_stimata"] = r.composizione == "stimata"
+                    provenienza["composizione_stimata"] = r.composizione not in ("calcolata", "serramento_calcolata")
         scelto = scelti[r.valore_id] if r.valore_id is not None else None
         voci.append(VocePrezzo(
             descrizione=nome(r), calcolo=calcolo, importo=importo,
-            importo_consigliato=consigliato if con_stime else None,
+            importo_consigliato=importo_cons if con_stime else None,
             stima=r.importo_consigliato is not None,
             opzione_codice=scelto.opzione_codice if scelto else None,
             valore_codice=scelto.valore_codice if scelto else None,
@@ -219,7 +272,7 @@ def calcola(
         servizio = r.valore_id is not None and scelti[r.valore_id].opzione_codice == OPZIONE_SERVIZI
         if not servizio and not complemento(r):
             fornitura += importo
-            fornitura_consigliata += consigliato
+            fornitura_consigliata += importo_cons
 
     tabelle: dict[Any, list[RigaPrezzo]] = {}
     for r in applicabili:
@@ -284,6 +337,7 @@ def calcola(
         prezzo_unitario_consigliato=unitario_consigliato,
         prezzo_totale_consigliato=euro(unitario_consigliato * quantita) if unitario_consigliato is not None else None,
         composizione=_composizione_totale(voci, unitario_consigliato, quantita) if con_stime else None,
+        montaggio_medio=montaggio_medio(ore_cantiere_medie * quantita) if con_stime and ore_cantiere_medie else None,
     )
     return dettaglio, per_valore
 

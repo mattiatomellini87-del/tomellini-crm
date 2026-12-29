@@ -2,7 +2,7 @@
 // quanto pesano materiale, ore di officina e montaggio, costi generali e utile.
 import { NumberInput, Select, SimpleGrid, Table, Text, TextInput } from "@mantine/core";
 import { formattaEuro } from "../../core/formati";
-import type { ComposizioneConsigliato, ComposizioneTotale, TipoFonte } from "./api";
+import type { ComposizioneConsigliato, ComposizioneTotale, MontaggioMedio, TipoFonte } from "./api";
 
 const TIPI: Record<TipoFonte, { nome: string; colore: string }> = {
   listino_fornitore: { nome: "Listino o fattura fornitore", colore: "green.8" },
@@ -38,7 +38,7 @@ export function RigaComposizione({ consigliato: c, allinea = "left" }: { consigl
   const parti = [
     `Materiale ${euro(c.costo_materiale)}`,
     Number(c.ore_officina) > 0 ? `Officina ${ore(c.ore_officina)} ${costoOre(c.ore_officina)}` : null,
-    Number(c.ore_montaggio) > 0 ? `Montaggio ${ore(c.ore_montaggio)} ${costoOre(c.ore_montaggio)}` : null,
+    Number(c.ore_montaggio) > 0 ? `Posa ${ore(c.ore_montaggio)} ${costoOre(c.ore_montaggio)}` : null,
     `Generali 10% ${euro(c.costi_generali)}`,
     `Utile 20% ${euro(c.utile)}`,
   ].filter(Boolean);
@@ -55,15 +55,29 @@ export function RigaComposizione({ consigliato: c, allinea = "left" }: { consigl
   );
 }
 
+/** Totale consigliato con il montaggio in cantiere medio (Allegato P.17). */
+export const totaleConMontaggio = (totale: string | null | undefined, montaggio: MontaggioMedio | null | undefined) =>
+  Number(totale ?? 0) + Number(montaggio?.prezzo ?? 0);
+
 /** Somma per tutto l'articolo, sotto la tabella dei prezzi. */
-export function RiepilogoComposizione({ composizione: c, totale }: { composizione: ComposizioneTotale; totale: string | null | undefined }) {
+export function RiepilogoComposizione({ composizione: c, montaggio, totale }: {
+  composizione: ComposizioneTotale;
+  montaggio?: MontaggioMedio | null;
+  totale: string | null | undefined;
+}) {
+  // Generali e utile del montaggio si sommano a quelli delle voci.
+  const generaliMontaggio = Math.round(Number(montaggio?.costo ?? 0) * 10) / 100;
+  const utileMontaggio = montaggio ? Number(montaggio.prezzo) - Number(montaggio.costo) - generaliMontaggio : 0;
   const righe: [string, string][] = [
     ["Costo materiale", c.costo_materiale],
     [`Ore officina: ${ore(c.ore_officina)} × ${TARIFFA} €`, c.costo_officina],
-    [`Ore montaggio: ${ore(c.ore_montaggio)} × ${TARIFFA} €`, c.costo_montaggio],
-    ["Costi generali 10%", c.costi_generali],
-    ["Utile 20%", c.utile],
   ];
+  if (Number(c.ore_montaggio) > 0) righe.push([`Ore posa accessori: ${ore(c.ore_montaggio)} × ${TARIFFA} €`, c.costo_montaggio]);
+  if (montaggio) righe.push([`Ore cantiere (media): ${ore(montaggio.ore_lavoro)} × ${TARIFFA} €`, montaggio.costo]);
+  righe.push(
+    ["Costi generali 10%", String(Number(c.costi_generali) + generaliMontaggio)],
+    ["Utile 20%", String(Number(c.utile) + utileMontaggio)],
+  );
   if (Number(c.senza_composizione) !== 0) righe.push(["Voci senza stima o in percentuale", c.senza_composizione]);
   return (
     <Table fz="xs" verticalSpacing={2} bg="gray.0" mt="xs" ml="auto" w="fit-content" miw={300}>
@@ -88,7 +102,7 @@ export function RiepilogoComposizione({ composizione: c, totale }: { composizion
             )}
           </Table.Td>
           <Table.Td ta="right" fw={700} c="blue.7" style={{ whiteSpace: "nowrap" }}>
-            {euro(totale ?? null)}
+            {formattaEuro(totaleConMontaggio(totale, montaggio))}
           </Table.Td>
         </Table.Tr>
       </Table.Tbody>
@@ -130,7 +144,7 @@ export function CampiFonte({ dati, setDati }: { dati: DatiFonte; setDati: (d: Da
         onChange={(e) => setDati({ ...dati, fonte_breve: e.currentTarget.value })} />
       <NumberInput label="Ore officina" min={0} decimalScale={2} decimalSeparator="," value={dati.ore_officina}
         onChange={(v) => setDati({ ...dati, ore_officina: v })} />
-      <NumberInput label="Ore montaggio" min={0} decimalScale={2} decimalSeparator="," value={dati.ore_montaggio}
+      <NumberInput label="Ore posa" min={0} decimalScale={2} decimalSeparator="," value={dati.ore_montaggio}
         onChange={(v) => setDati({ ...dati, ore_montaggio: v })} />
     </SimpleGrid>
   );

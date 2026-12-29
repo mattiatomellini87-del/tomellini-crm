@@ -24,7 +24,7 @@ from sqlalchemy.orm import Session
 from app.core.schemas import AzioneAudit
 from app.core.service import audit, eventi
 from app.modules.configuratore import (
-    disegno, events, inferriate, parapetti, persiane, porte, portoni, prezzi, regole, repository, tapparelle,
+    consigliato, disegno, events, inferriate, parapetti, persiane, porte, portoni, prezzi, regole, repository, tapparelle,
     trasmittanza, zanzariere,
 )
 from app.modules.configuratore.models import (
@@ -72,6 +72,7 @@ from app.modules.configuratore.schemas import (
     Gravita,
     ListinoInfo,
     MaterialeInfo,
+    MontaggioCantiere,
     OpzioneInfo,
     OpzioneScelta,
     OrigineDistinta,
@@ -95,6 +96,7 @@ from app.modules.configuratore.schemas import (
     UsoVariante,
     VarianteDettaglio,
     VarianteListino,
+    VoceMontaggio,
 )
 
 MODULO = "configuratore"
@@ -139,9 +141,7 @@ def _audit(sessione: Session, tabella: str, record_id: uuid.UUID, azione: Azione
 
 
 # Gruppi del listino Tomellini con il disegno della finestra (Allegato S, S.1).
-GRUPPI_SERRAMENTI = frozenset({
-    "TOM_SERRAMENTI", "TOM_SERRAMENTI_PVC", "TOM_SERRAMENT_LEGNO", "TOM_SERRAMENT_ACCIA", "TOM_SERR_REI",
-})
+GRUPPI_SERRAMENTI = consigliato.GRUPPI_SERRAMENTI
 
 
 def ha_disegno_finestra(codice_categoria: str | None) -> bool:
@@ -277,15 +277,10 @@ PORTE_SERRAMENTI = frozenset({
 })
 
 
-# Allegato P.12 (Mattia, 18/12/2026): trasporto già spuntato su serramenti e persiane, si può togliere.
-# Lo smaltimento parte non spuntato ("intanto lo smaltimento tienilo fuori", 18/12/2026): si spunta a mano.
-TRASPORTO_SMALTIMENTO = {"TOM_TRASPORTO": ["TRASPORTO"]}
-
-
 def valori_proposti(p: Prodotto) -> dict[str, list[str]]:
-    """Valori già scelti nelle configurazioni nuove dell'articolo, per codice dell'opzione (Allegati V e P.12).
-    Le opzioni che l'articolo non ha si ignorano."""
-    proposti = dict(TRASPORTO_SMALTIMENTO)
+    """Valori già scelti nelle configurazioni nuove dell'articolo, per codice dell'opzione (Allegato V).
+    Le opzioni che l'articolo non ha si ignorano. Lo smaltimento si spunta a mano (Mattia, 18/12/2026)."""
+    proposti: dict[str, list[str]] = {}
     if p.cfg_prd_codice_esterno in PORTE_SERRAMENTI:
         proposti[OPZIONE_ACCESSORI_FERRAMENTA] = [SERRATURA_PORTE]
     return proposti
@@ -510,6 +505,7 @@ def _righe_prezzo(sessione: Session, listino, prodotto_id: uuid.UUID, giorno: da
             fonte=r.cfg_prz_fonte_consigliato, tipo_fonte=r.cfg_prz_tipo_fonte_consigliato,
             fonte_breve=r.cfg_prz_fonte_breve_consigliato, ore_officina=r.cfg_prz_ore_officina_consigliato,
             ore_montaggio=r.cfg_prz_ore_montaggio_consigliato, composizione=r.cfg_prz_composizione_consigliato,
+            costo_materiale=r.cfg_prz_costo_materiale_consigliato,
         )
         for r in repository.prezzi(sessione, listino.cfg_lis_id, prodotto_id, giorno, valori=valori)
     ]
@@ -527,7 +523,7 @@ class _Lavoro:
         opzioni = repository.opzioni_attive(sessione, p.cfg_prd_id)
         valori = repository.valori_attivi(sessione, [o.cfg_opz_id for o in opzioni])
         self.opzioni = {o.cfg_opz_codice: o for o in opzioni}
-        categoria = repository.codici_categorie(sessione).get(p.cfg_prd_cfg_cat_id)
+        categoria = self.codice_categoria = repository.codici_categorie(sessione).get(p.cfg_prd_cfg_cat_id)
         self.catalogo = {
             o.cfg_opz_codice: regole.OpzioneCatalogo(
                 id=o.cfg_opz_id, codice=o.cfg_opz_codice, nome=o.cfg_opz_nome, tipo=o.cfg_opz_tipo,
@@ -938,7 +934,28 @@ class _Lavoro:
             self.dati.quantita,
             listino_id=self.listino.cfg_lis_id if self.listino else None,
             listino_codice=self.listino.cfg_lis_codice if self.listino else None,
+            serramento=self.serramento(),
+            ore_cantiere_medie=self.ore_cantiere_medie(),
         )
+
+    def serramento(self) -> consigliato.Serramento | None:
+        """Tipo di serramento per il prezzo consigliato (Allegato P.17). None per gli altri articoli."""
+        if self.codice_categoria not in GRUPPI_SERRAMENTI:
+            return None
+        return consigliato.leggi_serramento(
+            self.prodotto.cfg_prd_nome, [a.apertura.value for a in self.ante], [a.value for a in APERTURE_FISSE],
+            [a.value for a in APERTURE_SCORREVOLI], self.dati.altezza_mm,
+        )
+
+    def ore_cantiere_medie(self) -> Decimal:
+        """Ore di lavoro in cantiere per un pezzo: per i serramenti la media del foglio (Allegato P.17)."""
+        varianti = [(s.opzione_codice, s.valore_codice, s.valore_nome) for s in self.valori_scelti().values()]
+        famiglie = _famiglie_cantiere(self.codice_categoria, self.prodotto.cfg_prd_nome, varianti)
+        larghezza = Decimal(self.dati.larghezza_mm) / 1000
+        return sum((
+            consigliato.ORE_MEDIE_SERRAMENTO if f is consigliato.SERRAMENTI
+            else f.operatori * f.ore * (larghezza if f.al_metro else 1) for f in famiglie
+        ), Decimal(0))
 
     # ---- descrizione ----
 
@@ -1583,6 +1600,49 @@ def fonti_consigliate(sessione: Session, cfg_cnf_id: uuid.UUID) -> list[FonteCon
     ]
 
 
+def _famiglie_cantiere(
+    categoria: str | None, nome: str | None, varianti: list[tuple[str | None, str | None, str | None]],
+) -> list[consigliato.Famiglia]:
+    """Che cosa si monta per un pezzo: l'articolo e le varianti con un montaggio loro, una volta per famiglia.
+    varianti: (codice opzione, codice valore, nome). "Solo fornitura" non ha ore di cantiere."""
+    if any(opzione == prezzi.OPZIONE_SERVIZI and valore == "SOLO_FORNITURA" for opzione, valore, _nome in varianti):
+        return []
+    articolo = consigliato.famiglia_articolo(categoria, nome)
+    if articolo is None and ha_disegno_finestra(categoria):
+        articolo = consigliato.SERRAMENTI
+    famiglie = [articolo, *(consigliato.famiglia_variante(*v) for v in varianti)]
+    return [f for f in consigliato.FAMIGLIE if f in famiglie]
+
+
+def ore_cantiere(sessione: Session, righe: list[tuple[uuid.UUID, Decimal]]) -> MontaggioCantiere:
+    """Ore di montaggio in cantiere, trasporto compreso, di più configurazioni insieme (Allegato P.17).
+
+    righe: (cfg_cnf_id, quantità) di tutto il preventivo. I serramenti si sommano prima di contare le coppie. Una voce per
+    famiglia; vuoto se non c'è niente da montare. Le configurazioni che non esistono si saltano.
+    """
+    codici = repository.codici_categorie(sessione)
+    pezzi: dict[consigliato.Famiglia, Decimal] = {}
+    for cfg_cnf_id, quantita in righe:
+        c = repository.configurazione(sessione, cfg_cnf_id)
+        if c is None:
+            continue
+        p = repository.prodotto(sessione, c.cfg_cnf_cfg_prd_id)
+        scelte = _info(sessione, c).opzioni
+        for f in _famiglie_cantiere(codici.get(p.cfg_prd_cfg_cat_id), p.cfg_prd_nome,
+                                    [(o.opzione_codice, o.valore_codice, o.valore) for o in scelte]):
+            misura = Decimal(c.cfg_cnf_larghezza_mm) / 1000 if f.al_metro else Decimal(1)
+            pezzi[f] = pezzi.get(f, Decimal(0)) + Decimal(quantita) * misura
+    voci = []
+    for f in consigliato.FAMIGLIE:
+        if pezzi.get(f):
+            ore = consigliato.ore_per_operatore(f, pezzi[f])
+            voci.append(VoceMontaggio(
+                gruppo=f.codice, nome=f.nome, pezzi=pezzi[f], operatori=f.operatori, ore=ore, ore_lavoro=f.operatori * ore,
+                stimata=f.stimata,
+            ))
+    return MontaggioCantiere(voci=voci, ore_totali=sum((v.ore_lavoro for v in voci), Decimal(0)))
+
+
 def quantita_fatturate(sessione: Session, cfg_cnf_id: uuid.UUID) -> QuantitaFatturate | None:
     """Metri quadri o lineari fatturati per un pezzo, per la stampa e le righe di Preventivi (Allegato P.16).
 
@@ -2063,7 +2123,8 @@ def _provenienza(r: Prezzo) -> dict:
                                r.cfg_prz_ore_montaggio_consigliato or Decimal(0))
         if parti:
             campi |= parti
-            campi["composizione_stimata"] = r.cfg_prz_composizione_consigliato == "stimata"
+            campi["composizione_stimata"] = r.cfg_prz_composizione_consigliato not in (
+                "calcolata", "serramento_calcolata")
     return campi
 
 

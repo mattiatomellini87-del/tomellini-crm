@@ -44,7 +44,8 @@ COLONNE_PROVENIENZA = (
     'cfg_prz_ore_officina_consigliato', 'cfg_prz_ore_montaggio_consigliato', 'cfg_prz_composizione_consigliato',
 )
 TIPI_FONTE = ('listino_fornitore', 'internet', 'stima_ia')
-COMPOSIZIONI = ('calcolata', 'stimata')
+# 'serramento_*' (Allegato P.17): profili dei serramenti, materiale al m² vero e ore di officina per il serramento intero.
+COMPOSIZIONI = ('calcolata', 'stimata', 'serramento_calcolata', 'serramento_stimata')
 
 
 class Stima(NamedTuple):
