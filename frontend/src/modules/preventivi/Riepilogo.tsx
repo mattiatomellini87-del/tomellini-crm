@@ -194,11 +194,13 @@ export function Riepilogo({
     else vaiAlleRighe();
   };
   const aggiungiConfigurazione = (c: Configurazione) =>
-    conProdotto(versione.righe.map(datiDi), c)
+    // Una copia solo per questo preventivo: modificarla non tocca gli altri (§4.2-undecies).
+    duplicaConfigurazione(c.id)
+      .then((copia) => conProdotto(versione.righe.map(datiDi), copia))
       .then((nuove) => salva.mutateAsync(nuove))
       .then(() => {
         setScelta(posizioni.length);
-        avvisaOk(`Prodotto ${c.codice} nel preventivo`);
+        avvisaOk("Prodotto nel preventivo");
       })
       .catch(avvisaErrore);
   const aggiungiLibera = () =>

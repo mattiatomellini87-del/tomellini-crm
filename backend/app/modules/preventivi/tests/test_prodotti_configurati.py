@@ -9,6 +9,7 @@ from sqlalchemy import text
 from app.core.db import motore
 from app.modules.configuratore import service as configuratore
 from app.modules.configuratore.schemas import (
+    Anta,
     DatiConfigurazione,
     EsitoTecnico,
     FiltriConfigurazioni,
@@ -20,10 +21,12 @@ from app.modules.preventivi.schemas import (
     CanaleInvio,
     DatiRiga,
     Destinatario,
+    NuovoPreventivo,
     RegimeIva,
     RichiestaInvio,
     TipoRiga,
 )
+from app.modules.preventivi.tests.conftest import riga
 
 SCELTE = {
     "TIPOLOGIA": ["ANTE_2"], "APERTURA": ["BATTENTE"], "USO": ["FINESTRA"], "ESTETICA": ["PIANO"],
@@ -238,3 +241,127 @@ def test_modifica_misure_oltre_i_limiti(sessione, configurazione):
     assert nuova.esito_tecnico.value == "fuori_standard"
     with pytest.raises(service.NonTrovato):
         service.modifica_misure(sessione, uuid.uuid4(), NuoveMisure(larghezza_mm=1200, altezza_mm=1400))
+
+
+# ---------- Una configurazione per ogni preventivo (§4.2-undecies, 29/12/2026) ----------
+
+
+def _dati(cfg, altezza=1400, **scelte) -> DatiConfigurazione:
+    return DatiConfigurazione(
+        prodotto_id=cfg.prodotto_id, larghezza_mm=1200, altezza_mm=altezza, quantita=1,
+        scelte=[Scelta(opzione=k, valori=v) for k, v in (SCELTE | scelte).items()],
+    )
+
+
+def _prodotto(sessione, versione_id, cfg_id, **capo):
+    righe = [r.model_copy(update={"regime_iva": RegimeIva.RIDOTTA_10}) for r in service.voci_configurazione(sessione, cfg_id)]
+    righe[0] = righe[0].model_copy(update=capo)
+    return service.imposta_righe(sessione, versione_id, righe)
+
+
+def _altro_preventivo(sessione, cliente):
+    return service.crea_preventivo(sessione, NuovoPreventivo(soggetto_id=cliente["id"])).versione_corrente_id
+
+
+def _testi(v):
+    return [(r.voce, r.descrizione, r.prezzo_unitario, r.sconto_percentuale, r.imponibile) for r in v.righe]
+
+
+def test_bozza_si_aggiorna_dopo_registra_nel_configuratore(sessione, preventivo, configurazione):
+    cfg, vid = configurazione(), preventivo.versione_corrente_id
+    prima = _prodotto(sessione, vid, cfg.id, locale="Cucina", sconto_percentuale=D("5"))
+    assert not prima.da_allineare
+    nuova = configuratore.salva_configurazione(sessione, _dati(cfg, altezza=1800), cfg.id)
+    assert service.get_versione(sessione, vid).da_allineare
+    esito = service.allinea_configurazioni(sessione, vid)
+    capo = esito.versione.righe[0]
+    assert (esito.aggiornate, esito.copiate, esito.avvisi) == ([1], [], [])
+    assert "H 1.800" in capo.descrizione and capo.configurazione_snapshot["altezza_mm"] == 1800
+    assert sum(r.prezzo_unitario for r in esito.versione.righe) == nuova.prezzo_unitario_listino
+    assert (capo.locale, capo.sconto_percentuale, capo.regime_iva) == ("Cucina", D("5"), RegimeIva.RIDOTTA_10)
+    assert esito.versione.totale_imponibile > prima.totale_imponibile
+    assert not esito.versione.da_allineare
+
+
+def test_modifica_che_non_cambia_le_righe(sessione, preventivo, configurazione):
+    """Cambia solo il lato delle cerniere: stesse righe, ma la copia si aggiorna e non resta da allineare."""
+    cfg, vid = configurazione(), preventivo.versione_corrente_id
+    con_ante = _dati(cfg)
+    con_ante.ante = [Anta(apertura="battente", lato="sinistra"), Anta(apertura="battente", lato="destra")]
+    configuratore.salva_configurazione(sessione, con_ante, cfg.id)
+    _prodotto(sessione, vid, cfg.id)
+    con_ante.ante[1].inglesine_righe = 2
+    configuratore.salva_configurazione(sessione, con_ante, cfg.id)
+    esito = service.allinea_configurazioni(sessione, vid)
+    assert esito.aggiornate == [1] and not esito.versione.da_allineare
+
+
+def test_salvare_le_righe_non_nasconde_la_modifica(sessione, preventivo, configurazione):
+    cfg, vid = configurazione(), preventivo.versione_corrente_id
+    v = _prodotto(sessione, vid, cfg.id)
+    configuratore.salva_configurazione(sessione, _dati(cfg, altezza=1800), cfg.id)
+    v = service.imposta_righe(sessione, vid, service.righe_da_modificare(v) + [riga(100)])
+    assert v.da_allineare
+    v = service.allinea_configurazioni(sessione, vid).versione
+    assert "H 1.800" in v.righe[0].descrizione and v.righe[-1].prezzo_unitario == D("100")
+
+
+def test_prezzo_a_mano_non_si_tocca(sessione, preventivo, configurazione):
+    cfg, vid = configurazione(), preventivo.versione_corrente_id
+    prezzo = service.voci_configurazione(sessione, cfg.id)[0].prezzo_listino - 1
+    prima = _prodotto(sessione, vid, cfg.id, prezzo_unitario=prezzo)
+    configuratore.salva_configurazione(sessione, _dati(cfg, altezza=1800), cfg.id)
+    esito = service.allinea_configurazioni(sessione, vid)
+    assert not esito.aggiornate and "a mano" in esito.avvisi[0]
+    assert _testi(esito.versione) == _testi(prima) and esito.versione.da_allineare
+
+
+def test_un_preventivo_non_ne_cambia_un_altro(sessione, preventivo, cliente, configurazione):
+    """Due bozze di prima con la stessa configurazione: ognuna prende la sua, testi e prezzi invariati."""
+    cfg, uno, due = configurazione(), preventivo.versione_corrente_id, _altro_preventivo(sessione, cliente)
+    _prodotto(sessione, uno, cfg.id)
+    prima = _prodotto(sessione, due, cfg.id, sconto_percentuale=D("10"))
+    esito = service.allinea_configurazioni(sessione, due)
+    sua = esito.versione.righe[0].configurazione_id
+    assert (esito.copiate, esito.aggiornate, esito.avvisi) == ([1], [], [])
+    assert sua != cfg.id and {r.configurazione_id for r in esito.versione.righe} == {sua}
+    assert _testi(esito.versione) == _testi(prima) and not esito.versione.da_allineare
+    assert not service.get_versione(sessione, uno).da_allineare
+    disegno = service.disegno_finestra(sessione, sua).interno
+    configuratore.salva_configurazione(sessione, _dati(cfg, altezza=1800), cfg.id)
+    assert service.allinea_configurazioni(sessione, uno).aggiornate == [1]
+    dopo = service.get_versione(sessione, due)
+    assert _testi(dopo) == _testi(prima) and not dopo.da_allineare
+    assert service.disegno_finestra(sessione, sua).interno == disegno
+
+
+def test_configurazione_in_comune_gia_cambiata(sessione, preventivo, cliente, configurazione):
+    cfg, vid = configurazione(), preventivo.versione_corrente_id
+    prima = _prodotto(sessione, vid, cfg.id)
+    altro = _altro_preventivo(sessione, cliente)
+    _prodotto(sessione, altro, cfg.id)
+    configuratore.salva_configurazione(sessione, _dati(cfg, altezza=1800), cfg.id)
+    esito = service.allinea_configurazioni(sessione, vid)
+    assert esito.copiate == [1] and "rimasta com'era" in esito.avvisi[0]
+    assert _testi(esito.versione) == _testi(prima) and not esito.versione.da_allineare
+    sua = configuratore.get_configurazione(sessione, esito.versione.righe[0].configurazione_id)
+    assert sua.altezza_mm == 1400
+    assert configuratore.get_configurazione(sessione, cfg.id).altezza_mm == 1800
+    # Anche l'altra bozza resta com'era e non prende la modifica quando si apre.
+    dopo = service.get_versione(sessione, altro)
+    assert _testi(dopo) == _testi(prima) and not dopo.da_allineare
+    assert dopo.righe[0].configurazione_id not in (cfg.id, sua.id)
+
+
+def test_preventivo_inviato_non_si_allinea(sessione, preventivo, cliente, configurazione):
+    cfg, vid = configurazione(), preventivo.versione_corrente_id
+    _prodotto(sessione, vid, cfg.id)
+    altro = _altro_preventivo(sessione, cliente)
+    _prodotto(sessione, altro, cfg.id)
+    service.invia(sessione, vid, A_MANO)
+    assert not service.get_versione(sessione, vid).da_allineare
+    with pytest.raises(service.ErrorePreventivi, match="già stata inviata"):
+        service.allinea_configurazioni(sessione, vid)
+    sua = service.allinea_configurazioni(sessione, altro).versione.righe[0].configurazione_id
+    assert configuratore.get_configurazione(sessione, sua).stato == StatoConfigurazione.BOZZA
+    assert service.get_versione(sessione, vid).righe[0].configurazione_id == cfg.id

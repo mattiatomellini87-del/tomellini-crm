@@ -231,6 +231,18 @@ Regola di Mattia: il montaggio in cantiere si calcola dal suo foglio "trasporto 
 - **Trasporto:** la voce `TOM_TRASPORTO` non entra più nelle righe. Nelle bozze che ce l'hanno si toglie alla prima apertura, con un avviso; le altre righe, i prezzi a mano e gli sconti restano. Vale anche per la nuova versione di un preventivo già inviato. Versioni inviate e firmate non cambiano. Lo smaltimento resta.
 - API: `GET` e `PUT /versioni/{id}/ore-cantiere` (Amministratore e Ufficio), `POST /versioni/{id}/togli-trasporto`.
 
+### 4.2-undecies Una configurazione per ogni preventivo (29/12/2026)
+Regola di Mattia: modificare un preventivo non deve mai cambiarne un altro.
+- **Scelta tra le configurazioni salvate:** il preventivo riceve sempre una copia con un codice nuovo, mai l'originale. Prodotto nuovo, Duplica e "Da allegati" creano già la loro.
+- **All'apertura di una bozza** (chi può modificarla), una volta sola e prima di togliere il trasporto:
+  - configurazione in comune con un altro preventivo, in qualsiasi stato: la bozza riceve la sua copia; testi, prezzi e sconti non cambiano. Se nel frattempo era stata cambiata, la copia si fa com'era in questo preventivo e un avviso lo dice; lo stesso vale subito per le altre bozze che la usano;
+  - configurazione solo di questo preventivo, cambiata nel Configuratore con "Registra": le righe si rifanno come con "Aggiungi al preventivo" (restano IVA, sconto, locale, disegno e "nascondi nel PDF"), con un avviso e l'imponibile di prima e dopo;
+  - se quella posizione ha prezzi, testi o costi scritti a mano non si tocca nulla: un avviso dice di aprirla con Modifica e salvarla.
+- **Quando una posizione è cambiata:** prodotto, misure, quantità, ante, scelte o disegno diversi dalla copia salvata nella riga (`pre_rig_configurazione_snapshot`). Un prezzo di listino nuovo da solo non conta.
+- **Salvando le altre righe** una posizione da aggiornare tiene la copia di prima, così resta riconoscibile.
+- Preventivi inviati, firmati, eliminati o in archivio non si toccano. Nessuna colonna nuova.
+- API: `da_allineare` nella versione, `POST /versioni/{id}/allinea`.
+
 ### 4.2-quater Voci separate, costo materiale e ore (10/12/2026)
 - **Prodotto diviso in voci.** Quando si aggiunge un prodotto del Configuratore compaiono subito, tutte modificabili: un titolo di sezione (prodotto e codice), la riga del **serramento** (`prodotto_configurato`, voce `SERRAMENTO`) e una riga `voce_prodotto` per ogni opzione scelta con un prezzo proprio: tapparella, zanzariera, scuro, maggiorazioni (apertura, finiture, accessori…) e posa. Restano nel serramento le opzioni di forma e misura (tipologia, uso, forma) e quelle con prezzo negativo. Tutte le righe del gruppo portano la stessa `pre_rig_cfg_cnf_id`.
 - **Prezzi scorporati.** Il prezzo di listino di ogni voce è quello dell'opzione nel Configuratore (`opzioni[].prezzo`); il serramento ha il resto. La somma delle voci è il prezzo di listino della configurazione. Il limite di sconto del 20% vale voce per voce. Il backend ricalcola sempre il listino di ogni voce dal Configuratore.
@@ -462,6 +474,7 @@ Costanti in `core.events`, pubblicati da Integrazioni per conto del Core. Preven
 - 28/12/2026 — Unità di misura come nel file .LST: gli articoli a pezzi restano pz, quelli a mq restano mq, con i metri quadri fatturati al posto del numero di pezzi (Mattia). Nella stampa per il cliente il prezzo è al mq; nelle schermate e nella stampa Interno resta a pezzo, con quello al mq sotto. Quantità con decimali o unità scritte a mano restano come sono. Totali, dati salvati e PDF già inviati non cambiano. I tecnici vedono i pezzi con le misure. Vedi §4.4.
 - 28/12/2026 — "Trasforma in commessa" (Mattia: non è obbligatorio firmare e caricare il preventivo). Solo Amministratore e Ufficio. La versione corrente diventa firmata con il metodo `conferma_ufficio`, senza file e senza firmatario, registrando chi e quando. Se non era stata inviata, si blocca come al primo invio. Funzione `trasforma_in_commessa`, endpoint `POST /versioni/{id}/trasforma-in-commessa`. `preventivo_firmato` porta anche `titolo` (l'oggetto) e `indirizzo_id`. Nessuna colonna nuova.
 - 29/12/2026 — Ore di cantiere di tutto il preventivo dal foglio di Mattia, modificabili, contate una volta sola nel consigliato; voce Trasporto tolta dai preventivi nuovi e dalle bozze (Mattia). Colonna `pre_ver_ore_cantiere` (migrazione 0013). Sostituisce, per il trasporto, la decisione del 18-19/12/2026. Vedi §4.2-decies.
+- 29/12/2026 — Ogni preventivo ha le sue configurazioni e le bozze si aggiornano da sole dopo una modifica nel Configuratore (Mattia). Vedi §4.2-undecies.
 
 ## 9. Domande aperte
 

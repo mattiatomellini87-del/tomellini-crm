@@ -21,9 +21,10 @@ import {
   Title,
 } from "@mantine/core";
 import { DateInput } from "@mantine/dates";
+import { notifications } from "@mantine/notifications";
 import dayjs from "dayjs";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { apriDocumento, apriFile } from "../../core/api";
 import { useUtente } from "../../core/autenticazione";
 import { adessoInItalia, formattaData, formattaDataOra, formattaEuro } from "../../core/formati";
@@ -31,6 +32,7 @@ import { avvisaErrore, avvisaOk } from "../../core/notifiche";
 import { Accettazione } from "./Accettazione";
 import { TrasformaInCommessa } from "./TrasformaInCommessa";
 import {
+  allineaVersione,
   anteprimaPdf,
   archiviaPreventivo,
   leggiPreventivo,
@@ -59,6 +61,10 @@ import { Invio } from "./Invio";
 import { Righe } from "./Righe";
 import { Riepilogo } from "./Riepilogo";
 import classi from "./preventivo.module.css";
+
+/** Da leggere con calma: resta finché non si chiude. */
+const avvisaAttenzione = (messaggio: string) =>
+  notifications.show({ color: "orange", title: "Da controllare", message: messaggio, autoClose: false });
 
 /** Testi, sconto sul totale e validità della versione in bozza (spec 04 §4.2, 4.2-bis, 4.3). */
 /** Pagamento in cima alla scheda (decisioni 07/12 e 09/12/2026): menu a tendina con le modalità salvate in
@@ -556,10 +562,42 @@ export function Scheda() {
     onError: avvisaErrore,
   });
 
-  // Bozze di prima del 29/12/2026: la voce Trasporto si toglie all'apertura, una volta sola per versione.
   const bozza = p?.versione_corrente;
-  const daTogliere =
-    !!p && bozza?.stato === "bozza" && p.stato !== "archiviato" && !p.archiviato_il && puoLavorare(utente.ruolo) && haTrasporto(bozza);
+  const siModifica =
+    !!p && bozza?.stato === "bozza" && p.stato !== "archiviato" && !p.archiviato_il && puoLavorare(utente.ruolo);
+
+  // All'apertura le posizioni si allineano al Configuratore (§4.2-undecies). Al ritorno con "Aggiungi al preventivo"
+  // prima si salva quel prodotto (Righe.tsx).
+  const [parametri] = useSearchParams();
+  const daAllineare = siModifica && !!bozza?.da_allineare && !parametri.get("configurazione");
+  const [allineata, setAllineata] = useState<string | null>(null);
+  const inAllineamento = useRef<string | null>(null);
+  useEffect(() => {
+    if (!daAllineare || !bozza || inAllineamento.current === bozza.id) return;
+    inAllineamento.current = bozza.id;
+    allineaVersione(bozza.id)
+      .then(({ versione: dopo, aggiornate, copiate, avvisi }) => {
+        const posizioni = (n: number[]) => (n.length === 1 ? `Posizione ${n[0]}` : `Posizioni ${n.join(", ")}`);
+        if (aggiornate.length)
+          avvisaOk(
+            `${posizioni(aggiornate)}: aggiornate le modifiche fatte nel Configuratore. Imponibile ` +
+              (numero(dopo.totale_imponibile) === numero(bozza.totale_imponibile)
+                ? "invariato"
+                : `da ${formattaEuro(numero(bozza.totale_imponibile) ?? 0)} a ${formattaEuro(numero(dopo.totale_imponibile) ?? 0)}`),
+          );
+        if (copiate.length) avvisaOk(`${posizioni(copiate)}: ora con una configurazione solo di questo preventivo`);
+        if (haTrasporto(bozza) && !haTrasporto(dopo)) avvisaOk("Voce trasporto tolta dal preventivo");
+        avvisi.forEach(avvisaAttenzione);
+        return qc.invalidateQueries({ queryKey: ["preventivi"] });
+      })
+      .catch(avvisaErrore)
+      .finally(() => setAllineata(bozza.id));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [daAllineare, bozza?.id]);
+
+  // Bozze di prima del 29/12/2026: la voce Trasporto si toglie all'apertura, una volta sola per versione, dopo
+  // l'allineamento: salvare le righe prima farebbe perdere le posizioni cambiate.
+  const daTogliere = siModifica && haTrasporto(bozza!) && (!bozza!.da_allineare || allineata === bozza!.id);
   const tolto = useRef<string | null>(null);
   useEffect(() => {
     if (!daTogliere || !bozza || tolto.current === bozza.id) return;
