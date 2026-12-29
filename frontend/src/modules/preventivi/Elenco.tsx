@@ -4,6 +4,7 @@ import { useDebouncedValue } from "@mantine/hooks";
 import { keepPreviousData, useMutation, useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "react-router-dom";
 import { Pagina, Scorre } from "../../core/Pagina";
+import { SchedaElenco, useTelefono } from "../../core/Telefono";
 import { useUtente } from "../../core/autenticazione";
 import { formattaData, formattaEuro } from "../../core/formati";
 import { avvisaErrore, avvisaOk } from "../../core/notifiche";
@@ -102,6 +103,7 @@ export function Elenco() {
   const [cerca] = useDebouncedValue(testo, 300);
   const [stato, setStato] = useState<string | null>(null);
   const [archiviati, setArchiviati] = useState(false);
+  const telefono = useTelefono();
   const [pagina, setPagina] = useState(0);
   const [nuovo, setNuovo] = useState(false);
 
@@ -116,30 +118,35 @@ export function Elenco() {
   return (
     <Pagina
       titolo={<Title order={2}>Preventivi</Title>}
+      principale={puoLavorare(utente.ruolo) && <Button onClick={() => setNuovo(true)}>+ Nuovo</Button>}
       azioni={
+        telefono && !puoGestireTesti(utente.ruolo) ? undefined : (
         <>
           {puoGestireTesti(utente.ruolo) && (
             <Button variant="default" component={Link} to="/preventivi/testi-modello">
               Testi modello
             </Button>
           )}
-          {puoLavorare(utente.ruolo) && <Button onClick={() => setNuovo(true)}>Nuovo preventivo</Button>}
-        </>
+          {puoLavorare(utente.ruolo) && <Button visibleFrom="sm" onClick={() => setNuovo(true)}>Nuovo preventivo</Button>}
+        </>)
       }
     >
-      <Group align="flex-end">
+      <Group align={telefono ? "center" : "flex-end"} gap={telefono ? 8 : undefined}>
         <TextInput
-          label="Cerca"
-          placeholder="Numero o oggetto"
+          label={telefono ? undefined : "Cerca"}
+          aria-label="Cerca"
+          placeholder={telefono ? "Cerca numero o oggetto" : "Numero o oggetto"}
           value={testo}
           onChange={(e) => {
             setTesto(e.currentTarget.value);
             setPagina(0);
           }}
-          style={{ flex: 1 }}
+          style={{ flex: telefono ? "1 0 100%" : 1 }}
         />
         <Select
-          label="Stato"
+          label={telefono ? undefined : "Stato"}
+          aria-label="Stato"
+          flex={telefono ? 1 : undefined}
           clearable
           placeholder="Tutti (esclusi eliminati)"
           w={200}
@@ -152,7 +159,7 @@ export function Elenco() {
         />
         <Checkbox
           label="Archiviati"
-          mb={4}
+          mb={telefono ? 0 : 4}
           checked={archiviati}
           onChange={(e) => {
             setArchiviati(e.currentTarget.checked);
@@ -161,6 +168,31 @@ export function Elenco() {
         />
       </Group>
 
+      {telefono ? (
+        <div>
+          {preventivi.map((p) => (
+            <SchedaElenco
+              key={p.id}
+              titolo={nomi[p.soggetto_id] ?? "…"}
+              destra={p.totale !== null ? formattaEuro(numero(p.totale)!) : ""}
+              sotto={p.oggetto}
+              onClick={() => naviga(`/preventivi/${p.id}`)}
+              etichette={
+                <>
+                  <Badge variant="light" size="md" color={STATI_PREVENTIVO[p.stato].colore}>
+                    {STATI_PREVENTIVO[p.stato].etichetta}
+                  </Badge>
+                  <Text fz={12} c="dimmed">
+                    {p.numero}
+                    {p.revisione && p.revisione > 1 ? ` rev.${p.revisione}` : ""} · {formattaData(p.creato_il)}
+                  </Text>
+                </>
+              }
+            />
+          ))}
+          {!preventivi.length && !isFetching && <Text c="dimmed">Nessun preventivo trovato.</Text>}
+        </div>
+      ) : (
       <Scorre>
         <Table striped highlightOnHover stickyHeader>
           <Table.Thead>
@@ -211,8 +243,9 @@ export function Elenco() {
           </Table.Tbody>
         </Table>
       </Scorre>
+      )}
 
-      <Group justify="center">
+      <Group justify="center" display={telefono && pagina === 0 && preventivi.length < PER_PAGINA ? "none" : undefined}>
         <Button variant="default" size="xs" disabled={pagina === 0} onClick={() => setPagina(pagina - 1)}>
           ‹ Precedenti
         </Button>

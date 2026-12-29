@@ -27,6 +27,7 @@ import dayjs from "dayjs";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { apriDocumento, apriFile } from "../../core/api";
+import { useTelefono } from "../../core/Telefono";
 import { useUtente } from "../../core/autenticazione";
 import { adessoInItalia, formattaData, formattaDataOra, formattaEuro } from "../../core/formati";
 import { avvisaErrore, avvisaOk } from "../../core/notifiche";
@@ -311,7 +312,7 @@ function Condizioni({ versione, modificabile, barra }: { versione: Versione; mod
             )}
           </Group>
         </Group>
-        <Group grow align="flex-start">
+        <Group grow align="flex-start" className={classi.testi}>
           {campoTesto("testo_introduttivo", "introduzione", "Introduzione")}
           {campoTesto("condizioni", "condizioni", "Condizioni")}
         </Group>
@@ -406,6 +407,7 @@ function CambiaCliente({ preventivoId, attuale, chiudi }: { preventivoId: string
 function Schede({ versione, modificabile, note }: { versione: Versione; modificabile: boolean; note: string | null }) {
   const [scheda, setScheda] = useState<string | null>("riepilogo");
   const foto = vedeFoto(useUtente().ruolo);
+  const telefono = useTelefono();
   // I pulsanti della scheda aperta stanno nella stessa riga delle schede.
   const [barra, setBarra] = useState<HTMLDivElement | null>(null);
   return (
@@ -417,7 +419,7 @@ function Schede({ versione, modificabile, note }: { versione: Versione; modifica
           <Tabs.Tab value="testi">Testi, sconto e PDF</Tabs.Tab>
           {foto && <Tabs.Tab value="foto">Foto</Tabs.Tab>}
         </Tabs.List>
-        <Pagamento versione={versione} modificabile={modificabile} />
+        {(!telefono || scheda === "testi") && <Pagamento versione={versione} modificabile={modificabile} />}
         <div ref={setBarra} style={{ marginLeft: "auto" }} />
       </Group>
       <Tabs.Panel value="riepilogo" className={classi.pannello}>
@@ -506,6 +508,7 @@ function InviiEFirme({ v }: { v: Versione }) {
 /** Scheda del preventivo (spec 04 §4). */
 export function Scheda() {
   const { id = "" } = useParams();
+  const telefono = useTelefono();
   const naviga = useNavigate();
   const utente = useUtente();
   const qc = useQueryClient();
@@ -633,12 +636,37 @@ export function Scheda() {
     : p.referenti_id.flatMap((i) => cliente?.referenti.filter((r) => r.id === i).map(nomeReferente) ?? []);
   const firmato = p.stato === "firmato";
 
+  const dati = (
+    <>
+      <Text size="sm" fw={600}>
+        {cliente ? (
+          <Anchor component={Link} to={`/anagrafiche/${p.soggetto_id}`}>
+            {cliente.denominazione || "(senza nome)"}
+          </Anchor>
+        ) : (
+          "…"
+        )}
+        {nomiReferenti.length > 0 && ` · ${nomiReferenti.join(", ")}`}
+      </Text>
+      <Text size="xs" c="dimmed">
+        {[indirizzo && descriviIndirizzo(indirizzo), p.oggetto].filter(Boolean).join(" · ")}
+      </Text>
+    </>
+  );
+
   return (
     <>
       <Pagina
+        principale={
+          lavora && inBozza && cliente ? (
+            <Button color="green" onClick={() => setInvio(true)}>Invia</Button>
+          ) : firmato ? (
+            <Button variant="light" component={Link} to={`/commesse?preventivo=${p.id}`}>Commessa</Button>
+          ) : null
+        }
         titolo={
           <>
-            <Title order={2}>Preventivo {p.numero}</Title>
+            <Title order={2}>{telefono ? "" : "Preventivo "}{p.numero}</Title>
             <Badge variant="light" color={STATI_PREVENTIVO[p.stato].colore}>
               {STATI_PREVENTIVO[p.stato].etichetta}
             </Badge>
@@ -647,19 +675,7 @@ export function Scheda() {
                 In archivio dal {formattaData(p.archiviato_il)}
               </Badge>
             )}
-            <Text size="sm" fw={600}>
-              {cliente ? (
-                <Anchor component={Link} to={`/anagrafiche/${p.soggetto_id}`}>
-                  {cliente.denominazione || "(senza nome)"}
-                </Anchor>
-              ) : (
-                "…"
-              )}
-              {nomiReferenti.length > 0 && ` · ${nomiReferenti.join(", ")}`}
-            </Text>
-            <Text size="xs" c="dimmed">
-              {[indirizzo && descriviIndirizzo(indirizzo), p.oggetto].filter(Boolean).join(" · ")}
-            </Text>
+            {!telefono && dati}
             {p.variante_di_id && (
               <Anchor size="xs" component={Link} to={`/preventivi/${p.variante_di_id}`}>
                 variante dell'originale
@@ -711,7 +727,7 @@ export function Scheda() {
                   Stampa interna
                 </Button>
               )}
-              {lavora && inBozza && cliente && <Button color="green" onClick={() => setInvio(true)}>Invia</Button>}
+              {lavora && inBozza && cliente && <Button visibleFrom="sm" color="green" onClick={() => setInvio(true)}>Invia</Button>}
               {lavora && corrente && v && v.stato !== "bozza" && !firmato && aperto && (
                 <Button variant="default" onClick={() => setAccettazione(true)}>
                   Registra accettazione
@@ -723,7 +739,7 @@ export function Scheda() {
                 </Button>
               )}
               {firmato && (
-                <Button variant="light" component={Link} to={`/commesse?preventivo=${p.id}`}>
+                <Button visibleFrom="sm" variant="light" component={Link} to={`/commesse?preventivo=${p.id}`}>
                   Apri la commessa
                 </Button>
               )}
@@ -766,6 +782,7 @@ export function Scheda() {
                 Stai guardando la versione {v.numero} ({STATI_VERSIONE[v.stato].etichetta.toLowerCase()}), che non è quella in vigore.
               </Alert>
             )}
+            {telefono && <div>{dati}</div>}
             <Schede versione={v} modificabile={lavora && inBozza} note={p.note_interne} />
           </>
         )}
