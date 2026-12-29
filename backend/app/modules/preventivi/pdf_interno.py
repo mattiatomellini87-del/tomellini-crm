@@ -185,7 +185,7 @@ def _intestazione(dati: DatiInterno, stili: dict) -> list:
         f"Listino = prezzo Tomellini del preventivo. Consigliato = prezzo di confronto al "
         f"{pdf._data(dati.data_consigliati)}. Composizione: materiale e manodopera, più 10% di costi generali e 20% "
         "di utile. Il listino Tomellini comprende già tutto e non si divide: le sue colonne restano con il trattino. "
-        "Le ore di cantiere si contano una volta sola, nel riassunto in fondo. "
+        "Il montaggio in cantiere si conta una volta sola, nel riassunto in fondo. "
         "Importi IVA esclusa."
     )
     return [fascia, Spacer(1, 3 * mm), Paragraph(legenda, stili["mini"]), Spacer(1, 2 * mm)]

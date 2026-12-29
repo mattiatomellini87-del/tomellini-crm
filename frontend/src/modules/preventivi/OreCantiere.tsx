@@ -23,7 +23,7 @@ function Campo({ etichetta, valore, decimali, salva }: { etichetta: string; valo
       max={decimali ? 9999 : 50}
       decimalScale={decimali}
       decimalSeparator=","
-      styles={{ input: { textAlign: "right" } }}
+      styles={{ input: { textAlign: "right", borderColor: "var(--mantine-color-gray-4)" } }}
       value={v}
       onChange={setV}
       onBlur={() => (typeof v === "number" ? v !== valore && salva(v) : setV(valore))}
