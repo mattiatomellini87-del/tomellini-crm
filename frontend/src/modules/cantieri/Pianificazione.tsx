@@ -1,11 +1,13 @@
 import { useState } from "react";
-import { Badge, Button, Group, Modal, SegmentedControl, Text, Title } from "@mantine/core";
+import { Button, Group, Modal, SegmentedControl, Text, Title } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
+import { useUtente } from "../../core/autenticazione";
 import { Pagina, Scorre } from "../../core/Pagina";
-import { elencoPresenze, elencoSquadre, elencoUscite, useUtenti, type Presenza, type Uscita } from "./api";
+import { elencoPresenze, elencoSquadre, elencoUscite, useUtenti, type Uscita } from "./api";
+import { GrigliaSquadre, SchedaUscita, righeSquadre } from "./RigheSquadre";
 import { DialogoPianifica } from "./DialogoPianifica";
-import { GIORNI, giorno, ore } from "./etichette";
+import { GIORNI, giorno } from "./etichette";
 import classi from "./cantieri.module.css";
 
 type Vista = "griglia" | "calendario";
@@ -15,52 +17,6 @@ const aggiungi = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(),
 const lunedi = (d: Date) => aggiungi(d, -((d.getDay() + 6) % 7));
 const nelGiorno = (u: Uscita, g: string) => u.dal <= g && g <= u.al;
 
-function oreDi(u: Uscita, g: string, presenze: Presenza[]) {
-  const righe = presenze.filter((p) => p.can_can_id === u.can_can_id && p.data === g && u.persone.includes(p.cor_ute_id));
-  const totale = righe.reduce((s, p) => s + (p.non_lavorato ? 0 : Number(p.ore ?? 0)), 0);
-  const mancanti = u.persone.filter((id) => !righe.some((p) => p.cor_ute_id === id)).length;
-  return { totale, mancanti };
-}
-
-function Uscita({ u, g, nomi, presenze, onApri }: { u: Uscita; g: string; nomi: Record<string, string>; presenze: Presenza[]; onApri: () => void }) {
-  const { totale, mancanti } = oreDi(u, g, presenze);
-  const passato = g < giorno(new Date());
-  return (
-    <div
-      className={classi.uscita}
-      onClick={(e) => {
-        e.stopPropagation();
-        onApri();
-      }}
-    >
-      <Text size="xs" fw={700}>
-        {u.cantiere_codice} · {u.cantiere_nome}
-      </Text>
-      <Text size="xs">{u.persone.map((id) => nomi[id] ?? "…").join(", ")}</Text>
-      <Group gap={4}>
-        <Text size="xs" c="dimmed">
-          {u.ora_inizio.slice(0, 5)}–{u.ora_fine.slice(0, 5)}
-        </Text>
-        {totale > 0 && (
-          <Badge size="xs" color="green" variant="light">
-            {ore(totale)} h fatte
-          </Badge>
-        )}
-        {passato && mancanti > 0 && (
-          <Badge size="xs" color="orange" variant="light">
-            ore da inserire ({mancanti})
-          </Badge>
-        )}
-      </Group>
-      {u.nota_evidenza && (
-        <Text size="xs" className={classi.nota}>
-          ⚠ {u.nota_evidenza}
-        </Text>
-      )}
-    </div>
-  );
-}
-
 /** Squadre × giorni, con in alternativa la vista calendario delle sole uscite (Mattia, 26/12/2026). */
 export function Pianificazione() {
   const [vista, setVista] = useState<Vista>("griglia");
@@ -68,6 +24,7 @@ export function Pianificazione() {
   const [riferimento, setRiferimento] = useState(() => lunedi(new Date()));
   const [dialogo, setDialogo] = useState<{ id?: string; iniziale?: Partial<Uscita> } | null>(null);
   const { nomi, tecnici } = useUtenti();
+  const { ruolo } = useUtente();
 
   let inizio: Date;
   let numero: number;
@@ -93,17 +50,7 @@ export function Pianificazione() {
   const { data: uscite = [] } = useQuery({ queryKey: ["cantieri", "uscite", dal, al], queryFn: () => elencoUscite({ dal, al }) });
   const { data: presenze = [] } = useQuery({ queryKey: ["cantieri", "presenze", "periodo", dal, al], queryFn: () => elencoPresenze({ dal, al }) });
 
-  const attive = squadre.filter((s) => s.stato !== "sciolta");
-  const singoli = tecnici.filter((t) => uscite.some((u) => !u.can_squ_id && u.persone.includes(t.id)));
-  const righe = [
-    ...attive.map((s) => ({ id: s.id, nome: s.nome, uscite: uscite.filter((u) => u.can_squ_id === s.id), iniziale: { can_squ_id: s.id } })),
-    ...singoli.map((t) => ({
-      id: t.id,
-      nome: nomi[t.id],
-      uscite: uscite.filter((u) => !u.can_squ_id && u.persone.includes(t.id)),
-      iniziale: { tecnici: [t.id] },
-    })),
-  ];
+  const righe = righeSquadre(squadre, tecnici, uscite, nomi);
   const passo = vista === "griglia" ? 7 : periodo === "mese" ? 0 : periodo === "settimana" ? 7 : 1;
   const sposta = (verso: number) =>
     setRiferimento((r) => (passo ? aggiungi(r, verso * passo) : new Date(r.getFullYear(), r.getMonth() + verso, 1)));
@@ -117,7 +64,7 @@ export function Pianificazione() {
 
   return (
     <Pagina
-      titolo={<Title order={2}>Squadre e pianificazione</Title>}
+      titolo={<Title order={2}>Pianificazione</Title>}
       azioni={
         <>
           <Button variant="default" component={Link} to="/commesse/squadre">
@@ -161,7 +108,7 @@ export function Pianificazione() {
             value={vista}
             onChange={(v) => setVista(v as Vista)}
             data={[
-              { value: "griglia", label: "Squadre × giorni" },
+              { value: "griglia", label: "Squadre" },
               { value: "calendario", label: "Calendario" },
             ]}
           />
@@ -170,39 +117,7 @@ export function Pianificazione() {
 
       <Scorre>
         {vista === "griglia" ? (
-          <table className={classi.griglia}>
-            <thead>
-              <tr>
-                <th style={{ width: 140 }}>Squadra / tecnico</th>
-                {giorni.map((d) => (
-                  <th key={giorno(d)} className={giorno(d) === oggi ? classi.oggi : d.getDay() % 6 === 0 ? classi.festivo : undefined}>
-                    {GIORNI[d.getDay()]} {d.getDate()}/{d.getMonth() + 1}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {righe.map((r) => (
-                <tr key={r.id}>
-                  <td>
-                    <b>{r.nome}</b>
-                  </td>
-                  {giorni.map((d) => {
-                    const g = giorno(d);
-                    return (
-                      <td key={g} className={`${classi.cella} ${d.getDay() % 6 === 0 ? classi.festivo : ""}`} onClick={() => nuovaIl(g, r.iniziale)}>
-                        {r.uscite
-                          .filter((u) => nelGiorno(u, g))
-                          .map((u) => (
-                            <Uscita key={u.id} u={u} g={g} nomi={nomi} presenze={presenze} onApri={() => apri(u)} />
-                          ))}
-                      </td>
-                    );
-                  })}
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <GrigliaSquadre giorni={giorni} righe={righe} nomi={nomi} presenze={presenze} modificabile={ruolo === "amministratore" || ruolo === "ufficio"} onApriUscita={apri} onNuova={nuovaIl} />
         ) : (
           <table className={classi.griglia}>
             {periodo !== "giorno" && (
@@ -233,7 +148,7 @@ export function Pianificazione() {
                         {uscite
                           .filter((u) => nelGiorno(u, g))
                           .map((u) => (
-                            <Uscita key={u.id} u={u} g={g} nomi={nomi} presenze={presenze} onApri={() => apri(u)} />
+                            <SchedaUscita key={u.id} u={u} g={g} nomi={nomi} presenze={presenze} colore={righe.find((r) => r.uscite.includes(u))?.colore} onApri={() => apri(u)} />
                           ))}
                       </td>
                     );
