@@ -1,19 +1,15 @@
-import { Fragment, useState } from "react";
-import { Badge, Group, Text } from "@mantine/core";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { Fragment } from "react";
+import { ActionIcon, Badge, Button, Group, Text } from "@mantine/core";
 import { formattaOra, giornoItaliano } from "../../core/formati";
-import { avvisaErrore, avvisaOk } from "../../core/notifiche";
-import { modificaUscita, type Presenza, type Squadra, type Uscita } from "./api";
+import { type Presenza, type Squadra, type Uscita } from "./api";
+import { useTrascinaUscite } from "./TrascinaUscite";
 import { GIORNI, giorno, ore } from "./etichette";
 import classi from "./cantieri.module.css";
 
 // Colori calmi, uno per squadra o tecnico; il rosso resta per gli errori (spec 09 §4.5).
 const COLORI = ["blue", "green", "violet", "orange", "cyan", "grape", "teal", "indigo", "lime", "pink"];
 
-const aggiungi = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
 const nelGiorno = (u: { dal: string; al: string }, g: string) => u.dal <= g && g <= u.al;
-const differenzaGiorni = (da: string, a: string) => Math.round((new Date(a).getTime() - new Date(da).getTime()) / 86_400_000);
-const spostaData = (g: string, n: number) => giorno(aggiungi(new Date(g), n));
 
 /** Appuntamento normale del Calendario (non un'uscita di cantiere). */
 export interface AppuntamentoRiga {
@@ -51,6 +47,8 @@ export function SchedaUscita({
   colore = "blue",
   trascinabile = false,
   onApri,
+  onCopia,
+  onSopra,
 }: {
   u: Uscita;
   g: string;
@@ -59,6 +57,8 @@ export function SchedaUscita({
   colore?: string;
   trascinabile?: boolean;
   onApri: () => void;
+  onCopia?: () => void;
+  onSopra?: (dentro: boolean) => void;
 }) {
   const { totale, mancanti } = oreDi(u, g, presenze);
   const passato = g < giorno(new Date());
@@ -69,13 +69,30 @@ export function SchedaUscita({
       draggable={trascinabile}
       onDragStart={(e) => {
         e.dataTransfer.setData("text/plain", JSON.stringify({ id: u.id, da: g }));
-        e.dataTransfer.effectAllowed = "move";
+        e.dataTransfer.effectAllowed = "copyMove";
       }}
+      onMouseEnter={() => onSopra?.(true)}
+      onMouseLeave={() => onSopra?.(false)}
       onClick={(e) => {
         e.stopPropagation();
         onApri();
       }}
     >
+      {onCopia && (
+        <ActionIcon
+          size="xs"
+          variant="default"
+          className={classi.copia}
+          aria-label="Copia"
+          title="Copia (Ctrl+C), poi Ctrl+V su un giorno. Trascina con Ctrl premuto per copiare."
+          onClick={(e) => {
+            e.stopPropagation();
+            onCopia();
+          }}
+        >
+          ⧉
+        </ActionIcon>
+      )}
       <Text size="xs" fw={700}>
         {u.cantiere_codice} · {u.cantiere_nome}
       </Text>
@@ -183,6 +200,7 @@ export function GrigliaSquadre({
   onNuova,
   onApriAppuntamento,
   onSpostata,
+  onSpostaAppuntamento,
 }: {
   giorni: Date[];
   righe: Riga[];
@@ -193,45 +211,21 @@ export function GrigliaSquadre({
   onNuova?: (g: string, iniziale?: Partial<Uscita>) => void;
   onApriAppuntamento?: (id: string) => void;
   onSpostata?: () => void;
+  onSpostaAppuntamento?: (id: string, giorni: number, copia: boolean) => void;
 }) {
-  const coda = useQueryClient();
-  const [sopra, setSopra] = useState<string | null>(null);
   const oggi = giorno(new Date());
-  const tutte = righe.flatMap((r) => r.uscite);
-  const sposta = useMutation({
-    mutationFn: ({ u, giorniDopo, riga }: { u: Uscita; giorniDopo: number; riga: Riga }) =>
-      modificaUscita(u.id, {
-        dal: spostaData(u.dal, giorniDopo),
-        al: spostaData(u.al, giorniDopo),
-        ...(riga.tipo === "squadra" ? { can_squ_id: riga.id, tecnici: [] } : riga.tipo === "tecnico" ? { can_squ_id: null, tecnici: [riga.id] } : {}),
-      }),
-    onSuccess: () => {
-      avvisaOk("Uscita spostata");
-      coda.invalidateQueries({ queryKey: ["cantieri"] });
-      onSpostata?.();
-    },
-    onError: avvisaErrore,
+  const { cella, scheda, avviso, copiata, incolla } = useTrascinaUscite({
+    attivo: modificabile,
+    uscite: righe.flatMap((r) => r.uscite),
+    onFatto: onSpostata,
+    onAppuntamento: onSpostaAppuntamento,
   });
-  const lascia = (e: React.DragEvent, riga: Riga, g: string) => {
-    e.preventDefault();
-    setSopra(null);
-    if (!modificabile || (riga.tipo !== "squadra" && riga.tipo !== "tecnico")) return;
-    try {
-      const { id, da } = JSON.parse(e.dataTransfer.getData("text/plain"));
-      const u = tutte.find((x) => x.id === id);
-      if (!u) return;
-      const giorniDopo = differenzaGiorni(da, g);
-      const stessaRiga = riga.uscite.some((x) => x.id === id);
-      if (giorniDopo === 0 && stessaRiga) return;
-      sposta.mutate({ u, giorniDopo, riga });
-    } catch {
-      /* trascinato qualcosa che non è un'uscita */
-    }
-  };
   const primaPersona = righe.findIndex((r) => r.tipo === "persona" || r.tipo === "altri");
 
   return (
-    <table className={classi.griglia} style={{ tableLayout: "fixed" }}>
+    <>
+      {avviso}
+      <table className={classi.griglia} style={{ tableLayout: "fixed" }}>
       <thead>
         <tr>
           <th style={{ width: 170 }}>Squadra / tecnico</th>
@@ -268,27 +262,40 @@ export function GrigliaSquadre({
                 const usciteGiorno = r.uscite.filter((u) => nelGiorno(u, g));
                 const appGiorno = r.appuntamenti.filter(({ a }) => nelGiorno({ dal: giornoItaliano(a.inizio), al: giornoItaliano(a.fine) }, g));
                 const lavoro = r.tipo === "squadra" || r.tipo === "tecnico";
-                const chiave = `${r.id}|${g}`;
+                const dove = lavoro ? { tipo: r.tipo as "squadra" | "tecnico", id: r.id } : undefined;
+                const { className, ...trascina } = cella(g, dove ?? { tipo: "giorno", id: r.id }, lavoro);
                 return (
                   <td
                     key={g}
-                    className={`${classi.cella} ${festivo ? classi.festivo : ""} ${sopra === chiave ? classi.bersaglio : ""}`}
+                    className={`${classi.cella} ${festivo ? classi.festivo : ""} ${className}`}
                     onClick={() => modificabile && lavoro && onNuova?.(g, r.iniziale)}
-                    onDragOver={(e) => {
-                      if (!modificabile || !lavoro) return;
-                      e.preventDefault();
-                      setSopra(chiave);
-                    }}
-                    onDragLeave={() => setSopra((s) => (s === chiave ? null : s))}
-                    onDrop={(e) => lascia(e, r, g)}
+                    {...trascina}
                   >
+                    {copiata && dove && (
+                      <Button
+                        size="compact-xs"
+                        variant="subtle"
+                        className={classi.incolla}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          incolla(g, dove);
+                        }}
+                      >
+                        Incolla
+                      </Button>
+                    )}
                     {usciteGiorno.map((u) => (
-                      <SchedaUscita key={u.id} u={u} g={g} nomi={nomi} presenze={presenze} colore={r.colore} trascinabile={modificabile} onApri={() => onApriUscita(u)} />
+                      <SchedaUscita key={u.id} u={u} g={g} nomi={nomi} presenze={presenze} colore={r.colore} onApri={() => onApriUscita(u)} {...scheda(u, g)} />
                     ))}
                     {appGiorno.map(({ a, chi }) => (
                       <div
                         key={a.id}
                         className={classi.appuntamento}
+                        draggable={!!onSpostaAppuntamento}
+                        onDragStart={(e) => {
+                          e.dataTransfer.setData("text/plain", JSON.stringify({ app: a.id, da: g }));
+                          e.dataTransfer.effectAllowed = "copyMove";
+                        }}
                         onClick={(e) => {
                           e.stopPropagation();
                           onApriAppuntamento?.(a.id);
@@ -311,6 +318,7 @@ export function GrigliaSquadre({
           </Fragment>
         ))}
       </tbody>
-    </table>
+      </table>
+    </>
   );
 }

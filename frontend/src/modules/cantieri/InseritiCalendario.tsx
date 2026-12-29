@@ -45,6 +45,8 @@ export function UscitaInCalendario({ riferimentoId, onChiudi }: { appuntamentoId
   );
 }
 
+export { spostaUscitaDaCalendario } from "./TrascinaUscite";
+
 const MODULO = "cantieri";
 
 /** Vista "Squadre" del Calendario (Mattia, 29/12/2026): squadre e tecnici a sinistra, giorni in alto.
@@ -57,6 +59,7 @@ export function VistaSquadre({
   utenti,
   onApri,
   onFatto,
+  onSposta,
 }: {
   dal: string;
   giorni: number;
@@ -64,6 +67,7 @@ export function VistaSquadre({
   utenti: { id: string; nome: string; cognome: string; ruolo: string }[];
   onApri: (a: never) => void;
   onFatto: () => void;
+  onSposta: (a: never, giorni: number, copia: boolean) => void;
 }) {
   const { ruolo } = useUtente();
   const ufficio = ruolo === "amministratore" || ruolo === "ufficio";
@@ -103,6 +107,10 @@ export function VistaSquadre({
           if (trovato) onApri(trovato as never);
         }}
         onSpostata={onFatto}
+        onSpostaAppuntamento={(id, giorni, copia) => {
+          const trovato = appuntamenti.find((x) => x.id === id);
+          if (trovato) onSposta(trovato as never, giorni, copia);
+        }}
       />
       <Modal opened={!!uscita || !!nuova} onClose={() => chiudi()} title={uscita ? "Uscita in cantiere" : "Pianifica uscita"} size={720}>
         {(uscita || nuova) && <DialogoPianifica uscitaId={uscita ?? undefined} iniziale={nuova ?? undefined} onFatto={chiudi} />}
