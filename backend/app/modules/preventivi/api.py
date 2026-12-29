@@ -44,6 +44,7 @@ from app.modules.preventivi.schemas import (
     PreventivoDettaglio,
     PosizioneProposta,
     PreventivoInfo,
+    PrezziVersione,
     PropostaAllegati,
     ReferentePreventivo,
     RichiestaBlocco,
@@ -51,6 +52,7 @@ from app.modules.preventivi.schemas import (
     RichiestaInvio,
     RichiestaProposta,
     RigaInfo,
+    SceltaBasePrezzi,
     SceltaFoto,
     TestoModelloInfo,
     TipoTesto,
@@ -69,11 +71,14 @@ def _vede_costi(utente: UtenteInfo) -> bool:
     return utente.ruolo in (Ruolo.AMMINISTRATORE, Ruolo.UFFICIO)
 
 
-_CAMPI_COSTI = {"costo_materiale": None, "ore_officina": None, "ore_montaggio": None, "costi_stimati": False}
+_CAMPI_COSTI = {
+    "costo_materiale": None, "ore_officina": None, "ore_montaggio": None, "costi_stimati": False,
+    "base_prezzo": None, "prezzo_consigliato": None,
+}
 
 
 def _senza_costi(risultato, utente: UtenteInfo):
-    """Toglie costo materiale e ore dalle righe per chi non li deve vedere (Agenti)."""
+    """Toglie costo materiale, ore e scelta tra listino e consigliato dalle righe per chi non li deve vedere (Agenti)."""
     if _vede_costi(utente):
         return risultato
     if isinstance(risultato, list):
@@ -327,6 +332,18 @@ def ore_cantiere(versione_id: uuid.UUID, sessione: Sessione, _u: Ufficio):
 def correggi_ore_cantiere(versione_id: uuid.UUID, dati: CorrezioneOreCantiere, sessione: Sessione, utente: Ufficio):
     """Cambia operatori e ore di un gruppo; vuoti = si torna alla stima."""
     return _esegui(service.correggi_ore_cantiere, sessione, versione_id, dati, utente.id)
+
+
+@router.get("/versioni/{versione_id}/prezzi", response_model=PrezziVersione)
+def prezzi_versione(versione_id: uuid.UUID, sessione: Sessione, _u: Ufficio):
+    """Listino o consigliato: scelta di ogni posizione e imponibile con l'uno e con l'altro."""
+    return _esegui(service.prezzi_versione, sessione, versione_id)
+
+
+@router.put("/versioni/{versione_id}/prezzi", response_model=VersioneInfo)
+def scegli_prezzi(versione_id: uuid.UUID, dati: SceltaBasePrezzi, sessione: Sessione, utente: Ufficio):
+    """Passa tutto il preventivo, o una posizione, al listino o al consigliato."""
+    return _esegui(service.scegli_prezzi, sessione, versione_id, dati, utente.id, deroga_sconto=_deroga(utente))
 
 
 @router.get("/versioni/{versione_id}/anteprima-pdf")

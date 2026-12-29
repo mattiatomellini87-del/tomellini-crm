@@ -14,6 +14,7 @@ export type MetodoFirma = "codice_whatsapp" | "email_cliente" | "pdf_firmato_cli
 export type TipoTesto = "introduzione" | "condizioni" | "pagamento" | "messaggio_invio" | "messaggio_promemoria";
 
 export type Importo = string | number;
+export type BasePrezzo = "listino" | "consigliato";
 
 export interface DatiRiga {
   tipo: TipoRiga;
@@ -40,6 +41,10 @@ export interface DatiRiga {
   // principale si indica con la sua chiave; salvaRighe la trasforma nella posizione (compresa_in) per il backend.
   nascondi_pdf?: boolean;
   disegno_documento_id?: string | null; // disegno ritagliato dall'allegato (spec 04 §4.8)
+  // Listino o consigliato (§4.2-terdecies): li ricevono solo Amministratore e Ufficio. prezzo_consigliato è per unità,
+  // con la quota di montaggio; vuoto se la voce è a listino.
+  base_prezzo?: BasePrezzo | null;
+  prezzo_consigliato?: Importo | null;
   chiave?: string;
   compresa_chiave?: string | null;
 }
@@ -288,6 +293,34 @@ export const haTrasporto = (v: Versione) => v.righe.some((r) => (r.voce ?? "").s
 export const togliTrasporto = (id: string) => chiamaApi<Versione>(`${B}/versioni/${id}/togli-trasporto`, { metodo: "POST" });
 
 export const anteprimaPdf = (id: string) => `${B}/versioni/${id}/anteprima-pdf`;
+// Listino o consigliato come prezzo per il cliente (§4.2-terdecies): solo Amministratore e Ufficio.
+export interface PrezziVersione {
+  base: BasePrezzo | null; // vuota = posizioni miste
+  imponibile_listino: string | null;
+  imponibile_consigliato: string | null;
+  imponibile_aggiornato: string | null; // con i consigliati di oggi, se è diverso da quello salvato
+  posizioni: {
+    configurazione_id: string;
+    base: BasePrezzo;
+    ha_consigliato: boolean;
+    senza_consigliato: number;
+    a_mano: number;
+    montaggio: string;
+  }[];
+  sconto_sotto_i_costi: boolean;
+}
+
+export const leggiPrezzi = (id: string) => chiamaApi<PrezziVersione>(`${B}/versioni/${id}/prezzi`);
+
+export const scegliPrezzi = (id: string, d: { base: BasePrezzo; configurazione_id?: string }) =>
+  chiamaApi<Versione>(`${B}/versioni/${id}/prezzi`, { metodo: "PUT", corpo: d });
+
+/** Prezzo diverso dal listino, o dal consigliato se la posizione lo usa: lo ha scritto l'ufficio. */
+export const prezzoAMano = (r: DatiRiga) => {
+  const base = r.prezzo_consigliato ?? r.prezzo_listino;
+  return base !== null && r.prezzo_unitario !== null && Number(r.prezzo_unitario) !== Number(base);
+};
+
 // Listino e consigliati con composizione e fonte: solo Amministratore e Ufficio (come vedeCosti).
 export const stampaInterna = (id: string) => `${B}/versioni/${id}/stampa-interna`;
 export const inviaVersione = (id: string, d: { destinatari: Destinatario[]; messaggio: string | null }) =>

@@ -33,6 +33,7 @@ import {
   modificaMisure,
   type NuoveMisure,
   leggiDisegno,
+  prezzoAMano,
   puoConfigurare,
   vedeCosti,
   vociConfigurazione,
@@ -87,6 +88,7 @@ export async function conProdotto(righe: DatiRiga[], c: Configurazione): Promise
     locale: n.tipo === "prodotto_configurato" ? (prima.locale ?? null) : null,
     disegno_documento_id: n.tipo === "prodotto_configurato" ? (prima.disegno_documento_id ?? null) : null,
     nascondi_pdf: prima.nascondi_pdf ?? n.nascondi_pdf,
+    base_prezzo: prima.base_prezzo,
     compresa_chiave: prima.compresa_chiave ?? null,
   }));
   const resto = righe.filter((r) => !delProdotto(r, ids));
@@ -336,6 +338,8 @@ export const datiDi = (r: DatiRiga & { descrizione_essenziale?: string | null; c
   locale: r.locale ?? null,
   nascondi_pdf: r.nascondi_pdf ?? false,
   disegno_documento_id: r.disegno_documento_id ?? null,
+  base_prezzo: r.base_prezzo ?? null,
+  prezzo_consigliato: numero(r.prezzo_consigliato ?? null),
   chiave: "id" in r && typeof r.id === "string" ? r.id : r.chiave,
   compresa_chiave: "compresa_in_id" in r ? (r.compresa_in_id as string | null) : (r.compresa_chiave ?? null),
 });
@@ -479,6 +483,7 @@ export function Righe({ versione, modificabile, barra }: { versione: Versione; m
       const copie = voci.map((v) => ({
         ...v,
         regime_iva: righe[i].regime_iva ?? v.regime_iva,
+        base_prezzo: righe[i].base_prezzo,
         locale: v.tipo === "prodotto_configurato" ? (righe[i].locale ?? null) : null,
         disegno_documento_id: v.tipo === "prodotto_configurato" ? (righe[i].disegno_documento_id ?? null) : null,
         compresa_chiave: righe[i].compresa_chiave ?? null,
@@ -686,6 +691,11 @@ export function Righe({ versione, modificabile, barra }: { versione: Versione; m
             onChange={(v) => cambia(i, { prezzo_unitario: num(v) })}
           />
           {metri && <PrezzoAlMetro r={r} metri={metri} />}
+          {r.base_prezzo === "consigliato" && !!numero(r.prezzo_listino) && (prezzoAMano(r) || numero(r.prezzo_consigliato ?? null) === null) && (
+            <Text size="xs" c="orange.8" ta="right">
+              {prezzoAMano(r) ? "a mano" : "a listino"}
+            </Text>
+          )}
         </Table.Td>
         <Table.Td>
           <NumberInput
