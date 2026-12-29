@@ -123,6 +123,7 @@ Nessuno.
 11. (26/12/2026) Meno rosso: ogni colore ha un solo significato (§4.5) e il rosso aziendale resta solo nel logo. Sostituisce i colori della decisione 4. Approvato da Mattia sulle anteprime.
 12. (28/12/2026) Commesse e Cantieri sono una sola voce di menu, "Commesse". La pagina sta in `frontend/src/modules/cantieri/` (Cantieri può leggere le API di Commesse, §4.7). Il ruolo Cantiere vede la voce "Le mie ore". Nel preventivo ci sono i tasti "Trasforma in commessa" e "Apri la commessa": portano a `/commesse?preventivo=<id>`, senza leggere le API di Commesse. Approvato da Mattia sulle anteprime.
 13. (29/12/2026) La voce Configuratore la vede solo l'Amministratore. L'Ufficio apre la schermata di configurazione solo da un preventivo (indirizzo con `?ritorno=/preventivi/…`); senza, torna alla prima voce del menu. Il tasto Indietro lì porta ai Preventivi. Richiesta di Mattia. Vedi specifica 03, Allegato AE.
+13. (29/12/2026) Gli inserti del Calendario ricevono anche `Viste`: viste in più accanto a Mese, Settimana e Giorno. Coprono due settimane da lunedì. Il Calendario passa alla vista il primo giorno, gli appuntamenti già caricati e gli utenti. Il Core non sa nulla di squadre. La prima vista è "Squadre" di Cantieri, solo per Ufficio e Amministratore. Approvato da Mattia sulla bozza.
 
 ## 9. Domande aperte
 
