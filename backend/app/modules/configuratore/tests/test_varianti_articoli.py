@@ -116,16 +116,18 @@ def test_permessi_api(client, token_di):
     ufficio = token_di(client, Ruolo.UFFICIO, "ufficio.varianti@example.com")
     admin = token_di(client, Ruolo.AMMINISTRATORE, "admin.varianti@example.com")
     agente = token_di(client, Ruolo.AGENTE, "agente.varianti@example.com")
-    r = client.get("/api/configuratore/varianti/gruppi", headers=ufficio)
+    r = client.get("/api/configuratore/varianti/gruppi", headers=admin)
     assert r.status_code == 200 and any(g["codice"] == "TOM_PROFILI_NEW" for g in r.json())
-    assert client.get("/api/configuratore/varianti/gruppi", headers=agente).status_code == 403
-    r = client.get("/api/configuratore/varianti", params={"gruppo": "TOM_PROFILI_NEW"}, headers=ufficio)
+    for chi in (agente, ufficio):
+        for percorso in ("", "/gruppi", "/TOM_PROFILI_NEW/77IW", f"/gruppi/{GRUPPO_PROVA}/articoli"):
+            assert client.get(f"/api/configuratore/varianti{percorso}", headers=chi).status_code == 403
+    r = client.get("/api/configuratore/varianti", params={"gruppo": "TOM_PROFILI_NEW"}, headers=admin)
     assert r.status_code == 200 and any(v["codice"] == "77IW" for v in r.json())
-    assert client.get("/api/configuratore/varianti", params={"gruppo": "NIENTE"}, headers=ufficio).status_code == 404
-    r = client.get("/api/configuratore/varianti/TOM_PROFILI_NEW/77IW", headers=ufficio)
+    assert client.get("/api/configuratore/varianti", params={"gruppo": "NIENTE"}, headers=admin).status_code == 404
+    r = client.get("/api/configuratore/varianti/TOM_PROFILI_NEW/77IW", headers=admin)
     assert r.status_code == 200 and r.json()["usi"]
-    assert client.get("/api/configuratore/varianti/TOM_PROFILI_NEW/NIENTE", headers=ufficio).status_code == 404
-    codice = client.get("/api/configuratore/varianti", params={"gruppo": GRUPPO_PROVA}, headers=ufficio).json()[0]["codice"]
+    assert client.get("/api/configuratore/varianti/TOM_PROFILI_NEW/NIENTE", headers=admin).status_code == 404
+    codice = client.get("/api/configuratore/varianti", params={"gruppo": GRUPPO_PROVA}, headers=admin).json()[0]["codice"]
     domani = (service._oggi() + timedelta(days=1)).isoformat()
     corpo = {"importo": "99", "valido_dal": domani}
     url = f"/api/configuratore/varianti/{GRUPPO_PROVA}/{codice}/prezzi"
@@ -179,7 +181,7 @@ def test_nuova_variante_su_articolo_sbagliato(sessione):
 def test_permessi_modifica_api(client, token_di):
     ufficio = token_di(client, Ruolo.UFFICIO, "ufficio.varianti2@example.com")
     admin = token_di(client, Ruolo.AMMINISTRATORE, "admin.varianti2@example.com")
-    r = client.get(f"/api/configuratore/varianti/gruppi/{GRUPPO_PROVA}/articoli", headers=ufficio)
+    r = client.get(f"/api/configuratore/varianti/gruppi/{GRUPPO_PROVA}/articoli", headers=admin)
     assert r.status_code == 200 and r.json()
     corpo = {"codice": "TEST_API", "nome": "Profilo API", "tipo": "mq", "importo": "10"}
     assert client.post(f"/api/configuratore/varianti/{GRUPPO_PROVA}", json=corpo, headers=ufficio).status_code == 403

@@ -1490,7 +1490,7 @@ export function Configura() {
           <Button variant="default" component={Link} to={indietro}>
             {ritorno ? "Annulla e torna al preventivo" : "Annulla"}
           </Button>
-          {ritorno && (
+          {ritorno && amministratore && (
             <Button variant="default" component={Link} to="/configuratore">
               Elenco
             </Button>

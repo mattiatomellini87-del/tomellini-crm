@@ -2,6 +2,7 @@
 
 Permessi (specifica 03, decisione del 06/12/2026): solo Ufficio e Amministratore. Agente e Cantiere non accedono.
 Dal 09/12/2026 (Allegato H) listini, materiali e validazione dei fuori standard sono solo dell'Amministratore.
+Dal 29/12/2026 (Allegato AE) anche l'elenco delle configurazioni, gli articoli e le varianti: l'Ufficio configura solo da un preventivo.
 Gli altri moduli (es. Preventivi) non passano dalle API: usano le funzioni di service.py.
 """
 
@@ -98,16 +99,16 @@ def materiali(sessione: Sessione, _u: Amministratore, testo: str | None = None):
     return service.elenca_materiali(sessione, testo)
 
 
-# ---------- Articoli (Allegato R): l'Ufficio vede, solo l'Amministratore modifica ----------
+# ---------- Articoli (Allegato R): solo Amministratore, anche in lettura (Mattia, 29/12/2026) ----------
 
 
 @router.get("/articoli", response_model=list[ArticoloInfo])
-def articoli(sessione: Sessione, _u: Ufficio, filtri: Annotated[FiltriArticoli, Query()]):
+def articoli(sessione: Sessione, _u: Amministratore, filtri: Annotated[FiltriArticoli, Query()]):
     return service.elenca_articoli(sessione, filtri)
 
 
 @router.get("/articoli/{cfg_prd_id}", response_model=ArticoloDettaglio)
-def articolo(cfg_prd_id: uuid.UUID, sessione: Sessione, _u: Ufficio):
+def articolo(cfg_prd_id: uuid.UUID, sessione: Sessione, _u: Amministratore):
     return _trovato(service.get_articolo(sessione, cfg_prd_id), "Articolo non trovato")
 
 
@@ -146,23 +147,23 @@ def nuovo_prezzo(cfg_prd_id: uuid.UUID, dati: NuovoPrezzo, sessione: Sessione, u
 
 
 @router.get("/varianti/gruppi", response_model=list[GruppoVarianti])
-def gruppi_varianti(sessione: Sessione, _u: Ufficio):
+def gruppi_varianti(sessione: Sessione, _u: Amministratore):
     return service.gruppi_varianti(sessione)
 
 
 @router.get("/varianti/gruppi/{gruppo}/articoli", response_model=list[ArticoloDelGruppo])
-def articoli_del_gruppo(gruppo: str, sessione: Sessione, _u: Ufficio):
+def articoli_del_gruppo(gruppo: str, sessione: Sessione, _u: Amministratore):
     """Articoli che hanno il gruppo di varianti: dove aggiungere una variante nuova (AC.5)."""
     return _esegui(service.articoli_del_gruppo, sessione, gruppo)
 
 
 @router.get("/varianti", response_model=list[VarianteListino])
-def varianti(sessione: Sessione, _u: Ufficio, filtri: Annotated[FiltriVarianti, Query()]):
+def varianti(sessione: Sessione, _u: Amministratore, filtri: Annotated[FiltriVarianti, Query()]):
     return _esegui(service.elenca_varianti, sessione, filtri)
 
 
 @router.get("/varianti/{gruppo}/{codice}", response_model=VarianteDettaglio)
-def variante(gruppo: str, codice: str, sessione: Sessione, _u: Ufficio):
+def variante(gruppo: str, codice: str, sessione: Sessione, _u: Amministratore):
     return _trovato(_esegui(service.get_variante, sessione, gruppo, codice), "Variante non trovata")
 
 
@@ -204,7 +205,7 @@ def anteprima(dati: DatiConfigurazione, sessione: Sessione, _u: Ufficio):
 
 
 @router.get("/configurazioni", response_model=list[ConfigurazionePrezzata])
-def elenco(sessione: Sessione, _u: Ufficio, filtri: Annotated[FiltriConfigurazioni, Query()]):
+def elenco(sessione: Sessione, _u: Amministratore, filtri: Annotated[FiltriConfigurazioni, Query()]):
     return service.cerca_configurazioni(sessione, filtri)
 
 

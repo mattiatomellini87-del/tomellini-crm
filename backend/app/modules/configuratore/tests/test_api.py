@@ -34,6 +34,8 @@ def test_flusso_ufficio(client, token_di, dati):
     assert client.post(f"/api/configuratore/configurazioni/{cid}/valida", json={"nota": "ok"}, headers=h).status_code == 403
     assert client.get("/api/configuratore/listini", headers=h).status_code == 403
     assert client.get("/api/configuratore/materiali", headers=h).status_code == 403
+    # Elenco delle configurazioni: solo Amministratore (Allegato AE, 29/12/2026).
+    assert client.get("/api/configuratore/configurazioni", headers=h).status_code == 403
     assert client.get("/api/configuratore/configurazioni/00000000-0000-0000-0000-000000000000", headers=h).status_code == 404
 
 
@@ -41,5 +43,6 @@ def test_amministratore_accede(client, token_di, dati):
     h = token_di(client, Ruolo.AMMINISTRATORE, "admin@prova.test")
     assert client.get("/api/configuratore/listini", headers=h).status_code == 200
     cid = client.post("/api/configuratore/configurazioni", json=_corpo(dati), headers=h).json()["id"]
+    assert client.get("/api/configuratore/configurazioni", headers=h).status_code == 200
     # Valida su una configurazione non fuori standard: errore 400 (non 403).
     assert client.post(f"/api/configuratore/configurazioni/{cid}/valida", json={"nota": "ok"}, headers=h).status_code == 400
