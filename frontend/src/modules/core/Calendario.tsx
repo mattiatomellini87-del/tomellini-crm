@@ -1,4 +1,4 @@
-import { useMemo, useState, type ComponentType } from "react";
+import { useEffect, useMemo, useRef, useState, type ComponentType } from "react";
 import {
   ActionIcon,
   Button,
@@ -17,7 +17,7 @@ import {
 } from "@mantine/core";
 import { DateTimePicker } from "@mantine/dates";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { type Dayjs } from "dayjs";
+import dayjs, { type Dayjs } from "dayjs";
 import { useUtente } from "../../core/autenticazione";
 import { adessoInItalia, daOraItaliana, formattaOra, giornoItaliano, inOraItaliana } from "../../core/formati";
 import { avvisaErrore, avvisaOk } from "../../core/notifiche";
@@ -45,6 +45,8 @@ export interface PropsVistaCalendario {
   utenti: { id: string; nome: string; cognome: string; ruolo: string }[];
   onApri: (a: Appuntamento) => void;
   onFatto: () => void;
+  /** Trascinato su un altro giorno: lo sposta, o lo copia se `copia`. */
+  onSposta: (a: Appuntamento, giorni: number, copia: boolean) => void;
 }
 
 const GIORNI_VISTA_MODULO = 14;
@@ -57,6 +59,8 @@ export interface InsertiCalendario {
   perModulo?: Record<string, ComponentType<{ appuntamentoId: string; riferimentoId: string; onChiudi: () => void }>>;
   /** Viste in più accanto a Mese, Settimana e Giorno, es. "Squadre" di Cantieri (29/12/2026). */
   Viste?: { valore: string; etichetta: string; Componente: ComponentType<PropsVistaCalendario> }[];
+  /** Sposta o copia di `giorni` un appuntamento di quel modulo (trascina e copia-incolla, 29/12/2026). */
+  spostaPerModulo?: Record<string, (riferimentoId: string, giorni: number, copia: boolean) => Promise<unknown>>;
 }
 
 const MODULO_CANTIERI = "cantieri";
@@ -81,6 +85,11 @@ function intervallo(vista: Vista, giorno: Dayjs): [Dayjs, Dayjs] {
   // Mese: dalla settimana del primo giorno all'ultima settimana del mese, per riempire la griglia.
   return [giorno.startOf("month").startOf("week"), giorno.endOf("month").endOf("week")];
 }
+
+const spostaOra = (d: string, giorni: number) => daOraItaliana(inOraItaliana(d).add(giorni, "day").format(FORMATO_PICKER));
+const giorniFino = (a: Appuntamento, giorno: string) => dayjs(giorno).diff(dayjs(giornoItaliano(a.inizio)), "day");
+const TIPO_TRASCINA = "application/x-crm-appuntamento";
+const conCtrl = (e: { ctrlKey: boolean; metaKey: boolean; altKey: boolean }) => e.ctrlKey || e.metaKey || e.altKey;
 
 function giorniTra(dal: Dayjs, al: Dayjs): Dayjs[] {
   const giorni: Dayjs[] = [];
@@ -128,6 +137,10 @@ export function Calendario({ inserti = {} }: { inserti?: InsertiCalendario }) {
   const [vista, setVista] = useState<Vista>("settimana");
   const [giorno, setGiorno] = useState(() => adessoInItalia());
   const [bozza, setBozza] = useState<Bozza | null>(null);
+  const [copiato, setCopiato] = useState<Appuntamento | null>(null);
+  const [bersaglio, setBersaglio] = useState<string | null>(null);
+  const sopraEvento = useRef<Appuntamento | null>(null);
+  const sopraGiorno = useRef<string | null>(null);
 
   const [dal, al] = intervallo(vista, giorno);
   const { data: eventi = [] } = useQuery({
@@ -174,6 +187,60 @@ export function Calendario({ inserti = {} }: { inserti?: InsertiCalendario }) {
     io.ruolo !== "cantiere" &&
     (io.ruolo === "amministratore" || a.organizzatore_id === io.id || (io.ruolo === "ufficio" && a.partecipanti.includes(io.id)));
 
+  const ufficio = io.ruolo === "amministratore" || io.ruolo === "ufficio";
+  const diModulo = (a: Appuntamento) => !!a.modulo && !!a.riferimento_id && !!inserti.spostaPerModulo?.[a.modulo];
+  const puoSpostare = (a: Appuntamento) => (a.modulo ? diModulo(a) && ufficio : puoModificare(a));
+  const puoCopiare = (a: Appuntamento) => (a.modulo ? diModulo(a) && ufficio : puoCreare);
+
+  const muovi = useMutation({
+    mutationFn: ({ a, giorni, copia }: { a: Appuntamento; giorni: number; copia: boolean }) => {
+      if (a.modulo) return inserti.spostaPerModulo![a.modulo](a.riferimento_id!, giorni, copia);
+      const dati: DatiAppuntamento = {
+        titolo: a.titolo,
+        inizio: spostaOra(a.inizio, giorni),
+        fine: spostaOra(a.fine, giorni),
+        luogo: a.luogo,
+        descrizione: a.descrizione,
+        partecipanti: a.partecipanti,
+      };
+      return copia ? creaAppuntamento(dati) : modificaAppuntamento(a.id, dati);
+    },
+    onSuccess: (_, { copia }) => {
+      avvisaOk(copia ? "Incollato" : "Spostato");
+      qc.invalidateQueries();
+    },
+    onError: avvisaErrore,
+  });
+  const sposta = (a: Appuntamento, giorni: number, copia: boolean) => {
+    if (copia ? !puoCopiare(a) : !puoSpostare(a)) return avvisaErrore(new Error("Non puoi modificare questo appuntamento"));
+    if (giorni === 0 && !copia) return;
+    muovi.mutate({ a, giorni, copia });
+  };
+  const copia = (a: Appuntamento) => {
+    if (!puoCopiare(a)) return;
+    setCopiato(a);
+    avvisaOk(`Copiato: ${a.titolo}`);
+  };
+  const incolla = (giorno: string) => copiato && sposta(copiato, giorniFino(copiato, giorno), true);
+
+  const tastiera = useRef({ copia, incolla, vista, giorno: "", finestra: false });
+  tastiera.current = { copia, incolla, vista, giorno: giorno.format("YYYY-MM-DD"), finestra: !!bozza || !!aperto };
+  useEffect(() => {
+    const tasto = (e: KeyboardEvent) => {
+      const z = tastiera.current;
+      if (z.finestra || (e.target as HTMLElement).closest("input, textarea, [contenteditable=true]") || !(e.ctrlKey || e.metaKey)) return;
+      if (!["mese", "settimana", "giorno"].includes(z.vista)) return;
+      const k = e.key.toLowerCase();
+      if (k === "c" && sopraEvento.current && !window.getSelection()?.toString()) z.copia(sopraEvento.current);
+      if (k === "v") {
+        const g = z.vista === "giorno" ? z.giorno : sopraGiorno.current;
+        if (g) z.incolla(g);
+      }
+    };
+    window.addEventListener("keydown", tasto);
+    return () => window.removeEventListener("keydown", tasto);
+  }, []);
+
   function apri(a: Appuntamento) {
     if (a.modulo && a.riferimento_id && inserti.perModulo?.[a.modulo]) setAperto(a);
     else setBozza(bozzaDa(a));
@@ -188,7 +255,34 @@ export function Calendario({ inserti = {} }: { inserti?: InsertiCalendario }) {
 
   function Evento({ e }: { e: Appuntamento }) {
     return (
-      <UnstyledButton onClick={() => apri(e)} w="100%">
+      <UnstyledButton
+        onClick={() => apri(e)}
+        w="100%"
+        className={classi.evento}
+        draggable={puoSpostare(e) || puoCopiare(e)}
+        onDragStart={(d) => {
+          d.dataTransfer.setData(TIPO_TRASCINA, e.id);
+          d.dataTransfer.effectAllowed = "copyMove";
+        }}
+        onMouseEnter={() => (sopraEvento.current = e)}
+        onMouseLeave={() => (sopraEvento.current = null)}
+      >
+        {puoCopiare(e) && (
+          <ActionIcon
+            component="span"
+            size="xs"
+            variant="default"
+            className={classi.copia}
+            aria-label="Copia"
+            title="Copia (Ctrl+C), poi Ctrl+V su un giorno. Trascina con Ctrl premuto per copiare."
+            onClick={(c: React.MouseEvent) => {
+              c.stopPropagation();
+              copia(e);
+            }}
+          >
+            ⧉
+          </ActionIcon>
+        )}
         {vista === "mese" ? (
           <Text size="xs" truncate bg="blue.0" px={4} style={{ borderRadius: 4 }}>
             <b>{formattaOra(e.inizio)}</b> {e.titolo}
@@ -244,6 +338,21 @@ export function Calendario({ inserti = {} }: { inserti?: InsertiCalendario }) {
         </>
       }
     >
+      {copiato && !VistaModulo && (
+        <Group gap="xs" className={classi.copiato}>
+          <Text size="sm">
+            Copiato: <b>{copiato.titolo}</b>. Premi Ctrl+V su un giorno o «Incolla».
+          </Text>
+          {vista === "giorno" && (
+            <Button size="compact-xs" onClick={() => incolla(giorno.format("YYYY-MM-DD"))}>
+              Incolla qui
+            </Button>
+          )}
+          <Button size="compact-xs" variant="subtle" color="gray" onClick={() => setCopiato(null)}>
+            Chiudi
+          </Button>
+        </Group>
+      )}
       {VistaModulo ? (
         <Scorre>
           <VistaModulo
@@ -253,18 +362,41 @@ export function Calendario({ inserti = {} }: { inserti?: InsertiCalendario }) {
             utenti={utenti}
             onApri={apri}
             onFatto={aggiorna}
+            onSposta={sposta}
           />
         </Scorre>
       ) : vista === "giorno" ? (
         <Scorre>
           <Stack gap="xs">
             {(perGiorno.get(giorno.format("YYYY-MM-DD")) ?? []).map((e) => (
-              <Paper key={e.id} withBorder p="sm" onClick={() => apri(e)} style={{ cursor: "pointer" }}>
+              <Paper
+                key={e.id}
+                withBorder
+                p="sm"
+                onClick={() => apri(e)}
+                style={{ cursor: "pointer" }}
+                onMouseEnter={() => (sopraEvento.current = e)}
+                onMouseLeave={() => (sopraEvento.current = null)}
+              >
                 <Group justify="space-between">
                   <Text fw={600}>{e.titolo}</Text>
-                  <Text size="sm" c="dimmed">
-                    {formattaOra(e.inizio)} – {formattaOra(e.fine)}
-                  </Text>
+                  <Group gap="xs">
+                    <Text size="sm" c="dimmed">
+                      {formattaOra(e.inizio)} – {formattaOra(e.fine)}
+                    </Text>
+                    {puoCopiare(e) && (
+                      <Button
+                        size="compact-xs"
+                        variant="default"
+                        onClick={(c) => {
+                          c.stopPropagation();
+                          copia(e);
+                        }}
+                      >
+                        Copia
+                      </Button>
+                    )}
+                  </Group>
                 </Group>
                 {e.luogo && <Text size="sm">{e.luogo}</Text>}
               </Paper>
@@ -289,19 +421,41 @@ export function Calendario({ inserti = {} }: { inserti?: InsertiCalendario }) {
                 withBorder
                 p={4}
                 className={classi.giorno}
-                bg={fuoriMese ? "gray.0" : undefined}
-                style={{ borderColor: oggi ? "var(--mantine-color-blue-6)" : undefined }}
+                bg={bersaglio === chiave ? "blue.0" : fuoriMese ? "gray.0" : undefined}
+                style={{ borderColor: oggi || bersaglio === chiave ? "var(--mantine-color-blue-6)" : undefined }}
+                onMouseEnter={() => (sopraGiorno.current = chiave)}
+                onMouseLeave={() => (sopraGiorno.current = null)}
+                onDragOver={(d) => {
+                  if (!d.dataTransfer.types.includes(TIPO_TRASCINA)) return;
+                  d.preventDefault();
+                  d.dataTransfer.dropEffect = conCtrl(d) ? "copy" : "move";
+                  setBersaglio(chiave);
+                }}
+                onDragLeave={() => setBersaglio((b) => (b === chiave ? null : b))}
+                onDrop={(d) => {
+                  d.preventDefault();
+                  setBersaglio(null);
+                  const a = eventi.find((x) => x.id === d.dataTransfer.getData(TIPO_TRASCINA));
+                  if (a) sposta(a, giorniFino(a, chiave), conCtrl(d));
+                }}
               >
-                <UnstyledButton
-                  onClick={() => {
-                    setGiorno(g);
-                    setVista("giorno");
-                  }}
-                >
-                  <Text size="xs" fw={oggi ? 700 : 400} c={fuoriMese ? "dimmed" : undefined}>
-                    {g.date()}
-                  </Text>
-                </UnstyledButton>
+                <Group justify="space-between" gap={2} wrap="nowrap">
+                  <UnstyledButton
+                    onClick={() => {
+                      setGiorno(g);
+                      setVista("giorno");
+                    }}
+                  >
+                    <Text size="xs" fw={oggi ? 700 : 400} c={fuoriMese ? "dimmed" : undefined}>
+                      {g.date()}
+                    </Text>
+                  </UnstyledButton>
+                  {copiato && (
+                    <Button size="compact-xs" variant="subtle" className={classi.incolla} onClick={() => incolla(chiave)}>
+                      Incolla
+                    </Button>
+                  )}
+                </Group>
                 <Stack gap={2} className={classi.eventi}>
                   {(perGiorno.get(chiave) ?? []).map((e) => (
                     <Evento key={e.id} e={e} />
@@ -381,6 +535,17 @@ export function Calendario({ inserti = {} }: { inserti?: InsertiCalendario }) {
                   </Button>
                 ) : (
                   <span />
+                )}
+                {inModifica && puoCreare && (
+                  <Button
+                    variant="default"
+                    onClick={() => {
+                      copia(inModifica);
+                      setBozza(null);
+                    }}
+                  >
+                    Copia
+                  </Button>
                 )}
                 <Button type="submit" loading={salva.isPending}>
                   Salva

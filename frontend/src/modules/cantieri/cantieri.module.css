@@ -29,6 +29,7 @@
   background: var(--mantine-color-blue-0);
 }
 .uscita {
+  position: relative;
   border-left: 3px solid var(--mantine-color-blue-6);
   background: var(--mantine-color-blue-0);
   border-radius: 3px;
@@ -69,4 +70,28 @@
 .sezione td {
   background: var(--mantine-color-gray-1);
   font-weight: 700;
+}
+
+/* Trascina e copia-incolla (29/12/2026). */
+.copia {
+  position: absolute;
+  top: 1px;
+  right: 1px;
+  display: none;
+}
+.uscita:hover .copia {
+  display: inline-flex;
+}
+.incolla {
+  display: none;
+  float: right;
+}
+.cella:hover .incolla {
+  display: inline-block;
+}
+.copiata {
+  padding: 4px 8px;
+  margin-bottom: 4px;
+  border-radius: 4px;
+  background: var(--mantine-color-blue-0);
 }
