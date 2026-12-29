@@ -232,6 +232,13 @@ export interface VocePrezzo extends ComposizioneConsigliato {
   fonte: string | null;
 }
 
+/** Montaggio in cantiere indicativo, per tutta la quantità (Allegato P.17): non è nei totali consigliati. */
+export interface MontaggioMedio {
+  ore_lavoro: string;
+  costo: string;
+  prezzo: string;
+}
+
 /** Somma delle voci per tutta la quantità. */
 export interface ComposizioneTotale {
   costo_materiale: string;
@@ -257,6 +264,7 @@ export interface DettaglioPrezzo {
   prezzo_unitario_consigliato?: string | null;
   prezzo_totale_consigliato?: string | null;
   composizione?: ComposizioneTotale | null;
+  montaggio_medio?: MontaggioMedio | null;
 }
 
 export interface Anteprima {

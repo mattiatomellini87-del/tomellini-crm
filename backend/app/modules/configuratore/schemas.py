@@ -412,6 +412,32 @@ class ComposizioneTotale(BaseModel):
     stimata: bool
 
 
+class MontaggioMedio(BaseModel):
+    """Montaggio in cantiere indicativo di un articolo, per tutta la quantità (Allegato P.17). Non sta nelle voci né nei
+    totali consigliati: il conto esatto, su tutto il preventivo, si fa con `ore_cantiere`."""
+
+    ore_lavoro: Decimal
+    costo: Decimal  # ore × 30 €
+    prezzo: Decimal  # con costi generali e utile
+
+
+class VoceMontaggio(BaseModel):
+    """Ore di cantiere di una famiglia di articoli (Allegato P.17)."""
+
+    gruppo: str  # codice stabile, es. "serramenti"
+    nome: str
+    pezzi: Decimal  # metri per parapetti e corrimano
+    operatori: int
+    ore: Decimal  # per ciascun operatore, su tutti i pezzi
+    ore_lavoro: Decimal  # operatori × ore
+    stimata: bool  # falso se viene dal foglio di Mattia
+
+
+class MontaggioCantiere(BaseModel):
+    voci: list[VoceMontaggio] = []
+    ore_totali: Decimal = Decimal(0)
+
+
 class DettaglioPrezzo(BaseModel):
     listino_id: uuid.UUID | None
     listino_codice: str | None
@@ -425,6 +451,7 @@ class DettaglioPrezzo(BaseModel):
     prezzo_unitario_consigliato: Decimal | None = None
     prezzo_totale_consigliato: Decimal | None = None
     composizione: ComposizioneTotale | None = None
+    montaggio_medio: MontaggioMedio | None = None
 
 
 class AnteprimaConfigurazione(BaseModel):

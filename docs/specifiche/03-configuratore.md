@@ -265,6 +265,7 @@ Il PDF dell'offerta lo compone Preventivi. Il Configuratore gli consegna ogni co
 - `get_configurazione(cfg_cnf_id)` → schema `ConfigurazionePrezzata`: codice, versione, descrizione, unità di misura, quantità, misure, prezzo di listino, opzioni scelte, esito tecnico, alert, immagine
 - `fonti_consigliate(cfg_cnf_id)` → elenco `FonteConsigliata`: prezzo consigliato, fonte e composizione di ogni voce (Allegato P.13)
 - `quantita_fatturate(cfg_cnf_id)` → `QuantitaFatturate`: per gli articoli a mq o a ml, unità e quantità fatturata per un pezzo, dell'articolo e di ogni voce (Allegato P.16)
+- `ore_cantiere(righe)` → `MontaggioCantiere`: ore di montaggio in cantiere di più configurazioni insieme, con le quantità del preventivo (Allegato P.17)
 - `calcola_distinta(cfg_cnf_id)` → righe di materiale valorizzate con il prezziario (vuota se il prodotto non ha distinta)
 - `distinta_configurazione(cfg_cnf_id)` → distinta salvata, ore officina e cantiere, costi (per l'agente di controllo economico)
 - `elenca_materiali(filtro)` → codici materiale esistenti (per l'agente tecnico)
@@ -1144,6 +1145,7 @@ Nuovo listino **`LIS-TOM-2026`** in vigore dal 16/12/2026, con i prezzi del file
 - Nel Dettaglio, su un serramento, profilo e tinta sono righe rientrate sotto la persiana: scelta la persiana si apre il menu del profilo, scelto il profilo compare e si apre la tinta. Togliendo la persiana si tolgono anche profilo e tinta. Sulle persiane vendute da sole restano gruppi normali.
 
 ### P.12 Trasporto e smaltimento (18/12/2026, Mattia)
+> Dal 29/12/2026 il **trasporto è tolto** (P.17): resta solo lo smaltimento.
 - Richiesta di Mattia: "Trasporto metti 10€ a serramento di base, smaltimento 10 euro a mq di base, crea flag selezionabile per tutti i serramenti e persiane", poi "Ok facciamo 25€ al mq lo smaltimento" e "Segna trasporto e smaltimento come voce".
 - Su tutti gli articoli dei gruppi serramenti (alluminio, PVC, legno, acciaio, REI) e persiane ci sono due opzioni facoltative con un solo valore: **Trasporto** (`TOM_TRASPORTO`, **10 € a pezzo**) e **Smaltimento** (`TOM_SMALTIMENTO`, **25 €/m²** sulla superficie vera L × H, **senza minimo**). Si moltiplicano per la quantità come le altre voci.
 - Nel Dettaglio articolo sono due **caselle** in fondo alla tabella delle varianti, sempre visibili. Nelle configurazioni nuove il **trasporto è già spuntato** e si può togliere (come la serratura dell'Allegato V); lo **smaltimento parte non spuntato** e si spunta a mano (Mattia, 18/12/2026: "intanto lo smaltimento tienilo fuori").
@@ -1153,6 +1155,7 @@ Nuovo listino **`LIS-TOM-2026`** in vigore dal 16/12/2026, con i prezzi del file
 
 ### P.13 Fonte e composizione del prezzo consigliato (23/12/2026, Mattia)
 - Richieste di Mattia: "a schermo nella colonna dei prezzi consigliati dobbiamo sapere tu da dove hai ricavato quel prezzo" e "nel consigliato vogliamo vedere costo materiale, ore officina, ore montaggio, 10% costi generali e 20% utile". Approvata con "Ok, composizione su tutti".
+- Dal 29/12/2026 il calcolo segue P.17: niente +20% sui fornitori e ore a serramento intero.
 - **Fonte breve**, sempre visibile sotto ogni prezzo consigliato: verde = listino o fattura caricati da Mattia, blu = prezzario o sito internet, arancione = "Stima IA: …". Il testo completo della fonte si legge passando con il mouse. Senza dato si legge "Fonte non indicata": non si deduce mai. Il listino interno del CRM (`LIS-…`) non è un listino fornitore.
 - **Composizione**: (costo materiale + ore × 30 €, vedi P.14) + 10% costi generali, poi + 20% utile. Il costo materiale comprende il +20% sui fornitori (Allegato M). Si salvano le ore per unità di prezzo; materiale = consigliato ÷ 1,32 − ore × 30 €, così la somma torna sempre al centesimo. Le ore a zero non si scrivono. "(stima)" = ore stimate dall'IA su un prezzo già finito.
 - **Riepilogo** sotto la tabella dei prezzi del Configuratore, per tutta la quantità: materiale, ore, generali, utile e, a parte, le voci senza stima o in percentuale.
@@ -1176,6 +1179,46 @@ Nuovo listino **`LIS-TOM-2026`** in vigore dal 16/12/2026, con i prezzi del file
 - Ogni voce del calcolo del prezzo porta anche l'unità (mq, ml, pz) e la quantità fatturata per un pezzo, con il minimo già compreso. Percentuali e prezzi a tabella non hanno unità propria.
 - Funzione pubblica in sola lettura `quantita_fatturate(sessione, cfg_cnf_id)`, con il listino di oggi. Vuota per gli articoli a pezzo. Senza un listino in vigore valgono le misure, senza minimo.
 - Nessuna colonna nuova; i prezzi non cambiano.
+
+### P.17 Prezzo consigliato a serramento intero e ore di cantiere (29/12/2026, Mattia)
+- Richiesta di Mattia: "il listino lasci il nostro prezzo senza suddivisioni, mentre il consigliato lo facciamo con costi materiale, ore officina, 10% costi generali e 20% margine, il montaggio in cantiere lo calcoli tu come da allegato, per tutto quello non indicato lo calcoli tu come stima, vale per tutti i tipi di serramento. Elimina la voce trasporto dai preventivi." Approvata con "ok procedi".
+- **Il listino Tomellini non cambia** e non si scompone.
+- **Consigliato** = (materiale + ore officina × 30 € + ore cantiere × 30 €) + 10% costi generali, poi + 20% margine. Le stime si segnano "(stima)".
+- **Materiale**: €/m² sulla superficie vera L × H, senza il minimo fatturato e **senza più il +20% sui fornitori** (Allegato M, per i consigliati). Per l'alluminio il costo al m² cambia con il tipo di anta secondo il preventivo AluK del 13/10/2026: fisso 0,31, 1 anta 1, 2 ante 1,12, porta finestra 0,66 e 0,70; 3 e 4 ante stimate. Per gli altri materiali è uguale per tutti i tipi.
+- **Ore di officina a serramento intero** (foglio di Mattia del 23/12/2026; PVC, REI, 3 e 4 ante sono stime):
+
+| Materiale | Fisso | 1 anta | 2 ante | 3 ante | 4 ante | Porta 1 | Porta 2 | Scorrevole |
+|---|---|---|---|---|---|---|---|---|
+| Alluminio | 3 | 5 | 7 | 9 | 11 | 8 | 10 | 24 |
+| Legno | 11 | 16 | 20 | 24 | 28 | 25 | 30 | 40 |
+| Acciaio | 5 | 10 | 20 | 30 | 40 | 20 | 30 | 30 |
+| PVC | 3 | 4,5 | 6,5 | 8 | 10 | 7 | 9 | 21 |
+| REI | 4,5 | 7,5 | 10,5 | 13,5 | 16,5 | 12 | 15 | 36 |
+
+  Il tipo si legge dalle ante disegnate o dal nome dell'articolo. Ogni anta fissa accanto a quelle apribili aggiunge le ore del fisso; i profili curvi valgono × 1,5 (stime). Facciate, rivestimenti ed Europrofili restano a ore al m².
+- **Ore di cantiere, trasporto compreso** (foglio "trasporto e montaggio" di Mattia del 29/12/2026), per ciascun operatore:
+
+| Che cosa | Operatori | Ore | Origine |
+|---|---|---|---|
+| Serramenti, ogni 2 pezzi contati su tutto il preventivo | 2 | 4 | foglio |
+| Scuri e persiane, a pezzo | 1 | 2 | foglio |
+| Zanzariere, a pezzo | 1 | 1 | foglio |
+| Porte blindate, a pezzo | 2 | 4 | foglio |
+| Porte interne | 1 | 3 | stima |
+| Porte REI e multiuso | 2 | 3 | stima |
+| Portoni e serrande | 2 | 8 | stima |
+| Tapparelle, cassonetti, tende e frangisole, controtelai, imbotti, monoblocchi | 1 | 1 | stima |
+| Inferriate | 2 | 1 | stima |
+| Parapetti e recinzioni, al metro | 2 | 1 | stima |
+| Corrimano, al metro | 1 | 0,5 | stima |
+| Scale | 2 | 16 | stima |
+| Bancali, vetri e maniglie venduti da soli | 1 | 0,5 | stima |
+
+- Le ore di cantiere dipendono da tutto il preventivo: il conto esatto e le correzioni a mano stanno in **Preventivi**. Il Configuratore mostra a parte una **media** (4 ore di lavoro a serramento) nel totale consigliato. Motori, automazioni e altri accessori tengono la loro posa nella voce. "Solo fornitura" = 0 ore.
+- Funzione pubblica in sola lettura `ore_cantiere(sessione, righe)`. `fonti_consigliate` non comprende il montaggio in cantiere.
+- **Trasporto tolto**: l'opzione `TOM_TRASPORTO` è archiviata, non cancellata. Le configurazioni già salvate lo mostrano ancora; se si modificano, la voce si toglie senza errori.
+- Migrazioni di soli dati: `0038_consigliato_a_serramento` (tornata `2026-12-e.csv`, 377 articoli, righe nuove dal 29/12/2026, quelle di prima restano) e `0039_archivia_trasporto`. Nessuna colonna e nessuna tabella nuova; `cfg_prz_composizione_consigliato` accetta anche `serramento_calcolata` e `serramento_stimata`.
+- Da migliorare quando ci saranno i documenti: preventivo AluK di uno scorrevole, listini fornitori di legno e acciaio.
 
 ## Allegato Q — Disegno e aperture (Revisione 15)
 
