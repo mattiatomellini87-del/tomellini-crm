@@ -275,6 +275,13 @@
   }
 }
 
+/* Telefono: posto per titolo, pulsanti e barra del menu in basso (specifica 09 §4.5). */
+@media (max-width: 767px) {
+  .colonne {
+    height: calc(100dvh - 180px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  }
+}
+
 /* Risposta WhatsApp: il testo sta in una casella trasparente, dietro lo stesso testo con le parti da completare in giallo. */
 .evidenzia {
   position: relative;

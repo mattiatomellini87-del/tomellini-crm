@@ -1,0 +1,43 @@
+/* Solo telefono: campi a 16 px (sotto, l'iPhone ingrandisce la pagina da solo) e pulsanti alti almeno 40 px. */
+@media (max-width: 767px) {
+  .mantine-Input-input {
+    font-size: 16px !important;
+    min-height: 42px !important;
+    --input-height: 42px !important;
+  }
+  .mantine-Button-root,
+  .mantine-ActionIcon-root {
+    min-height: 42px;
+    min-width: 42px;
+    font-size: 14px;
+  }
+  .mantine-InputWrapper-label {
+    font-size: 13px;
+  }
+  .mantine-Tabs-list {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    max-width: 100%;
+  }
+  .mantine-Tabs-tab {
+    flex: none;
+    font-size: 14px;
+    min-height: 42px;
+  }
+  .mantine-Group-root[data-grow] > .mantine-SegmentedControl-root,
+  .mantine-Group-root[data-grow] > .mantine-Button-root {
+    max-width: none;
+  }
+  .mantine-Badge-root {
+    flex: none;
+  }
+  .mantine-Modal-content {
+    font-size: 14px;
+  }
+  /* Gli avvisi in alto: in basso coprirebbero menu e pulsanti. */
+  .mantine-Notifications-root[data-position="bottom-right"] {
+    top: calc(60px + env(safe-area-inset-top));
+    bottom: auto;
+  }
+}
