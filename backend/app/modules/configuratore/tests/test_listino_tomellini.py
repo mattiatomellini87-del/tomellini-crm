@@ -119,3 +119,28 @@ def test_persiana_sulla_finestra(sessione):
     assert not con.validazione.bloccante
     profilo = next(v for v in con.prezzo.voci if "T34" in v.descrizione)
     assert profilo.importo == Decimal("900.00")  # 450 €/m² × 2 m² (minimo della voce)
+
+
+def test_quantita_fatturate_come_nel_prezzo(sessione):
+    """Allegato P.16: stessi importi del prezzo, con unità e quantità di ogni voce; vuote per gli articoli a pezzo."""
+    dati = _dati(sessione, "SERR 1 ANTA DK TEST", cambia={"TOM_TRASPORTO": ["TRASPORTO"]})
+    prezzo = service.calcola_prezzo(sessione, dati)
+    q = service.quantita_fatturate(sessione, service.salva_configurazione(sessione, dati).id)
+    assert (q.unita, q.quantita) == ("mq", Decimal("1.5"))  # 980 × 1260, minimo della voce
+    assert sorted((v.valore_codice or "", v.importo) for v in q.voci) == sorted(
+        (v.valore_codice or "", v.importo) for v in prezzo.voci)
+    per_valore = {v.opzione_codice: (v.unita, v.quantita) for v in q.voci}
+    assert per_valore["TOM_PROFILI_NEW"] == ("mq", Decimal("1.5"))
+    assert per_valore["TOM_TRASPORTO"] == ("pz", Decimal("1"))
+    a_pezzo = next(p for p in service.elenca_prodotti(sessione) if p.codice_esterno and p.unita_misura == "pz"
+                   and not service.get_prodotto(sessione, p.id).opzioni)
+    c = service.salva_configurazione(sessione, DatiConfigurazione(
+        prodotto_id=a_pezzo.id, quantita=1, larghezza_mm=900, altezza_mm=2100))
+    assert service.quantita_fatturate(sessione, c.id) is None
+
+
+@pytest.mark.parametrize(("formula", "unita"), [
+    ("(L * (H + 150)) / 1000000", "mq"), ("(L + 300) / 1000", "ml"), ("L / 1000", "ml"), ("L", None),
+])
+def test_unita_dalla_formula(formula, unita):
+    assert prezzi.unita_da_formula(formula) == unita

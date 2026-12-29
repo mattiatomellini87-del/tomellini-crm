@@ -19,6 +19,7 @@ import base64
 import logging
 import re
 import uuid
+from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from zoneinfo import ZoneInfo
@@ -36,7 +37,6 @@ from app.modules.configuratore.schemas import (
     ConfigurazionePrezzata,
     DatiConfigurazione,
     FiltriConfigurazioni,
-    FonteConsigliata,
     Gravita,
     LatoCerniere,
     ProdottoDettaglio,
@@ -263,19 +263,63 @@ def _testo_pdf_con_uw(r: Riga, mostra_uw: bool) -> str | None:
     return f"{testo}\n{uw}" if uw and testo else (uw or testo)
 
 
-def _info_righe(righe: list[Riga]) -> list[RigaInfo]:
+@dataclass(frozen=True)
+class Fatturata:
+    """Unità di una riga e quantità fatturata per un pezzo: vuota quando la riga si conta a pezzi."""
+
+    unita: str | None
+    per_pezzo: Decimal | None = None
+
+    def quantita(self, pezzi: Decimal | None) -> Decimal | None:
+        return pezzi if pezzi is None or not self.per_pezzo else pezzi * self.per_pezzo
+
+    def prezzo(self, a_pezzo: Decimal | None) -> Decimal | None:
+        return a_pezzo if a_pezzo is None or not self.per_pezzo else calcoli.tondo(a_pezzo / self.per_pezzo)
+
+
+def _fatturate(sessione: Session, righe: list[Riga]) -> dict[uuid.UUID, Fatturata]:
+    """Articoli a mq o a ml: metri fatturati e unità di ogni voce, dal Configuratore (Mattia, 28/12/2026)."""
+    letti: dict = {}
+    esito = {}
+    for r in righe:
+        esito[r.pre_rig_id] = Fatturata(r.pre_rig_unita_misura)
+        id_cfg = r.pre_rig_cfg_cnf_id
+        if id_cfg is None:
+            continue
+        if id_cfg not in letti:
+            fatturate = configuratore.quantita_fatturate(sessione, id_cfg)
+            letti[id_cfg] = (fatturate, configuratore.get_configurazione(sessione, id_cfg) if fatturate else None)
+        fatturate, cfg = letti[id_cfg]
+        if fatturate is None or cfg is None:
+            continue
+        unita, per_pezzo = fatturate.unita, fatturate.quantita
+        if r.pre_rig_voce and r.pre_rig_voce not in stime.RIGHE_PRODOTTO:
+            voci = {(v.unita, v.quantita) for v in _fonti_voce(cfg, r.pre_rig_voce, fatturate.voci)
+                    if v.importo and v.unita}
+            if len(voci) == 1:
+                unita, per_pezzo = voci.pop()
+        # Unità o quantità scritte a mano dall'ufficio: restano come sono.
+        intera = r.pre_rig_quantita is None or r.pre_rig_quantita % 1 == 0
+        if intera and (r.pre_rig_unita_misura or "").strip().lower() in (fatturate.unita, unita):
+            esito[r.pre_rig_id] = Fatturata(unita, None if unita == "pz" else per_pezzo)
+    return esito
+
+
+def _info_righe(sessione: Session, righe: list[Riga]) -> list[RigaInfo]:
     ordini = {r.pre_rig_id: r.pre_rig_ordine for r in righe}
-    return [_info_riga(r, ordini) for r in righe]
+    fatturate = _fatturate(sessione, righe)
+    return [_info_riga(r, ordini, fatturate[r.pre_rig_id]) for r in righe]
 
 
-def _info_riga(r: Riga, ordini: dict) -> RigaInfo:
+def _info_riga(r: Riga, ordini: dict, fatturata: Fatturata) -> RigaInfo:
     return RigaInfo(
         id=r.pre_rig_id,
         ordine=r.pre_rig_ordine,
         tipo=TipoRiga(r.pre_rig_tipo),
         codice=r.pre_rig_codice,
         descrizione=r.pre_rig_descrizione,
-        unita_misura=r.pre_rig_unita_misura,
+        unita_misura=fatturata.unita,
+        fatturata_per_pezzo=fatturata.per_pezzo,
         quantita=r.pre_rig_quantita,
         prezzo_listino=r.pre_rig_prezzo_listino,
         prezzo_unitario=r.pre_rig_prezzo_unitario,
@@ -370,7 +414,7 @@ def _info_versione(sessione: Session, v: Versione, completa: bool = True) -> Ver
         layout=_layout(sessione, v),
         schema_iva_agevolata=v.pre_ver_schema_iva_agevolata,
         quota_manodopera=v.pre_ver_quota_manodopera,
-        righe=_info_righe(repository.righe_di(sessione, v.pre_ver_id)) if completa else [],
+        righe=_info_righe(sessione, repository.righe_di(sessione, v.pre_ver_id)) if completa else [],
         invii=[_info_invio(i) for i in repository.invii_di(sessione, v.pre_ver_id)] if completa else [],
         firme=[_info_firma(f) for f in repository.firme_di(sessione, v.pre_ver_id)] if completa else [],
     )
@@ -1524,6 +1568,7 @@ def _valori_testi(p: Preventivo, v: Versione, snapshot: dict | None) -> dict[str
 def _genera_pdf(sessione: Session, p: Preventivo, v: Versione, snapshot: dict) -> bytes:
     righe = repository.righe_di(sessione, v.pre_ver_id)
     importi = _importi_pdf(righe)
+    fatturate = _fatturate(sessione, righe)
     layout = _layout(sessione, v)
     dati = pdf.DatiPdf(
         numero=p.pre_pre_numero,
@@ -1543,9 +1588,10 @@ def _genera_pdf(sessione: Session, p: Preventivo, v: Versione, snapshot: dict) -
                 tipo=r.pre_rig_tipo,
                 codice=r.pre_rig_codice,
                 descrizione=_testo_pdf_con_uw(r, v.pre_ver_mostra_uw),
-                unita_misura=r.pre_rig_unita_misura,
-                quantita=r.pre_rig_quantita,
-                prezzo_unitario=importi[r.pre_rig_id][0],
+                unita_misura=fatturate[r.pre_rig_id].unita,
+                quantita=fatturate[r.pre_rig_id].quantita(r.pre_rig_quantita),
+                pezzi=r.pre_rig_quantita if fatturate[r.pre_rig_id].per_pezzo else None,
+                prezzo_unitario=fatturate[r.pre_rig_id].prezzo(importi[r.pre_rig_id][0]),
                 sconto_percentuale=importi[r.pre_rig_id][1],
                 totale=importi[r.pre_rig_id][2],
                 iva=_etichetta_iva(r),
@@ -1577,7 +1623,7 @@ def anteprima_pdf(sessione: Session, versione_id: uuid.UUID) -> bytes:
     return _genera_pdf(sessione, p, v, v.pre_ver_cliente_snapshot or _snapshot_cliente(sessione, p))
 
 
-def _fonti_voce(cfg: ConfigurazionePrezzata, voce: str | None, fonti: list[FonteConsigliata]) -> list[FonteConsigliata]:
+def _fonti_voce(cfg: ConfigurazionePrezzata, voce: str | None, fonti: list) -> list:
     """Prezzi del Configuratore che formano una riga del preventivo, abbinati con il codice di opzione e valore."""
     if voce is None:  # righe di prima del 10/12/2026: tutto il prodotto in una riga
         return fonti
@@ -1589,7 +1635,7 @@ def _fonti_voce(cfg: ConfigurazionePrezzata, voce: str | None, fonti: list[Fonte
     return [f for f in fonti if f.opzione_codice == opzione and (not valore or f.valore_codice == valore)]
 
 
-def _voce_interna(r: Riga, letti: dict, sessione: Session) -> pdf_interno.VoceInterna:
+def _voce_interna(r: Riga, letti: dict, fatturata: Fatturata, sessione: Session) -> pdf_interno.VoceInterna:
     consigliato = pdf_interno.Consigliato()
     fonte = "Riga scritta a mano"
     if r.pre_rig_cfg_cnf_id is not None:
@@ -1610,7 +1656,8 @@ def _voce_interna(r: Riga, letti: dict, sessione: Session) -> pdf_interno.VoceIn
     return pdf_interno.VoceInterna(
         tipo=r.pre_rig_tipo,
         descrizione=_testo_pdf(r),
-        unita_misura=r.pre_rig_unita_misura,
+        unita_misura=fatturata.unita,
+        fatturata_per_pezzo=fatturata.per_pezzo,
         quantita=r.pre_rig_quantita,
         prezzo_unitario=r.pre_rig_prezzo_unitario,
         sconto_percentuale=r.pre_rig_sconto_percentuale,
@@ -1629,13 +1676,15 @@ def stampa_interna(sessione: Session, versione_id: uuid.UUID) -> tuple[str, byte
     v = _versione(sessione, versione_id)
     p = _preventivo(sessione, v.pre_ver_pre_pre_id)
     letti: dict = {}
+    righe = repository.righe_di(sessione, v.pre_ver_id)
+    fatturate = _fatturate(sessione, righe)
     contenuto = pdf_interno.genera(pdf_interno.DatiInterno(
         numero=p.pre_pre_numero,
         revisione=v.pre_ver_numero,
         data_emissione=v.pre_ver_data_emissione or _oggi(),
         oggetto=p.pre_pre_oggetto,
         cliente=v.pre_ver_cliente_snapshot or _snapshot_cliente(sessione, p),
-        voci=[_voce_interna(r, letti, sessione) for r in repository.righe_di(sessione, v.pre_ver_id)],
+        voci=[_voce_interna(r, letti, fatturate[r.pre_rig_id], sessione) for r in righe],
         data_consigliati=_oggi(),
         sconto_percentuale=v.pre_ver_sconto_percentuale,
         totale_imponibile=v.pre_ver_totale_imponibile or ZERO,

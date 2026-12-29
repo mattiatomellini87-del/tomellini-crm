@@ -90,6 +90,7 @@ class RigaPdf:
     voce: str | None = None  # SERRAMENTO, POSA, ... (opzione del Configuratore)
     nascosta: bool = False  # non si stampa; il suo importo conta nel totale della posizione (17/12/2026)
     compresa: bool = False  # importo compreso in un'altra riga: si stampa senza prezzo, "compreso"
+    pezzi: Decimal | None = None  # righe a mq o ml: numero di pezzi, la quantità sono i metri fatturati
     disegno_png: bytes | None = None  # disegno ritagliato dall'allegato, se il Configuratore non disegna (§4.8)
 
 
@@ -254,7 +255,7 @@ def _tabella_posizione(numero: int, righe: list[RigaPdf], stili: dict) -> Table:
     dati = [[Paragraph(t, intestazione) for t in INTESTAZIONE_TABELLA]]
     for i, r in enumerate([r for r in righe if not r.nascosta]):
         disegno = (_disegno(r.disegno_svg) or _disegno_immagine(r.disegno_png)) if i == 0 else None
-        a_pezzi = (r.unita_misura or "").strip().lower() in UNITA_A_PEZZI
+        pezzi = r.quantita if (r.unita_misura or "").strip().lower() in UNITA_A_PEZZI else r.pezzi
         # Varianti del prodotto a 0 € (19/12/2026): solo il testo, senza quantità e prezzi.
         solo_testo = bool(r.configurazione_id) and not r.compresa and not r.totale and not r.prezzo_unitario
         prezzo = "compreso" if r.compresa else ("" if solo_testo else _euro(r.prezzo_unitario))
@@ -265,7 +266,7 @@ def _tabella_posizione(numero: int, righe: list[RigaPdf], stili: dict) -> Table:
             disegno or "",
             Paragraph(_titolo_in_grassetto(r.descrizione or "") if r.tipo == "prodotto_configurato"
                       else _testo(r.descrizione), descrizione),
-            Paragraph(_numero(r.quantita) if a_pezzi and not solo_testo else "", cella),
+            Paragraph("" if solo_testo else _numero(pezzi), cella),
             Paragraph("" if solo_testo else _numero(r.quantita), cella),
             Paragraph("" if solo_testo else escape(r.unita_misura or ""), cella),
             Paragraph(prezzo, stili["importo"]),

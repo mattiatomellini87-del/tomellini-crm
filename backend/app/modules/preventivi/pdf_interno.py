@@ -60,7 +60,8 @@ class VoceInterna:
     tipo: str
     descrizione: str | None
     unita_misura: str | None = None
-    quantita: Decimal | None = None
+    quantita: Decimal | None = None  # pezzi: i prezzi restano a pezzo
+    fatturata_per_pezzo: Decimal | None = None  # mq o ml fatturati per un pezzo
     prezzo_unitario: Decimal | None = None
     sconto_percentuale: Decimal | None = None
     totale: Decimal | None = None
@@ -144,6 +145,12 @@ class _CanvasInterno(canvas_pdf.Canvas):
         super().save()
 
 
+def _al_metro(v: VoceInterna, prezzo: Decimal | None) -> str:
+    if not v.fatturata_per_pezzo or not prezzo:
+        return ""
+    return _piccolo(f"{pdf._euro(calcoli.tondo(prezzo / v.fatturata_per_pezzo))}/{v.unita_misura}")
+
+
 def _piccolo(testo: str) -> str:
     return f'<br/><font size="6.3" color="#555555">{escape(testo)}</font>' if testo else ""
 
@@ -213,7 +220,11 @@ def _tabella(numero: int, voci: list[VoceInterna], stili: dict, manodopera: str)
                 continue
             i += 1
             descrizione = NOMI_PRODOTTO.get(v.voce, "Prodotto")
-        quantita = Paragraph(escape(f"{pdf._numero(v.quantita)} {v.unita_misura or ''}".strip()), cella)
+        if v.fatturata_per_pezzo and v.quantita is not None:
+            metri = f"{pdf._numero(v.quantita * v.fatturata_per_pezzo)} {v.unita_misura}"
+            quantita = Paragraph(f"{pdf._numero(v.quantita)} pz" + _piccolo(metri), cella)
+        else:
+            quantita = Paragraph(escape(f"{pdf._numero(v.quantita)} {v.unita_misura or ''}".strip()), cella)
         prima = Paragraph(descrizione + (_piccolo(v.nota) if v.tipo != "prodotto_configurato" else ""), testo)
         stile.append(("LINEABOVE", (1, i), (-1, i), 0.5, colors.grey))
         if not v.con_prezzo:
@@ -221,7 +232,7 @@ def _tabella(numero: int, voci: list[VoceInterna], stili: dict, manodopera: str)
                         + [Paragraph(pdf._euro(v.totale), importo), ""])
             stile.append(("SPAN", (3, i), (10, i)))
             continue
-        prezzo = f"<b>{pdf._euro(v.prezzo_unitario) or '–'}</b>"
+        prezzo = f"<b>{pdf._euro(v.prezzo_unitario) or '–'}</b>" + _al_metro(v, v.prezzo_unitario)
         if v.sconto_percentuale:
             prezzo += _piccolo(f"sconto {pdf._numero(v.sconto_percentuale)}%")
         dati.append(["", prima, quantita, Paragraph("<b>Listino</b>", testo)]
@@ -237,7 +248,7 @@ def _tabella(numero: int, voci: list[VoceInterna], stili: dict, manodopera: str)
             stile.append(("SPAN", (4, i + 1), (9, i + 1)))
         etichetta = "Consigliato" + _piccolo("composiz. stimata" if c.composizione and c.stimata else "")
         dati.append(["", "", "", Paragraph(etichetta, testo), *valori,
-                     Paragraph(pdf._euro(c.importo) or "–", importo),
+                     Paragraph((pdf._euro(c.importo) or "–") + _al_metro(v, c.importo), importo),
                      Paragraph(pdf._euro(v.totale_consigliato) if c.importo is not None else "–", importo),
                      Paragraph(_etichetta(c.fonte) + _piccolo(c.dettaglio), testo)])
         # Le due righe di una voce stanno sempre nella stessa pagina.

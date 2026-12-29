@@ -52,6 +52,7 @@ export interface Riga extends DatiRiga {
   aliquota_iva: string | null;
   imponibile: string | null;
   compresa_in_id: string | null;
+  fatturata_per_pezzo?: string | null; // mq o ml fatturati per un pezzo; vuota se la riga si conta a pezzi
 }
 
 // Configurazione del Configuratore, letta tramite /api/preventivi (anche gli Agenti la vedono).

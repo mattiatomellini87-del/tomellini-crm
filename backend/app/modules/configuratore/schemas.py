@@ -376,6 +376,25 @@ class VocePrezzo(ComposizioneConsigliato):
     opzione_codice: str | None = None
     valore_codice: str | None = None
     fonte: str | None = None  # testo completo, con il calcolo della stima
+    # Allegato P.16: quantità fatturata per un pezzo (minimo compreso); vuote per percentuali e tabelle.
+    unita: str | None = None  # mq, ml o pz
+    quantita: Decimal | None = None
+
+
+class QuantitaVoce(BaseModel):
+    opzione_codice: str | None  # vuoto = prezzo base della voce
+    valore_codice: str | None
+    importo: Decimal
+    unita: str | None
+    quantita: Decimal | None
+
+
+class QuantitaFatturate(BaseModel):
+    """Unità di misura dell'articolo e quantità fatturata per un pezzo, minimo compreso (Allegato P.16)."""
+
+    unita: str
+    quantita: Decimal
+    voci: list[QuantitaVoce]
 
 
 class ComposizioneTotale(BaseModel):

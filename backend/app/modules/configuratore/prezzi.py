@@ -101,6 +101,12 @@ class RigaPrezzo:
 _OPERAZIONI = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul, ast.Div: operator.truediv}
 
 
+def unita_da_formula(formula: str) -> str | None:
+    """Le formule del listino Tomellini danno m² se dividono per 1.000.000 e metri se dividono per 1.000."""
+    divisore = formula.replace(" ", "").rpartition("/")[2]
+    return {"1000000": "mq", "1000": "ml"}.get(divisore)
+
+
 def quantita_da_formula(formula: str, larghezza_mm: int, altezza_mm: int) -> Decimal:
     """Valuta una formula con solo numeri, L, H, + − × ÷ e parentesi (niente eval)."""
     def valuta(nodo):
@@ -177,7 +183,8 @@ def calcola(
             return s.valore_nome
         return f"{s.opzione_nome}: {s.valore_nome}"
 
-    def aggiungi(r: RigaPrezzo, calcolo: str, quantita_riga: Decimal, base_consigliata: Decimal | None = None):
+    def aggiungi(r: RigaPrezzo, calcolo: str, quantita_riga: Decimal, base_consigliata: Decimal | None = None,
+                 unita: str | None = None):
         """quantita_riga moltiplica l'importo della riga (per le percentuali: la base in euro / 100)."""
         nonlocal fornitura, fornitura_consigliata
         importo = euro(r.importo * quantita_riga)
@@ -203,6 +210,8 @@ def calcola(
             stima=r.importo_consigliato is not None,
             opzione_codice=scelto.opzione_codice if scelto else None,
             valore_codice=scelto.valore_codice if scelto else None,
+            unita=unita,
+            quantita=(Decimal(1) if unita == "pz" else quantita_riga) if unita else None,
             **provenienza,
         ))
         if r.valore_id is not None:
@@ -222,25 +231,26 @@ def calcola(
             if scelti[r.valore_id].opzione_codice not in SENZA_NOTA:
                 note.append(NOTA_COMPLEMENTI)
             nota = f" ({', '.join(note)})" if note else ""
-            aggiungi(r, f"{_num(r.importo)} €/m² × {_num(mq)} m²{nota}", mq)
+            aggiungi(r, f"{_num(r.importo)} €/m² × {_num(mq)} m²{nota}", mq, unita="mq")
         elif r.tipo == "mq":
-            aggiungi(r, f"{_num(r.importo)} €/m² × {_num(fatturata)} m²", fatturata)
+            aggiungi(r, f"{_num(r.importo)} €/m² × {_num(fatturata)} m²", fatturata, unita="mq")
         elif r.tipo == "ml":
-            aggiungi(r, f"{_num(r.importo)} €/m × {_num(perimetro)} m", perimetro)
+            aggiungi(r, f"{_num(r.importo)} €/m × {_num(perimetro)} m", perimetro, unita="ml")
         elif r.tipo == "ml_larghezza":
             metri = max((Decimal(larghezza_mm) / 1000).quantize(Decimal("0.001")), r.minimo_ml or Decimal(0))
-            aggiungi(r, f"{_num(r.importo)} €/m × {_num(metri)} m", metri)
+            aggiungi(r, f"{_num(r.importo)} €/m × {_num(metri)} m", metri, unita="ml")
         elif r.tipo == "pezzo":
-            aggiungi(r, f"{_num(r.importo)} € a pezzo", Decimal(1))
+            aggiungi(r, f"{_num(r.importo)} € a pezzo", Decimal(1), unita="pz")
         elif r.tipo == "corpo":
-            aggiungi(r, f"{_num(r.importo)} € a corpo", Decimal(1))
+            aggiungi(r, f"{_num(r.importo)} € a corpo", Decimal(1), unita="pz")
         elif r.tipo == "ore":
-            aggiungi(r, f"{_num(r.importo)} € all'ora", Decimal(1))
+            aggiungi(r, f"{_num(r.importo)} € all'ora", Decimal(1), unita="pz")
         elif r.tipo == "maggiorazione_importo":
-            aggiungi(r, f"{_num(r.importo)} € × {numero_ante} ante", Decimal(numero_ante))
+            aggiungi(r, f"{_num(r.importo)} € × {numero_ante} ante", Decimal(numero_ante), unita="pz")
         elif r.tipo == "formula" and r.formula_quantita:
             q = max(quantita_da_formula(r.formula_quantita, larghezza_mm, altezza_mm), r.minimo_quantita or Decimal(0))
-            aggiungi(r, f"{_num(r.importo)} € × {_num(q)} ({r.formula_quantita}, L e H in mm)", q)
+            aggiungi(r, f"{_num(r.importo)} € × {_num(q)} ({r.formula_quantita}, L e H in mm)", q,
+                     unita=unita_da_formula(r.formula_quantita))
         elif r.tipo == "tabella":
             tabelle.setdefault(r.valore_id, []).append(r)
     for righe_tabella in tabelle.values():

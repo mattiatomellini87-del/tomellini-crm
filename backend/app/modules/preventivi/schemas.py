@@ -373,6 +373,7 @@ class RigaInfo(DatiRiga):
     aliquota_iva: Decimal | None = None
     imponibile: Decimal | None = None  # totale della riga, senza IVA
     compresa_in_id: uuid.UUID | None = None  # id della riga in cui è compreso l'importo
+    fatturata_per_pezzo: Decimal | None = None  # mq o ml fatturati per un pezzo; vuota se la riga si conta a pezzi
 
 
 class InvioInfo(BaseModel):

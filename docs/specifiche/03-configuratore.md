@@ -264,6 +264,7 @@ Il PDF dell'offerta lo compone Preventivi. Il Configuratore gli consegna ogni co
 - `salva_configurazione(dati)` → `cfg_cnf_id` (crea o aggiorna una bozza)
 - `get_configurazione(cfg_cnf_id)` → schema `ConfigurazionePrezzata`: codice, versione, descrizione, unità di misura, quantità, misure, prezzo di listino, opzioni scelte, esito tecnico, alert, immagine
 - `fonti_consigliate(cfg_cnf_id)` → elenco `FonteConsigliata`: prezzo consigliato, fonte e composizione di ogni voce (Allegato P.13)
+- `quantita_fatturate(cfg_cnf_id)` → `QuantitaFatturate`: per gli articoli a mq o a ml, unità e quantità fatturata per un pezzo, dell'articolo e di ogni voce (Allegato P.16)
 - `calcola_distinta(cfg_cnf_id)` → righe di materiale valorizzate con il prezziario (vuota se il prodotto non ha distinta)
 - `distinta_configurazione(cfg_cnf_id)` → distinta salvata, ore officina e cantiere, costi (per l'agente di controllo economico)
 - `elenca_materiali(filtro)` → codici materiale esistenti (per l'agente tecnico)
@@ -1169,6 +1170,12 @@ Nuovo listino **`LIS-TOM-2026`** in vigore dal 16/12/2026, con i prezzi del file
 - **93 stime nate da materiale e ore** (listini AluK, fatture, calcoli e confronti con questi) si ricalcolano: stessi materiali e stesse ore, consigliato più basso, di solito del 5%. File `migrations/dati/stime/2026-12-d.csv`, migrazione `0037_stime_tariffa_30`: righe nuove valide dal 23/12/2026, quelle di prima restano.
 - **Le stime prese da prezzari, internet, mercato o da un prezzo di Mattia** tengono il loro importo: cambia solo la divisione tra materiale e manodopera.
 - I listini precedenti del CRM (Allegati J, K, M) non si ricalcolano.
+
+### P.16 Quantità fatturate per Preventivi (28/12/2026, Mattia)
+- Richiesta di Mattia: "se dal file .lst erano Articoli a pz devono restare pezzi, se erano mq restano mq". Le unità degli articoli coincidono già con quelle del file (`TARUM`).
+- Ogni voce del calcolo del prezzo porta anche l'unità (mq, ml, pz) e la quantità fatturata per un pezzo, con il minimo già compreso. Percentuali e prezzi a tabella non hanno unità propria.
+- Funzione pubblica in sola lettura `quantita_fatturate(sessione, cfg_cnf_id)`, con il listino di oggi. Vuota per gli articoli a pezzo. Senza un listino in vigore valgono le misure, senza minimo.
+- Nessuna colonna nuova; i prezzi non cambiano.
 
 ## Allegato Q — Disegno e aperture (Revisione 15)
 
