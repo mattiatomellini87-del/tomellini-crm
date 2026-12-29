@@ -35,4 +35,9 @@
   .mantine-Modal-content {
     font-size: 14px;
   }
+  /* Gli avvisi in alto: in basso coprirebbero menu e pulsanti. */
+  .mantine-Notifications-root[data-position="bottom-right"] {
+    top: calc(60px + env(safe-area-inset-top));
+    bottom: auto;
+  }
 }
