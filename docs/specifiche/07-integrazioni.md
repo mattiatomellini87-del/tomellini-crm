@@ -287,7 +287,7 @@ Nomi indicativi, i valori non vanno mai nel repository:
 ### 4.12 Ricerca degli indirizzi sulla mappa (Geoapify)
 - Implementa `core.mappe`: riceve via, CAP, comune, provincia e nazione e restituisce latitudine, longitudine e precisione (**civico**, **via** o **comune**), oppure niente se l'indirizzo non si trova.
 - **Dati inviati:** solo i cinque campi dell'indirizzo. Mai nome, telefono o altri dati del cliente. Si usa il collegamento europeo `api-eu.geoapify.com`. Indirizzo e chiave non si scrivono nei log né nei messaggi di errore.
-- **Precisione "civico"** solo se il numero trovato è quello scritto nell'indirizzo e il CAP non è diverso. Chi chiama salva il punto solo in questo caso.
+- **Precisione "civico"** solo se il numero e il nome della via trovati sono quelli scritti nell'indirizzo, il CAP non è diverso e l'affidabilità dichiarata da Geoapify è almeno 0,8 (sotto, Geoapify ha cambiato via o comune, oppure ha stimato un civico che non conosce: prova del 29/12/2026 con indirizzi pubblici). Chi chiama salva il punto solo in questo caso.
 - Nessuna tabella e nessuna coda: se Geoapify non risponde, l'errore torna al modulo che chiede, con l'indicazione se ha senso riprovare.
 - **Costo:** piano gratuito, 3.000 ricerche al giorno. Dove si mostra la posizione va scritto "Powered by Geoapify · © OpenStreetMap".
 - **Prima di usarlo con indirizzi di clienti:** contratto sul trattamento dei dati (DPA) di Geoapify e informativa privacy aggiornata.
