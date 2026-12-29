@@ -72,10 +72,15 @@ def _intestazione(s: SchedaLavoro, indirizzo_cantiere: str | None, stili: dict) 
         lavoro.append(f"<b>Oggetto:</b> {escape(s.oggetto)}")
     if indirizzo_cantiere:
         lavoro.append(f"<b>Cantiere:</b> {escape(indirizzo_cantiere)}")
-    if s.referente and s.referente != s.cliente:
-        cliente.append(f"Rif. {escape(s.referente)}")
-    if s.telefono:
-        cliente.append(f"Tel. {escape(s.telefono)}")
+    if s.referenti:
+        if s.telefono and s.telefono not in {r.telefono for r in s.referenti}:
+            cliente.append(f"Tel. {escape(s.telefono)}")
+        cliente += pdf.righe_referenti([r.model_dump() for r in s.referenti])
+    else:
+        if s.referente and s.referente != s.cliente:
+            cliente.append(f"Rif. {escape(s.referente)}")
+        if s.telefono:
+            cliente.append(f"Tel. {escape(s.telefono)}")
     fascia = pdf._griglia(
         [[Paragraph("<br/>".join(lavoro), stili["fascia"]), Paragraph("<br/>".join(cliente), stili["fascia"])]],
         [110 * mm, 70 * mm],

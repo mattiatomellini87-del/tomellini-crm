@@ -102,6 +102,25 @@ export interface Firma {
   prova_documento_id: string | null;
 }
 
+/** Referente com'era all'invio (spec 04 §4.2-duodecies). */
+export interface ReferenteStampato {
+  nome: string;
+  ruolo: string | null;
+  telefono: string | null;
+  email: string | null;
+}
+
+export interface DatiReferente {
+  nome: string | null;
+  cognome: string | null;
+  ruolo: string | null;
+  telefono: string | null;
+  email: string | null;
+}
+export interface ReferentePreventivo extends DatiReferente {
+  id: string;
+}
+
 export interface Versione {
   id: string;
   preventivo_id: string;
@@ -109,6 +128,7 @@ export interface Versione {
   stato: StatoVersione;
   data_emissione: string | null;
   valida_fino: string | null;
+  cliente_snapshot: { referente?: string | null; referenti?: ReferenteStampato[] } | null; // dati del cliente all'invio
   testo_introduttivo: string | null;
   condizioni: string | null;
   pagamento: string | null;
@@ -135,6 +155,7 @@ export interface Preventivo {
   numero: string;
   soggetto_id: string;
   referente_id: string | null;
+  referenti_id: string[]; // in ordine, il primo è referente_id
   indirizzo_id: string | null;
   responsabile_id: string | null;
   oggetto: string | null;
@@ -199,10 +220,15 @@ const B = "/api/preventivi";
 
 export const elencoPreventivi = (f: FiltriPreventivi) => chiamaApi<Preventivo[]>(B, { parametri: f });
 export const leggiPreventivo = (id: string) => chiamaApi<PreventivoDettaglio>(`${B}/${id}`);
-export const creaPreventivo = (d: { numero?: string | null; soggetto_id: string; referente_id: string | null; indirizzo_id: string | null; oggetto: string | null; note_interne: string | null }) =>
+export const creaPreventivo = (d: { numero?: string | null; soggetto_id: string; referenti_id: string[]; indirizzo_id: string | null; oggetto: string | null; note_interne: string | null }) =>
   chiamaApi<PreventivoDettaglio>(B, { corpo: d });
-export const modificaPreventivo = (id: string, d: { numero?: string | null; soggetto_id?: string; referente_id?: string | null; indirizzo_id?: string | null; oggetto?: string | null; note_interne?: string | null }) =>
+export const modificaPreventivo = (id: string, d: { numero?: string | null; soggetto_id?: string; referenti_id?: string[]; indirizzo_id?: string | null; oggetto?: string | null; note_interne?: string | null }) =>
   chiamaApi<PreventivoDettaglio>(`${B}/${id}`, { metodo: "PATCH", corpo: d });
+export const referentiCliente = (id: string) => chiamaApi<ReferentePreventivo[]>(`${B}/${id}/referenti`);
+export const salvaReferente = (id: string, d: DatiReferente, referenteId: string | null) =>
+  referenteId
+    ? chiamaApi<ReferentePreventivo>(`${B}/${id}/referenti/${referenteId}`, { metodo: "PUT", corpo: d })
+    : chiamaApi<ReferentePreventivo>(`${B}/${id}/referenti`, { corpo: d });
 export const archiviaPreventivo = (id: string) => chiamaApi<PreventivoDettaglio>(`${B}/${id}/archivia`, { metodo: "POST" });
 export const mettiInArchivio = (id: string) => chiamaApi<PreventivoDettaglio>(`${B}/${id}/metti-in-archivio`, { metodo: "POST" });
 export const ripristinaPreventivo = (id: string) => chiamaApi<PreventivoDettaglio>(`${B}/${id}/ripristina`, { metodo: "POST" });

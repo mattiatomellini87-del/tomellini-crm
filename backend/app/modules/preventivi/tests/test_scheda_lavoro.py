@@ -85,7 +85,7 @@ def test_nessun_campo_di_importo():
     }
     assert _campi(SchedaLavoro) == {
         "versione_id", "preventivo_id", "numero", "revisione", "oggetto", "firmata_il", "cliente", "referente",
-        "telefono", "elementi",
+        "telefono", "referenti", "elementi",
     }
 
 
@@ -101,6 +101,7 @@ def test_solo_versioni_firmate(sessione, preventivo):
 def test_dati_del_lavoro(sessione, firmato):
     s = service.scheda_lavoro(sessione, firmato)
     assert s.cliente and s.referente == "Anna Prova"
+    assert [r.nome for r in s.referenti] == ["Anna Prova"]
     assert s.oggetto == "Serramenti di prova" and s.firmata_il is not None
     sezione, finestra, soglia = s.elementi
     assert (sezione.tipo, sezione.numero, sezione.descrizione) == ("sezione", None, "Piano terra")

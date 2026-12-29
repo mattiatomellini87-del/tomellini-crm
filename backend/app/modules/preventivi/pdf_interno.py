@@ -173,6 +173,7 @@ def _intestazione(dati: DatiInterno, stili: dict) -> list:
     destra = [f"Cliente: <b>{escape(cliente.get('denominazione') or '')}</b>"]
     if cliente.get("indirizzo_lavoro"):
         destra.append(f"<b>Cantiere:</b> {escape(cliente['indirizzo_lavoro'])}")
+    destra += pdf.righe_referenti(cliente.get("referenti") or [])
     logo = pdf._immagine(pdf.LOGO, 44 * mm) or Paragraph("<b>TOMELLINI</b>", stili["titolo"])
     fascia = pdf._griglia(
         [[logo, Paragraph("<br/>".join(righe), stili["fascia"]), Paragraph("<br/>".join(destra), stili["fascia"])]],

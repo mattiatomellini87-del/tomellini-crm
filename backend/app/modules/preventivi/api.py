@@ -25,6 +25,7 @@ from app.modules.preventivi.schemas import (
     AnteprimaBlocco,
     CorrezioneOreCantiere,
     DatiAccettazione,
+    DatiReferentePreventivo,
     DatiTrasformaInCommessa,
     DatiRiga,
     DatiTestoModello,
@@ -44,6 +45,7 @@ from app.modules.preventivi.schemas import (
     PosizioneProposta,
     PreventivoInfo,
     PropostaAllegati,
+    ReferentePreventivo,
     RichiestaBlocco,
     RichiestaInserimento,
     RichiestaInvio,
@@ -205,6 +207,23 @@ def dettaglio(preventivo_id: uuid.UUID, sessione: Sessione, utente: Operatore):
 @router.patch("/{preventivo_id}", response_model=PreventivoDettaglio)
 def modifica(preventivo_id: uuid.UUID, dati: ModificaPreventivo, sessione: Sessione, utente: Operatore):
     return _senza_costi(_esegui(service.modifica_preventivo, sessione, preventivo_id, dati, utente.id), utente)
+
+
+@router.get("/{preventivo_id}/referenti", response_model=list[ReferentePreventivo])
+def referenti(preventivo_id: uuid.UUID, sessione: Sessione, _u: Operatore):
+    return _esegui(service.referenti_cliente, sessione, preventivo_id)
+
+
+@router.post("/{preventivo_id}/referenti", response_model=ReferentePreventivo, status_code=status.HTTP_201_CREATED)
+def nuovo_referente(preventivo_id: uuid.UUID, dati: DatiReferentePreventivo, sessione: Sessione, utente: Operatore):
+    return _esegui(service.salva_referente, sessione, preventivo_id, dati, None, utente.id)
+
+
+@router.put("/{preventivo_id}/referenti/{referente_id}", response_model=ReferentePreventivo)
+def correggi_referente(
+    preventivo_id: uuid.UUID, referente_id: uuid.UUID, dati: DatiReferentePreventivo, sessione: Sessione, utente: Operatore
+):
+    return _esegui(service.salva_referente, sessione, preventivo_id, dati, referente_id, utente.id)
 
 
 @router.post("/{preventivo_id}/archivia", response_model=PreventivoDettaglio)
