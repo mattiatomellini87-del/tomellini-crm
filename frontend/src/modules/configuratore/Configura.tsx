@@ -67,7 +67,7 @@ import {
   type ProdottoDettaglio,
   type StatoConfigurazione,
 } from "./api";
-import { FonteBreve, RiepilogoComposizione, RigaComposizione } from "./Consigliato";
+import { FonteBreve, RiepilogoComposizione, RigaComposizione, totaleConMontaggio } from "./Consigliato";
 import classi from "./Configura.module.css";
 import layout from "./configura.module.css";
 
@@ -355,7 +355,7 @@ function sceltePredefinite(p: ProdottoDettaglio): Scelte {
 }
 
 /** Cambio di voce: le varianti già scelte che la nuova voce ha; per le altre la scelta di base. Una variante di base
- *  che c'era anche nella voce di prima e non era scelta (es. trasporto tolto) resta tolta. */
+ *  che c'era anche nella voce di prima e non era scelta (es. smaltimento tolto) resta tolta. */
 function tieniScelte(p: ProdottoDettaglio, base: Scelte, prima: Scelte, conosciute: string[]): Scelte {
   const scelte: Scelte = {};
   for (const o of p.opzioni) {
@@ -1178,8 +1178,8 @@ export function Configura() {
     const COLORE_TAPP = ["COLORE_TAPPARELLA", "COLORE_TAPPARELLA_RAL"];
     // Profilo e tinta della persiana (Allegato P.11): su un serramento stanno sotto la persiana, non tra i gruppi.
     const SOTTO_PERSIANA = ["TOM_PROFILO_PERSIAN", "TOM_TINTA_SCURI_NEW"];
-    // Trasporto e smaltimento (Allegato P.12): due caselle in fondo, non gruppi da aggiungere.
-    const CASELLE = ["TOM_TRASPORTO", "TOM_SMALTIMENTO"];
+    // Smaltimento (Allegato P.12): una casella in fondo, non un gruppo da aggiungere.
+    const CASELLE = ["TOM_SMALTIMENTO"];
     const conFigliPersiana = opzioni.has("TOM_PERSIANE_NEW");
     const tutte = ["prodotto", "misure", "apertura", "colori", "vetri_accessori"]
       .flatMap((p) => opzioniDelPasso(p))
@@ -1435,8 +1435,8 @@ export function Configura() {
   // Prezzo consigliato accanto a quello di listino (Allegato P).
   const conStime = !!prezzo?.prezzo_totale_consigliato;
   const differenza = (() => {
-    const l = numero(prezzo?.prezzo_totale), c = numero(prezzo?.prezzo_totale_consigliato);
-    return l && c !== null ? ((c - l) / l) * 100 : null;
+    const l = numero(prezzo?.prezzo_totale);
+    return l && conStime ? ((totaleConMontaggio(prezzo?.prezzo_totale_consigliato, prezzo?.montaggio_medio) - l) / l) * 100 : null;
   })();
 
   return (
@@ -2173,6 +2173,25 @@ export function Configura() {
                         )}
                       </Fragment>
                     ))}
+                    {conStime && prezzo.montaggio_medio && (
+                      <Table.Tr>
+                        <Table.Td>
+                          Montaggio in cantiere
+                          <Text span size="xs" c="dimmed">
+                            {" · "}
+                            {Number(prezzo.montaggio_medio.ore_lavoro).toLocaleString("it-IT")} h, media: il conto esatto è nel preventivo
+                          </Text>
+                        </Table.Td>
+                        <Table.Td ta="right" c="dimmed">
+                          compreso
+                        </Table.Td>
+                        <Table.Td ta="right">
+                          <Text span size="xs" c="blue.7" fw={600} style={{ whiteSpace: "nowrap" }}>
+                            {euro(prezzo.montaggio_medio.prezzo)}
+                          </Text>
+                        </Table.Td>
+                      </Table.Tr>
+                    )}
                   </Table.Tbody>
                   <Table.Tfoot>
                     <Table.Tr>
@@ -2193,7 +2212,7 @@ export function Configura() {
                       {conStime && (
                         <Table.Td ta="right">
                           <Text size="md" fw={700} c="blue.7" style={{ whiteSpace: "nowrap" }}>
-                            {euro(prezzo.prezzo_totale_consigliato)}
+                            {euro(String(totaleConMontaggio(prezzo.prezzo_totale_consigliato, prezzo.montaggio_medio)))}
                           </Text>
                           {differenza !== null && (
                             <Text size="xs" c={differenza > 0 ? "orange.7" : "teal.7"}>
@@ -2207,7 +2226,8 @@ export function Configura() {
                   </Table.Tfoot>
                 </Table>
                 {prezzo.composizione && (
-                  <RiepilogoComposizione composizione={prezzo.composizione} totale={prezzo.prezzo_totale_consigliato} />
+                  <RiepilogoComposizione composizione={prezzo.composizione} montaggio={prezzo.montaggio_medio}
+                    totale={prezzo.prezzo_totale_consigliato} />
                 )}
               </>
             ) : (

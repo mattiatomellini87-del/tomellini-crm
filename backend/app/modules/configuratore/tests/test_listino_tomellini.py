@@ -46,7 +46,7 @@ def test_prezzo_come_nel_programma(sessione):
 def test_prezzo_consigliato_affiancato(sessione):
     esito = service.anteprima(sessione, _dati(sessione, "SERR 1 ANTA DK TEST"))
     profilo = next(v for v in esito.prezzo.voci if "C77K" in v.descrizione)
-    assert profilo.stima and profilo.importo_consigliato == Decimal("988.50")  # 659 €/m² × 1,5 m² (tornata 2026-12-d)
+    assert profilo.stima and profilo.importo_consigliato == Decimal("713.88")  # P.17: materiale su 1,235 m² + 5 h
     assert esito.prezzo.prezzo_totale_consigliato is not None
     assert esito.prezzo.prezzo_totale_consigliato != esito.prezzo.prezzo_totale
 
@@ -100,7 +100,7 @@ def test_unita_di_misura_dal_listino(sessione):
     porta = service.anteprima(sessione, _dati(sessione, "PORTA INT STD", larghezza=800, altezza=2100, quantita=1))
     voce = porta.prezzo.voci[0]
     assert voce.importo == Decimal("450.00")
-    assert voce.stima and voce.importo_consigliato == Decimal("410.00")  # stima a pezzo (Allegato P.8 punto 10)
+    assert voce.stima and voce.importo_consigliato == Decimal("285.66")  # a pezzo, cantiere a parte (P.17)
     parapetto = service.anteprima(sessione, _dati(sessione, "PARAP VETRO", larghezza=3000, altezza=1000, quantita=1))
     assert parapetto.prezzo.voci[0].importo == Decimal("2400.00")  # 800 €/m × 3 m
 
@@ -123,7 +123,7 @@ def test_persiana_sulla_finestra(sessione):
 
 def test_quantita_fatturate_come_nel_prezzo(sessione):
     """Allegato P.16: stessi importi del prezzo, con unità e quantità di ogni voce; vuote per gli articoli a pezzo."""
-    dati = _dati(sessione, "SERR 1 ANTA DK TEST", cambia={"TOM_TRASPORTO": ["TRASPORTO"]})
+    dati = _dati(sessione, "SERR 1 ANTA DK TEST", cambia={"TOM_SMALTIMENTO": ["SMALTIMENTO"]})
     prezzo = service.calcola_prezzo(sessione, dati)
     q = service.quantita_fatturate(sessione, service.salva_configurazione(sessione, dati).id)
     assert (q.unita, q.quantita) == ("mq", Decimal("1.5"))  # 980 × 1260, minimo della voce
@@ -131,7 +131,7 @@ def test_quantita_fatturate_come_nel_prezzo(sessione):
         (v.valore_codice or "", v.importo) for v in prezzo.voci)
     per_valore = {v.opzione_codice: (v.unita, v.quantita) for v in q.voci}
     assert per_valore["TOM_PROFILI_NEW"] == ("mq", Decimal("1.5"))
-    assert per_valore["TOM_TRASPORTO"] == ("pz", Decimal("1"))
+    assert per_valore["TOM_SMALTIMENTO"][0] == "mq"
     a_pezzo = next(p for p in service.elenca_prodotti(sessione) if p.codice_esterno and p.unita_misura == "pz"
                    and not service.get_prodotto(sessione, p.id).opzioni)
     c = service.salva_configurazione(sessione, DatiConfigurazione(

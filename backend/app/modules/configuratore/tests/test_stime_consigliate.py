@@ -24,7 +24,7 @@ def _anteprima(sessione):
 
 def test_nuova_stima_non_tocca_il_prezzo_nostro(sessione):
     prima, totale_prima = _anteprima(sessione)
-    assert prima.importo_consigliato == Decimal("988.50")  # 659 €/m² × 1,5 m² (tornata 2026-12-d)
+    assert prima.importo_consigliato == Decimal("713.88")  # a serramento intero (P.17)
     conn = sessione.connection()
     esito = stime.applica_stime(conn, {"C77K TEST": (Decimal("600"), FONTE), "NON ESISTE": (Decimal("1"), FONTE)},
                                 date.today())
@@ -55,7 +55,7 @@ def test_stima_futura_vale_dalla_sua_data(sessione):
     stime.applica_stime(sessione.connection(), {"C77K TEST": (Decimal("600"), FONTE)}, date(2099, 1, 1))
     sessione.expire_all()
     voce, _ = _anteprima(sessione)
-    assert voce.importo_consigliato == Decimal("988.50")
+    assert voce.importo_consigliato == Decimal("713.88")
 
 
 def test_file_non_valido(tmp_path):
@@ -86,10 +86,10 @@ def test_componi_torna_al_centesimo():
 
 def test_voce_con_fonte_e_composizione(sessione):
     voce, prezzo = _anteprima(sessione)
-    assert (voce.tipo_fonte, voce.fonte_breve) == ("listino_fornitore", "Listino AluK profili 06/2026")
-    assert voce.fonte.startswith("Listino AluK profili B")
-    assert (voce.opzione_codice, voce.ore_officina, voce.ore_montaggio) == ("TOM_PROFILI_NEW", Decimal("4.47"), Decimal("3.71"))
-    assert _somma(voce) == voce.importo_consigliato == Decimal("988.50")
+    assert (voce.tipo_fonte, voce.fonte_breve) == ("listino_fornitore", "Preventivo AluK 10/2026")
+    assert voce.fonte.startswith("Preventivo AluK del 13/10/2026")
+    assert (voce.opzione_codice, voce.ore_officina, voce.ore_montaggio) == ("TOM_PROFILI_NEW", Decimal("5.00"), Decimal("0.00"))
+    assert _somma(voce) == voce.importo_consigliato == Decimal("713.88")
     for v in prezzo.voci:
         assert v.stima or (v.tipo_fonte is None and v.costo_materiale is None)
         if v.costo_materiale is not None:
@@ -153,8 +153,8 @@ def test_fonti_consigliate_per_la_stampa(sessione):
     p, c = _salva(sessione)
     fonti = service.fonti_consigliate(sessione, c.id)
     profilo = next(f for f in fonti if f.opzione_codice == "TOM_PROFILI_NEW")
-    assert profilo.valore_codice and profilo.importo_consigliato == Decimal("988.50")  # per un'unità
-    assert profilo.fonte_breve == "Listino AluK profili 06/2026" and _somma(profilo) == profilo.importo_consigliato
+    assert profilo.valore_codice and profilo.importo_consigliato == Decimal("713.88")  # per un'unità
+    assert profilo.fonte_breve == "Preventivo AluK 10/2026" and _somma(profilo) == profilo.importo_consigliato
     trasporto = [f for f in fonti if f.importo_consigliato is None]
     assert all(f.tipo_fonte is None and f.costo_materiale is None for f in trasporto)
     service.archivia_articolo(sessione, p.id)
@@ -163,7 +163,7 @@ def test_fonti_consigliate_per_la_stampa(sessione):
 
 def _riga_profilo(sessione, p):
     return next(r for r in service.get_articolo(sessione, p.id).prezzi if "C77K" in (r.valore_nome or "")
-                and r.importo_consigliato == Decimal("659"))
+                and r.importo_consigliato == Decimal("586.81"))
 
 
 def test_prezzo_a_mano_tiene_o_cambia_la_composizione(sessione):
