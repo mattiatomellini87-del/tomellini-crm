@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Alert, Anchor, Button, Group, MultiSelect, SegmentedControl, Select, Stack, Text, Textarea } from "@mantine/core";
 import { DatePicker, TimeInput } from "@mantine/dates";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useTelefono } from "../../core/Telefono";
 import { avvisaErrore, avvisaOk } from "../../core/notifiche";
 import { creaUscita, elencoCantieri, elencoSquadre, leggiUscita, modificaUscita, togliUscita, useUtenti, type DatiUscita } from "./api";
 import { dataBreve, linkMaps, numero } from "./etichette";
@@ -62,6 +63,7 @@ function Modulo({
   tecnici: { value: string; label: string }[];
   onFatto: () => void;
 }) {
+  const telefono = useTelefono();
   const [cantiere, setCantiere] = useState<string | null>(base.can_can_id ?? null);
   const [chi, setChi] = useState<Chi>(base.can_squ_id ? "squadra" : base.tecnici?.length ? "tecnici" : "squadra");
   const [squadra, setSquadra] = useState<string | null>(base.can_squ_id ?? null);
@@ -144,7 +146,7 @@ function Modulo({
         <DatePicker
           type="range"
           allowSingleDateInRange
-          numberOfColumns={2}
+          numberOfColumns={telefono ? 1 : 2}
           value={giorni}
           onChange={(v) => setGiorni([v[0] as string | null, v[1] as string | null])}
           defaultDate={giorni[0] ?? undefined}

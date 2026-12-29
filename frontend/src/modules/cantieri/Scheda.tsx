@@ -3,6 +3,7 @@ import { Anchor, Badge, Button, Grid, Group, Modal, NumberInput, Stack, Table, T
 import { useDebouncedValue } from "@mantine/hooks";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useParams } from "react-router-dom";
+import { useTelefono } from "../../core/Telefono";
 import { Pagina, Scorre } from "../../core/Pagina";
 import { apriDocumento, apriFile } from "../../core/api";
 import { formattaDataOra } from "../../core/formati";
@@ -181,6 +182,8 @@ function Diario({ c, nomi }: { c: Cantiere; nomi: Record<string, string> }) {
 /** Pagina della commessa con il suo cantiere: Commesse unica (Mattia, 28/12/2026). */
 export function Scheda() {
   const { id = "" } = useParams();
+  const telefono = useTelefono();
+  const [modifica, setModifica] = useState(false);
   const coda = useQueryClient();
   const { nomi } = useUtenti();
   const [scheda, setScheda] = useState<string>("dati");
@@ -199,13 +202,8 @@ export function Scheda() {
   const { data: m } = useCommessa(c?.com_com_id);
   if (!c) return <Text>Caricamento…</Text>;
 
-  return (
-    <Pagina
-      titolo={
-        <Group gap="xs">
-          <Title order={2}>
-            Commessa {numero(c)} · {c.nome}
-          </Title>
+  const dati = (
+    <>
           {m && (
             <Badge variant="light" color={STATI_COMMESSA[m.stato]?.colore}>
               {STATI_COMMESSA[m.stato]?.etichetta}
@@ -217,12 +215,28 @@ export function Scheda() {
           <Text size="sm">
             {c.cliente && c.ana_sog_id ? <Link to={`/anagrafiche/${c.ana_sog_id}`}>{c.cliente}</Link> : null} · {indirizzo(c)}
           </Text>
+    </>
+  );
+
+  return (
+    <Pagina
+      principale={
+        <Button variant="light" component="a" href={linkMaps(c)} target="_blank" rel="noreferrer">
+          Maps
+        </Button>
+      }
+      titolo={
+        <Group gap="xs">
+          <Title order={2}>
+            {telefono ? numero(c) : <>Commessa {numero(c)} · {c.nome}</>}
+          </Title>
+          {!telefono && dati}
         </Group>
       }
       azioni={
         <>
-          <TextInput size="xs" w={220} placeholder="Cerca in questa commessa" value={testo} onChange={(e) => setTesto(e.currentTarget.value)} />
-          <Button variant="default" component="a" href={linkMaps(c)} target="_blank" rel="noreferrer">
+          <TextInput size="xs" w={telefono ? "100%" : 220} placeholder="Cerca in questa commessa" value={testo} onChange={(e) => setTesto(e.currentTarget.value)} />
+          <Button visibleFrom="sm" variant="default" component="a" href={linkMaps(c)} target="_blank" rel="noreferrer">
             Apri in Maps
           </Button>
           <Button variant="default" onClick={() => apriFile(percorsoPdfLavoro(c.id)).catch(avvisaErrore)}>
@@ -237,6 +251,14 @@ export function Scheda() {
         </>
       }
     >
+      {telefono && (
+        <div>
+          <Text fz={16} fw={700}>
+            {c.nome}
+          </Text>
+          <Group gap={6}>{dati}</Group>
+        </div>
+      )}
       {cercato.length >= 2 && (
         <Stack gap={2}>
           {trovati.map((r) => (
@@ -270,7 +292,13 @@ export function Scheda() {
         {scheda === "dati" && (
           <>
             {m && <DatiCommessa m={m} />}
-            <Dati key={c.id} c={c} />
+            {telefono && !modifica ? (
+              <Button fullWidth variant="default" onClick={() => setModifica(true)}>
+                Indirizzo, accesso e mappa ▾
+              </Button>
+            ) : (
+              <Dati key={c.id} c={c} />
+            )}
           </>
         )}
         {scheda === "economia" && m && <Economia m={m} />}

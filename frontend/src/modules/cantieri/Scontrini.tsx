@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Badge, Button, FileButton, Group, Modal, NumberInput, Select, Stack, Table, Text, TextInput, Title } from "@mantine/core";
 import { DatePickerInput } from "@mantine/dates";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { SchedaElenco, useTelefono } from "../../core/Telefono";
 import { Pagina, Scorre } from "../../core/Pagina";
 import { apriDocumento } from "../../core/api";
 import { formattaEuro } from "../../core/formati";
@@ -91,6 +92,7 @@ function Controlla({ s, onFatto }: { s: Scontrino; onFatto: () => void }) {
 
 /** Scontrini: l'ufficio controlla solo i dubbi della lettura automatica e può caricarne di nuovi. */
 export function Scontrini({ cantiereId }: { cantiereId?: string }) {
+  const telefono = useTelefono();
   const coda = useQueryClient();
   const [stato, setStato] = useState<string | null>(cantiereId ? null : "da_controllare");
   const [cantiere, setCantiere] = useState<string | null>(cantiereId ?? null);
@@ -116,7 +118,7 @@ export function Scontrini({ cantiereId }: { cantiereId?: string }) {
           label="Cantiere"
           clearable
           searchable
-          w={260}
+          w={telefono ? "100%" : 260}
           data={cantieri.map((c) => ({ value: c.id, label: `${numero(c)} · ${c.nome}` }))}
           value={cantiere}
           onChange={setCantiere}
@@ -141,7 +143,30 @@ export function Scontrini({ cantiereId }: { cantiereId?: string }) {
     </Group>
   );
 
-  const tabella = (
+  const tabella = telefono ? (
+    <div>
+      {scontrini.map((s) => (
+        <SchedaElenco
+          key={s.id}
+          titolo={s.fornitore ?? "Fornitore da leggere"}
+          destra={euro(s.totale)}
+          sotto={[s.descrizione, s.imponibile !== null && `imponibile ${euro(s.imponibile)}`].filter(Boolean).join(" · ")}
+          onClick={() => setAperto(s)}
+          etichette={
+            <>
+              <Badge size="md" variant="light" color={STATI_SCONTRINO[s.stato].colore}>
+                {STATI_SCONTRINO[s.stato].etichetta}
+              </Badge>
+              <Text fz={12} c="dimmed">
+                {[s.data && dataBreve(s.data), !cantiereId && perId[s.can_can_id] && numero(perId[s.can_can_id])].filter(Boolean).join(" · ")}
+              </Text>
+            </>
+          }
+        />
+      ))}
+      {!scontrini.length && <Text c="dimmed">Nessuno scontrino</Text>}
+    </div>
+  ) : (
     <Table striped highlightOnHover stickyHeader>
       <Table.Thead>
         <Table.Tr>

@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
-import { Anchor, Badge, Button, Group, Select, Table, Text, TextInput, Title } from "@mantine/core";
+import { Anchor, Badge, Button, Group, Select, SimpleGrid, Table, Text, TextInput, Title } from "@mantine/core";
 import { useDebouncedValue } from "@mantine/hooks";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { SchedaElenco, useTelefono } from "../../core/Telefono";
 import { Pagina, Scorre } from "../../core/Pagina";
 import { formattaData, formattaEuro } from "../../core/formati";
 import { avvisaErrore } from "../../core/notifiche";
@@ -21,6 +22,7 @@ const ETICHETTE_RISULTATO: Record<string, string> = {
 /** "Commesse": commesse e cantieri in un solo elenco (Mattia, 28/12/2026). /commesse?preventivo=<id> apre la commessa. */
 export function Elenco() {
   const naviga = useNavigate();
+  const telefono = useTelefono();
   const [testo, setTesto] = useState("");
   const [cercato] = useDebouncedValue(testo.trim(), 300);
   const [stato, setStato] = useState<string | null>(null);
@@ -66,7 +68,7 @@ export function Elenco() {
   return (
     <Pagina
       titolo={<Title order={2}>Commesse</Title>}
-      azioni={
+      azioni={telefono ? undefined : (
         <>
           {note.length > 0 && (
             <Button color="orange" component={Link} to="/commesse/da-fare">
@@ -89,27 +91,90 @@ export function Elenco() {
             Scontrini
           </Button>
         </>
-      }
+      )}
     >
-      <Group align="flex-end">
+      {telefono && (
+        <SimpleGrid cols={3} spacing={6}>
+          {[
+            ["Pianificazione", "pianificazione"],
+            ["Ore", "presenze"],
+            ["Foto e video", "foto"],
+            ["Squadre", "squadre"],
+            ["Scontrini", "scontrini"],
+            ...(note.length ? [[`Da fare (${note.length})`, "da-fare"]] : []),
+          ].map(([nome, a]) => (
+            <Button key={a} variant={a === "da-fare" ? "filled" : "light"} color={a === "da-fare" ? "orange" : undefined} px={4} component={Link} to={`/commesse/${a}`}>
+              {nome}
+            </Button>
+          ))}
+        </SimpleGrid>
+      )}
+      <Group align="flex-end" gap={telefono ? 8 : undefined} wrap={telefono ? "nowrap" : undefined}>
         <TextInput
-          label="Cerca"
-          placeholder="Numero, cliente, lavoro, indirizzo, tecnico, note, lavori non in elenco"
+          label={telefono ? undefined : "Cerca"}
+          aria-label="Cerca"
+          placeholder={telefono ? "Cerca" : "Numero, cliente, lavoro, indirizzo, tecnico, note, lavori non in elenco"}
           value={testo}
           onChange={(e) => setTesto(e.currentTarget.value)}
           style={{ flex: 1 }}
         />
         <Select
-          label="Stato"
+          label={telefono ? undefined : "Stato"}
+          aria-label="Stato"
           clearable
-          placeholder="Tutti"
-          w={180}
+          placeholder={telefono ? "Tutti gli stati" : "Tutti"}
+          w={telefono ? 160 : 180}
           data={Object.entries(STATI_CANTIERE).map(([value, s]) => ({ value, label: s.etichetta }))}
           value={stato}
           onChange={setStato}
         />
       </Group>
       <Scorre>
+        {telefono ? (
+          <>
+            {mostrati.map((c) => (
+              <SchedaElenco
+                key={c.id}
+                titolo={c.cliente ?? c.nome}
+                destra={perCommessa[c.com_com_id] ? formattaEuro(Number(perCommessa[c.com_com_id].importo_contratto)) : ""}
+                sotto={
+                  <>
+                    {c.nome}
+                    <br />
+                    {indirizzo(c)}
+                  </>
+                }
+                onClick={() => naviga(`/commesse/${c.id}`)}
+                etichette={
+                  <>
+                    <Badge size="md" variant="light" color={STATI_CANTIERE[c.stato as StatoCantiere].colore}>
+                      Cantiere {STATI_CANTIERE[c.stato as StatoCantiere].etichetta.toLowerCase()}
+                    </Badge>
+                    <Text fz={12} c="dimmed">
+                      {numero(c)}
+                      {c.data_inizio_prevista ? ` · dal ${formattaData(c.data_inizio_prevista)}` : ""}
+                    </Text>
+                  </>
+                }
+                azioni={
+                  <Button variant="default" component="a" href={linkMaps(c)} target="_blank" rel="noreferrer">
+                    Apri in Maps
+                  </Button>
+                }
+              />
+            ))}
+            {cercato.length < 2 &&
+              senzaCantiere.map((m) => (
+                <SchedaElenco
+                  key={m.id}
+                  titolo={m.titolo ?? m.numero}
+                  destra={formattaEuro(Number(m.importo_contratto))}
+                  sotto={`${m.numero} · cantiere non ancora aperto`}
+                  azioni={<Button loading={apri.isPending && apri.variables === m.id} onClick={() => apri.mutate(m.id)}>Apri cantiere</Button>}
+                />
+              ))}
+          </>
+        ) : (
         <Table striped highlightOnHover stickyHeader>
           <Table.Thead>
             <Table.Tr>
@@ -176,6 +241,7 @@ export function Elenco() {
               ))}
           </Table.Tbody>
         </Table>
+        )}
         {mostrati.length === 0 && senzaCantiere.length === 0 && (
           <Text c="dimmed" ta="center" mt="md">
             Nessuna commessa
