@@ -124,6 +124,7 @@ export interface Versione {
   totale: string;
   documento_id: string | null;
   bloccata_il: string | null;
+  da_allineare: boolean; // posizioni cambiate nel Configuratore o in comune con un altro preventivo (§4.2-undecies)
   righe: Riga[];
   invii: Invio[];
   firme: Firma[];
@@ -246,6 +247,15 @@ export const leggiOreCantiere = (id: string) => chiamaApi<OreCantiere>(`${B}/ver
 // operatori e ore vuoti: si torna alla stima.
 export const correggiOreCantiere = (id: string, d: { gruppo: string; operatori: number | null; ore: number | null }) =>
   chiamaApi<OreCantiere>(`${B}/versioni/${id}/ore-cantiere`, { metodo: "PUT", corpo: d });
+
+// Aprendo una bozza (§4.2-undecies): posizioni aggiornate dal Configuratore, configurazioni proprie, avvisi.
+export interface EsitoAllineamento {
+  versione: Versione;
+  aggiornate: number[];
+  copiate: number[];
+  avvisi: string[];
+}
+export const allineaVersione = (id: string) => chiamaApi<EsitoAllineamento>(`${B}/versioni/${id}/allinea`, { metodo: "POST" });
 
 // Voce Trasporto tolta dai preventivi (29/12/2026): nelle bozze di prima si toglie all'apertura.
 export const haTrasporto = (v: Versione) => v.righe.some((r) => (r.voce ?? "").split(":")[0] === "TOM_TRASPORTO");

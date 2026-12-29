@@ -493,7 +493,7 @@ export function Righe({ versione, modificabile, barra }: { versione: Versione; m
   // serramento più voci, con le stime, e si salvano (Mattia, 12/12/2026). Una volta sola per versione.
   const divise = useRef<string | null>(null);
   useEffect(() => {
-    if (!modificabile || divise.current === versione.id) return;
+    if (!modificabile || versione.da_allineare || divise.current === versione.id) return;
     const vecchie = versione.righe.filter((r) => r.tipo === "prodotto_configurato" && r.configurazione_id && !r.voce);
     divise.current = versione.id;
     if (!vecchie.length) return;
@@ -505,7 +505,7 @@ export function Righe({ versione, modificabile, barra }: { versione: Versione; m
       salva.mutate(nuove);
     })().catch(avvisaErrore);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [versione.id, modificabile]);
+  }, [versione.id, modificabile, versione.da_allineare]);
   // "Modifica" (14/12/2026): apre la configurazione nel Configuratore; al ritorno prodotto e voci si rifanno
   // con i nuovi prezzi (IVA e sconto restano). Le modifiche non salvate si salvano prima di uscire.
   const modificaProdotto = (cfgId: string) => {
@@ -525,8 +525,12 @@ export function Righe({ versione, modificabile, barra }: { versione: Versione; m
   const duplica = (i: number) =>
     righe[i].tipo === "prodotto_configurato" && righe[i].configurazione_id ? duplicaProdotto.mutate(i) : inserisciDopo(i, { ...righe[i] });
   const aggiungiConfigurazione = (c: Configurazione) => {
-    setConfigurazioni((x) => ({ ...x, [c.id]: c }));
-    conProdotto(righe, c)
+    // Una copia solo per questo preventivo: modificarla non tocca gli altri (§4.2-undecies).
+    duplicaConfigurazione(c.id)
+      .then((copia) => {
+        setConfigurazioni((x) => ({ ...x, [copia.id]: copia }));
+        return conProdotto(righe, copia);
+      })
       .then((nuove) => {
         setRighe(nuove);
         setModificate(true);
