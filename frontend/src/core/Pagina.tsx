@@ -1,8 +1,9 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { ActionIcon, Group } from "@mantine/core";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useUtente } from "./autenticazione";
 import { configuraDaPreventivo, vociPerRuolo } from "./menu";
+import { Foglio, useTelefono } from "./Telefono";
 import classi from "./Pagina.module.css";
 
 /** Riquadro che occupa lo spazio rimasto e scorre da solo: pulsanti e filtri restano fermi. */
@@ -34,8 +35,36 @@ function Indietro() {
 }
 
 /** Pagina a tutto schermo: barra con titolo e pulsanti sempre visibile in alto, sotto il contenuto che riempie lo
- *  spazio rimasto. Scorrono solo i riquadri che lo prevedono (vedi `Scorre`). Sotto i 1200 px di larghezza la pagina scorre normalmente. */
-export function Pagina({ titolo, azioni, children }: { titolo: ReactNode; azioni?: ReactNode; children: ReactNode }) {
+ *  spazio rimasto. Scorrono solo i riquadri che lo prevedono (vedi `Scorre`). Sotto i 1200 px di larghezza la pagina scorre normalmente.
+ *  Sul telefono (sotto i 768 px) il titolo resta fisso in alto. Una pagina che passa `principale` (anche null) tiene lì quel
+ *  pulsante e apre gli altri con ⋯; senza `principale` i pulsanti restano sotto il titolo. */
+export function Pagina({ titolo, azioni, principale, children }: { titolo: ReactNode; azioni?: ReactNode; principale?: ReactNode; children: ReactNode }) {
+  const telefono = useTelefono();
+  const [foglio, setFoglio] = useState(false);
+  if (telefono) {
+    const raccolti = principale !== undefined && !!azioni;
+    return (
+      <div className={classi.pagina}>
+        <div className={classi.barraTelefono}>
+          <Indietro />
+          <div className={classi.titoloTelefono}>{titolo}</div>
+          {principale}
+          {raccolti && (
+            <ActionIcon variant="default" size={42} aria-label="Altre azioni" fz={20} onClick={() => setFoglio(true)}>
+              ⋯
+            </ActionIcon>
+          )}
+        </div>
+        {!raccolti && azioni && <Group gap={6}>{azioni}</Group>}
+        <div className={classi.corpo}>{children}</div>
+        {raccolti && (
+          <Foglio aperto={foglio} chiudi={() => setFoglio(false)}>
+            {azioni}
+          </Foglio>
+        )}
+      </div>
+    );
+  }
   return (
     <div className={classi.pagina}>
       <div className={classi.barra}>
