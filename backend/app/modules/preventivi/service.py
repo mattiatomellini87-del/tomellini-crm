@@ -60,6 +60,7 @@ from app.modules.preventivi.models import Firma, Invio, Preventivo, Riga, TestoM
 from app.modules.preventivi.schemas import (
     AnteprimaBlocco,
     CanaleInvio,
+    CorrezioneOreCantiere,
     DatiAccettazione,
     DatiTrasformaInCommessa,
     DatiRiga,
@@ -70,6 +71,7 @@ from app.modules.preventivi.schemas import (
     FirmaInfo,
     Layout,
     GIORNI_PROMEMORIA,
+    GruppoOreCantiere,
     InvioInfo,
     MetodoFirma,
     ModificaPreventivo,
@@ -77,6 +79,7 @@ from app.modules.preventivi.schemas import (
     ModificaVersione,
     NuoveMisure,
     NuovoPreventivo,
+    OreCantiere,
     PosizioneBlocco,
     PreventivoDettaglio,
     PreventivoInfo,
@@ -751,6 +754,7 @@ def nuova_versione(sessione: Session, preventivo_id: uuid.UUID, utente_id: uuid.
     nuova.pre_ver_layout = vecchia.pre_ver_layout
     nuova.pre_ver_schema_iva_agevolata = vecchia.pre_ver_schema_iva_agevolata
     nuova.pre_ver_quota_manodopera = vecchia.pre_ver_quota_manodopera
+    nuova.pre_ver_ore_cantiere = vecchia.pre_ver_ore_cantiere
     vecchie = repository.righe_di(sessione, vecchia.pre_ver_id)
     nuovi_id = {r.pre_rig_id: uuid.uuid4() for r in vecchie}
     for r in vecchie:
@@ -1043,6 +1047,96 @@ def _con_costi_precedenti(righe: list[DatiRiga], vecchie: list[Riga]) -> list[Da
     return risultato
 
 
+def _senza_trasporto(righe: list[DatiRiga]) -> list[DatiRiga]:
+    """La voce Trasporto del Configuratore non esiste più nei preventivi (§4.2-decies). compresa_in è una posizione:
+    si ricalcola su quelle rimaste."""
+    if not any(stime.e_trasporto(r.voce) for r in righe):
+        return righe
+    nuove_posizioni: dict[int, int] = {}
+    rimaste = []
+    for posizione, r in enumerate(righe, start=1):
+        if not stime.e_trasporto(r.voce):
+            rimaste.append(r)
+            nuove_posizioni[posizione] = len(rimaste)
+    return [r.model_copy(update={"compresa_in": nuove_posizioni.get(r.compresa_in)}) for r in rimaste]
+
+
+def togli_trasporto(sessione: Session, versione_id: uuid.UUID, utente_id: uuid.UUID | None = None) -> VersioneInfo:
+    """All'apertura di una bozza di prima del 29/12/2026: via la voce Trasporto, tutto il resto non cambia.
+
+    La deroga sullo sconto è ammessa perché gli sconti sono quelli già salvati: scende solo il totale di listino.
+    """
+    v, p = _versione_e_preventivo(sessione, versione_id)
+    _controlla_modificabile(p)
+    _controlla_bozza(v)
+    if not any(stime.e_trasporto(r.pre_rig_voce) for r in repository.righe_di(sessione, v.pre_ver_id)):
+        return get_versione(sessione, versione_id)
+    return imposta_righe(
+        sessione, versione_id, righe_da_modificare(get_versione(sessione, versione_id)), utente_id, deroga_sconto=True
+    )
+
+
+# =====================================================================
+# Ore di cantiere (§4.2-decies, 29/12/2026)
+# =====================================================================
+
+ALTRO_LAVORO = "altro_lavoro"  # ore delle righe scritte a mano: nessuna stima
+
+
+def _ore_cantiere(sessione: Session, v: Versione) -> OreCantiere:
+    righe = [
+        (r.pre_rig_cfg_cnf_id, Decimal("1") if r.pre_rig_quantita is None else r.pre_rig_quantita)
+        for r in repository.righe_di(sessione, v.pre_ver_id)
+        if r.pre_rig_tipo == TipoRiga.PRODOTTO_CONFIGURATO and r.pre_rig_cfg_cnf_id is not None
+    ]
+    correzioni = v.pre_ver_ore_cantiere or {}
+    stimati = [
+        (x.gruppo, x.nome, x.pezzi, x.operatori, x.ore, x.stimata)
+        for x in configuratore.ore_cantiere(sessione, righe).voci
+    ]
+    gruppi = []
+    for gruppo, nome, pezzi, operatori_stima, ore_stima, stimata in [
+        *stimati, (ALTRO_LAVORO, "Altro lavoro", None, 1, ZERO, False),
+    ]:
+        c = correzioni.get(gruppo)
+        operatori = c["operatori"] if c else operatori_stima
+        ore = Decimal(c["ore"]) if c else ore_stima
+        gruppi.append(GruppoOreCantiere(
+            gruppo=gruppo, nome=nome, pezzi=pezzi, operatori=operatori, ore=ore, ore_lavoro=operatori * ore,
+            operatori_stima=operatori_stima, ore_stima=ore_stima, stimata=stimata, corretto=c is not None,
+        ))
+    totale = sum((g.ore_lavoro for g in gruppi), ZERO)
+    return OreCantiere(gruppi=gruppi, ore_totali=totale, importo_consigliato=stime.importo_montaggio(totale))
+
+
+def ore_cantiere(sessione: Session, versione_id: uuid.UUID) -> OreCantiere:
+    """Ore di cantiere di tutto il preventivo: stima del Configuratore con le correzioni dell'ufficio."""
+    return _ore_cantiere(sessione, _versione(sessione, versione_id))
+
+
+def correggi_ore_cantiere(
+    sessione: Session, versione_id: uuid.UUID, dati: CorrezioneOreCantiere, utente_id: uuid.UUID | None = None
+) -> OreCantiere:
+    """Cambia operatori e ore di un gruppo, o lo riporta alla stima. Prezzi e totali del preventivo non cambiano."""
+    v, p = _versione_e_preventivo(sessione, versione_id)
+    _controlla_modificabile(p)
+    _controlla_bozza(v)
+    if dati.gruppo not in {g.gruppo for g in _ore_cantiere(sessione, v).gruppi}:
+        raise ErrorePreventivi("Questo lavoro non è più nel preventivo: ricarica la pagina")
+    if (dati.operatori is None) != (dati.ore is None):
+        raise ErrorePreventivi("Indica sia gli operatori sia le ore")
+    prima = v.pre_ver_ore_cantiere
+    correzioni = {k: x for k, x in (prima or {}).items() if k != dati.gruppo}
+    if dati.operatori is not None:
+        correzioni[dati.gruppo] = {"operatori": dati.operatori, "ore": str(dati.ore)}
+    v.pre_ver_ore_cantiere = correzioni or None
+    v.pre_ver_modificato_da = utente_id
+    sessione.flush()
+    _audit(sessione, "versioni", v.pre_ver_id, AzioneAudit.MODIFICA, {"pre_ver_ore_cantiere": prima},
+           {"pre_ver_ore_cantiere": v.pre_ver_ore_cantiere}, utente_id)
+    return _ore_cantiere(sessione, v)
+
+
 def imposta_righe(
     sessione: Session,
     versione_id: uuid.UUID,
@@ -1059,6 +1153,7 @@ def imposta_righe(
     v, p = _versione_e_preventivo(sessione, versione_id)
     _controlla_modificabile(p)
     _controlla_bozza(v)
+    righe = _senza_trasporto(righe)
     for posizione, r in enumerate(righe, start=1):
         _controlla_riga(posizione, r)
         _controlla_compresa(posizione, r, righe)
@@ -1148,7 +1243,7 @@ def scelte_di_base(
     prodotto: ProdottoDettaglio, scelte: dict[str, Scelta], proposte: bool = True, gia_viste: set[str] = frozenset()
 ) -> tuple[list[tuple], list]:
     """Cosa manca alle scelte di un articolo: (opzione, valore) da mettere di base e opzioni obbligatorie senza un
-    valore di base. proposte: anche quelle già spuntate nel Configuratore (trasporto, serratura delle porte), tranne
+    valore di base. proposte: anche quelle già spuntate nel Configuratore (es. serratura delle porte), tranne
     le opzioni in gia_viste, dove l'ufficio ha già deciso."""
     aggiunte, mancanti = [], []
     for o in prodotto.opzioni:
@@ -1678,6 +1773,7 @@ def stampa_interna(sessione: Session, versione_id: uuid.UUID) -> tuple[str, byte
     letti: dict = {}
     righe = repository.righe_di(sessione, v.pre_ver_id)
     fatturate = _fatturate(sessione, righe)
+    montaggio = _ore_cantiere(sessione, v)
     contenuto = pdf_interno.genera(pdf_interno.DatiInterno(
         numero=p.pre_pre_numero,
         revisione=v.pre_ver_numero,
@@ -1688,6 +1784,8 @@ def stampa_interna(sessione: Session, versione_id: uuid.UUID) -> tuple[str, byte
         data_consigliati=_oggi(),
         sconto_percentuale=v.pre_ver_sconto_percentuale,
         totale_imponibile=v.pre_ver_totale_imponibile or ZERO,
+        ore_montaggio=montaggio.ore_totali,
+        importo_montaggio=montaggio.importo_consigliato,
     ))
     numero = re.sub(r"[^0-9A-Za-z]+", "-", p.pre_pre_numero).strip("-")
     return f"INTERNO-{numero}.pdf", contenuto

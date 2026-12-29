@@ -98,6 +98,9 @@ class DatiInterno:
     data_consigliati: date
     sconto_percentuale: Decimal | None = None
     totale_imponibile: Decimal = ZERO
+    # Montaggio in cantiere di tutto il preventivo (§4.2-decies): una volta sola, solo nel consigliato.
+    ore_montaggio: Decimal = ZERO
+    importo_montaggio: Decimal = ZERO
 
 
 def consigliato_da(fonti: list[FonteConsigliata]) -> Consigliato:
@@ -181,7 +184,8 @@ def _intestazione(dati: DatiInterno, stili: dict) -> list:
     legenda = (
         f"Listino = prezzo Tomellini del preventivo. Consigliato = prezzo di confronto al "
         f"{pdf._data(dati.data_consigliati)}. Composizione: materiale e manodopera, più 10% di costi generali e 20% "
-        "di utile. Il listino Tomellini non è ancora diviso: le sue colonne restano con il trattino. "
+        "di utile. Il listino Tomellini comprende già tutto e non si divide: le sue colonne restano con il trattino. "
+        "Il montaggio in cantiere si conta una volta sola, nel riassunto in fondo. "
         "Importi IVA esclusa."
     )
     return [fascia, Spacer(1, 3 * mm), Paragraph(legenda, stili["mini"]), Spacer(1, 2 * mm)]
@@ -259,7 +263,7 @@ def _tabella(numero: int, voci: list[VoceInterna], stili: dict, manodopera: str)
     nota = f"{senza} {'voce' if senza == 1 else 'voci'} senza consigliato, a prezzo di listino" if senza else ""
     for etichetta, valore, accanto in (
         ("Listino", sum((v.totale or ZERO for v in voci), ZERO), ""),
-        ("Consigliato", sum((v.totale_consigliato for v in voci), ZERO), nota),
+        ("Consigliato, senza montaggio", sum((v.totale_consigliato for v in voci), ZERO), nota),
     ):
         dati.append(["", "", "", Paragraph(f"<b>Totale posizione · {etichetta}</b>", importo)] + [""] * 7
                     + [Paragraph(f"<b>{pdf._euro(valore)}</b>", importo), Paragraph(accanto, mini)])
@@ -303,8 +307,13 @@ def _riassunto(dati: DatiInterno, stili: dict) -> list:
     if sconti:
         totale = Paragraph(pdf._euro(sum((v.totale for v in sconti), ZERO)), importo)
         righe.append([Paragraph("Sconti in euro", normale), Paragraph(str(len(sconti)), cella), totale, totale])
+    if dati.ore_montaggio:
+        righe.append([
+            Paragraph(f"Montaggio in cantiere ({pdf._numero(dati.ore_montaggio)} ore di lavoro)", normale),
+            Paragraph("–", cella), Paragraph("compreso", importo), Paragraph(pdf._euro(dati.importo_montaggio), importo),
+        ])
     listino = sum((v.totale or ZERO for v in dati.voci), ZERO)
-    consigliato = sum((v.totale_consigliato for v in dati.voci), ZERO)
+    consigliato = sum((v.totale_consigliato for v in dati.voci), ZERO) + dati.importo_montaggio
     righe.append([Paragraph(f"<b>{t}</b>", s) for t, s in (
         ("Totale", normale), (str(len(prezzate) + len(sconti)), cella), (pdf._euro(listino), importo),
         (pdf._euro(consigliato), importo))])

@@ -126,7 +126,7 @@ export function CampiVarianti({
         value={null}
         onChange={(v) => {
           const o = altre.find((x) => x.codice === v);
-          // Nelle varianti con un solo valore (es. Trasporto) la scelta è già fatta.
+          // Nelle varianti con un solo valore (es. Smaltimento) la scelta è già fatta.
           if (o) cambia({ ...scelte, [o.codice]: o.valori.length === 1 ? [o.valori[0].codice] : [] });
         }}
       />

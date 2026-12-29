@@ -223,6 +223,34 @@ export const salvaRighe = (id: string, righe: DatiRiga[]) => {
   }));
   return chiamaApi<Versione>(`${B}/versioni/${id}/righe`, { metodo: "PUT", corpo });
 };
+// ---------- Ore di cantiere (spec 04 §4.2-decies): solo Amministratore e Ufficio ----------
+
+export interface GruppoOreCantiere {
+  gruppo: string;
+  nome: string;
+  pezzi: string | null; // vuoto per "Altro lavoro"
+  operatori: number;
+  ore: string; // per ciascun operatore
+  ore_lavoro: string;
+  operatori_stima: number;
+  ore_stima: string;
+  stimata: boolean; // tempi non scritti nel foglio di Mattia
+  corretto: boolean;
+}
+export interface OreCantiere {
+  gruppi: GruppoOreCantiere[];
+  ore_totali: string;
+  importo_consigliato: string;
+}
+export const leggiOreCantiere = (id: string) => chiamaApi<OreCantiere>(`${B}/versioni/${id}/ore-cantiere`);
+// operatori e ore vuoti: si torna alla stima.
+export const correggiOreCantiere = (id: string, d: { gruppo: string; operatori: number | null; ore: number | null }) =>
+  chiamaApi<OreCantiere>(`${B}/versioni/${id}/ore-cantiere`, { metodo: "PUT", corpo: d });
+
+// Voce Trasporto tolta dai preventivi (29/12/2026): nelle bozze di prima si toglie all'apertura.
+export const haTrasporto = (v: Versione) => v.righe.some((r) => (r.voce ?? "").split(":")[0] === "TOM_TRASPORTO");
+export const togliTrasporto = (id: string) => chiamaApi<Versione>(`${B}/versioni/${id}/togli-trasporto`, { metodo: "POST" });
+
 export const anteprimaPdf = (id: string) => `${B}/versioni/${id}/anteprima-pdf`;
 // Listino e consigliati con composizione e fonte: solo Amministratore e Ufficio (come vedeCosti).
 export const stampaInterna = (id: string) => `${B}/versioni/${id}/stampa-interna`;
@@ -327,7 +355,7 @@ export interface PosizioneProposta {
   varianti: VarianteProposta[];
   sicurezza: number;
   ipotesi: string[]; // cosa ha supposto l'IA e cosa non ha trovato nel listino
-  scelte_di_base: boolean; // vero dopo aver messo le scelte già spuntate (trasporto…): se si tolgono non tornano
+  scelte_di_base: boolean; // vero dopo aver messo le scelte già spuntate (serratura…): se si tolgono non tornano
   disegno: RiquadroDisegno | null;
   prezzo_unitario: Importo | null;
   prezzo_totale: Importo | null;

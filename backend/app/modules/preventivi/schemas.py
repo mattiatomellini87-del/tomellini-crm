@@ -234,7 +234,7 @@ class PosizioneProposta(BaseModel):
     varianti: list[VarianteProposta] = []
     sicurezza: int = Field(default=0, ge=0, le=100)
     ipotesi: list[str] = []  # cosa ha supposto l'IA e cosa non ha trovato nel listino (non si salva)
-    # Vero dopo aver messo le scelte già spuntate dell'articolo (es. trasporto): così, se l'ufficio le toglie, non tornano.
+    # Vero dopo aver messo le scelte già spuntate dell'articolo (es. serratura): così, se l'ufficio le toglie, non tornano.
     scelte_di_base: bool = False
     disegno: RiquadroDisegno | None = None
     # Calcolati dal Configuratore, mai dall'IA.
@@ -565,3 +565,33 @@ class DisegnoFinestra(BaseModel):
     configurazione_id: uuid.UUID
     interno: str
     esterno: str
+
+
+# ---------- Ore di cantiere (§4.2-decies, 29/12/2026): solo Amministratore e Ufficio ----------
+
+
+class GruppoOreCantiere(BaseModel):
+    gruppo: str
+    nome: str
+    pezzi: Decimal | None = None  # vuoto per "Altro lavoro"
+    operatori: int
+    ore: Decimal  # per ciascun operatore
+    ore_lavoro: Decimal
+    operatori_stima: int
+    ore_stima: Decimal
+    stimata: bool = False  # tempi non scritti nel foglio di Mattia
+    corretto: bool = False
+
+
+class OreCantiere(BaseModel):
+    gruppi: list[GruppoOreCantiere]
+    ore_totali: Decimal
+    importo_consigliato: Decimal  # ore × tariffa, più costi generali e utile
+
+
+class CorrezioneOreCantiere(BaseModel):
+    """operatori e ore tutti e due vuoti: si torna alla stima."""
+
+    gruppo: str = Field(min_length=1, max_length=50)
+    operatori: int | None = Field(default=None, ge=0, le=50)
+    ore: Decimal | None = Field(default=None, ge=0, le=9999, decimal_places=2)

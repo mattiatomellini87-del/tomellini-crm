@@ -23,6 +23,7 @@ from app.modules.preventivi import allegati, foto, service
 from app.modules.preventivi.schemas import (
     AllegatoCaricato,
     AnteprimaBlocco,
+    CorrezioneOreCantiere,
     DatiAccettazione,
     DatiTrasformaInCommessa,
     DatiRiga,
@@ -37,6 +38,7 @@ from app.modules.preventivi.schemas import (
     ModificaVersione,
     NuoveMisure,
     NuovoPreventivo,
+    OreCantiere,
     PreventivoDettaglio,
     PosizioneProposta,
     PreventivoInfo,
@@ -280,6 +282,24 @@ def righe(versione_id: uuid.UUID, dati: list[DatiRiga], sessione: Sessione, uten
         service.imposta_righe, sessione, versione_id, dati, utente.id,
         deroga_sconto=_deroga(utente), vede_costi=_vede_costi(utente),
     ), utente)
+
+
+@router.post("/versioni/{versione_id}/togli-trasporto", response_model=VersioneInfo)
+def togli_trasporto(versione_id: uuid.UUID, sessione: Sessione, utente: Operatore):
+    """Aprendo una bozza di prima del 29/12/2026: toglie la voce Trasporto (§4.2-decies)."""
+    return _senza_costi(_esegui(service.togli_trasporto, sessione, versione_id, utente.id), utente)
+
+
+@router.get("/versioni/{versione_id}/ore-cantiere", response_model=OreCantiere)
+def ore_cantiere(versione_id: uuid.UUID, sessione: Sessione, _u: Ufficio):
+    """Ore di montaggio di tutto il preventivo: solo Amministratore e Ufficio, mai per il cliente."""
+    return _esegui(service.ore_cantiere, sessione, versione_id)
+
+
+@router.put("/versioni/{versione_id}/ore-cantiere", response_model=OreCantiere)
+def correggi_ore_cantiere(versione_id: uuid.UUID, dati: CorrezioneOreCantiere, sessione: Sessione, utente: Ufficio):
+    """Cambia operatori e ore di un gruppo; vuoti = si torna alla stima."""
+    return _esegui(service.correggi_ore_cantiere, sessione, versione_id, dati, utente.id)
 
 
 @router.get("/versioni/{versione_id}/anteprima-pdf")

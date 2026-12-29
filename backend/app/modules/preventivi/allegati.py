@@ -260,8 +260,8 @@ Regole:
   controlla la posizione).
 - Se un dato non è scritto o è dubbio, NON fare una domanda: scegli la soluzione più probabile e scrivila in
   "ipotesi" della posizione, in una frase breve (es. "Quantità non indicata: messo 1 pezzo"). Se più articoli vanno
-  bene, usa il più comune e scrivi l'ipotesi. Non scrivere ipotesi su colore, vetro, profilo, maniglia, apertura,
-  trasporto o posa non indicati: il programma mette le scelte di base e lo segnala da solo.
+  bene, usa il più comune e scrivi l'ipotesi. Non scrivere ipotesi su colore, vetro, profilo, maniglia, apertura
+  o posa non indicati: il programma mette le scelte di base e lo segnala da solo.
 - disegno: se un allegato mostra il disegno o il prospetto di quella posizione, indica il numero dell'allegato,
   la pagina (da 1) e il riquadro con coordinate da 0 a 1 rispetto alla pagina (x0, y0 in alto a sinistra;
   x1, y1 in basso a destra). Altrimenti null.
@@ -416,7 +416,7 @@ def _scelte(varianti: list[VarianteProposta]) -> dict[str, Scelta]:
 
 def _con_scelte_di_base(prodotto, pos: PosizioneProposta) -> tuple[PosizioneProposta, list]:
     """Toglie le varianti che l'articolo non ha e aggiunge quelle di base (di_base=True): le obbligatorie con il
-    valore predefinito e, la prima volta, quelle già spuntate nel Configuratore (trasporto, serratura delle porte).
+    valore predefinito e, la prima volta, quelle già spuntate nel Configuratore (es. serratura delle porte).
     Restituisce anche le opzioni obbligatorie senza valore di base, da scegliere a mano."""
     ammessi = {o.codice: {v.codice for v in o.valori} for o in prodotto.opzioni}
     varianti = [v for v in pos.varianti if v.opzione in ammessi and (not v.valore or v.valore in ammessi[v.opzione])]

@@ -70,6 +70,13 @@ def _nell_articolo(o) -> bool:
     return o.prezzo < 0 or o.opzione_codice in OPZIONI_SERRAMENTO or o.passo == "misure"
 
 
+TRASPORTO = "TOM_TRASPORTO"  # voce tolta dai preventivi: è nelle ore di cantiere (Mattia, 29/12/2026)
+
+
+def e_trasporto(voce: str | None) -> bool:
+    return (voce or "").partition(":")[0] == TRASPORTO
+
+
 def voci_scelte(cfg: ConfigurazionePrezzata) -> list[tuple[str, object]]:
     """Varianti scelte da mettere come voci, con la loro chiave: il codice dell'opzione, oppure codice:valore se
     nella stessa opzione sono scelti più valori (es. vetro e valvola altimetrica)."""
@@ -176,6 +183,11 @@ def stima(listino: Decimal, officina: Decimal, montaggio: Decimal) -> dict:
 SENZA_STIMA = {"costo_materiale": None, "ore_officina": None, "ore_montaggio": None, "costi_stimati": False}
 
 
+def importo_montaggio(ore_lavoro: Decimal) -> Decimal:
+    """Montaggio in cantiere nel consigliato: ore × tariffa, più 10% di costi generali e 20% di utile."""
+    return euro(ore_lavoro * TARIFFA_ORARIA * RICARICO)
+
+
 def stima_voce(cfg: ConfigurazionePrezzata, voce: str | None, listino: Decimal, dal_listino: bool = False) -> dict:
     """Stima per una riga del gruppo. voce vuota: riga di prima, con tutto il prodotto in una riga sola.
     dal_listino: articolo del listino Tomellini, senza stime."""
@@ -204,7 +216,7 @@ def testo_voce(o) -> str:
 
 # Articoli del listino Tomellini: stesso ordine delle righe del Configuratore (Allegato P.6, Mattia 18/12/2026):
 # profili, vetri, pannelli, colore, poi gli altri gruppi in ordine alfabetico; colore tapparella sotto la
-# tapparella; trasporto e smaltimento in fondo.
+# tapparella; smaltimento in fondo.
 PRIMI_TOMELLINI = [
     {"TOM_PROFILI_NEW", "TOM_PROFI_LEGNO_NEW", "TOM_PROFILI_PVC_NEW", "TOM_PROFILI_ACCIAIO", "TOM_PROFILO_REI",
      "TOM_PROFILO_PERSIAN"},
@@ -213,7 +225,7 @@ PRIMI_TOMELLINI = [
     {"TOM_TINTA_NEW", "TOM_TINTA_SCURI_NEW"},
 ]
 COLORE_TAPPARELLA = {"COLORE_TAPPARELLA", "COLORE_TAPPARELLA_RAL"}
-IN_FONDO = ["TOM_TRASPORTO", "TOM_SMALTIMENTO"]
+IN_FONDO = ["TOM_SMALTIMENTO"]
 
 
 def _ordine_tomellini(o) -> tuple:
@@ -235,6 +247,7 @@ def voci_prodotto(
     IVA di partenza 22%.
     """
     base, voci = ripartisci_articolo(cfg)
+    voci = [v for v in voci if not e_trasporto(v[0])]
     if any((o.opzione_codice or "").startswith("TOM_") for _, o in voci):
         voci = sorted(voci, key=lambda v: _ordine_tomellini(v[1]))
     elif ordine:  # come nel Configuratore: ordine delle opzioni nel catalogo del prodotto (14/12/2026)
