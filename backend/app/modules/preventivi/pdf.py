@@ -374,6 +374,17 @@ def _presentazione(dati: DatiPdf, stili: dict) -> list:
     return parti + [fatti, PageBreak()]
 
 
+def righe_referenti(referenti: list[dict]) -> list[str]:
+    """Titolo e due righe per referente (nome con ruolo, poi recapiti), uguali in tutte le stampe."""
+    righe = []
+    for r in referenti:
+        righe.append(escape(", ".join(x for x in (r["nome"], r.get("ruolo")) if x)))
+        recapiti = " · ".join(x for x in (r.get("telefono"), r.get("email")) if x)
+        if recapiti:
+            righe.append(escape(recapiti))
+    return [f"<b>{'Referenti' if len(referenti) > 1 else 'Referente'}</b>", *righe] if righe else []
+
+
 def _intestazione(dati: DatiPdf, stili: dict) -> list:
     normale = stili["normale"]
     cliente = dati.cliente or {}
@@ -403,9 +414,11 @@ def _intestazione(dati: DatiPdf, stili: dict) -> list:
         spett += [escape(x) for x in cliente["indirizzo"].split("\n") if x]
     if dati.layout == vendita.AZIENDA and cliente.get("partita_iva"):
         spett.append(f"P.IVA {escape(cliente['partita_iva'])}")
-    if cliente.get("referente") and cliente["referente"] != cliente.get("denominazione"):
-        spett.append(f"Rif. {escape(cliente['referente'])}")
+    referenti = righe_referenti(cliente.get("referenti") or [])
+    if not referenti and cliente.get("referente") and cliente["referente"] != cliente.get("denominazione"):
+        spett.append(f"Rif. {escape(cliente['referente'])}")  # versioni inviate prima del 29/12/2026
     spett += [escape(cliente[k]) for k in ("telefono", "email") if cliente.get(k)]
+    spett += referenti
 
     fascia = _griglia(
         [[Paragraph("<br/>".join(dettagli), stili["fascia"]), Paragraph("<br/>".join(spett), stili["fascia"])]],

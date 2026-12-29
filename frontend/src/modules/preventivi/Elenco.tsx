@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Badge, Button, Checkbox, Group, Modal, Select, Stack, Table, Text, TextInput, Textarea, Title } from "@mantine/core";
+import { Badge, Button, Checkbox, Group, Modal, MultiSelect, Select, Stack, Table, Text, TextInput, Textarea, Title } from "@mantine/core";
 import { useDebouncedValue } from "@mantine/hooks";
 import { keepPreviousData, useMutation, useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "react-router-dom";
@@ -8,7 +8,7 @@ import { useUtente } from "../../core/autenticazione";
 import { formattaData, formattaEuro } from "../../core/formati";
 import { avvisaErrore, avvisaOk } from "../../core/notifiche";
 import { creaPreventivo, elencoPreventivi, puoGestireTesti, puoLavorare, type StatoPreventivo } from "./api";
-import { descriviIndirizzo, useCliente, useNomiClienti, useRicercaClienti } from "./clienti";
+import { descriviIndirizzo, nomeReferente, useCliente, useNomiClienti, useRicercaClienti } from "./clienti";
 import { STATI_PREVENTIVO, numero, vuotoANull } from "./etichette";
 
 const PER_PAGINA = 50;
@@ -18,7 +18,7 @@ function NuovoPreventivo({ onChiudi }: { onChiudi: () => void }) {
   const ricerca = useRicercaClienti();
   const [clienteId, setClienteId] = useState<string | null>(null);
   const [indirizzoId, setIndirizzoId] = useState<string | null>(null);
-  const [referenteId, setReferenteId] = useState<string | null>(null);
+  const [referentiId, setReferentiId] = useState<string[]>([]);
   const [numeroManuale, setNumeroManuale] = useState("");
   const [oggetto, setOggetto] = useState("");
   const [note, setNote] = useState("");
@@ -26,7 +26,7 @@ function NuovoPreventivo({ onChiudi }: { onChiudi: () => void }) {
 
   const crea = useMutation({
     mutationFn: () =>
-      creaPreventivo({ numero: vuotoANull(numeroManuale), soggetto_id: clienteId!, indirizzo_id: indirizzoId, referente_id: referenteId, oggetto: vuotoANull(oggetto), note_interne: vuotoANull(note) }),
+      creaPreventivo({ numero: vuotoANull(numeroManuale), soggetto_id: clienteId!, indirizzo_id: indirizzoId, referenti_id: referentiId, oggetto: vuotoANull(oggetto), note_interne: vuotoANull(note) }),
     onSuccess: (p) => {
       avvisaOk(`Preventivo ${p.numero} creato`);
       naviga(`/preventivi/${p.id}`);
@@ -49,7 +49,7 @@ function NuovoPreventivo({ onChiudi }: { onChiudi: () => void }) {
         onChange={(v) => {
           setClienteId(v);
           setIndirizzoId(null);
-          setReferenteId(null);
+          setReferentiId([]);
         }}
         nothingFoundMessage={ricerca.cercaAttiva ? "Nessun cliente trovato" : undefined}
       />
@@ -64,12 +64,12 @@ function NuovoPreventivo({ onChiudi }: { onChiudi: () => void }) {
         />
       )}
       {cliente && cliente.referenti.length > 0 && (
-        <Select
-          label="Referente"
+        <MultiSelect
+          label="Referenti"
           clearable
-          data={cliente.referenti.map((r) => ({ value: r.id, label: `${r.nome ?? ""} ${r.cognome ?? ""}`.trim() || "(senza nome)" }))}
-          value={referenteId}
-          onChange={setReferenteId}
+          data={cliente.referenti.map((r) => ({ value: r.id, label: nomeReferente(r) }))}
+          value={referentiId}
+          onChange={setReferentiId}
         />
       )}
       <TextInput

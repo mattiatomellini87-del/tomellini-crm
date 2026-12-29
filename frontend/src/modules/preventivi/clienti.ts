@@ -40,3 +40,5 @@ export function useRicercaClienti() {
 export function descriviIndirizzo(i: { via: string | null; cap: string | null; comune: string | null; provincia: string | null }) {
   return [i.via, [i.cap, i.comune].filter(Boolean).join(" "), i.provincia && `(${i.provincia})`].filter(Boolean).join(", ");
 }
+
+export const nomeReferente = (r: { nome: string | null; cognome: string | null }) => [r.nome, r.cognome].filter(Boolean).join(" ") || "(senza nome)";

@@ -107,6 +107,7 @@ class TipoTesto(StrEnum):
 class NuovoPreventivo(BaseModel):
     soggetto_id: uuid.UUID
     referente_id: uuid.UUID | None = None
+    referenti_id: list[uuid.UUID] | None = None  # in ordine; se presente vale al posto di referente_id
     indirizzo_id: uuid.UUID | None = None
     agente_id: uuid.UUID | None = None  # facoltativo: il modulo Agenti è in pausa
     responsabile_id: uuid.UUID | None = None
@@ -124,11 +125,26 @@ class ModificaPreventivo(BaseModel):
     soggetto_id: uuid.UUID | None = None
 
     referente_id: uuid.UUID | None = None
+    referenti_id: list[uuid.UUID] | None = None  # in ordine; se presente vale al posto di referente_id
     indirizzo_id: uuid.UUID | None = None
     agente_id: uuid.UUID | None = None
     responsabile_id: uuid.UUID | None = None
     oggetto: str | None = None
     note_interne: str | None = None
+
+
+class DatiReferentePreventivo(BaseModel):
+    """Referente scritto dal preventivo: si salva nella scheda del cliente (§4.2-duodecies)."""
+
+    nome: str | None = None
+    cognome: str | None = None
+    ruolo: str | None = None
+    telefono: str | None = None
+    email: str | None = None
+
+
+class ReferentePreventivo(DatiReferentePreventivo):
+    id: uuid.UUID
 
 
 class ModificaVersione(BaseModel):
@@ -486,6 +502,14 @@ class ElementoLavoro(BaseModel):
     voci: list[VoceLavoro] = []  # varianti e accessori
 
 
+class ReferenteLavoro(BaseModel):
+    """Referente per i tecnici: mai l'email."""
+
+    nome: str
+    ruolo: str | None = None
+    telefono: str | None = None
+
+
 class SchedaLavoro(BaseModel):
     """Preventivo firmato per i tecnici (§4.9): nessun campo per importi, sconti, IVA, costi, pagamento, note interne."""
 
@@ -496,8 +520,9 @@ class SchedaLavoro(BaseModel):
     oggetto: str | None = None
     firmata_il: datetime | None = None
     cliente: str | None = None
-    referente: str | None = None
-    telefono: str | None = None
+    referente: str | None = None  # il primo dei referenti
+    telefono: str | None = None  # del primo referente, altrimenti del cliente
+    referenti: list[ReferenteLavoro] = []  # vuoto nelle versioni inviate prima del 29/12/2026
     elementi: list[ElementoLavoro] = []
 
 
@@ -516,6 +541,7 @@ class PreventivoInfo(BaseModel):
     progressivo: int
     soggetto_id: uuid.UUID
     referente_id: uuid.UUID | None
+    referenti_id: list[uuid.UUID] = []
     indirizzo_id: uuid.UUID | None
     agente_id: uuid.UUID | None
     responsabile_id: uuid.UUID | None

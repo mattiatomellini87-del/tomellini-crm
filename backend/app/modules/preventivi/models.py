@@ -76,6 +76,8 @@ class Preventivo(Base):
     pre_pre_archiviato_il: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # Foto e video del lavoro (§4.2-nonies, 26/12/2026), solo interni: [{cor_doc_id, spuntata, provenienza}].
     pre_pre_foto: Mapped[list | None] = mapped_column(JSONB)
+    # Referenti scelti (§4.2-duodecies), id di Anagrafiche in ordine; vuota = solo pre_pre_ana_ref_id, che è il primo.
+    pre_pre_referenti: Mapped[list | None] = mapped_column(JSONB)
     pre_pre_creato_il: Mapped[datetime] = _creato_il()
     pre_pre_modificato_il: Mapped[datetime] = _modificato_il()
     pre_pre_creato_da: Mapped[uuid.UUID | None] = _utente()

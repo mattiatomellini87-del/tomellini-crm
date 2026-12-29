@@ -46,7 +46,7 @@ Un **preventivo** è la pratica (numero, cliente, agente). Ha una o più **versi
 | `pre_pre_anno` | intero | anno della numerazione |
 | `pre_pre_progressivo` | intero | progressivo nell'anno |
 | `pre_pre_ana_sog_id` | uuid | cliente (Anagrafiche), senza foreign key |
-| `pre_pre_ana_ref_id` | uuid | referente, facoltativo |
+| `pre_pre_ana_ref_id` | uuid | referente, facoltativo; con più referenti è il primo |
 | `pre_pre_ana_ind_id` | uuid | indirizzo del lavoro, facoltativo |
 | `pre_pre_age_age_id` | uuid | agente (Agenti), facoltativo, senza foreign key |
 | `pre_pre_cor_ute_id` | uuid | responsabile interno |
@@ -57,6 +57,7 @@ Un **preventivo** è la pratica (numero, cliente, agente). Ha una o più **versi
 | `pre_pre_variante_di_pre_pre_id` | uuid | facoltativo: preventivo originale di cui questo è una variante in corso d'opera |
 | `pre_pre_archiviato_il` | timestamptz | aggiunta 10/12/2026: quando il preventivo è stato messo in archivio; vuota se non è in archivio |
 | `pre_pre_foto` | jsonb | aggiunta 26/12/2026: foto e video del lavoro, solo interni: elenco di `{cor_doc_id, spuntata, provenienza}`; vuota se non ce ne sono |
+| `pre_pre_referenti` | jsonb | aggiunta 29/12/2026: elenco ordinato degli id dei referenti (Anagrafiche); vuota nei preventivi di prima, dove vale `pre_pre_ana_ref_id` |
 
 ### preventivi.versioni — prefisso `pre_ver_`
 | Colonna | Tipo | Note |
@@ -243,6 +244,15 @@ Regola di Mattia: modificare un preventivo non deve mai cambiarne un altro.
 - Preventivi inviati, firmati, eliminati o in archivio non si toccano. Nessuna colonna nuova.
 - API: `da_allineare` nella versione, `POST /versioni/{id}/allinea`.
 
+### 4.2-duodecies Referenti (29/12/2026)
+Richiesta di Mattia: inserire nel preventivo i referenti e i loro dati, visibili "ovunque".
+- **Pulsante "Referenti"** in alto nella scheda: elenco dei referenti del cliente con nome, ruolo, telefono ed email. Se ne spuntano uno o più; l'ordine è quello in cui si spuntano. Alla creazione e in "Cambia cliente" se ne possono già scegliere più d'uno.
+- **Nuovo o da correggere:** si scrive dalla stessa finestra e si salva nella scheda del cliente, tramite `anagrafiche.service`. Le note del referente non si toccano. Telefono ed email si correggono ma non si svuotano. Una correzione si vede in tutte le bozze con quel referente.
+- **Solo in bozza.** All'invio i dati si copiano in `pre_ver_cliente_snapshot` (`referenti`): versioni inviate e firmate non cambiano più, e il pulsante li mostra in sola lettura. La nuova versione riapre la scelta; la variante parte con gli stessi referenti.
+- **Stampe:** PDF per il cliente (Privato e Azienda) e stampa Interno mostrano nome, ruolo, telefono ed email sotto i dati del cliente, che tiene il proprio telefono e la propria email. Il primo referente resta il nome usato nei messaggi (`{nome}`).
+- **Tecnici:** la scheda lavoro (§4.9) porta nome, ruolo e telefono, mai l'email.
+- Colonna `pre_pre_referenti` (migrazione 0014). API: `GET` e `POST /{id}/referenti`, `PUT /{id}/referenti/{referente}`; la scelta si salva con `PATCH /{id}` (`referenti_id`).
+
 ### 4.2-quater Voci separate, costo materiale e ore (10/12/2026)
 - **Prodotto diviso in voci.** Quando si aggiunge un prodotto del Configuratore compaiono subito, tutte modificabili: un titolo di sezione (prodotto e codice), la riga del **serramento** (`prodotto_configurato`, voce `SERRAMENTO`) e una riga `voce_prodotto` per ogni opzione scelta con un prezzo proprio: tapparella, zanzariera, scuro, maggiorazioni (apertura, finiture, accessori…) e posa. Restano nel serramento le opzioni di forma e misura (tipologia, uso, forma) e quelle con prezzo negativo. Tutte le righe del gruppo portano la stessa `pre_rig_cfg_cnf_id`.
 - **Prezzi scorporati.** Il prezzo di listino di ogni voce è quello dell'opzione nel Configuratore (`opzioni[].prezzo`); il serramento ha il resto. La somma delle voci è il prezzo di listino della configurazione. Il limite di sconto del 20% vale voce per voce. Il backend ricalcola sempre il listino di ogni voce dal Configuratore.
@@ -349,7 +359,7 @@ Richiesta di Mattia: "inserisco uno o più allegati e tu inserisci i prezzi dagl
 
 ### 4.9 Scheda lavoro senza prezzi (26/12/2026)
 Richiesta di Mattia: i tecnici vedono il preventivo firmato senza i prezzi ("Vedi lavoro" in Cantieri).
-- **Cosa contiene:** numero, revisione, oggetto, data della firma, cliente, referente, telefono; per ogni posizione numero, locale, articolo, misure, quantità, descrizione, disegno e voci (colore, vetro, accessori); titoli e testi tra le posizioni.
+- **Cosa contiene:** numero, revisione, oggetto, data della firma, cliente, referenti con ruolo e telefono (`referenti`; `referente` e `telefono` restano e sono quelli del primo); per ogni posizione numero, locale, articolo, misure, quantità, descrizione, disegno e voci (colore, vetro, accessori); titoli e testi tra le posizioni.
 - **Cosa non contiene mai:** prezzi, sconti (anche le righe di tipo sconto), IVA, totali, costi, ore, pagamento, condizioni, introduzione e testi di vendita, note interne, email e P.IVA del cliente. Nessun indirizzo preso dal preventivo: i tecnici vedono solo quello del cantiere (Mattia), che Cantieri passa al PDF tramite Commesse (`indirizzo_cantiere`); se manca, il PDF non ne stampa. Gli importi non ci sono proprio nei dati (`SchedaLavoro` non ha i campi), quindi non arrivano al telefono.
 - Le righe con "Nascondi nel PDF" non si vedono, come nella stampa del cliente; la numerazione delle posizioni è la stessa (una riga di sconto non si mostra ma conta).
 - Per i prodotti con le misure la quantità è in pezzi ("pz"), anche se l'articolo si vende al mq.
@@ -381,6 +391,7 @@ Richiesta di Mattia: i tecnici vedono il preventivo firmato senza i prezzi ("Ved
 - In `get_versione` e `get_versione_firmata`, ogni riga contiene almeno: `pre_rig_id`, tipo, descrizione, quantità, unità di misura, prezzo applicato, imponibile della riga e copia della configurazione (snapshot). Servono anche all'agente IA di controllo economico (specifica 08).
 
 ### Usa da altri moduli
+- `anagrafiche.service`: `aggiungi_referente`, `modifica_referente`, `aggiungi_recapito`, `modifica_recapito` per i referenti (§4.2-duodecies)
 - `anagrafiche.service`: `get_soggetto`, recapiti e indirizzi del cliente, lettura di un contatto della timeline per collegare l'email o il PDF di accettazione
 - `agenti.service`: `agente_del_cliente(ana_sog_id)`, facoltativo; finché il modulo Agenti è in pausa non si chiama e l'agente si sceglie a mano
 - `configuratore.service`: `salva_configurazione(dati)`, `get_configurazione(cfg_cnf_id)`, `segna_in_uso(cfg_cnf_id)`
@@ -475,6 +486,7 @@ Costanti in `core.events`, pubblicati da Integrazioni per conto del Core. Preven
 - 28/12/2026 — "Trasforma in commessa" (Mattia: non è obbligatorio firmare e caricare il preventivo). Solo Amministratore e Ufficio. La versione corrente diventa firmata con il metodo `conferma_ufficio`, senza file e senza firmatario, registrando chi e quando. Se non era stata inviata, si blocca come al primo invio. Funzione `trasforma_in_commessa`, endpoint `POST /versioni/{id}/trasforma-in-commessa`. `preventivo_firmato` porta anche `titolo` (l'oggetto) e `indirizzo_id`. Nessuna colonna nuova.
 - 29/12/2026 — Ore di cantiere di tutto il preventivo dal foglio di Mattia, modificabili, contate una volta sola nel consigliato; voce Trasporto tolta dai preventivi nuovi e dalle bozze (Mattia). Colonna `pre_ver_ore_cantiere` (migrazione 0013). Sostituisce, per il trasporto, la decisione del 18-19/12/2026. Vedi §4.2-decies.
 - 29/12/2026 — Ogni preventivo ha le sue configurazioni e le bozze si aggiornano da sole dopo una modifica nel Configuratore (Mattia). Vedi §4.2-undecies.
+- 29/12/2026 — Più referenti nel preventivo, con ruolo, telefono ed email, a schermo e in tutte le stampe; ai tecnici senza email (Mattia). Colonna `pre_pre_referenti` (migrazione 0014). Vedi §4.2-duodecies.
 
 ## 9. Domande aperte
 

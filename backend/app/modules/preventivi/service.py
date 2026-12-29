@@ -29,7 +29,15 @@ from sqlalchemy.orm import Session
 from app.core import service as core
 from app.core.schemas import AzioneAudit, CanaleMessaggio, RichiestaMessaggio, StatoMessaggio
 from app.modules.anagrafiche import service as anagrafiche
-from app.modules.anagrafiche.schemas import TipoSoggetto
+from app.modules.anagrafiche.schemas import (
+    DatiRecapito,
+    DatiReferente,
+    RecapitoInfo,
+    ReferenteInfo,
+    SoggettoDettaglio,
+    TipoRecapito,
+    TipoSoggetto,
+)
 from app.modules.configuratore import service as configuratore
 from app.modules.configuratore.schemas import (
     Anta,
@@ -62,6 +70,7 @@ from app.modules.preventivi.schemas import (
     CanaleInvio,
     CorrezioneOreCantiere,
     DatiAccettazione,
+    DatiReferentePreventivo,
     DatiTrasformaInCommessa,
     DatiRiga,
     DatiTestoModello,
@@ -84,6 +93,8 @@ from app.modules.preventivi.schemas import (
     PosizioneBlocco,
     PreventivoDettaglio,
     PreventivoInfo,
+    ReferenteLavoro,
+    ReferentePreventivo,
     RegimeIva,
     RichiestaBlocco,
     RichiestaInvio,
@@ -206,15 +217,32 @@ def _controlla_bozza(v: Versione) -> None:
         raise ErrorePreventivi("La versione è già stata inviata: per cambiarla crea una nuova versione")
 
 
-def _controlla_cliente(sessione: Session, soggetto_id, referente_id, indirizzo_id):
+def _controlla_cliente(sessione: Session, soggetto_id, referenti_id, indirizzo_id):
     soggetto = anagrafiche.get_soggetto(sessione, soggetto_id)
     if soggetto is None:
         raise ErrorePreventivi("Cliente non trovato in Anagrafiche")
-    if referente_id and referente_id not in {r.id for r in soggetto.referenti}:
+    if set(referenti_id) - {r.id for r in soggetto.referenti}:
         raise ErrorePreventivi("Il referente non appartiene al cliente")
     if indirizzo_id and indirizzo_id not in {i.id for i in soggetto.indirizzi}:
         raise ErrorePreventivi("L'indirizzo non appartiene al cliente")
     return soggetto
+
+
+def _referenti_id(p: Preventivo) -> list[uuid.UUID]:
+    if p.pre_pre_referenti is not None:
+        return [uuid.UUID(str(i)) for i in p.pre_pre_referenti]
+    return [p.pre_pre_ana_ref_id] if p.pre_pre_ana_ref_id else []
+
+
+def _referenti_scelti(dati: NuovoPreventivo | ModificaPreventivo) -> list[uuid.UUID]:
+    if dati.referenti_id is not None:
+        return list(dict.fromkeys(dati.referenti_id))
+    return [dati.referente_id] if dati.referente_id else []
+
+
+def _imposta_referenti(p: Preventivo, referenti_id: list[uuid.UUID]) -> None:
+    p.pre_pre_referenti = [str(i) for i in referenti_id]
+    p.pre_pre_ana_ref_id = referenti_id[0] if referenti_id else None
 
 
 def _testo_predefinito(sessione: Session, tipo: TipoTesto) -> str | None:
@@ -434,6 +462,7 @@ def _info_preventivo(sessione: Session, p: Preventivo) -> PreventivoInfo:
         progressivo=p.pre_pre_progressivo,
         soggetto_id=p.pre_pre_ana_sog_id,
         referente_id=p.pre_pre_ana_ref_id,
+        referenti_id=_referenti_id(p),
         indirizzo_id=p.pre_pre_ana_ind_id,
         agente_id=p.pre_pre_age_age_id,
         responsabile_id=p.pre_pre_cor_ute_id,
@@ -648,7 +677,8 @@ def crea_preventivo(
     utente_id: uuid.UUID | None = None,
     variante_di: uuid.UUID | None = None,
 ) -> PreventivoDettaglio:
-    _controlla_cliente(sessione, dati.soggetto_id, dati.referente_id, dati.indirizzo_id)
+    referenti = _referenti_scelti(dati)
+    _controlla_cliente(sessione, dati.soggetto_id, referenti, dati.indirizzo_id)
     anno = _oggi().year
     progressivo = repository.prossimo_progressivo(sessione, anno)
     manuale = _numero_manuale(sessione, dati.numero)
@@ -661,7 +691,6 @@ def crea_preventivo(
         pre_pre_anno=anno,
         pre_pre_progressivo=progressivo,
         pre_pre_ana_sog_id=dati.soggetto_id,
-        pre_pre_ana_ref_id=dati.referente_id,
         pre_pre_ana_ind_id=dati.indirizzo_id,
         # Agenti in pausa: l'agente si sceglie a mano, nessuna chiamata ad agenti.service.
         pre_pre_age_age_id=dati.agente_id,
@@ -673,6 +702,7 @@ def crea_preventivo(
         pre_pre_creato_da=utente_id,
         pre_pre_modificato_da=utente_id,
     )
+    _imposta_referenti(p, referenti)
     sessione.add(p)
     sessione.flush()
     v = _nuova_versione_vuota(sessione, p, 1, utente_id)
@@ -717,13 +747,19 @@ def modifica_preventivo(
         p.pre_pre_foto = None  # le foto spuntate erano del cliente di prima
         cambi.setdefault("referente_id", None)
         cambi.setdefault("indirizzo_id", None)
+    referenti = _referenti_scelti(dati) if {"referente_id", "referenti_id"} & cambi.keys() else None
+    cambi.pop("referente_id", None)
+    cambi.pop("referenti_id", None)
     _controlla_cliente(
-        sessione, cambi.get("soggetto_id", p.pre_pre_ana_sog_id), cambi.get("referente_id"), cambi.get("indirizzo_id")
+        sessione, cambi.get("soggetto_id", p.pre_pre_ana_sog_id), referenti or [], cambi.get("indirizzo_id")
     )
+    if referenti is not None and referenti != _referenti_id(p):
+        if p.pre_pre_stato != StatoPreventivo.BOZZA:
+            raise ErrorePreventivi("I referenti si cambiano solo finché il preventivo è in bozza")
+        _imposta_referenti(p, referenti)
     colonne = {
         "numero": "pre_pre_numero",
         "soggetto_id": "pre_pre_ana_sog_id",
-        "referente_id": "pre_pre_ana_ref_id",
         "indirizzo_id": "pre_pre_ana_ind_id",
         "agente_id": "pre_pre_age_age_id",
         "responsabile_id": "pre_pre_cor_ute_id",
@@ -736,6 +772,84 @@ def modifica_preventivo(
     sessione.flush()
     _audit(sessione, "preventivi", p.pre_pre_id, AzioneAudit.MODIFICA, prima, _valori(p), utente_id)
     return get_preventivo(sessione, p.pre_pre_id)
+
+
+def _recapito_referente(s: SoggettoDettaglio, referente_id: uuid.UUID, *tipi: TipoRecapito) -> RecapitoInfo | None:
+    """Il recapito principale del referente, altrimenti il primo nell'ordine dei tipi."""
+    suoi = [x for t in tipi for x in s.recapiti if x.tipo == t and x.referente_id == referente_id]
+    return next((x for x in suoi if x.principale), None) or next(iter(suoi), None)
+
+
+_TELEFONI = (TipoRecapito.CELLULARE, TipoRecapito.TELEFONO)
+
+
+def _dati_referente(s: SoggettoDettaglio, r: ReferenteInfo) -> ReferentePreventivo:
+    telefono = _recapito_referente(s, r.id, *_TELEFONI)
+    email = _recapito_referente(s, r.id, TipoRecapito.EMAIL)
+    return ReferentePreventivo(
+        id=r.id, nome=r.nome, cognome=r.cognome, ruolo=r.ruolo,
+        telefono=telefono.valore if telefono else None, email=email.valore if email else None,
+    )
+
+
+def referenti_cliente(sessione: Session, preventivo_id: uuid.UUID) -> list[ReferentePreventivo]:
+    """Tutti i referenti del cliente con i loro recapiti, per sceglierli nel preventivo (§4.2-duodecies)."""
+    s = _controlla_cliente(sessione, _preventivo(sessione, preventivo_id).pre_pre_ana_sog_id, [], None)
+    return [_dati_referente(s, r) for r in s.referenti]
+
+
+def salva_referente(
+    sessione: Session,
+    preventivo_id: uuid.UUID,
+    dati: DatiReferentePreventivo,
+    referente_id: uuid.UUID | None = None,
+    utente_id: uuid.UUID | None = None,
+) -> ReferentePreventivo:
+    """Aggiunge (senza `referente_id`) o corregge un referente nella scheda del cliente, con telefono ed email.
+
+    Non lo sceglie nel preventivo: quello lo fa `modifica_preventivo` con `referenti_id`.
+    """
+    p = _preventivo(sessione, preventivo_id)
+    _controlla_modificabile(p)
+    if p.pre_pre_stato != StatoPreventivo.BOZZA:
+        raise ErrorePreventivi("I referenti si cambiano solo finché il preventivo è in bozza")
+    if not (dati.nome or "").strip() and not (dati.cognome or "").strip():
+        raise ErrorePreventivi("Scrivi il nome o il cognome del referente")
+    soggetto_id = p.pre_pre_ana_sog_id
+    s = _controlla_cliente(sessione, soggetto_id, [referente_id] if referente_id else [], None)
+    try:
+        if referente_id is None:
+            r = anagrafiche.aggiungi_referente(
+                sessione, soggetto_id, DatiReferente(nome=dati.nome, cognome=dati.cognome, ruolo=dati.ruolo), utente_id
+            )
+        else:
+            attuale = next(x for x in s.referenti if x.id == referente_id)
+            nuovi = DatiReferente(nome=dati.nome, cognome=dati.cognome, ruolo=dati.ruolo, note=attuale.note)
+            r = anagrafiche.modifica_referente(sessione, referente_id, nuovi, utente_id)
+        telefono = anagrafiche.normalizza_telefono(dati.telefono)
+        _salva_recapito(sessione, s, r.id, "telefono", telefono, _TELEFONI, utente_id)
+        email = anagrafiche.normalizza_email(dati.email)
+        _salva_recapito(sessione, s, r.id, "email", email, (TipoRecapito.EMAIL,), utente_id)
+    except anagrafiche.ErroreAnagrafiche as e:
+        raise ErrorePreventivi(str(e)) from e
+    s = anagrafiche.get_soggetto(sessione, soggetto_id)
+    return _dati_referente(s, next(x for x in s.referenti if x.id == r.id))
+
+
+def _salva_recapito(sessione, s: SoggettoDettaglio, referente_id, nome: str, valore: str | None, tipi, utente_id) -> None:
+    attuale = _recapito_referente(s, referente_id, *tipi)
+    if valore is None:
+        if attuale:
+            raise ErrorePreventivi(f"Il campo {nome} si può correggere, non svuotare")
+        return
+    if attuale is None:
+        # In Italia i cellulari iniziano per 3.
+        tipo = TipoRecapito.TELEFONO if nome == "telefono" and not valore.startswith("+393") else tipi[0]
+        nuovo = DatiRecapito(tipo=tipo, valore=valore, referente_id=referente_id)
+        anagrafiche.aggiungi_recapito(sessione, s.id, nuovo, utente_id)
+    elif attuale.valore != valore:
+        corretto = DatiRecapito(**{**attuale.model_dump(include=set(DatiRecapito.model_fields)), "valore": valore})
+        anagrafiche.modifica_recapito(sessione, attuale.id, corretto, utente_id)
 
 
 def nuova_versione(sessione: Session, preventivo_id: uuid.UUID, utente_id: uuid.UUID | None = None) -> PreventivoDettaglio:
@@ -834,7 +948,7 @@ def nuova_variante(sessione: Session, preventivo_id: uuid.UUID, utente_id: uuid.
         raise ErrorePreventivi("Una variante si crea solo da un preventivo firmato")
     dati = NuovoPreventivo(
         soggetto_id=originale.pre_pre_ana_sog_id,
-        referente_id=originale.pre_pre_ana_ref_id,
+        referenti_id=_referenti_id(originale),
         indirizzo_id=originale.pre_pre_ana_ind_id,
         agente_id=originale.pre_pre_age_age_id,
         responsabile_id=originale.pre_pre_cor_ute_id,
@@ -1774,11 +1888,16 @@ def modifica_versione(
 # =====================================================================
 
 
+def _nome_referente(r: ReferentePreventivo) -> str:
+    return " ".join(x for x in (r.nome, r.cognome) if x) or "(senza nome)"
+
+
 def _snapshot_cliente(sessione: Session, p: Preventivo) -> dict:
     s = anagrafiche.get_soggetto(sessione, p.pre_pre_ana_sog_id)
     if s is None:
         raise ErrorePreventivi("Cliente non trovato in Anagrafiche")
-    referente = next((r for r in s.referenti if r.id == p.pre_pre_ana_ref_id), None)
+    per_id = {r.id: r for r in s.referenti}
+    referenti = [_dati_referente(s, per_id[i]) for i in _referenti_id(p) if i in per_id]
     indirizzo = next((i for i in s.indirizzi if i.id == p.pre_pre_ana_ind_id), None)
     luogo = None
     if indirizzo:
@@ -1793,12 +1912,9 @@ def _snapshot_cliente(sessione: Session, p: Preventivo) -> dict:
         indirizzo_cliente = "\n".join(x for x in (sede.via, citta.strip()) if x) or None
 
     def recapito(*tipi: str) -> str | None:
-        adatti = [x for x in s.recapiti if x.tipo in tipi]
-        scelto = (
-            next((x for x in adatti if referente and x.referente_id == referente.id), None)
-            or next((x for x in adatti if x.principale), None)
-            or next(iter(adatti), None)
-        )
+        # Con i referenti in elenco, qui restano solo i recapiti propri del cliente.
+        adatti = [x for x in s.recapiti if x.tipo in tipi and not (referenti and x.referente_id)]
+        scelto = next((x for x in adatti if x.principale), None) or next(iter(adatti), None)
         return scelto.valore if scelto else None
 
     return {
@@ -1806,7 +1922,10 @@ def _snapshot_cliente(sessione: Session, p: Preventivo) -> dict:
         "denominazione": s.denominazione,
         "partita_iva": s.partita_iva,
         "codice_fiscale": s.codice_fiscale,
-        "referente": " ".join(x for x in (referente.nome, referente.cognome) if x) if referente else None,
+        "referente": _nome_referente(referenti[0]) if referenti else None,
+        "referenti": [
+            {"nome": _nome_referente(r), "ruolo": r.ruolo, "telefono": r.telefono, "email": r.email} for r in referenti
+        ],
         "indirizzo_lavoro": luogo,
         "indirizzo": indirizzo_cliente,
         "telefono": recapito("cellulare", "telefono"),
@@ -2064,6 +2183,7 @@ def scheda_lavoro(sessione: Session, versione_id: uuid.UUID) -> SchedaLavoro | N
             ],
         ))
     cliente = v.pre_ver_cliente_snapshot or {}
+    referenti = [ReferenteLavoro(**{k: r.get(k) for k in ReferenteLavoro.model_fields}) for r in cliente.get("referenti") or []]
     return SchedaLavoro(
         versione_id=v.pre_ver_id,
         preventivo_id=p.pre_pre_id,
@@ -2073,7 +2193,8 @@ def scheda_lavoro(sessione: Session, versione_id: uuid.UUID) -> SchedaLavoro | N
         firmata_il=firma.pre_fir_esito_il if firma else None,
         cliente=cliente.get("denominazione"),
         referente=cliente.get("referente"),
-        telefono=cliente.get("telefono"),
+        telefono=(referenti[0].telefono if referenti else None) or cliente.get("telefono"),
+        referenti=referenti,
         elementi=elementi,
     )
 

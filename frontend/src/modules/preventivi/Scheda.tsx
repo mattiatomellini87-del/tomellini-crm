@@ -10,6 +10,7 @@ import {
   Group,
   Menu,
   Modal,
+  MultiSelect,
   NumberInput,
   Paper,
   Select,
@@ -54,10 +55,11 @@ import {
   type Layout,
   type Versione,
 } from "./api";
-import { descriviIndirizzo, useCliente, useRicercaClienti } from "./clienti";
+import { descriviIndirizzo, nomeReferente, useCliente, useRicercaClienti } from "./clienti";
 import { CANALI_INVIO, METODI_FIRMA, STATI_INVIO, STATI_PREVENTIVO, STATI_VERSIONE, numero, vuotoANull } from "./etichette";
 import { Foto } from "./Foto";
 import { Invio } from "./Invio";
+import { Referenti } from "./Referenti";
 import { Righe } from "./Righe";
 import { Riepilogo } from "./Riepilogo";
 import classi from "./preventivo.module.css";
@@ -333,10 +335,10 @@ function CambiaCliente({ preventivoId, attuale, chiudi }: { preventivoId: string
   const ricerca = useRicercaClienti();
   const [clienteId, setClienteId] = useState<string | null>(null);
   const [indirizzoId, setIndirizzoId] = useState<string | null>(null);
-  const [referenteId, setReferenteId] = useState<string | null>(null);
+  const [referentiId, setReferentiId] = useState<string[]>([]);
   const { data: cliente } = useCliente(clienteId);
   const salva = useMutation({
-    mutationFn: () => modificaPreventivo(preventivoId, { soggetto_id: clienteId!, indirizzo_id: indirizzoId, referente_id: referenteId }),
+    mutationFn: () => modificaPreventivo(preventivoId, { soggetto_id: clienteId!, indirizzo_id: indirizzoId, referenti_id: referentiId }),
     onSuccess: () => {
       avvisaOk("Cliente cambiato");
       qc.invalidateQueries({ queryKey: ["preventivi"] });
@@ -359,7 +361,7 @@ function CambiaCliente({ preventivoId, attuale, chiudi }: { preventivoId: string
         onChange={(v) => {
           setClienteId(v);
           setIndirizzoId(null);
-          setReferenteId(null);
+          setReferentiId([]);
         }}
         nothingFoundMessage={ricerca.cercaAttiva ? "Nessun cliente trovato" : undefined}
       />
@@ -374,16 +376,16 @@ function CambiaCliente({ preventivoId, attuale, chiudi }: { preventivoId: string
         />
       )}
       {cliente && cliente.referenti.length > 0 && (
-        <Select
-          label="Referente"
+        <MultiSelect
+          label="Referenti"
           clearable
-          data={cliente.referenti.map((r) => ({ value: r.id, label: `${r.nome ?? ""} ${r.cognome ?? ""}`.trim() || "(senza nome)" }))}
-          value={referenteId}
-          onChange={setReferenteId}
+          data={cliente.referenti.map((r) => ({ value: r.id, label: nomeReferente(r) }))}
+          value={referentiId}
+          onChange={setReferentiId}
         />
       )}
       <Text size="xs" c="dimmed">
-        Righe, prezzi e testi restano come sono. Referente e indirizzo del cliente precedente vengono tolti.
+        Righe, prezzi e testi restano come sono. Referenti e indirizzo del cliente precedente vengono tolti.
       </Text>
       <Group justify="flex-end">
         <Button variant="default" onClick={chiudi}>
@@ -514,6 +516,7 @@ export function Scheda() {
   const [confermaArchivia, setConfermaArchivia] = useState(false);
   const [nuovoNumero, setNuovoNumero] = useState<string | null>(null);
   const [cambiaCliente, setCambiaCliente] = useState(false);
+  const [referenti, setReferenti] = useState(false);
 
   const { data: p, error } = useQuery({ queryKey: ["preventivi", "preventivo", id], queryFn: () => leggiPreventivo(id) });
   const { data: cliente } = useCliente(p?.soggetto_id);
@@ -622,7 +625,12 @@ export function Scheda() {
   const aperto = p.stato !== "archiviato" && !p.archiviato_il;
   const inBozza = corrente && v?.stato === "bozza" && aperto;
   const indirizzo = cliente?.indirizzi.find((i) => i.id === p.indirizzo_id);
-  const referente = cliente?.referenti.find((r) => r.id === p.referente_id);
+  const copia = v?.cliente_snapshot;
+  // Dopo l'invio valgono i referenti stampati nel PDF (nelle versioni vecchie c'è solo il nome).
+  const stampati = copia?.referenti ?? (copia?.referente ? [{ nome: copia.referente, ruolo: null, telefono: null, email: null }] : []);
+  const nomiReferenti = copia
+    ? stampati.map((r) => r.nome)
+    : p.referenti_id.flatMap((i) => cliente?.referenti.filter((r) => r.id === i).map(nomeReferente) ?? []);
   const firmato = p.stato === "firmato";
 
   return (
@@ -647,7 +655,7 @@ export function Scheda() {
               ) : (
                 "…"
               )}
-              {referente && ` · ${`${referente.nome ?? ""} ${referente.cognome ?? ""}`.trim()}`}
+              {nomiReferenti.length > 0 && ` · ${nomiReferenti.join(", ")}`}
             </Text>
             <Text size="xs" c="dimmed">
               {[indirizzo && descriviIndirizzo(indirizzo), p.oggetto].filter(Boolean).join(" · ")}
@@ -688,6 +696,11 @@ export function Scheda() {
               </>
             )}
             <Group gap="xs">
+              {v && ((lavora && inBozza) || stampati.length > 0) && (
+                <Button variant="default" onClick={() => setReferenti(true)}>
+                  Referenti
+                </Button>
+              )}
               {v && (
                 <Button variant="default" onClick={() => apriFile(anteprimaPdf(v.id)).catch(avvisaErrore)}>
                   {v.documento_id ? "PDF" : "Anteprima PDF"}
@@ -761,6 +774,7 @@ export function Scheda() {
       <Modal opened={cambiaCliente} onClose={() => setCambiaCliente(false)} title="Cambia cliente">
         {cambiaCliente && <CambiaCliente preventivoId={p.id} attuale={p.soggetto_id} chiudi={() => setCambiaCliente(false)} />}
       </Modal>
+      {referenti && <Referenti preventivo={p} stampati={stampati} modificabile={lavora && !!inBozza} chiudi={() => setReferenti(false)} />}
       {v && trasforma && <TrasformaInCommessa versione={v} preventivoId={p.id} aperto={trasforma} onChiudi={() => setTrasforma(false)} />}
       {v && accettazione && <Accettazione versione={v} soggettoId={p.soggetto_id} aperto={accettazione} onChiudi={() => setAccettazione(false)} />}
 
