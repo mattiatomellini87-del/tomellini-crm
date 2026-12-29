@@ -35,7 +35,19 @@ import {
 } from "./api";
 import classi from "./calendario.module.css";
 
-type Vista = "mese" | "settimana" | "giorno";
+type Vista = string; // "mese", "settimana", "giorno" o una vista di un modulo (inserti.Viste)
+
+/** Props di una vista aggiunta da un modulo: due settimane da `dal`, con gli appuntamenti già caricati. */
+export interface PropsVistaCalendario {
+  dal: string; // primo giorno, "YYYY-MM-DD" in ora italiana
+  giorni: number;
+  appuntamenti: Appuntamento[];
+  utenti: { id: string; nome: string; cognome: string; ruolo: string }[];
+  onApri: (a: Appuntamento) => void;
+  onFatto: () => void;
+}
+
+const GIORNI_VISTA_MODULO = 14;
 
 /** Parti che un modulo aggiunge al Calendario (App.tsx le passa), senza che il Core lo importi. */
 export interface InsertiCalendario {
@@ -43,6 +55,8 @@ export interface InsertiCalendario {
   Azioni?: ComponentType<{ dataIniziale?: Date; onFatto: () => void }>;
   /** Si apre al posto della finestra di modifica per gli appuntamenti di quel modulo. */
   perModulo?: Record<string, ComponentType<{ appuntamentoId: string; riferimentoId: string; onChiudi: () => void }>>;
+  /** Viste in più accanto a Mese, Settimana e Giorno, es. "Squadre" di Cantieri (29/12/2026). */
+  Viste?: { valore: string; etichetta: string; Componente: ComponentType<PropsVistaCalendario> }[];
 }
 
 const MODULO_CANTIERI = "cantieri";
@@ -63,6 +77,7 @@ const NOMI_GIORNI = ["Lun", "Mar", "Mer", "Gio", "Ven", "Sab", "Dom"];
 function intervallo(vista: Vista, giorno: Dayjs): [Dayjs, Dayjs] {
   if (vista === "giorno") return [giorno.startOf("day"), giorno.endOf("day")];
   if (vista === "settimana") return [giorno.startOf("week"), giorno.endOf("week")];
+  if (vista !== "mese") return [giorno.startOf("week"), giorno.startOf("week").add(GIORNI_VISTA_MODULO - 1, "day").endOf("day")];
   // Mese: dalla settimana del primo giorno all'ultima settimana del mese, per riempire la griglia.
   return [giorno.startOf("month").startOf("week"), giorno.endOf("month").endOf("week")];
 }
@@ -167,7 +182,8 @@ export function Calendario({ inserti = {} }: { inserti?: InsertiCalendario }) {
   const inModifica = bozza?.id ? eventi.find((e) => e.id === bozza.id) : undefined;
   const sola = inModifica ? !puoModificare(inModifica) : false;
 
-  const passo = vista === "mese" ? "month" : vista === "settimana" ? "week" : "day";
+  const passo = vista === "mese" ? "month" : vista === "giorno" ? "day" : "week";
+  const VistaModulo = inserti.Viste?.find((v) => v.valore === vista)?.Componente;
   const giorni = giorniTra(dal, al);
 
   function Evento({ e }: { e: Appuntamento }) {
@@ -219,6 +235,7 @@ export function Calendario({ inserti = {} }: { inserti?: InsertiCalendario }) {
               { value: "mese", label: "Mese" },
               { value: "settimana", label: "Settimana" },
               { value: "giorno", label: "Giorno" },
+              ...(inserti.Viste ?? []).map((v) => ({ value: v.valore, label: v.etichetta })),
             ]}
           />
           <LinkPersonale />
@@ -227,7 +244,18 @@ export function Calendario({ inserti = {} }: { inserti?: InsertiCalendario }) {
         </>
       }
     >
-      {vista === "giorno" ? (
+      {VistaModulo ? (
+        <Scorre>
+          <VistaModulo
+            dal={dal.format("YYYY-MM-DD")}
+            giorni={GIORNI_VISTA_MODULO}
+            appuntamenti={eventi.filter((e) => e.stato !== "annullato")}
+            utenti={utenti}
+            onApri={apri}
+            onFatto={aggiorna}
+          />
+        </Scorre>
+      ) : vista === "giorno" ? (
         <Scorre>
           <Stack gap="xs">
             {(perGiorno.get(giorno.format("YYYY-MM-DD")) ?? []).map((e) => (

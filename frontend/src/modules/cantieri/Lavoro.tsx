@@ -33,6 +33,7 @@ interface SchedaLavoro {
   oggetto: string | null;
   referente: string | null;
   telefono: string | null;
+  referenti?: { nome: string | null; ruolo: string | null; telefono: string | null }[];
   elementi: Elemento[];
 }
 
@@ -112,11 +113,14 @@ export function Lavoro() {
             Preventivo {s.numero}
             {s.revisione > 1 ? ` rev.${s.revisione}` : ""} {s.oggetto ? `· ${s.oggetto}` : ""}
           </Title>
-          {(s.referente || s.telefono) && (
-            <Text size="sm">
-              Referente: {s.referente} {s.telefono && <a href={`tel:${s.telefono}`}>{s.telefono}</a>}
-            </Text>
-          )}
+          {(s.referenti?.length ? s.referenti : [{ nome: s.referente, ruolo: null, telefono: s.telefono }])
+            .filter((r) => r.nome || r.telefono)
+            .map((r, i) => (
+              <Text key={i} size="sm">
+                Referente: {r.nome}
+                {r.ruolo ? ` (${r.ruolo})` : ""} {r.telefono && <a href={`tel:${r.telefono}`}>{r.telefono}</a>}
+              </Text>
+            ))}
           {s.elementi.map((e, i) => (
             <Posizione key={i} e={e} />
           ))}

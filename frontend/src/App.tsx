@@ -14,14 +14,13 @@ import { Elenco as ElencoPreventivi } from "./modules/preventivi/Elenco";
 import { Scheda as SchedaPreventivo } from "./modules/preventivi/Scheda";
 import { TestiModello } from "./modules/preventivi/TestiModello";
 import { Calendario } from "./modules/core/Calendario";
-import { UscitaDaCalendario, UscitaInCalendario } from "./modules/cantieri/InseritiCalendario";
+import { UscitaDaCalendario, UscitaInCalendario, VistaSquadre } from "./modules/cantieri/InseritiCalendario";
 import { CollegaWhatsApp } from "./modules/integrazioni/CollegaWhatsApp";
 import { StatoRisposte } from "./modules/integrazioni/StatoRisposte";
 import { Utenti } from "./modules/core/Utenti";
 import { Cantieri } from "./modules/cantieri/Cantieri";
 
 // Parti di altri moduli nella casella di risposta di Anagrafiche: un modulo non importa da un altro (spec 09 §4.7).
-const insertiCalendario = { Azioni: UscitaDaCalendario, perModulo: { cantieri: UscitaInCalendario } };
 const insertiRisposta = { Bozza: BozzaRisposta, Stato: StatoRisposte };
 
 // Collega le pagine dei moduli al menu. Le schermate dei moduli si aggiungono qui,
@@ -36,6 +35,13 @@ export function App() {
       </Center>
     );
   if (!utente) return <Accesso />;
+
+  // La vista "Squadre" è per ufficio e amministratore (squadre e uscite sono loro); il tecnico vede solo le sue uscite.
+  const insertiCalendario = {
+    Azioni: UscitaDaCalendario,
+    perModulo: { cantieri: UscitaInCalendario },
+    Viste: utente.ruolo !== "amministratore" && utente.ruolo !== "ufficio" ? [] : [{ valore: "squadre", etichetta: "Squadre", Componente: VistaSquadre }],
+  };
 
   return (
     <Routes>
