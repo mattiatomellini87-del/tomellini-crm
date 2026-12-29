@@ -58,3 +58,37 @@
     height: 100%;
   }
 }
+.telefono {
+  padding-bottom: 70px;
+}
+.totaleTelefono {
+  position: fixed;
+  inset: auto 0 calc(59px + env(safe-area-inset-bottom));
+  z-index: 15;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 12px;
+  background: #fff;
+  border-top: 1px solid var(--mantine-color-gray-3);
+}
+.importo {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.affiancati {
+  flex-direction: row !important;
+}
+.affiancati > * {
+  flex: 1;
+}
+@media (max-width: 767px) {
+  .testi {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .testi > * {
+    max-width: none;
+  }
+}

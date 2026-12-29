@@ -189,6 +189,13 @@ Testi standard da scegliere quando si prepara una versione. Il testo scelto vien
 - Pulsanti (solo in bozza): Aggiungi riga (prodotto salvato, prodotto nuovo dal Configuratore, riga libera), Modifica (prodotti: Configuratore con ritorno, come §4.2; altre righe: Righe dettagliate; anche con doppio clic), Duplica, Sposta su/giù (tutta la posizione), Elimina riga con conferma. Ogni azione salva subito.
 - **Locale**: colonna `pre_rig_locale` (testo libero, migrazione 0007) sulla prima riga della posizione; resta quando il prodotto si rifà dal Configuratore e si copia duplicando e nelle nuove versioni.
 
+### 4.2-terdecies Vista da telefono (29/12/2026)
+Sotto i 768 px (specifica 09, §4.5); da computer non cambia niente.
+- **Elenco:** una scheda per preventivo con cliente, totale, oggetto, stato, numero e data.
+- **Preventivo:** in alto numero, stato e "Invia" (o "Commessa" se firmato); gli altri pulsanti si aprono con ⋯. "Pagamento" sta nella scheda "Testi, sconto e PDF".
+- **Riepilogo:** una scheda per posizione, totale sempre visibile in basso con "+ Aggiungi". Toccando una posizione si vedono disegno, descrizione e Locale, con Modifica, Duplica, Sposta ed Elimina. La modifica in blocco resta solo sul computer.
+- Le Righe dettagliate sono ancora la tabella del computer: si adeguano in una tappa successiva.
+
 ### 4.2-sexies Righe nascoste e importi compresi (17/12/2026)
 - Collegamento con gli articoli del Configuratore (spec 03, Allegato R.5).
 - **Nascondi nel PDF** (`pre_rig_nascondi_pdf`): la riga non si stampa; il suo importo resta nei totali e nel "Totale posizione".
@@ -487,6 +494,7 @@ Costanti in `core.events`, pubblicati da Integrazioni per conto del Core. Preven
 - 29/12/2026 — Ore di cantiere di tutto il preventivo dal foglio di Mattia, modificabili, contate una volta sola nel consigliato; voce Trasporto tolta dai preventivi nuovi e dalle bozze (Mattia). Colonna `pre_ver_ore_cantiere` (migrazione 0013). Sostituisce, per il trasporto, la decisione del 18-19/12/2026. Vedi §4.2-decies.
 - 29/12/2026 — Ogni preventivo ha le sue configurazioni e le bozze si aggiornano da sole dopo una modifica nel Configuratore (Mattia). Vedi §4.2-undecies.
 - 29/12/2026 — Più referenti nel preventivo, con ruolo, telefono ed email, a schermo e in tutte le stampe; ai tecnici senza email (Mattia). Colonna `pre_pre_referenti` (migrazione 0014). Vedi §4.2-duodecies.
+- 29/12/2026 — Vista da telefono di elenco, preventivo e Riepilogo (Mattia, approvata sulle anteprime). Vedi §4.2-terdecies.
 
 ## 9. Domande aperte
 

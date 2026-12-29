@@ -4,6 +4,7 @@ import { Box, Button, Checkbox, Group, Menu, Modal, Stack, Table, Text, TextInpu
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import { immagineSvg } from "../../core/disegni";
+import { Foglio, SchedaElenco, useTelefono } from "../../core/Telefono";
 import { useUtente } from "../../core/autenticazione";
 import { formattaEuro } from "../../core/formati";
 import { avvisaErrore, avvisaOk } from "../../core/notifiche";
@@ -80,14 +81,15 @@ function Disegno({ configurazioneId, disegnoAllegato }: { configurazioneId: stri
 }
 
 /** Locale della posizione: si salva uscendo dal campo. */
-function CampoLocale({ valore, salva }: { valore: string; salva: (v: string) => void }) {
+function CampoLocale({ valore, salva, largo }: { valore: string; salva: (v: string) => void; largo?: boolean }) {
   const [testo, setTesto] = useState(valore);
   useEffect(() => setTesto(valore), [valore]);
   return (
     <TextInput
       size="xs"
-      className={classi.cella}
-      w={170}
+      className={largo ? undefined : classi.cella}
+      label={largo ? "Locale" : undefined}
+      w={largo ? "100%" : 170}
       value={testo}
       placeholder="—"
       onChange={(e) => setTesto(e.currentTarget.value)}
@@ -114,6 +116,8 @@ export function Riepilogo({
   const ruolo = useUtente().ruolo;
   const configura = puoConfigurare(ruolo);
   const posizioni = useMemo(() => posizioniDi(versione.righe), [versione.righe]);
+  const telefono = useTelefono();
+  const [foglio, setFoglio] = useState(false);
   const [scelta, setScelta] = useState(0);
   const [sceltaCfg, setSceltaCfg] = useState(false);
   const [daEliminare, setDaEliminare] = useState(false);
@@ -226,6 +230,121 @@ export function Riepilogo({
   const descrizione = corrente
     ? [primo?.descrizione?.replace(/ · /g, "\n"), ...corrente.righe.slice(1).map((r) => r.descrizione)].filter(Boolean).join("\n")
     : "";
+
+  const finestre = (
+    <>
+      {inBlocco && (
+        <ModificaInBlocco
+          versioneId={versione.id}
+          posizioni={scelte}
+          chiudi={() => setInBlocco(false)}
+          fatto={() => (setInBlocco(false), setSpuntate([]))}
+        />
+      )}
+      {daAllegati && <DaAllegati versioneId={versione.id} chiudi={() => setDaAllegati(false)} />}
+      <SceltaConfigurazione aperta={sceltaCfg} chiudi={() => setSceltaCfg(false)} scegli={aggiungiConfigurazione} />
+      <Modal opened={daEliminare} onClose={() => setDaEliminare(false)} title="Elimina riga">
+        <Text size="sm" mb="md">
+          Vuoi togliere la posizione {corrente?.numero ?? ""} «{corrente ? nomeDi(corrente.righe[0]) : ""}» dal preventivo? Per i prodotti la
+          configurazione resta salvata nel Configuratore.
+        </Text>
+        <Group justify="flex-end">
+          <Button variant="default" onClick={() => setDaEliminare(false)}>
+            Annulla
+          </Button>
+          <Button color="red" loading={salva.isPending} onClick={elimina}>
+            Elimina
+          </Button>
+        </Group>
+      </Modal>
+    </>
+  );
+
+  if (telefono)
+    return (
+      <div className={classi.telefono}>
+        {posizioni.map((p, i) => {
+          const r = p.righe[0];
+          if (p.numero === null)
+            return (
+              <Text key={r.id} fz={14} fw={r.tipo === "sezione" ? 700 : 500} my={8} onClick={() => (setScelta(i), setFoglio(true))}>
+                {r.descrizione}
+              </Text>
+            );
+          return (
+            <SchedaElenco
+              key={r.id}
+              titolo={`${p.numero}. ${nomeDi(r)}`}
+              destra={euro(somma(p.righe))}
+              sotto={[r.locale, `${numero(r.quantita)?.toLocaleString("it-IT") ?? ""} ${r.unita_misura ?? "pz"}`, mqDi(p) === null ? null : `${mq(mqDi(p)!)} mq`].filter(Boolean).join(" · ")}
+              onClick={() => (setScelta(i), setFoglio(true))}
+            />
+          );
+        })}
+        {!posizioni.length && <Text c="dimmed">Nessuna posizione.</Text>}
+        {vedeCosti(ruolo) && <OreCantiere versioneId={versione.id} modificabile={modificabile} />}
+        <div className={classi.totaleTelefono}>
+          <div>
+            <Text fz={11} c="dimmed">
+              Imponibile {euro(numero(versione.totale_imponibile) ?? 0)} · IVA {euro(numero(versione.totale_iva) ?? 0)}
+            </Text>
+            <Text fz={18} fw={700}>
+              {euro(numero(versione.totale) ?? 0)}
+            </Text>
+          </div>
+          {modificabile && (
+            <Menu position="top-end">
+              <Menu.Target>
+                <Button loading={occupato}>+ Aggiungi</Button>
+              </Menu.Target>
+              <Menu.Dropdown>
+                <Menu.Item fz={15} onClick={() => setSceltaCfg(true)}>Configurazione salvata</Menu.Item>
+                {configura && <Menu.Item fz={15} onClick={() => naviga(configuraNuovo(versione.preventivo_id, versione.id))}>Configura un prodotto nuovo</Menu.Item>}
+                {configura && <Menu.Item fz={15} onClick={() => setDaAllegati(true)}>Da allegati</Menu.Item>}
+                <Menu.Item fz={15} onClick={aggiungiLibera}>Riga libera</Menu.Item>
+              </Menu.Dropdown>
+            </Menu>
+          )}
+        </div>
+        <Foglio aperto={foglio} chiudi={() => setFoglio(false)} titolo={<b>{corrente ? `${corrente.numero ? `${corrente.numero}. ` : ""}${nomeDi(corrente.righe[0])}` : ""}</b>}>
+          {primo?.tipo === "prodotto_configurato" && primo.configurazione_id && (
+            <Box h={200}>
+              <Disegno configurazioneId={primo.configurazione_id} disegnoAllegato={primo.disegno_documento_id} />
+            </Box>
+          )}
+          {primo && corrente.numero !== null && (
+            <div className={classi.importo}>
+              <Text fz={14}>
+                {[primo.locale, `${numero(primo.quantita)?.toLocaleString("it-IT") ?? ""} ${primo.unita_misura ?? "pz"}`].filter(Boolean).join(" · ")}
+              </Text>
+              <Text fz={16} fw={700}>
+                {euro(somma(corrente.righe))}
+              </Text>
+            </div>
+          )}
+          {primo && descrizione !== nomeDi(primo) && (
+            <Text fz={13} style={{ whiteSpace: "pre-wrap", maxHeight: 160, overflow: "auto" }}>
+              {descrizione}
+            </Text>
+          )}
+          {modificabile && corrente && corrente.numero !== null && (
+            <CampoLocale largo valore={primo?.locale ?? ""} salva={(v) => cambiaLocale(Math.min(scelta, posizioni.length - 1), v)} />
+          )}
+          {modificabile && (
+            <>
+              <Button disabled={occupato} onClick={modifica}>Modifica</Button>
+              <Button variant="default" disabled={occupato} onClick={() => duplica.mutate()}>Duplica</Button>
+              <Group gap={8} className={classi.affiancati}>
+                <Button variant="default" disabled={scelta === 0 || occupato} onClick={() => sposta(-1)}>↑ Sposta su</Button>
+                <Button variant="default" disabled={scelta >= posizioni.length - 1 || occupato} onClick={() => sposta(1)}>↓ Sposta giù</Button>
+              </Group>
+              <Button color="red" variant="light" disabled={occupato} onClick={() => setDaEliminare(true)}>Elimina riga</Button>
+            </>
+          )}
+        </Foglio>
+        {finestre}
+      </div>
+    );
 
   return (
     <div className={classi.riepilogo}>
@@ -412,30 +531,7 @@ export function Riepilogo({
           barra,
         )}
 
-      {inBlocco && (
-        <ModificaInBlocco
-          versioneId={versione.id}
-          posizioni={scelte}
-          chiudi={() => setInBlocco(false)}
-          fatto={() => (setInBlocco(false), setSpuntate([]))}
-        />
-      )}
-      {daAllegati && <DaAllegati versioneId={versione.id} chiudi={() => setDaAllegati(false)} />}
-      <SceltaConfigurazione aperta={sceltaCfg} chiudi={() => setSceltaCfg(false)} scegli={aggiungiConfigurazione} />
-      <Modal opened={daEliminare} onClose={() => setDaEliminare(false)} title="Elimina riga">
-        <Text size="sm" mb="md">
-          Vuoi togliere la posizione {corrente?.numero ?? ""} «{corrente ? nomeDi(corrente.righe[0]) : ""}» dal preventivo? Per i prodotti la
-          configurazione resta salvata nel Configuratore.
-        </Text>
-        <Group justify="flex-end">
-          <Button variant="default" onClick={() => setDaEliminare(false)}>
-            Annulla
-          </Button>
-          <Button color="red" loading={salva.isPending} onClick={elimina}>
-            Elimina
-          </Button>
-        </Group>
-      </Modal>
+      {finestre}
     </div>
   );
 }
