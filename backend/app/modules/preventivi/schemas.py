@@ -162,6 +162,13 @@ class ModificaVersione(BaseModel):
     quota_manodopera: Decimal | None = Field(default=None, ge=0, le=100)
 
 
+class BasePrezzo(StrEnum):
+    """Prezzo per il cliente di una posizione del Configuratore (§4.2-terdecies)."""
+
+    LISTINO = "listino"
+    CONSIGLIATO = "consigliato"
+
+
 class DatiRiga(BaseModel):
     tipo: TipoRiga
     codice: str | None = None
@@ -190,6 +197,11 @@ class DatiRiga(BaseModel):
     compresa_in: int | None = Field(default=None, ge=1)
     # Preventivo da allegati (§4.8): disegno preso dall'allegato (core.documenti), se il Configuratore non disegna.
     disegno_documento_id: uuid.UUID | None = None
+    # Listino o consigliato (§4.2-terdecies), solo per Amministratore e Ufficio. base_prezzo vale quella della riga del
+    # prodotto; vuota = scelta di prima o della versione. prezzo_consigliato è quello ricevuto in lettura: serve solo a
+    # riconoscere un prezzo scritto a mano, il valore lo ricalcola sempre il backend.
+    base_prezzo: BasePrezzo | None = None
+    prezzo_consigliato: Decimal | None = Field(default=None, ge=0)
 
 
 # ---------- Preventivo da allegati (§4.8, 17/12/2026) ----------
@@ -632,3 +644,32 @@ class CorrezioneOreCantiere(BaseModel):
     gruppo: str = Field(min_length=1, max_length=50)
     operatori: int | None = Field(default=None, ge=0, le=50)
     ore: Decimal | None = Field(default=None, ge=0, le=9999, decimal_places=2)
+
+
+# ---------- Listino o consigliato (§4.2-terdecies, 29/12/2026): solo Amministratore e Ufficio ----------
+
+
+class SceltaBasePrezzi(BaseModel):
+    """configurazione_id vuota: tutto il preventivo, comprese le posizioni che si aggiungeranno."""
+
+    base: BasePrezzo
+    configurazione_id: uuid.UUID | None = None
+
+
+class PosizionePrezzi(BaseModel):
+    configurazione_id: uuid.UUID
+    base: BasePrezzo
+    ha_consigliato: bool  # falso: nessuna voce ha un consigliato, la posizione resta a listino
+    senza_consigliato: int = 0  # voci con un prezzo che restano a listino
+    a_mano: int = 0  # voci con un prezzo scritto a mano, che la scelta non cambia
+    montaggio: Decimal = Decimal("0")  # montaggio compreso oggi nel prezzo della posizione
+
+
+class PrezziVersione(BaseModel):
+    base: BasePrezzo | None  # vuota = posizioni miste
+    imponibile_listino: Decimal | None  # con lo sconto sul totale; vuoti se non si possono calcolare
+    imponibile_consigliato: Decimal | None
+    # Bozza con posizioni a consigliato: imponibile con i prezzi di oggi, se è diverso da quello salvato.
+    imponibile_aggiornato: Decimal | None = None
+    posizioni: list[PosizionePrezzi] = []
+    sconto_sotto_i_costi: bool = False  # uno sconto su posizioni a consigliato supera l'utile

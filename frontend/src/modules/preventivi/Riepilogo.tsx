@@ -22,6 +22,7 @@ import {
   type Riga,
   type Versione,
 } from "./api";
+import { AvvisiPrezzi, SceltaPosizione, TastoPrezzi } from "./BasePrezzi";
 import { DaAllegati, ImmagineAllegato } from "./DaAllegati";
 import { ModificaInBlocco, type PosizioneScelta } from "./ModificaInBlocco";
 import { numero } from "./etichette";
@@ -126,6 +127,8 @@ export function Riepilogo({
   const [spuntate, setSpuntate] = useState<string[]>([]);
   const [inBlocco, setInBlocco] = useState(false);
   const conCaselle = modificabile && configura;
+  const conPrezzi = vedeCosti(ruolo) && versione.righe.some((r) => r.tipo === "prodotto_configurato");
+  const colonne = 7 + (conCaselle ? 1 : 0) + (conPrezzi ? 1 : 0); // senza l'importo
   const prodotti: PosizioneScelta[] = posizioni.flatMap(({ righe: [r] }) =>
     r.tipo === "prodotto_configurato" && r.configurazione_id && r.configurazione_snapshot
       ? [{ configurazione_id: r.configurazione_id, prodotto_id: r.configurazione_snapshot.prodotto_id }]
@@ -174,6 +177,7 @@ export function Riepilogo({
         copie = voci.map((v) => ({
           ...v,
           regime_iva: primo.regime_iva ?? v.regime_iva,
+          base_prezzo: primo.base_prezzo,
           sconto_percentuale: primo.sconto_percentuale,
           locale: v.tipo === "prodotto_configurato" ? (primo.locale ?? null) : null,
           disegno_documento_id: v.tipo === "prodotto_configurato" ? (primo.disegno_documento_id ?? null) : null,
@@ -263,6 +267,9 @@ export function Riepilogo({
   if (telefono)
     return (
       <div className={classi.telefono}>
+        <Box mb={8}>
+          <TastoPrezzi versione={versione} modificabile={modificabile} />
+        </Box>
         {posizioni.map((p, i) => {
           const r = p.righe[0];
           if (p.numero === null)
@@ -282,7 +289,8 @@ export function Riepilogo({
           );
         })}
         {!posizioni.length && <Text c="dimmed">Nessuna posizione.</Text>}
-        {vedeCosti(ruolo) && <OreCantiere versioneId={versione.id} modificabile={modificabile} />}
+        <AvvisiPrezzi versione={versione} modificabile={modificabile} />
+        {vedeCosti(ruolo) && <OreCantiere versione={versione} modificabile={modificabile} />}
         <div className={classi.totaleTelefono}>
           <div>
             <Text fz={11} c="dimmed">
@@ -321,6 +329,9 @@ export function Riepilogo({
                 {euro(somma(corrente.righe))}
               </Text>
             </div>
+          )}
+          {primo?.tipo === "prodotto_configurato" && primo.configurazione_id && (
+            <SceltaPosizione versione={versione} configurazioneId={primo.configurazione_id} modificabile={modificabile} />
           )}
           {primo && descrizione !== nomeDi(primo) && (
             <Text fz={13} style={{ whiteSpace: "pre-wrap", maxHeight: 160, overflow: "auto" }}>
@@ -368,6 +379,7 @@ export function Riepilogo({
               <Table.Th>Pos.</Table.Th>
               <Table.Th>Voce</Table.Th>
               <Table.Th>Locale</Table.Th>
+              {conPrezzi && <Table.Th>Prezzo</Table.Th>}
               <Table.Th ta="right">Qtà</Table.Th>
               <Table.Th ta="right">Mq</Table.Th>
               <Table.Th ta="right">Sconto</Table.Th>
@@ -378,7 +390,7 @@ export function Riepilogo({
           <Table.Tbody>
             {!posizioni.length && (
               <Table.Tr>
-                <Table.Td colSpan={conCaselle ? 9 : 8} c="dimmed">
+                <Table.Td colSpan={colonne + 1} c="dimmed">
                   Nessuna posizione. Aggiungi un prodotto dal Configuratore o una riga.
                 </Table.Td>
               </Table.Tr>
@@ -413,7 +425,7 @@ export function Riepilogo({
                   )}
                   <Table.Td>{p.numero ?? ""}</Table.Td>
                   {p.numero === null ? (
-                    <Table.Td colSpan={7} fw={r.tipo === "sezione" ? 700 : undefined} c={r.tipo === "testo" ? "dimmed" : undefined}>
+                    <Table.Td colSpan={conPrezzi ? 8 : 7} fw={r.tipo === "sezione" ? 700 : undefined} c={r.tipo === "testo" ? "dimmed" : undefined}>
                       {r.descrizione}
                     </Table.Td>
                   ) : (
@@ -422,6 +434,13 @@ export function Riepilogo({
                       <Table.Td>
                         {modificabile ? <CampoLocale valore={r.locale ?? ""} salva={(v) => cambiaLocale(i, v)} /> : r.locale}
                       </Table.Td>
+                      {conPrezzi && (
+                        <Table.Td onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
+                          {r.tipo === "prodotto_configurato" && r.configurazione_id && (
+                            <SceltaPosizione versione={versione} configurazioneId={r.configurazione_id} modificabile={modificabile} />
+                          )}
+                        </Table.Td>
+                      )}
                       <Table.Td ta="right">{numero(r.quantita)?.toLocaleString("it-IT") ?? ""}</Table.Td>
                       <Table.Td ta="right">{m === null ? "" : mq(m)}</Table.Td>
                       <Table.Td ta="right">{sconto ? `${sconto.toLocaleString("it-IT")}%` : ""}</Table.Td>
@@ -438,7 +457,7 @@ export function Riepilogo({
           {conImporto.length > 0 && (
             <Table.Tfoot>
               <Table.Tr fw={700}>
-                <Table.Td colSpan={conCaselle ? 4 : 3} />
+                <Table.Td colSpan={colonne - 4} />
                 <Table.Td ta="right">{totQta.toLocaleString("it-IT")}</Table.Td>
                 <Table.Td ta="right">{mq(totMq)}</Table.Td>
                 <Table.Td />
@@ -459,7 +478,8 @@ export function Riepilogo({
         <Box className={classi.riquadro} style={{ flex: 1, whiteSpace: "pre-wrap", overflow: "auto" }} p="xs">
           <Text size="xs">{descrizione}</Text>
         </Box>
-        {vedeCosti(ruolo) && <OreCantiere versioneId={versione.id} modificabile={modificabile} />}
+        <AvvisiPrezzi versione={versione} modificabile={modificabile} />
+        {vedeCosti(ruolo) && <OreCantiere versione={versione} modificabile={modificabile} />}
         <Stack gap={2} className={classi.riquadro} p="xs">
           <Group justify="space-between">
             <Text size="sm">Totale posizioni</Text>

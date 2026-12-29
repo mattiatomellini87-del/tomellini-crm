@@ -18,6 +18,7 @@ Regole principali:
 import base64
 import logging
 import re
+import time
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
@@ -53,6 +54,7 @@ from app.modules.configuratore.schemas import (
     TipoOpzione,
 )
 from app.modules.preventivi import (
+    base_prezzi,
     calcoli,
     descrizioni,
     events,
@@ -67,6 +69,7 @@ from app.modules.preventivi import (
 from app.modules.preventivi.models import Firma, Invio, Preventivo, Riga, TestoModello, Versione
 from app.modules.preventivi.schemas import (
     AnteprimaBlocco,
+    BasePrezzo,
     CanaleInvio,
     CorrezioneOreCantiere,
     DatiAccettazione,
@@ -91,14 +94,17 @@ from app.modules.preventivi.schemas import (
     NuovoPreventivo,
     OreCantiere,
     PosizioneBlocco,
+    PosizionePrezzi,
     PreventivoDettaglio,
     PreventivoInfo,
+    PrezziVersione,
     ReferenteLavoro,
     ReferentePreventivo,
     RegimeIva,
     RichiestaBlocco,
     RichiestaInvio,
     RigaInfo,
+    SceltaBasePrezzi,
     SchedaLavoro,
     StatoFirma,
     StatoInvio,
@@ -374,7 +380,15 @@ def _info_riga(r: Riga, ordini: dict, fatturata: Fatturata) -> RigaInfo:
         compresa_in=ordini.get(r.pre_rig_compresa_in_pre_rig_id),
         compresa_in_id=r.pre_rig_compresa_in_pre_rig_id,
         disegno_documento_id=r.pre_rig_disegno_cor_doc_id,
+        base_prezzo=_base_di(r),
+        prezzo_consigliato=r.pre_rig_prezzo_consigliato,
     )
+
+
+def _base_di(r: Riga) -> BasePrezzo | None:
+    if r.pre_rig_cfg_cnf_id is None:
+        return None
+    return BasePrezzo(r.pre_rig_base_prezzo or BasePrezzo.LISTINO)
 
 
 def _info_invio(i: Invio) -> InvioInfo:
@@ -871,6 +885,7 @@ def nuova_versione(sessione: Session, preventivo_id: uuid.UUID, utente_id: uuid.
     nuova.pre_ver_schema_iva_agevolata = vecchia.pre_ver_schema_iva_agevolata
     nuova.pre_ver_quota_manodopera = vecchia.pre_ver_quota_manodopera
     nuova.pre_ver_ore_cantiere = vecchia.pre_ver_ore_cantiere
+    nuova.pre_ver_base_prezzi = vecchia.pre_ver_base_prezzi
     vecchie = repository.righe_di(sessione, vecchia.pre_ver_id)
     nuovi_id = {r.pre_rig_id: uuid.uuid4() for r in vecchie}
     for r in vecchie:
@@ -963,13 +978,14 @@ def nuova_variante(sessione: Session, preventivo_id: uuid.UUID, utente_id: uuid.
 
 
 def _da_calcolare(righe) -> list[calcoli.RigaDaCalcolare]:
+    """Il limite di sconto si misura sul prezzo scelto: il consigliato, dove è in uso, altrimenti il listino."""
     risultato = []
     for r in righe:
         if isinstance(r, Riga):
             risultato.append(calcoli.RigaDaCalcolare(
                 tipo=TipoRiga(r.pre_rig_tipo),
                 quantita=r.pre_rig_quantita,
-                prezzo_listino=r.pre_rig_prezzo_listino,
+                prezzo_listino=_primo(r.pre_rig_prezzo_consigliato, r.pre_rig_prezzo_listino),
                 prezzo_unitario=r.pre_rig_prezzo_unitario,
                 sconto_percentuale=r.pre_rig_sconto_percentuale,
                 regime_iva=RegimeIva(r.pre_rig_regime_iva) if r.pre_rig_regime_iva else None,
@@ -980,7 +996,7 @@ def _da_calcolare(righe) -> list[calcoli.RigaDaCalcolare]:
             risultato.append(calcoli.RigaDaCalcolare(
                 tipo=r.tipo,
                 quantita=r.quantita,
-                prezzo_listino=r.prezzo_listino,
+                prezzo_listino=_primo(r.prezzo_consigliato, r.prezzo_listino),
                 prezzo_unitario=r.prezzo_unitario,
                 sconto_percentuale=r.sconto_percentuale,
                 regime_iva=r.regime_iva,
@@ -988,6 +1004,10 @@ def _da_calcolare(righe) -> list[calcoli.RigaDaCalcolare]:
                 valore_bene_significativo=r.valore_bene_significativo,
             ))
     return risultato
+
+
+def _primo(*valori: Decimal | None) -> Decimal | None:
+    return next((x for x in valori if x is not None), None)
 
 
 def _controlla_sconti(
@@ -1199,12 +1219,15 @@ def togli_trasporto(sessione: Session, versione_id: uuid.UUID, utente_id: uuid.U
 ALTRO_LAVORO = "altro_lavoro"  # ore delle righe scritte a mano: nessuna stima
 
 
-def _ore_cantiere(sessione: Session, v: Versione) -> OreCantiere:
-    righe = [
-        (r.pre_rig_cfg_cnf_id, Decimal("1") if r.pre_rig_quantita is None else r.pre_rig_quantita)
-        for r in repository.righe_di(sessione, v.pre_ver_id)
-        if r.pre_rig_tipo == TipoRiga.PRODOTTO_CONFIGURATO and r.pre_rig_cfg_cnf_id is not None
-    ]
+def _ore_cantiere(
+    sessione: Session, v: Versione, righe: list[tuple[uuid.UUID, Decimal]] | None = None
+) -> OreCantiere:
+    """righe: (configurazione, quantità) da contare al posto di quelle salvate nella versione."""
+    if righe is None:
+        righe = [
+            (r.pre_rig_cfg_cnf_id, Decimal("1") if r.pre_rig_quantita is None else r.pre_rig_quantita)
+            for r in _prodotti_di(repository.righe_di(sessione, v.pre_ver_id))
+        ]
     correzioni = v.pre_ver_ore_cantiere or {}
     stimati = [
         (x.gruppo, x.nome, x.pezzi, x.operatori, x.ore, x.stimata)
@@ -1233,7 +1256,8 @@ def ore_cantiere(sessione: Session, versione_id: uuid.UUID) -> OreCantiere:
 def correggi_ore_cantiere(
     sessione: Session, versione_id: uuid.UUID, dati: CorrezioneOreCantiere, utente_id: uuid.UUID | None = None
 ) -> OreCantiere:
-    """Cambia operatori e ore di un gruppo, o lo riporta alla stima. Prezzi e totali del preventivo non cambiano."""
+    """Cambia operatori e ore di un gruppo, o lo riporta alla stima. Cambiano solo i prezzi delle
+    posizioni a consigliato, che comprendono la loro quota di montaggio."""
     v, p = _versione_e_preventivo(sessione, versione_id)
     _controlla_modificabile(p)
     _controlla_bozza(v)
@@ -1250,7 +1274,268 @@ def correggi_ore_cantiere(
     sessione.flush()
     _audit(sessione, "versioni", v.pre_ver_id, AzioneAudit.MODIFICA, {"pre_ver_ore_cantiere": prima},
            {"pre_ver_ore_cantiere": v.pre_ver_ore_cantiere}, utente_id)
+    righe = righe_da_modificare(get_versione(sessione, versione_id))
+    if any(r.base_prezzo == BasePrezzo.CONSIGLIATO for r in righe):
+        salvate = repository.righe_di(sessione, v.pre_ver_id)
+        _salva_prezzi(sessione, v, _con_base_prezzi(sessione, v, righe, _cambiate(sessione, salvate)), utente_id)
     return _ore_cantiere(sessione, v)
+
+
+# =====================================================================
+# Listino o consigliato (§4.2-terdecies, 29/12/2026)
+# =====================================================================
+
+
+def _prezzo_a_mano(r: DatiRiga) -> bool:
+    return r.prezzo_unitario is not None and r.prezzo_unitario != _primo(r.prezzo_consigliato, r.prezzo_listino)
+
+
+def _con_scelta_precedente(
+    righe: list[DatiRiga], vecchie: list[Riga], rifatte: frozenset[uuid.UUID]
+) -> list[DatiRiga]:
+    """Riprende dalle righe salvate la scelta tra listino e consigliato quando chi salva non la manda: gli Agenti,
+    che non la vedono, e le posizioni rifatte."""
+    basi = {r.pre_rig_cfg_cnf_id: r.pre_rig_base_prezzo for r in _prodotti_di(vecchie)}
+    consigliati = {(r.pre_rig_cfg_cnf_id, r.pre_rig_voce): r.pre_rig_prezzo_consigliato for r in vecchie}
+    risultato = []
+    for r in righe:
+        aggiorna: dict = {}
+        if r.tipo == TipoRiga.PRODOTTO_CONFIGURATO and r.base_prezzo is None and basi.get(r.configurazione_id):
+            aggiorna["base_prezzo"] = BasePrezzo(basi[r.configurazione_id])
+        if r.prezzo_consigliato is None and r.configurazione_id not in rifatte and r.prezzo_unitario is not None:
+            salvato = consigliati.get((r.configurazione_id, r.voce))
+            if salvato == r.prezzo_unitario:
+                aggiorna["prezzo_consigliato"] = salvato
+        risultato.append(r.model_copy(update=aggiorna) if aggiorna else r)
+    return risultato
+
+
+def _cambiate(sessione: Session, righe: list[Riga]) -> frozenset[uuid.UUID]:
+    """Posizioni cambiate nel Configuratore e non ancora aggiornate: i consigliati di oggi non sono i loro."""
+    return frozenset(
+        r.pre_rig_cfg_cnf_id for r in _prodotti_di(righe)
+        if _cambiata(r.pre_rig_configurazione_snapshot, configuratore.get_configurazione(sessione, r.pre_rig_cfg_cnf_id))
+    )
+
+
+# Leggere i consigliati costa circa 0,2 s a posizione, perché il Configuratore rilegge tutto il listino: si tengono per
+# poco, così scegliere, cambiare le ore e salvare di seguito non li rilegge ogni volta.
+DURATA_FONTI = 120  # secondi
+_fonti_lette: dict[tuple, tuple[float, list]] = {}
+
+
+def _fonti_consigliate(sessione: Session, cfg: ConfigurazionePrezzata) -> list:
+    adesso = time.monotonic()
+    chiave = (cfg.id, _oggi(), repr(_forma(cfg.model_dump(mode="json"))))
+    if chiave not in _fonti_lette or adesso - _fonti_lette[chiave][0] > DURATA_FONTI:
+        for vecchia in [k for k, (letta, _) in list(_fonti_lette.items()) if adesso - letta > DURATA_FONTI]:
+            _fonti_lette.pop(vecchia, None)
+        _fonti_lette[chiave] = (adesso, configuratore.fonti_consigliate(sessione, cfg.id))
+    return _fonti_lette[chiave][1]
+
+
+def _posizioni_base(
+    sessione: Session, v: Versione, righe: list[DatiRiga], quali: set[uuid.UUID], letti: dict, tutte_le_voci: bool = False
+) -> tuple[dict[uuid.UUID, base_prezzi.PosizioneBase], Decimal]:
+    """Le posizioni indicate con i consigliati di oggi e le loro ore di cantiere, e le ore di "Altro lavoro".
+
+    Le ore si contano sempre su tutto il preventivo e si dividono per i pezzi, così lo scaglione dei serramenti resta
+    giusto anche se solo una parte è a consigliato. tutte_le_voci: anche quelle con il prezzo scritto a mano.
+    """
+    if not quali:
+        return {}, ZERO
+    prodotti = [
+        (r.configurazione_id, Decimal("1") if r.quantita is None else r.quantita)
+        for r in righe if r.tipo == TipoRiga.PRODOTTO_CONFIGURATO
+    ]
+    ore = {g.gruppo: g for g in _ore_cantiere(sessione, v, prodotti).gruppi}
+    posizioni = {}
+    for id_cfg, quantita in prodotti:
+        if id_cfg not in quali:
+            continue
+        if id_cfg not in letti:
+            letta = configuratore.get_configurazione(sessione, id_cfg)
+            letti[id_cfg] = (letta, _fonti_consigliate(sessione, letta) if letta else [])
+        cfg, fonti = letti[id_cfg]
+        voci = [
+            base_prezzi.VoceBase(
+                quantita=Decimal("1") if r.quantita is None else r.quantita,
+                listino=r.prezzo_listino or ZERO,
+                consigliato=pdf_interno.consigliato_da(_fonti_voce(cfg, r.voce, fonti)).importo if cfg else None,
+                a_mano=not tutte_le_voci and _prezzo_a_mano(r),
+            )
+            for r in _gruppo(righe, id_cfg)
+        ]
+        sue = sum(
+            (ore[x.gruppo].ore_lavoro * x.pezzi / ore[x.gruppo].pezzi
+             for x in configuratore.ore_cantiere(sessione, [(id_cfg, quantita)]).voci if ore[x.gruppo].pezzi),
+            ZERO,
+        )
+        posizioni[id_cfg] = base_prezzi.PosizioneBase(voci=voci, ore=sue)
+    return posizioni, ore[ALTRO_LAVORO].ore_lavoro
+
+
+def _con_base_prezzi(
+    sessione: Session, v: Versione, righe: list[DatiRiga], tenute: frozenset[uuid.UUID] = frozenset(),
+    forzate: dict[uuid.UUID, BasePrezzo] | None = None, letti: dict | None = None,
+) -> list[DatiRiga]:
+    """Prezzo di ogni voce secondo la scelta della sua posizione. I prezzi scritti a mano non cambiano mai.
+
+    tenute: posizioni ancora da aggiornare dal Configuratore, a consigliato restano con i prezzi che hanno.
+    forzate: scelta nuova di alcune posizioni.
+    """
+    letti = {} if letti is None else letti
+    basi: dict[uuid.UUID, BasePrezzo] = {}
+    ferme: set[uuid.UUID] = set()
+    for r in righe:
+        if r.tipo != TipoRiga.PRODOTTO_CONFIGURATO:
+            continue
+        attuale = r.base_prezzo or BasePrezzo(v.pre_ver_base_prezzi or BasePrezzo.LISTINO)
+        basi[r.configurazione_id] = (forzate or {}).get(r.configurazione_id, attuale)
+        if r.configurazione_id in tenute and basi[r.configurazione_id] == BasePrezzo.CONSIGLIATO:
+            ferme.add(r.configurazione_id)
+            basi[r.configurazione_id] = attuale
+    quali = {c for c, base in basi.items() if base == BasePrezzo.CONSIGLIATO and c not in ferme}
+    posizioni, altro = _posizioni_base(sessione, v, righe, quali, letti)
+    for c in list(posizioni):
+        # Prezzo di oggi non calcolabile (es. articolo archiviato): restano i prezzi già scelti.
+        if not letti[c][1] and any(r.prezzo_consigliato is not None for r in _gruppo(righe, c)):
+            ferme.add(c)
+            del posizioni[c]
+        elif all(x.consigliato is None for x in posizioni[c].voci):
+            basi[c] = BasePrezzo.LISTINO
+            del posizioni[c]
+    nuovi = {
+        c: iter(base_prezzi.prezzi(p, montaggio))
+        for (c, p), montaggio in zip(posizioni.items(), base_prezzi.montaggi(list(posizioni.values()), altro), strict=True)
+    }
+    risultato = []
+    for r in righe:
+        c = r.configurazione_id
+        if c not in basi:
+            risultato.append(r.model_copy(update={"base_prezzo": None, "prezzo_consigliato": None}))
+        elif c in ferme:
+            risultato.append(r.model_copy(update={"base_prezzo": basi[c]}))
+        else:
+            consigliato = next(nuovi[c]) if c in nuovi else None
+            aggiorna = {"base_prezzo": basi[c], "prezzo_consigliato": consigliato}
+            if not _prezzo_a_mano(r):
+                aggiorna["prezzo_unitario"] = _primo(consigliato, r.prezzo_listino)
+            risultato.append(r.model_copy(update=aggiorna))
+    return risultato
+
+
+def _salva_prezzi(sessione: Session, v: Versione, nuove: list[DatiRiga], utente_id: uuid.UUID | None) -> None:
+    """Scrive sulle righe salvate, nello stesso ordine, solo la scelta e i prezzi."""
+    righe = repository.righe_di(sessione, v.pre_ver_id)
+    prima = [_valori(r) for r in righe]
+    for r, n in zip(righe, nuove, strict=True):
+        r.pre_rig_base_prezzo = n.base_prezzo.value if n.base_prezzo else None
+        r.pre_rig_prezzo_consigliato = n.prezzo_consigliato
+        r.pre_rig_prezzo_unitario = n.prezzo_unitario
+        r.pre_rig_modificato_da = utente_id
+    v.pre_ver_modificato_da = utente_id
+    _ricalcola(sessione, v)
+    _audit(sessione, "righe", v.pre_ver_id, AzioneAudit.MODIFICA, {"righe": prima},
+           {"righe": [_valori(r) for r in righe]}, utente_id)
+
+
+def scegli_prezzi(
+    sessione: Session, versione_id: uuid.UUID, dati: SceltaBasePrezzi, utente_id: uuid.UUID | None = None,
+    deroga_sconto: bool = False,
+) -> VersioneInfo:
+    """Passa al listino o al consigliato tutto il preventivo, o una sola posizione."""
+    v, p = _versione_e_preventivo(sessione, versione_id)
+    _controlla_modificabile(p)
+    _controlla_bozza(v)
+    righe = righe_da_modificare(get_versione(sessione, versione_id))
+    presenti = {r.configurazione_id for r in righe if r.tipo == TipoRiga.PRODOTTO_CONFIGURATO}
+    una = dati.configurazione_id
+    if una is not None and una not in presenti:
+        raise ErrorePreventivi("Questa posizione non è più nel preventivo: ricarica la pagina")
+    cambiate = _cambiate(sessione, repository.righe_di(sessione, v.pre_ver_id))
+    if una in cambiate and dati.base == BasePrezzo.CONSIGLIATO:
+        raise ErrorePreventivi("La posizione è cambiata nel Configuratore: aprila con Modifica e salvala, poi scegli il prezzo")
+    quali = presenti if una is None else {una}
+    nuove = _con_base_prezzi(sessione, v, righe, cambiate, dict.fromkeys(quali, dati.base))
+    if una is not None and all(r.base_prezzo != dati.base for r in _gruppo(nuove, una)):
+        raise ErrorePreventivi("Nessuna voce di questa posizione ha un prezzo consigliato")
+    _controlla_sconti(sessione, v, nuove, v.pre_ver_sconto_percentuale, deroga_sconto, utente_id)
+    if una is None and v.pre_ver_base_prezzi != dati.base:
+        prima = v.pre_ver_base_prezzi
+        v.pre_ver_base_prezzi = dati.base.value
+        _audit(sessione, "versioni", v.pre_ver_id, AzioneAudit.MODIFICA, {"pre_ver_base_prezzi": prima},
+               {"pre_ver_base_prezzi": dati.base.value}, utente_id)
+    _salva_prezzi(sessione, v, nuove, utente_id)
+    return get_versione(sessione, v.pre_ver_id)
+
+
+def _imponibile(v: Versione, righe: list[DatiRiga]) -> Decimal | None:
+    try:
+        return calcoli.calcola(_da_calcolare(righe), v.pre_ver_sconto_percentuale).totale_imponibile
+    except calcoli.ErroreCalcolo:
+        return None
+
+
+# Oltre questo sconto il consigliato non copre più i costi con le spese generali: l'utile è il 20% (1 − 1/1,20).
+SCONTO_SENZA_UTILE = Decimal(1) / Decimal(6)
+
+
+def _sotto_i_costi(v: Versione, righe: list[DatiRiga]) -> bool:
+    totale = 1 - (v.pre_ver_sconto_percentuale or ZERO) / 100
+    return any(
+        r.prezzo_consigliato
+        and 1 - (r.prezzo_unitario or ZERO) * (1 - (r.sconto_percentuale or ZERO) / 100) * totale / r.prezzo_consigliato
+        > SCONTO_SENZA_UTILE
+        for r in righe
+    )
+
+
+def prezzi_versione(sessione: Session, versione_id: uuid.UUID) -> PrezziVersione:
+    """Scelta di ogni posizione e, in bozza, l'imponibile che si avrebbe tutto a listino e tutto a consigliato."""
+    v = _versione(sessione, versione_id)
+    salvate = repository.righe_di(sessione, v.pre_ver_id)
+    righe = righe_da_modificare(get_versione(sessione, versione_id))
+    basi = {r.configurazione_id: r.base_prezzo for r in righe if r.tipo == TipoRiga.PRODOTTO_CONFIGURATO}
+    scelte = set(basi.values())
+    esito = PrezziVersione(
+        base=scelte.pop() if len(scelte) == 1 else (None if scelte else v.pre_ver_base_prezzi or BasePrezzo.LISTINO),
+        imponibile_listino=None, imponibile_consigliato=None, sconto_sotto_i_costi=_sotto_i_costi(v, righe),
+    )
+    if v.pre_ver_stato != StatoVersione.BOZZA:
+        esito.posizioni = [PosizionePrezzi(configurazione_id=c, base=b, ha_consigliato=True) for c, b in basi.items()]
+        return esito
+    letti: dict = {}
+    cambiate = _cambiate(sessione, salvate)
+    listino, consigliato = (
+        _con_base_prezzi(sessione, v, righe, cambiate, dict.fromkeys(basi, base), letti) for base in BasePrezzo
+    )
+    esito.imponibile_listino, esito.imponibile_consigliato = _imponibile(v, listino), _imponibile(v, consigliato)
+    if BasePrezzo.CONSIGLIATO in basi.values():
+        oggi = _imponibile(v, _con_base_prezzi(sessione, v, righe, cambiate, None, letti))
+        if oggi != _imponibile(v, righe):
+            esito.imponibile_aggiornato = oggi
+    a_consigliato = {c for c, b in basi.items() if b == BasePrezzo.CONSIGLIATO}
+    posizioni, altro = _posizioni_base(sessione, v, righe, a_consigliato, letti)
+    montaggi = dict(zip(posizioni, base_prezzi.montaggi(list(posizioni.values()), altro), strict=True))
+    for c, base in basi.items():
+        gruppo = _gruppo(consigliato, c)
+        esito.posizioni.append(PosizionePrezzi(
+            configurazione_id=c, base=base,
+            ha_consigliato=any(r.prezzo_consigliato is not None for r in gruppo),
+            senza_consigliato=sum(1 for r in gruppo if r.prezzo_consigliato is None and r.prezzo_listino),
+            a_mano=sum(1 for r in _gruppo(righe, c) if _prezzo_a_mano(r)),
+            montaggio=montaggi.get(c, ZERO),
+        ))
+    return esito
+
+
+def _montaggio_consigliato(sessione: Session, v: Versione, righe: list[DatiRiga], letti: dict) -> Decimal:
+    """Montaggio da aggiungere se tutto il preventivo fosse a consigliato: le voci senza consigliato, contate a
+    listino, lo comprendono già."""
+    quali = {r.configurazione_id for r in righe if r.tipo == TipoRiga.PRODOTTO_CONFIGURATO}
+    posizioni, altro = _posizioni_base(sessione, v, righe, quali, letti, tutte_le_voci=True)
+    return sum(base_prezzi.montaggi(list(posizioni.values()), altro), ZERO)
 
 
 def imposta_righe(
@@ -1281,9 +1566,13 @@ def imposta_righe(
             raise ErrorePreventivi(f"Riga {posizione}: la voce non ha più il suo prodotto nel preventivo")
     if not vede_costi:
         righe = _con_costi_precedenti(righe, repository.righe_di(sessione, v.pre_ver_id))
-    letti: dict = _copie_da_tenere(sessione, righe, repository.righe_di(sessione, v.pre_ver_id), rifatte)
+    salvate = repository.righe_di(sessione, v.pre_ver_id)
+    righe = _con_scelta_precedente(righe, salvate, rifatte)
+    letti: dict = _copie_da_tenere(sessione, righe, salvate, rifatte)
+    tenute = frozenset(letti)
     complete = [_con_configurazione(sessione, posizione, r, letti) for posizione, r in enumerate(righe, start=1)]
-    righe = [r for r, _ in complete]
+    righe = _con_base_prezzi(sessione, v, [r for r, _ in complete], tenute)
+    complete = [(r, copia) for r, (_, copia) in zip(righe, complete, strict=True)]
     _controlla_sconti(sessione, v, righe, v.pre_ver_sconto_percentuale, deroga_sconto, utente_id)
 
     prima = [_valori(r) for r in repository.righe_di(sessione, v.pre_ver_id)]
@@ -1318,6 +1607,8 @@ def imposta_righe(
             pre_rig_nascondi_pdf=r.nascondi_pdf,
             pre_rig_compresa_in_pre_rig_id=nuovi_id[r.compresa_in - 1] if r.compresa_in else None,
             pre_rig_disegno_cor_doc_id=r.disegno_documento_id,
+            pre_rig_base_prezzo=r.base_prezzo.value if r.base_prezzo else None,
+            pre_rig_prezzo_consigliato=r.prezzo_consigliato,
             pre_rig_creato_da=utente_id,
             pre_rig_modificato_da=utente_id,
         ))
@@ -1504,7 +1795,7 @@ def _scritte_a_mano(sessione: Session, righe: list[DatiRiga], cfg_id: uuid.UUID,
     di_base = {r.voce: r for r in voci_configurazione(sessione, cfg_id, letti)}
     for r in righe:
         base = di_base.get(r.voce)
-        if r.prezzo_unitario != r.prezzo_listino:
+        if _prezzo_a_mano(r):
             return True
         if base is not None and (r.descrizione or "").strip() != (base.descrizione or "").strip():
             return True
@@ -1514,7 +1805,7 @@ def _scritte_a_mano(sessione: Session, righe: list[DatiRiga], cfg_id: uuid.UUID,
 
 
 def _con_le_scelte_di_prima(nuove: list[DatiRiga], vecchie: list[DatiRiga]) -> list[DatiRiga]:
-    """Sulle righe rifatte restano locale, disegno, IVA, sconto e "nascondi nel PDF" (della stessa voce, altrimenti
+    """Sulle righe rifatte restano locale, disegno, IVA, sconto, scelta tra listino e consigliato e "nascondi nel PDF" (della stessa voce, altrimenti
     dell'articolo)."""
     capo = next(r for r in vecchie if r.tipo == TipoRiga.PRODOTTO_CONFIGURATO)
     per_voce = {r.voce: r for r in vecchie}
@@ -1529,6 +1820,7 @@ def _con_le_scelte_di_prima(nuove: list[DatiRiga], vecchie: list[DatiRiga]) -> l
             "valore_bene_significativo": prima.valore_bene_significativo if stessa else None,
             "sconto_percentuale": prima.sconto_percentuale,
             "nascondi_pdf": prima.nascondi_pdf,
+            "base_prezzo": capo.base_prezzo,
             "locale": capo.locale if prodotto else None,
             "disegno_documento_id": capo.disegno_documento_id if prodotto else None,
         }))
@@ -1537,11 +1829,13 @@ def _con_le_scelte_di_prima(nuove: list[DatiRiga], vecchie: list[DatiRiga]) -> l
 
 def anteprima_blocco(sessione: Session, versione_id: uuid.UUID, richiesta: RichiestaBlocco) -> AnteprimaBlocco:
     """Per ogni posizione scelta: importo di ora e nuovo, problemi e avvisi. Non salva nulla."""
-    return _esamina_blocco(sessione, _righe_in_bozza(sessione, versione_id, richiesta), richiesta, {})
+    righe = _righe_in_bozza(sessione, versione_id, richiesta)
+    return _esamina_blocco(sessione, _versione(sessione, versione_id), righe, richiesta, {})
 
 
 def _esamina_blocco(
-    sessione: Session, righe: list[DatiRiga], richiesta: RichiestaBlocco, letti: dict, importi: bool = True
+    sessione: Session, v: Versione, righe: list[DatiRiga], richiesta: RichiestaBlocco, letti: dict,
+    importi: bool = True,
 ) -> AnteprimaBlocco:
     """importi=False: solo problemi e avvisi, senza rifare le posizioni per sapere l'importo nuovo."""
     posizioni = []
@@ -1574,7 +1868,12 @@ def _esamina_blocco(
         # Si rifà la posizione davvero e poi si annulla: l'importo mostrato è quello che si avrà applicando.
         prova = sessione.begin_nested()
         try:
-            info.importo_nuovo = _importo(_rifai_posizione(sessione, cfg, dati, gruppo, letti))
+            rifatte = _rifai_posizione(sessione, cfg, dati, gruppo, letti)
+            if capo.base_prezzo == BasePrezzo.CONSIGLIATO:
+                altre = [r for r in righe if r.configurazione_id != cfg_id]
+                nuova_id = rifatte[0].configurazione_id
+                rifatte = _gruppo(_con_base_prezzi(sessione, v, [*altre, *rifatte]), nuova_id)
+            info.importo_nuovo = _importo(rifatte)
         except ErrorePreventivi as e:
             info.problemi.append(str(e))
         finally:
@@ -1589,7 +1888,7 @@ def modifica_in_blocco(
     """Cambia articolo e varianti delle posizioni scelte. Con un problema su una posizione non si salva nulla."""
     righe = _righe_in_bozza(sessione, versione_id, richiesta)
     letti: dict = {}
-    esito = _esamina_blocco(sessione, righe, richiesta, letti, importi=False)
+    esito = _esamina_blocco(sessione, _versione(sessione, versione_id), righe, richiesta, letti, importi=False)
     errori = [f"{p.codice}: {x}" for p in esito.posizioni for x in p.problemi]
     if errori:
         raise ErrorePreventivi("; ".join(errori))
@@ -1716,7 +2015,7 @@ def _scritta_a_mano(capo: Riga, gruppo: list[Riga]) -> bool:
     except ValueError:
         return True
     for r in gruppo:
-        if r.pre_rig_prezzo_unitario != r.pre_rig_prezzo_listino:
+        if r.pre_rig_prezzo_unitario != _primo(r.pre_rig_prezzo_consigliato, r.pre_rig_prezzo_listino):
             return True
         if r is not capo and r.pre_rig_descrizione != (stime.testo_di(copia, r.pre_rig_voce) or r.pre_rig_voce):
             return True
@@ -2065,6 +2364,7 @@ def _fonti_voce(cfg: ConfigurazionePrezzata, voce: str | None, fonti: list) -> l
 def _voce_interna(r: Riga, letti: dict, fatturata: Fatturata, sessione: Session) -> pdf_interno.VoceInterna:
     consigliato = pdf_interno.Consigliato()
     fonte = "Riga scritta a mano"
+    prezzo, totale = r.pre_rig_prezzo_unitario, r.pre_rig_totale
     if r.pre_rig_cfg_cnf_id is not None:
         if r.pre_rig_cfg_cnf_id not in letti:
             letti[r.pre_rig_cfg_cnf_id] = (
@@ -2075,7 +2375,14 @@ def _voce_interna(r: Riga, letti: dict, fatturata: Fatturata, sessione: Session)
         if cfg is not None:
             consigliato = pdf_interno.consigliato_da(_fonti_voce(cfg, r.pre_rig_voce, fonti))
         fonte = "Listino Tomellini"
-        if r.pre_rig_prezzo_listino is not None and r.pre_rig_prezzo_unitario != r.pre_rig_prezzo_listino:
+        a_consigliato = r.pre_rig_prezzo_consigliato is not None and prezzo == r.pre_rig_prezzo_consigliato
+        if a_consigliato:
+            # Nel preventivo c'è il consigliato: la riga Listino mostra comunque il listino, per il confronto.
+            fonte += f" · nel preventivo c'è il consigliato: {pdf._euro(prezzo)}"
+            prezzo = r.pre_rig_prezzo_listino
+            quantita = Decimal("1") if r.pre_rig_quantita is None else r.pre_rig_quantita
+            totale = calcoli.tondo(quantita * (prezzo or ZERO) * (100 - (r.pre_rig_sconto_percentuale or ZERO)) / 100)
+        elif r.pre_rig_prezzo_listino is not None and prezzo != r.pre_rig_prezzo_listino:
             fonte = f"Modificato a mano (listino {pdf._euro(r.pre_rig_prezzo_listino)})"
     nota = "Non stampata al cliente" if r.pre_rig_nascondi_pdf else ""
     if r.pre_rig_compresa_in_pre_rig_id is not None and not nota:
@@ -2086,15 +2393,22 @@ def _voce_interna(r: Riga, letti: dict, fatturata: Fatturata, sessione: Session)
         unita_misura=fatturata.unita,
         fatturata_per_pezzo=fatturata.per_pezzo,
         quantita=r.pre_rig_quantita,
-        prezzo_unitario=r.pre_rig_prezzo_unitario,
+        prezzo_unitario=prezzo,
         sconto_percentuale=r.pre_rig_sconto_percentuale,
-        totale=r.pre_rig_totale,
+        totale=totale,
         fonte_prezzo=fonte,
         nota=nota,
         configurazione_id=str(r.pre_rig_cfg_cnf_id) if r.pre_rig_cfg_cnf_id else None,
         voce=r.pre_rig_voce,
         consigliato=consigliato,
     )
+
+
+def _prezzi_scelti(righe: list[Riga]) -> str:
+    basi = {_base_di(r) for r in _prodotti_di(righe)}
+    if len(basi) > 1:
+        return "in parte a listino e in parte a consigliato"
+    return "a consigliato" if BasePrezzo.CONSIGLIATO in basi else "a listino"
 
 
 def stampa_interna(sessione: Session, versione_id: uuid.UUID) -> tuple[str, bytes]:
@@ -2117,7 +2431,9 @@ def stampa_interna(sessione: Session, versione_id: uuid.UUID) -> tuple[str, byte
         sconto_percentuale=v.pre_ver_sconto_percentuale,
         totale_imponibile=v.pre_ver_totale_imponibile or ZERO,
         ore_montaggio=montaggio.ore_totali,
-        importo_montaggio=montaggio.importo_consigliato,
+        importo_montaggio=_montaggio_consigliato(
+            sessione, v, righe_da_modificare(get_versione(sessione, versione_id)), letti),
+        prezzi_scelti=_prezzi_scelti(righe),
     ))
     numero = re.sub(r"[^0-9A-Za-z]+", "-", p.pre_pre_numero).strip("-")
     return f"INTERNO-{numero}.pdf", contenuto

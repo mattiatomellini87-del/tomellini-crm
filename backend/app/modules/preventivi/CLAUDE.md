@@ -34,7 +34,7 @@ Ogni nuova tabella va aggiunta al registro in CLAUDE.md generale, previa approva
 - Il cliente accetta in due modi, tutti e due validi: email scritta dal cliente o PDF firmato dal cliente. Li registra l'ufficio. La firma con codice WhatsApp non esiste più (Mattia, 23 e 25/12/2026); il preventivo si può sempre inviare via WhatsApp.
 - Le righe conservano una copia (snapshot) della configurazione e dei prezzi ricevuti dal Configuratore: un preventivo inviato non cambia se cambia il listino.
 - Importi sempre in `numeric(12,2)`, mai in virgola mobile.
-- Sconto massimo 20% rispetto al prezzo del Configuratore (riga e totale); oltre, solo l'Amministratore, con traccia in audit.
+- Sconto massimo 20% rispetto al prezzo scelto per la posizione, listino o consigliato (riga e totale; specifica §4.2-terdecies); oltre, solo l'Amministratore, con traccia in audit.
 - IVA: 22%, 10% e mista 10/22 per i beni significativi.
 - I testi modello si copiano nella versione: cambiare un modello non tocca i preventivi già fatti.
 

@@ -122,6 +122,8 @@ class Versione(Base):
     )
     # Ore di cantiere corrette a mano (§4.2-decies, 29/12/2026): {gruppo: {operatori, ore}}; vuota = stima.
     pre_ver_ore_cantiere: Mapped[dict | None] = mapped_column(JSONB)
+    # Prezzo delle posizioni nuove (§4.2-terdecies, 29/12/2026): listino / consigliato; vuota = listino.
+    pre_ver_base_prezzi: Mapped[str | None] = mapped_column(Text)
     pre_ver_creato_il: Mapped[datetime] = _creato_il()
     pre_ver_modificato_il: Mapped[datetime] = _modificato_il()
     pre_ver_creato_da: Mapped[uuid.UUID | None] = _utente()
@@ -165,6 +167,10 @@ class Riga(Base):
     pre_rig_ore_officina: Mapped[Decimal | None] = mapped_column(Numeric(8, 2))
     pre_rig_ore_montaggio: Mapped[Decimal | None] = mapped_column(Numeric(8, 2))
     pre_rig_costi_stimati: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
+    # Prezzo scelto per la posizione (§4.2-terdecies): listino / consigliato, vuota = listino. Il consigliato è per
+    # unità, con la quota di montaggio; se il prezzo unitario è diverso, è stato scritto a mano.
+    pre_rig_base_prezzo: Mapped[str | None] = mapped_column(Text)
+    pre_rig_prezzo_consigliato: Mapped[Decimal | None] = _importo()
     pre_rig_creato_il: Mapped[datetime] = _creato_il()
     pre_rig_modificato_il: Mapped[datetime] = _modificato_il()
     pre_rig_creato_da: Mapped[uuid.UUID | None] = _utente()

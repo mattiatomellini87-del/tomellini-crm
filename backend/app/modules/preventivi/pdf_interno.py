@@ -100,7 +100,9 @@ class DatiInterno:
     totale_imponibile: Decimal = ZERO
     # Montaggio in cantiere di tutto il preventivo (§4.2-decies): una volta sola, solo nel consigliato.
     ore_montaggio: Decimal = ZERO
+    # Senza la parte delle voci contate a listino, che lo comprende già.
     importo_montaggio: Decimal = ZERO
+    prezzi_scelti: str = "a listino"
 
 
 def consigliato_da(fonti: list[FonteConsigliata]) -> Consigliato:
@@ -183,7 +185,7 @@ def _intestazione(dati: DatiInterno, stili: dict) -> list:
         ("TOPPADDING", (0, 0), (-1, -1), 2.5 * mm), ("BOTTOMPADDING", (0, 0), (-1, -1), 2.5 * mm),
     )
     legenda = (
-        f"Listino = prezzo Tomellini del preventivo. Consigliato = prezzo di confronto al "
+        f"Listino = prezzo Tomellini. Consigliato = prezzo di confronto al "
         f"{pdf._data(dati.data_consigliati)}. Composizione: materiale e manodopera, più 10% di costi generali e 20% "
         "di utile. Il listino Tomellini comprende già tutto e non si divide: le sue colonne restano con il trattino. "
         "Il montaggio in cantiere si conta una volta sola, nel riassunto in fondo. "
@@ -332,6 +334,8 @@ def _riassunto(dati: DatiInterno, stili: dict) -> list:
     if any(v.consigliato.importo is None for v in prezzate):
         parti.append(Paragraph("Le voci senza consigliato sono contate al prezzo di listino, così i due totali si "
                                "possono confrontare.", centrato))
+    parti.append(Paragraph(f"Prezzi per il cliente: <b>{dati.prezzi_scelti}</b>, imponibile "
+                           f"{pdf._euro(dati.totale_imponibile)}.", centrato))
     if dati.sconto_percentuale:
         parti.append(Paragraph(f"Sconto sul preventivo {pdf._numero(dati.sconto_percentuale)}%: imponibile per il "
                                f"cliente {pdf._euro(dati.totale_imponibile)}.", centrato))

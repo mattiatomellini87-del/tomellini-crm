@@ -58,6 +58,7 @@ import {
 } from "./api";
 import { descriviIndirizzo, nomeReferente, useCliente, useRicercaClienti } from "./clienti";
 import { CANALI_INVIO, METODI_FIRMA, STATI_INVIO, STATI_PREVENTIVO, STATI_VERSIONE, numero, vuotoANull } from "./etichette";
+import { TastoPrezzi } from "./BasePrezzi";
 import { Foto } from "./Foto";
 import { Invio } from "./Invio";
 import { Referenti } from "./Referenti";
@@ -420,6 +421,7 @@ function Schede({ versione, modificabile, note }: { versione: Versione; modifica
           {foto && <Tabs.Tab value="foto">Foto</Tabs.Tab>}
         </Tabs.List>
         {(!telefono || scheda === "testi") && <Pagamento versione={versione} modificabile={modificabile} />}
+        {!telefono && scheda === "riepilogo" && <TastoPrezzi versione={versione} modificabile={modificabile} />}
         <div ref={setBarra} style={{ marginLeft: "auto" }} />
       </Group>
       <Tabs.Panel value="riepilogo" className={classi.pannello}>

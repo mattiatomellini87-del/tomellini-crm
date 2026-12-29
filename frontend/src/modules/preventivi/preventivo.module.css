@@ -92,3 +92,13 @@
     max-width: none;
   }
 }
+.sceltaPrezzo {
+  --sc-padding: 1px 8px;
+  padding: 1px;
+}
+.avvisoPrezzi {
+  padding: 6px 10px;
+  border: 1px solid var(--mantine-color-orange-4);
+  border-radius: 4px;
+  background: var(--mantine-color-orange-0);
+}

@@ -79,6 +79,7 @@ Un **preventivo** è la pratica (numero, cliente, agente). Ha una o più **versi
 | `pre_ver_schema_iva_agevolata` | booleano | IVA calcolata con lo schema dei beni significativi sul totale e schema nel PDF (14/12/2026) |
 | `pre_ver_quota_manodopera` | numerico(5,2) | quota di manodopera dello schema, % dell'imponibile, di partenza 20 (14/12/2026) |
 | `pre_ver_ore_cantiere` | jsonb | ore di cantiere corrette a mano, `{gruppo: {operatori, ore}}`; vuota = stima (29/12/2026, §4.2-decies) |
+| `pre_ver_base_prezzi` | testo | prezzo delle posizioni nuove: listino / consigliato; vuota = listino (29/12/2026, §4.2-terdecies) |
 | `pre_ver_totale_imponibile` | numerico(12,2) | |
 | `pre_ver_totale_iva` | numerico(12,2) | |
 | `pre_ver_riepilogo_iva` | jsonb | imponibile e imposta per aliquota (22%, 10%), compresa la ripartizione dei beni significativi |
@@ -117,6 +118,9 @@ Un **preventivo** è la pratica (numero, cliente, agente). Ha una o più **versi
 | `pre_rig_ore_officina` | numerico(8,2) | aggiunta 10/12/2026: ore di officina per unità; tolta e rimessa in uso lo stesso giorno (vedi decisioni) |
 | `pre_rig_ore_montaggio` | numerico(8,2) | aggiunta 10/12/2026: ore di montaggio ("ore cantiere" nel gestionale) per unità; tolta e rimessa in uso lo stesso giorno (vedi decisioni) |
 | `pre_rig_costi_stimati` | booleano | aggiunta 10/12/2026: costo e ore sono la stima automatica (falso quando qualcuno li corregge); tolta e rimessa in uso lo stesso giorno (vedi decisioni) |
+
+| `pre_rig_base_prezzo` | testo | aggiunta 29/12/2026 (§4.2-terdecies): prezzo scelto per la posizione, listino / consigliato; vuota = listino |
+| `pre_rig_prezzo_consigliato` | numerico(12,2) | aggiunta 29/12/2026: consigliato per unità usato per la voce, con la quota di montaggio; vuota = la voce è a listino. Se il prezzo unitario è diverso, è stato scritto a mano |
 
 ### preventivi.invii — prefisso `pre_inv_`
 | Colonna | Tipo | Note |
@@ -175,7 +179,7 @@ Testi standard da scegliere quando si prepara una versione. Il testo scelto vien
 ### 4.2 Righe
 - "Aggiungi prodotto" apre il Configuratore, che crea o riapre la configurazione con `configuratore.service.salva_configurazione(dati)`. Preventivi legge poi la configurazione prezzata a listino con `get_configurazione(cfg_cnf_id)` e la salva come riga, con la sua copia (snapshot) e il riferimento `pre_rig_cfg_cnf_id`.
 - Al primo invio della versione, per ogni configurazione usata si chiama `segna_in_uso(cfg_cnf_id)`: da lì la configurazione non si modifica più (si cambia solo creandone una nuova versione nel Configuratore).
-- Il prezzo consigliato dall'agente IA del Configuratore è solo un suggerimento: nella riga entra sempre il prezzo di listino.
+- Nella riga entra il prezzo di listino. Dal 29/12/2026 Amministratore e Ufficio possono scegliere il consigliato (§4.2-terdecies).
 - Righe libere, titoli di sezione e righe di solo testo per voci fuori catalogo.
 - Il prezzo proposto dal Configuratore si può cambiare: restano visibili sia il prezzo di listino sia quello applicato.
 - Totali, sconti e IVA si ricalcolano a ogni modifica.
@@ -234,7 +238,7 @@ Regola di Mattia: il montaggio in cantiere si calcola dal suo foglio "trasporto 
 - **Stima:** arriva da `configuratore.service.ore_cantiere` (spec 03, P.16), che riceve tutte le posizioni del preventivo: lo scaglione dei serramenti si conta sull'intero preventivo. I tempi che il foglio non indica sono segnati "stima". "Solo fornitura" = 0 ore.
 - **Correzioni:** in bozza operatori e ore di ogni riga si cambiano e si salvano subito in `pre_ver_ore_cantiere`. Una riga corretta resta com'è anche se cambiano i pezzi, con la stima scritta accanto; "Torna alla stima" la toglie. La nuova versione copia le correzioni.
 - **"Altro lavoro":** riga senza stima per le ore delle righe scritte a mano.
-- **Nel consigliato:** ore × 30 €, più 10% di costi generali e 20% di utile, una volta sola nel riassunto della stampa Interno. Nelle singole voci restano solo le ore di posa degli accessori che la tabella non conta (motori, chiudiporta, smontaggio…). Prezzi e totali del preventivo non cambiano.
+- **Nel consigliato:** ore × 30 €, più 10% di costi generali e 20% di utile, una volta sola nel riassunto della stampa Interno. Nelle singole voci restano solo le ore di posa degli accessori che la tabella non conta (motori, chiudiporta, smontaggio…). Prezzi e totali del preventivo cambiano solo per le posizioni a consigliato (§4.2-terdecies).
 - **Righe dettagliate:** la colonna "Ore cantiere" non si mostra più. `pre_rig_ore_montaggio` resta nel database con i valori già scritti, che non entrano in questo conto.
 - **Trasporto:** la voce `TOM_TRASPORTO` non entra più nelle righe. Nelle bozze che ce l'hanno si toglie alla prima apertura, con un avviso; le altre righe, i prezzi a mano e gli sconti restano. Vale anche per la nuova versione di un preventivo già inviato. Versioni inviate e firmate non cambiano. Lo smaltimento resta.
 - API: `GET` e `PUT /versioni/{id}/ore-cantiere` (Amministratore e Ufficio), `POST /versioni/{id}/togli-trasporto`.
@@ -260,6 +264,20 @@ Richiesta di Mattia: inserire nel preventivo i referenti e i loro dati, visibili
 - **Tecnici:** la scheda lavoro (§4.9) porta nome, ruolo e telefono, mai l'email.
 - Colonna `pre_pre_referenti` (migrazione 0014). API: `GET` e `POST /{id}/referenti`, `PUT /{id}/referenti/{referente}`; la scelta si salva con `PATCH /{id}` (`referenti_id`).
 
+### 4.2-terdecies Listino o consigliato (29/12/2026)
+Richiesta di Mattia: "Serve un tasto per poter scegliere se tenere il prezzo listino o prezzo consigliato", "Uno per tutto e anche per le singole posizioni", "Se uno sceglie il consigliato aggiungi già le ore di cantiere". Proposta approvata il 29/12/2026.
+- **Dove:** nel Riepilogo un tasto per tutto il preventivo, con l'imponibile dell'uno e dell'altro, e uno su ogni posizione del Configuratore. Anche da telefono. Solo Amministratore e Ufficio, solo in bozza. Si parte dal listino e si può tornare indietro.
+- Il prezzo scelto è quello per il cliente: righe, totali, IVA, PDF e invio. Le posizioni aggiunte dopo seguono l'ultima scelta fatta per tutto il preventivo.
+- **Montaggio:** il listino lo comprende già, il consigliato no. Le ore si contano su tutto il preventivo (§4.2-decies, correzioni comprese) e ogni lavoro si divide per i suoi pezzi. Solo le posizioni a consigliato ricevono la loro quota (ore × 30 €, +10%, +20%), divisa tra le voci in base all'importo. Cambiando ore o pezzi i loro prezzi si aggiornano. Le ore di "Altro lavoro" si dividono tra le posizioni a consigliato in base all'importo.
+- **Voci senza consigliato** (o incompleto): restano a listino. La quota di montaggio entra in proporzione al listino delle voci passate al consigliato. Una posizione senza nessun consigliato resta a listino e il suo tasto è spento.
+- **Prezzi scritti a mano**, righe libere e sconti in euro: non cambiano mai. Le righe con il prezzo a mano non ricevono montaggio. Il valore del bene significativo resta quello scritto: un avviso ricorda di controllarlo.
+- **Sconti:** il limite del 20% si misura sul prezzo scelto. Sul consigliato, oltre il 16,7% (sconto di riga e sul totale insieme) un avviso dice che si vende sotto i costi; non blocca.
+- **Aggiornamenti:** modificando un articolo, in blocco o con l'allineamento al Configuratore la scelta resta e i prezzi si rifanno. Consigliati cambiati nel frattempo: la bozza non cambia da sola, un avviso mostra il nuovo imponibile e i prezzi entrano alla modifica successiva o con "Aggiorna". Se il consigliato di oggi non si può calcolare restano i prezzi già scelti.
+- I consigliati letti dal Configuratore si tengono in memoria al massimo 2 minuti.
+- Versioni inviate e firmate non cambiano; la nuova versione copia scelte e prezzi.
+- **Mai al cliente:** nel PDF non compaiono la parola "consigliato", le ore, i costi o la scelta. Gli Agenti vedono il prezzo finale ma non la scelta, e salvando le righe non la cambiano.
+- Colonne `pre_ver_base_prezzi`, `pre_rig_base_prezzo`, `pre_rig_prezzo_consigliato` (migrazione 0015). API: `GET` e `PUT /versioni/{id}/prezzi`. Calcolo in `base_prezzi.py`.
+
 ### 4.2-quater Voci separate, costo materiale e ore (10/12/2026)
 - **Prodotto diviso in voci.** Quando si aggiunge un prodotto del Configuratore compaiono subito, tutte modificabili: un titolo di sezione (prodotto e codice), la riga del **serramento** (`prodotto_configurato`, voce `SERRAMENTO`) e una riga `voce_prodotto` per ogni opzione scelta con un prezzo proprio: tapparella, zanzariera, scuro, maggiorazioni (apertura, finiture, accessori…) e posa. Restano nel serramento le opzioni di forma e misura (tipologia, uso, forma) e quelle con prezzo negativo. Tutte le righe del gruppo portano la stessa `pre_rig_cfg_cnf_id`.
 - **Prezzi scorporati.** Il prezzo di listino di ogni voce è quello dell'opzione nel Configuratore (`opzioni[].prezzo`); il serramento ha il resto. La somma delle voci è il prezzo di listino della configurazione. Il limite di sconto del 20% vale voce per voce. Il backend ricalcola sempre il listino di ogni voce dal Configuratore.
@@ -271,7 +289,7 @@ Richiesta di Mattia: inserire nel preventivo i referenti e i loro dati, visibili
 
 ### 4.2-bis Sconti
 - Tutti i ruoli che preparano preventivi possono fare sconti fino al **20%**.
-- Il 20% si misura rispetto al prezzo del Configuratore, sia sulla singola riga (prezzo applicato e sconto riga insieme) sia sul totale della versione (righe e sconto sul totale insieme).
+- Il 20% si misura rispetto al prezzo del Configuratore scelto per la posizione, listino o consigliato (§4.2-terdecies), sia sulla singola riga (prezzo applicato e sconto riga insieme) sia sul totale della versione (righe e sconto sul totale insieme).
 - Oltre il 20% il salvataggio è bloccato; solo l'Amministratore può superarlo, e la deroga finisce in `core.audit`.
 - Le righe libere non hanno un prezzo del Configuratore: per loro vale solo il limite sullo sconto percentuale.
 
@@ -309,7 +327,8 @@ qualsiasi stato non firmato ──▶ archiviato (cancellazione logica)
 - **Stampa "Interno"** (Mattia, 23-24/12/2026): terzo layout, solo per l'ufficio, dal pulsante "Stampa interna" (`GET /api/preventivi/versioni/{id}/stampa-interna`, solo Amministratore e Ufficio). Foglio in orizzontale (`pdf_interno.py`).
   - Ogni voce con un prezzo ha due righe con le stesse colonne, **Listino** (prezzo del preventivo) e **Consigliato** (prezzo di confronto del Configuratore, spec 03 P.13): costo materiale, ore officina, ore montaggio, manodopera, costi generali 10%, utile 20%, prezzo, totale, fonte.
   - Il listino Tomellini comprende già tutto e non si divide (Mattia, 29/12/2026): le sue colonne della composizione restano con il trattino.
-  - Il montaggio in cantiere è una riga del riassunto, contata una volta sola nel totale consigliato (§4.2-decies).
+  - Il montaggio in cantiere è una riga del riassunto, contata una volta sola nel totale consigliato (§4.2-decies). Dal 29/12/2026 non comprende la parte delle voci senza consigliato, contate a listino, che lo comprende già.
+  - Sul foglio c'è scritto se i prezzi per il cliente sono a listino, a consigliato o misti (§4.2-terdecies). La riga Listino mostra sempre il listino, o il prezzo scritto a mano.
   - Fonte del consigliato: "Listino fornitore", "Internet", "Stima IA", "Fonte non indicata"; "Nessun consigliato" se la voce non ne ha uno; "Consigliato incompleto" se manca per una parte della voce; "Fonti diverse" se la voce somma prezzi di tipo diverso. La composizione stimata è segnata.
   - Totali di listino e consigliato per posizione e per tutto il preventivo, prima dello sconto sul totale (indicato a parte). Le voci senza consigliato contano al prezzo di listino, ed è scritto sul foglio. In fondo il riassunto per fonte.
   - Si stampano anche le righe nascoste al cliente, con una nota. Niente testi di vendita, condizioni e firma; il margine del preventivo non si calcola.
@@ -495,6 +514,7 @@ Costanti in `core.events`, pubblicati da Integrazioni per conto del Core. Preven
 - 29/12/2026 — Ogni preventivo ha le sue configurazioni e le bozze si aggiornano da sole dopo una modifica nel Configuratore (Mattia). Vedi §4.2-undecies.
 - 29/12/2026 — Più referenti nel preventivo, con ruolo, telefono ed email, a schermo e in tutte le stampe; ai tecnici senza email (Mattia). Colonna `pre_pre_referenti` (migrazione 0014). Vedi §4.2-duodecies.
 - 29/12/2026 — Vista da telefono di elenco, preventivo e Riepilogo (Mattia, approvata sulle anteprime). Vedi §4.2-terdecies.
+- 29/12/2026 — Listino o consigliato come prezzo per il cliente, per tutto il preventivo e per posizione; con il consigliato le ore di cantiere entrano già nel prezzo (§4.2-terdecies, Mattia).
 
 ## 9. Domande aperte
 
