@@ -10,11 +10,11 @@ export function Struttura() {
   const utente = useUtente();
   const { esci } = useAccesso();
   const [aperto, { toggle, close }] = useDisclosure();
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   const voci = vociPerRuolo(utente.ruolo);
 
   // Una pagina fuori dal proprio ruolo riporta alla prima voce del menu.
-  if (!puoAprire(utente.ruolo, pathname)) return <Navigate to={voci[0].percorso} replace />;
+  if (!puoAprire(utente.ruolo, pathname, search)) return <Navigate to={voci[0].percorso} replace />;
 
   return (
     <AppShell header={{ height: 38 }} navbar={{ width: 200, breakpoint: "lg", collapsed: { mobile: !aperto, desktop: true } }} padding={6}>
