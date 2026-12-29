@@ -3,6 +3,7 @@ import { Badge, Button, Checkbox, Group, Modal, NumberInput, Select, Stack, Tabl
 import { DatePickerInput } from "@mantine/dates";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
+import { SchedaElenco, useTelefono } from "../../core/Telefono";
 import { Pagina, Scorre } from "../../core/Pagina";
 import { avvisaErrore, avvisaOk } from "../../core/notifiche";
 import {
@@ -126,6 +127,7 @@ function Mancanti({ nomi }: { nomi: Record<string, string> }) {
 }
 
 function LavoriDaCollegare({ nomi, cantieri }: { nomi: Record<string, string>; cantieri: Cantiere[] }) {
+  const telefono = useTelefono();
   const coda = useQueryClient();
   const { data = [] } = useQuery({ queryKey: ["cantieri", "lavori", "da_collegare"], queryFn: () => elencoLavori({ stato: "da_collegare" }) });
   const [scelte, setScelte] = useState<Record<string, string | null>>({});
@@ -134,6 +136,43 @@ function LavoriDaCollegare({ nomi, cantieri }: { nomi: Record<string, string>; c
     onSuccess: () => coda.invalidateQueries({ queryKey: ["cantieri"] }),
     onError: avvisaErrore,
   });
+  if (telefono)
+    return (
+      <div>
+        {data.map((l) => (
+          <SchedaElenco
+            key={l.id}
+            titolo={l.descrizione}
+            destra={`${ore(l.ore)} h`}
+            sotto={[dataBreve(l.data), nomi[l.cor_ute_id], l.cliente, l.luogo].filter(Boolean).join(" · ")}
+            etichette={
+              <Select
+                w="100%"
+                searchable
+                placeholder="Cantiere"
+                data={cantieri.map((c) => ({ value: c.id, label: `${numero(c)} · ${c.nome}` }))}
+                value={scelte[l.id] ?? null}
+                onChange={(v) => setScelte((s) => ({ ...s, [l.id]: v }))}
+              />
+            }
+            azioni={
+              <>
+                <Button color="green" disabled={!scelte[l.id]} onClick={() => esegui.mutate(() => collegaLavoro(l.id, scelte[l.id]!))}>
+                  Collega
+                </Button>
+                <Button variant="default" onClick={() => esegui.mutate(() => lavoroASe(l.id))}>
+                  A sé
+                </Button>
+                <Button variant="subtle" color="gray" onClick={() => esegui.mutate(() => scartaLavoro(l.id, null))}>
+                  Scarta
+                </Button>
+              </>
+            }
+          />
+        ))}
+        {data.length === 0 && <Text c="dimmed">Nessun lavoro da collegare</Text>}
+      </div>
+    );
   return (
     <Table striped>
       <Table.Thead>
@@ -197,6 +236,8 @@ function LavoriDaCollegare({ nomi, cantieri }: { nomi: Record<string, string>; c
 /** Presenze: l'ufficio controlla, conferma, aggiunge e corregge le ore (anche nel passato). */
 export function Presenze({ cantiereId }: { cantiereId?: string }) {
   const coda = useQueryClient();
+  const telefono = useTelefono();
+  const [filtriAperti, setFiltriAperti] = useState(false);
   const { nomi, tecnici } = useUtenti();
   const [tecnico, setTecnico] = useState<string | null>(null);
   const [cantiere, setCantiere] = useState<string | null>(cantiereId ?? null);
@@ -243,7 +284,40 @@ export function Presenze({ cantiereId }: { cantiereId?: string }) {
       ]),
     ]);
 
-  const tabella = (
+  const tabella = telefono ? (
+    <div>
+      {righe.map((p) => (
+        <SchedaElenco
+          key={p.id}
+          titolo={nomi[p.cor_ute_id] ?? "…"}
+          destra={p.non_lavorato ? MOTIVI_NON_LAVORATO[p.motivo_non_lavorato ?? "altro"] : `${ore(p.ore)} h`}
+          sotto={`${dataBreve(p.data)}${cantiereId ? "" : ` · ${perId[p.can_can_id]?.nome ?? ""}`}`}
+          etichette={
+            <>
+              <Badge size="md" variant="light" color={STATI_PRESENZA[p.stato].colore}>
+                {STATI_PRESENZA[p.stato].etichetta}
+              </Badge>
+              {p.note && <Text fz={13}>{p.note}</Text>}
+            </>
+          }
+          azioni={
+            !p.non_lavorato && (
+              <>
+                {p.stato === "da_confermare" && p.ore !== null && (
+                  <Button color="green" onClick={() => conferma.mutate([p.id])}>
+                    Conferma
+                  </Button>
+                )}
+                <Button variant="default" onClick={() => setCorreggi(p)}>
+                  Correggi
+                </Button>
+              </>
+            )
+          }
+        />
+      ))}
+    </div>
+  ) : (
     <Table striped highlightOnHover stickyHeader>
       <Table.Thead>
         <Table.Tr>
@@ -318,7 +392,16 @@ export function Presenze({ cantiereId }: { cantiereId?: string }) {
     </Table>
   );
 
-  const filtriEAzioni = (
+  const filtriEAzioni = telefono && !filtriAperti ? (
+    <Group justify="space-between">
+      <Button variant="default" onClick={() => setFiltriAperti(true)}>
+        Filtri ▾
+      </Button>
+      <Text fz={15}>
+        Totale <b>{ore(totale)} h</b>
+      </Text>
+    </Group>
+  ) : (
     <Group align="flex-end" gap="xs">
       <TextInput label="Cerca" placeholder="Tecnico, cantiere, note" value={testo} onChange={(e) => setTesto(e.currentTarget.value)} style={{ flex: 1 }} />
       <Select label="Tecnico" clearable searchable w={180} data={tecniciOpzioni} value={tecnico} onChange={setTecnico} />
@@ -350,13 +433,13 @@ export function Presenze({ cantiereId }: { cantiereId?: string }) {
 
   const pulsanti = (
     <>
-      <Button color="green" disabled={!scelte.length} loading={conferma.isPending} onClick={() => conferma.mutate(scelte)}>
+      <Button visibleFrom="sm" color="green" disabled={!scelte.length} loading={conferma.isPending} onClick={() => conferma.mutate(scelte)}>
         Conferma selezionate ({scelte.length})
       </Button>
       <Button variant="default" onClick={esporta}>
         Esporta CSV
       </Button>
-      <Button onClick={() => setAggiungi(true)}>Aggiungi ore</Button>
+      <Button visibleFrom={cantiereId ? undefined : "sm"} onClick={() => setAggiungi(true)}>Aggiungi ore</Button>
     </>
   );
 
@@ -398,6 +481,7 @@ export function Presenze({ cantiereId }: { cantiereId?: string }) {
 
   return (
     <Pagina
+      principale={<Button onClick={() => setAggiungi(true)}>+ Ore</Button>}
       titolo={<Title order={2}>Presenze</Title>}
       azioni={
         <>
