@@ -266,17 +266,16 @@ def test_al_massimo_cinque_domande_e_istruzioni(sessione, preventivo, modello):
     assert "Al massimo 5 in tutto" in modello.chiamate[0][1]
 
 
-def test_scelte_di_base_come_ipotesi_e_trasporto(sessione):
+def test_scelte_di_base_come_ipotesi(sessione):
     pos = _prezzata(sessione, "TOM-SERR-2-ANTE-DK-TEST")
     di_base = {v.opzione for v in pos.varianti if v.di_base}
-    assert {"TOM_PROFILI_NEW", "TOM_VETRI", "TOM_TINTA_NEW", "TOM_TRASPORTO"} <= di_base
+    assert {"TOM_PROFILI_NEW", "TOM_VETRI", "TOM_TINTA_NEW"} <= di_base and "TOM_TRASPORTO" not in di_base
     assert not pos.problemi and not pos.avvisi
-    # Il trasporto tolto dall'ufficio non torna; le obbligatorie sì.
+    # Le scelte obbligatorie tolte dall'ufficio tornano.
     senza = allegati.prezza_posizione(sessione, pos.model_copy(update={
-        "varianti": [v for v in pos.varianti if v.opzione not in ("TOM_TRASPORTO", "TOM_VETRI")]}))
+        "varianti": [v for v in pos.varianti if v.opzione != "TOM_VETRI"]}))
     opzioni = {v.opzione for v in senza.varianti}
-    assert "TOM_TRASPORTO" not in opzioni and "TOM_VETRI" in opzioni
-    assert pos.prezzo_unitario - senza.prezzo_unitario == D("10")
+    assert "TOM_VETRI" in opzioni and senza.prezzo_unitario == pos.prezzo_unitario
 
 
 def test_persiana_e_acciaio_dicono_cosa_scegliere(sessione):
@@ -295,4 +294,4 @@ def test_inserisce_le_ante_giuste(sessione, preventivo):
     ante = [[(a["apertura"], a["lato"]) for a in r.configurazione_snapshot["ante"]]
             for r in versione.righe if r.tipo == TipoRiga.PRODOTTO_CONFIGURATO]
     assert ante == [[("battente", "sinistra"), ("battente", "destra")], [("fissa", None)]]
-    assert any(r.voce == "TOM_TRASPORTO" for r in versione.righe)
+    assert not any(r.voce == "TOM_TRASPORTO" for r in versione.righe)

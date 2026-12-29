@@ -14,6 +14,7 @@ import {
   leggiDisegno,
   puoConfigurare,
   salvaRighe,
+  vedeCosti,
   vociConfigurazione,
   type Configurazione,
   type DatiRiga,
@@ -23,6 +24,7 @@ import {
 import { DaAllegati, ImmagineAllegato } from "./DaAllegati";
 import { ModificaInBlocco, type PosizioneScelta } from "./ModificaInBlocco";
 import { numero } from "./etichette";
+import { OreCantiere } from "./OreCantiere";
 import { SceltaConfigurazione, conProdotto, datiDi } from "./Righe";
 import classi from "./preventivo.module.css";
 
@@ -109,7 +111,8 @@ export function Riepilogo({
 }) {
   const qc = useQueryClient();
   const naviga = useNavigate();
-  const configura = puoConfigurare(useUtente().ruolo);
+  const ruolo = useUtente().ruolo;
+  const configura = puoConfigurare(ruolo);
   const posizioni = useMemo(() => posizioniDi(versione.righe), [versione.righe]);
   const [scelta, setScelta] = useState(0);
   const [sceltaCfg, setSceltaCfg] = useState(false);
@@ -335,6 +338,7 @@ export function Riepilogo({
         <Box className={classi.riquadro} style={{ flex: 1, whiteSpace: "pre-wrap", overflow: "auto" }} p="xs">
           <Text size="xs">{descrizione}</Text>
         </Box>
+        {vedeCosti(ruolo) && <OreCantiere versioneId={versione.id} modificabile={modificabile} />}
         <Stack gap={2} className={classi.riquadro} p="xs">
           <Group justify="space-between">
             <Text size="sm">Totale posizioni</Text>

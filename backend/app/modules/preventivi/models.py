@@ -118,6 +118,8 @@ class Versione(Base):
     pre_ver_quota_manodopera: Mapped[Decimal] = mapped_column(
         Numeric(5, 2), nullable=False, default=Decimal("20"), server_default="20"
     )
+    # Ore di cantiere corrette a mano (§4.2-decies, 29/12/2026): {gruppo: {operatori, ore}}; vuota = stima.
+    pre_ver_ore_cantiere: Mapped[dict | None] = mapped_column(JSONB)
     pre_ver_creato_il: Mapped[datetime] = _creato_il()
     pre_ver_modificato_il: Mapped[datetime] = _modificato_il()
     pre_ver_creato_da: Mapped[uuid.UUID | None] = _utente()

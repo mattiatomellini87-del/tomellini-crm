@@ -172,8 +172,6 @@ def test_articolo_a_mq_nelle_stampe_e_nelle_righe(sessione, firmato, monkeypatch
             profili += 1
             assert (cliente.pezzi, cliente.quantita, cliente.unita_misura) == (3, D("4.5"), "mq")  # minimo 1,5 mq
             assert cliente.quantita * cliente.prezzo_unitario == cliente.totale
-        elif (salvata.pre_rig_voce or "").startswith("TOM_TRASPORTO"):
-            assert (cliente.pezzi, cliente.quantita, cliente.unita_misura) == (None, 3, "pz")
     assert profili == 1
 
 

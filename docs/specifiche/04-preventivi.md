@@ -77,6 +77,7 @@ Un **preventivo** è la pratica (numero, cliente, agente). Ha una o più **versi
 | `pre_ver_mostra_iva` | booleano | nel PDF anche IVA e totale IVA compresa; senza, solo imponibile con la nota "IVA esclusa" (14/12/2026) |
 | `pre_ver_schema_iva_agevolata` | booleano | IVA calcolata con lo schema dei beni significativi sul totale e schema nel PDF (14/12/2026) |
 | `pre_ver_quota_manodopera` | numerico(5,2) | quota di manodopera dello schema, % dell'imponibile, di partenza 20 (14/12/2026) |
+| `pre_ver_ore_cantiere` | jsonb | ore di cantiere corrette a mano, `{gruppo: {operatori, ore}}`; vuota = stima (29/12/2026, §4.2-decies) |
 | `pre_ver_totale_imponibile` | numerico(12,2) | |
 | `pre_ver_totale_iva` | numerico(12,2) | |
 | `pre_ver_riepilogo_iva` | jsonb | imponibile e imposta per aliquota (22%, 10%), compresa la ripartizione dei beni significativi |
@@ -219,6 +220,17 @@ Richiesta di Mattia: le foto del lavoro si vedono anche nel preventivo, ma "il c
 - Dati: colonna `pre_pre_foto` (migrazione 0012). Limite per file: quello del Core (oggi 50 MB).
 - API: `GET` e `POST /{id}/foto`, `PUT /{id}/foto/{documento}`, `GET /{id}/foto/{documento}/miniatura`.
 
+### 4.2-decies Ore di cantiere e voce Trasporto (29/12/2026)
+Regola di Mattia: il montaggio in cantiere si calcola dal suo foglio "trasporto e montaggio", con le ore modificabili; la voce Trasporto si elimina dai preventivi.
+- **Riquadro "Ore di cantiere"** nel Riepilogo, solo per Amministratore e Ufficio: una riga per tipo di lavoro con pezzi, operatori, ore per ciascun operatore e ore di lavoro (operatori × ore). Mai nel PDF, nei messaggi o per gli Agenti.
+- **Stima:** arriva da `configuratore.service.ore_cantiere` (spec 03, P.16), che riceve tutte le posizioni del preventivo: lo scaglione dei serramenti si conta sull'intero preventivo. I tempi che il foglio non indica sono segnati "stima". "Solo fornitura" = 0 ore.
+- **Correzioni:** in bozza operatori e ore di ogni riga si cambiano e si salvano subito in `pre_ver_ore_cantiere`. Una riga corretta resta com'è anche se cambiano i pezzi, con la stima scritta accanto; "Torna alla stima" la toglie. La nuova versione copia le correzioni.
+- **"Altro lavoro":** riga senza stima per le ore delle righe scritte a mano.
+- **Nel consigliato:** ore × 30 €, più 10% di costi generali e 20% di utile, una volta sola nel riassunto della stampa Interno. Le singole voci non hanno ore di cantiere. Prezzi e totali del preventivo non cambiano.
+- **Righe dettagliate:** la colonna "Ore cantiere" non si mostra più. `pre_rig_ore_montaggio` resta nel database con i valori già scritti, che non entrano in questo conto.
+- **Trasporto:** la voce `TOM_TRASPORTO` non entra più nelle righe. Nelle bozze che ce l'hanno si toglie alla prima apertura, con un avviso; le altre righe, i prezzi a mano e gli sconti restano. Vale anche per la nuova versione di un preventivo già inviato. Versioni inviate e firmate non cambiano. Lo smaltimento resta.
+- API: `GET` e `PUT /versioni/{id}/ore-cantiere` (Amministratore e Ufficio), `POST /versioni/{id}/togli-trasporto`.
+
 ### 4.2-quater Voci separate, costo materiale e ore (10/12/2026)
 - **Prodotto diviso in voci.** Quando si aggiunge un prodotto del Configuratore compaiono subito, tutte modificabili: un titolo di sezione (prodotto e codice), la riga del **serramento** (`prodotto_configurato`, voce `SERRAMENTO`) e una riga `voce_prodotto` per ogni opzione scelta con un prezzo proprio: tapparella, zanzariera, scuro, maggiorazioni (apertura, finiture, accessori…) e posa. Restano nel serramento le opzioni di forma e misura (tipologia, uso, forma) e quelle con prezzo negativo. Tutte le righe del gruppo portano la stessa `pre_rig_cfg_cnf_id`.
 - **Prezzi scorporati.** Il prezzo di listino di ogni voce è quello dell'opzione nel Configuratore (`opzioni[].prezzo`); il serramento ha il resto. La somma delle voci è il prezzo di listino della configurazione. Il limite di sconto del 20% vale voce per voce. Il backend ricalcola sempre il listino di ogni voce dal Configuratore.
@@ -267,7 +279,8 @@ qualsiasi stato non firmato ──▶ archiviato (cancellazione logica)
   - I testi stanno in `vendita.py`. Garanzie, tempi e percentuali si scrivono solo con una fonte certa. L'introduzione scritta nella versione sostituisce quella del layout.
 - **Stampa "Interno"** (Mattia, 23-24/12/2026): terzo layout, solo per l'ufficio, dal pulsante "Stampa interna" (`GET /api/preventivi/versioni/{id}/stampa-interna`, solo Amministratore e Ufficio). Foglio in orizzontale (`pdf_interno.py`).
   - Ogni voce con un prezzo ha due righe con le stesse colonne, **Listino** (prezzo del preventivo) e **Consigliato** (prezzo di confronto del Configuratore, spec 03 P.13): costo materiale, ore officina, ore montaggio, manodopera, costi generali 10%, utile 20%, prezzo, totale, fonte.
-  - Il listino Tomellini oggi non è diviso: le sue colonne della composizione restano con il trattino, senza numeri ricavati a ritroso.
+  - Il listino Tomellini comprende già tutto e non si divide (Mattia, 29/12/2026): le sue colonne della composizione restano con il trattino.
+  - Il montaggio in cantiere è una riga del riassunto, contata una volta sola nel totale consigliato (§4.2-decies).
   - Fonte del consigliato: "Listino fornitore", "Internet", "Stima IA", "Fonte non indicata"; "Nessun consigliato" se la voce non ne ha uno; "Consigliato incompleto" se manca per una parte della voce; "Fonti diverse" se la voce somma prezzi di tipo diverso. La composizione stimata è segnata.
   - Totali di listino e consigliato per posizione e per tutto il preventivo, prima dello sconto sul totale (indicato a parte). Le voci senza consigliato contano al prezzo di listino, ed è scritto sul foglio. In fondo il riassunto per fonte.
   - Si stampano anche le righe nascoste al cliente, con una nota. Niente testi di vendita, condizioni e firma; il margine del preventivo non si calcola.
@@ -362,6 +375,7 @@ Richiesta di Mattia: i tecnici vedono il preventivo firmato senza i prezzi ("Ved
 - `configuratore.service` per il preventivo da allegati (§4.8): `elenca_articoli`, `get_prodotto`, `calcola_prezzo`, `valida_configurazione`, `disegno_configurazione`
 - `configuratore.service` per le unità di misura (§4.4): `quantita_fatturate(cfg_cnf_id)`, schema `QuantitaFatturate`
 - `configuratore.service` per la stampa "Interno" (§4.4): `fonti_consigliate(cfg_cnf_id)`, schema `FonteConsigliata`
+- `configuratore.service` per le ore di cantiere (§4.2-decies): `ore_cantiere(righe)`, schema `MontaggioCantiere`
 - `core.service`: `modello_ia().genera_json` / `genera_json_da_documenti` (con `livello`, `uso` e `testo`, schemi `LivelloIA` e `UsoIA`) e `anteprima_documenti().pagina_come_immagine` (§4.8); `documenti`, `messaggi().invia_messaggio`, `eventi`, `audit`; schema `RichiestaMessaggio` da `core.schemas`
 
 ## 7. Eventi pubblicati e ascoltati
@@ -447,6 +461,7 @@ Costanti in `core.events`, pubblicati da Integrazioni per conto del Core. Preven
 - 26/12/2026 — Scheda lavoro per i tecnici: preventivo firmato senza prezzi, dati e PDF, per Cantieri tramite Commesse (Mattia). Nessuna colonna nuova. Vedi §4.9.
 - 28/12/2026 — Unità di misura come nel file .LST: gli articoli a pezzi restano pz, quelli a mq restano mq, con i metri quadri fatturati al posto del numero di pezzi (Mattia). Nella stampa per il cliente il prezzo è al mq; nelle schermate e nella stampa Interno resta a pezzo, con quello al mq sotto. Quantità con decimali o unità scritte a mano restano come sono. Totali, dati salvati e PDF già inviati non cambiano. I tecnici vedono i pezzi con le misure. Vedi §4.4.
 - 28/12/2026 — "Trasforma in commessa" (Mattia: non è obbligatorio firmare e caricare il preventivo). Solo Amministratore e Ufficio. La versione corrente diventa firmata con il metodo `conferma_ufficio`, senza file e senza firmatario, registrando chi e quando. Se non era stata inviata, si blocca come al primo invio. Funzione `trasforma_in_commessa`, endpoint `POST /versioni/{id}/trasforma-in-commessa`. `preventivo_firmato` porta anche `titolo` (l'oggetto) e `indirizzo_id`. Nessuna colonna nuova.
+- 29/12/2026 — Ore di cantiere di tutto il preventivo dal foglio di Mattia, modificabili, contate una volta sola nel consigliato; voce Trasporto tolta dai preventivi nuovi e dalle bozze (Mattia). Colonna `pre_ver_ore_cantiere` (migrazione 0013). Sostituisce, per il trasporto, la decisione del 18-19/12/2026. Vedi §4.2-decies.
 
 ## 9. Domande aperte
 

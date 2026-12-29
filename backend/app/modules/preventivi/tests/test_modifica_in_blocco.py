@@ -143,12 +143,13 @@ def test_togli_una_variante_e_avvisa_dei_prezzi_a_mano(sessione, versione):
         if r.configurazione_id == capo.configurazione_id and r.voce == "TOM_VETRI":
             r.prezzo_unitario = r.prezzo_listino + 5
     service.imposta_righe(sessione, versione.id, righe)
-    richiesta = RichiestaBlocco(configurazioni=[capo.configurazione_id], varianti=[VarianteBlocco(opzione="TOM_TRASPORTO")])
+    richiesta = RichiestaBlocco(configurazioni=[capo.configurazione_id], varianti=[
+        VarianteBlocco(opzione="TOM_SMALTIMENTO", valori=["SMALTIMENTO"])])
     pos = service.anteprima_blocco(sessione, versione.id, richiesta).posizioni[0]
     assert any("a mano" in a for a in pos.avvisi)
     dopo = service.modifica_in_blocco(sessione, versione.id, richiesta)
     gruppo = [r for r in dopo.righe if r.configurazione_id == capo.configurazione_id]
-    assert not any(r.voce == "TOM_TRASPORTO" for r in gruppo)
+    assert any(r.voce == "TOM_SMALTIMENTO" for r in gruppo)
     assert all(r.prezzo_unitario == r.prezzo_listino for r in gruppo)
 
 
@@ -184,7 +185,7 @@ def test_richieste_non_valide_e_permessi(sessione, versione, client, token_di):
         service.anteprima_blocco(sessione, versione.id, RichiestaBlocco(configurazioni=ids))
     sessione.commit()
     url = f"/api/preventivi/versioni/{versione.id}/blocco"
-    corpo = {"configurazioni": [str(ids[0])], "varianti": [{"opzione": "TOM_TRASPORTO"}]}
+    corpo = {"configurazioni": [str(ids[0])], "varianti": [{"opzione": "TOM_SMALTIMENTO", "valori": ["SMALTIMENTO"]}]}
     assert client.post(url, json=corpo, headers=token_di(client, Ruolo.AGENTE)).status_code == 403
     ufficio = token_di(client, Ruolo.UFFICIO)
     assert client.post(f"{url}/anteprima", json=corpo, headers=ufficio).json()["posizioni"][0]["cambia"] is True

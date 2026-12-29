@@ -98,8 +98,7 @@ export async function conProdotto(righe: DatiRiga[], c: Configurazione): Promise
 function CostiRiga({ r }: { r: DatiRiga }) {
   const m = numero(r.costo_materiale ?? null);
   const o = numero(r.ore_officina ?? null);
-  const c = numero(r.ore_montaggio ?? null);
-  if (m === null && o === null && c === null) return null;
+  if (m === null && o === null) return null;
   const ore = (x: number | null) => (x ?? 0).toLocaleString("it-IT");
   return (
     <Group gap="xs" wrap="wrap">
@@ -109,7 +108,7 @@ function CostiRiga({ r }: { r: DatiRiga }) {
         </Badge>
       )}
       <Text size="xs" c="dimmed">
-        Costo materiale {formattaEuro(m ?? 0)} · Ore officina {ore(o)} · Ore cantiere {ore(c)}
+        Costo materiale {formattaEuro(m ?? 0)} · Ore officina {ore(o)}
       </Text>
     </Group>
   );
@@ -795,20 +794,6 @@ export function Righe({ versione, modificabile, barra }: { versione: Versione; m
                 onChange={(v) => cambia(i, { ore_officina: num(v), costi_stimati: false })}
               />
             </Table.Td>
-            <Table.Td>
-              <NumberInput
-                size="xs"
-                aria-label="Ore cantiere"
-                hideControls
-                min={0}
-                decimalScale={2}
-                decimalSeparator=","
-                styles={{ input: { ...CELLA, textAlign: "right", fontStyle: r.costi_stimati ? "italic" : undefined } }}
-                title={r.costi_stimati ? "Stima automatica: correggila con i dati veri" : undefined}
-                value={r.ore_montaggio ?? ""}
-                onChange={(v) => cambia(i, { ore_montaggio: num(v), costi_stimati: false })}
-              />
-            </Table.Td>
           </>
         )}
         <Table.Td>{azioniRiga(i)}</Table.Td>
@@ -835,7 +820,7 @@ export function Righe({ versione, modificabile, barra }: { versione: Versione; m
         <Table.Td ta="right" fw={600}>
           {formattaEuro(totale)}
         </Table.Td>
-        <Table.Td colSpan={costi ? 5 : 2} />
+        <Table.Td colSpan={costi ? 4 : 2} />
         <Table.Td>{azioniRiga(indici[0], { su: n > 0, giu: n < blocchi.length - 1, sposta: (verso) => spostaBlocco(indici, verso) })}</Table.Td>
       </Table.Tr>
     );
@@ -928,7 +913,6 @@ export function Righe({ versione, modificabile, barra }: { versione: Versione; m
         <>
           <col style={{ width: 80 }} />
           <col style={{ width: 62 }} />
-          <col style={{ width: 62 }} />
         </>
       )}
       <col style={{ width: 92 }} />
@@ -979,9 +963,6 @@ export function Righe({ versione, modificabile, barra }: { versione: Versione; m
                 </Table.Th>
                 <Table.Th w={62} ta="right" title="Ore officina per unità">
                   Ore off.
-                </Table.Th>
-                <Table.Th w={62} ta="right" title="Ore cantiere per unità">
-                  Ore cant.
                 </Table.Th>
               </>
             )}

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Pagina } from "../../core/Pagina";
 import {
@@ -26,7 +26,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { apriDocumento, apriFile } from "../../core/api";
 import { useUtente } from "../../core/autenticazione";
-import { adessoInItalia, formattaData, formattaDataOra } from "../../core/formati";
+import { adessoInItalia, formattaData, formattaDataOra, formattaEuro } from "../../core/formati";
 import { avvisaErrore, avvisaOk } from "../../core/notifiche";
 import { Accettazione } from "./Accettazione";
 import { TrasformaInCommessa } from "./TrasformaInCommessa";
@@ -34,6 +34,7 @@ import {
   anteprimaPdf,
   archiviaPreventivo,
   leggiPreventivo,
+  haTrasporto,
   leggiVersione,
   mettiInArchivio,
   modificaPreventivo,
@@ -44,6 +45,7 @@ import {
   ripristinaPreventivo,
   stampaInterna,
   testiModello,
+  togliTrasporto,
   vedeCosti,
   vedeFoto,
   type TipoTesto,
@@ -553,6 +555,24 @@ export function Scheda() {
     },
     onError: avvisaErrore,
   });
+
+  // Bozze di prima del 29/12/2026: la voce Trasporto si toglie all'apertura, una volta sola per versione.
+  const bozza = p?.versione_corrente;
+  const daTogliere =
+    !!p && bozza?.stato === "bozza" && p.stato !== "archiviato" && !p.archiviato_il && puoLavorare(utente.ruolo) && haTrasporto(bozza);
+  const tolto = useRef<string | null>(null);
+  useEffect(() => {
+    if (!daTogliere || !bozza || tolto.current === bozza.id) return;
+    tolto.current = bozza.id;
+    togliTrasporto(bozza.id)
+      .then((dopo) => {
+        const meno = (numero(bozza.totale_imponibile) ?? 0) - (numero(dopo.totale_imponibile) ?? 0);
+        avvisaOk(`Voce trasporto tolta dal preventivo: imponibile sceso di ${formattaEuro(meno)}`);
+        qc.invalidateQueries({ queryKey: ["preventivi"] });
+      })
+      .catch(avvisaErrore);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [daTogliere, bozza?.id]);
 
   if (error) return <Alert color="red">{error.message}</Alert>;
   if (!p) return <Text c="dimmed">Caricamento…</Text>;
