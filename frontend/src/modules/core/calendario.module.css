@@ -23,3 +23,29 @@
     overflow: auto;
   }
 }
+
+/* Trascina e copia-incolla (29/12/2026). */
+.evento {
+  position: relative;
+}
+.copia {
+  position: absolute;
+  top: 1px;
+  right: 1px;
+  display: none;
+}
+.evento:hover .copia {
+  display: inline-flex;
+}
+.incolla {
+  display: none;
+}
+.giorno:hover .incolla {
+  display: inline-block;
+}
+.copiato {
+  padding: 4px 8px;
+  margin-bottom: 4px;
+  border-radius: 4px;
+  background: var(--mantine-color-blue-0);
+}
