@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { ActionIcon, Group } from "@mantine/core";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useUtente } from "./autenticazione";
-import { vociPerRuolo } from "./menu";
+import { configuraDaPreventivo, vociPerRuolo } from "./menu";
 import classi from "./Pagina.module.css";
 
 /** Riquadro che occupa lo spazio rimasto e scorre da solo: pulsanti e filtri restano fermi. */
@@ -14,9 +14,11 @@ export function Scorre({ children }: { children: ReactNode }) {
  *  direttamente va alla pagina principale della sezione. Nelle pagine principali del menu non compare. */
 function Indietro() {
   const { ruolo } = useUtente();
-  const { pathname, key } = useLocation();
+  const { pathname, search, key } = useLocation();
   const naviga = useNavigate();
-  const sezione = vociPerRuolo(ruolo).find((v) => pathname.startsWith(v.percorso + "/"));
+  const sezione = configuraDaPreventivo(ruolo, pathname, search)
+    ? "/preventivi"
+    : vociPerRuolo(ruolo).find((v) => pathname.startsWith(v.percorso + "/"))?.percorso;
   if (!sezione) return null;
   return (
     <ActionIcon
@@ -24,7 +26,7 @@ function Indietro() {
       size={26}
       aria-label="Indietro"
       title="Indietro"
-      onClick={() => (key !== "default" ? naviga(-1) : naviga(sezione.percorso))}
+      onClick={() => (key !== "default" ? naviga(-1) : naviga(sezione))}
     >
       ←
     </ActionIcon>

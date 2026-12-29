@@ -37,7 +37,7 @@ Il menu mostra solo le voci che il ruolo può usare. È solo una comodità: i pe
 |---|---|---|---|---|
 | Calendario | sì | sì | sì | sì |
 | Anagrafiche | sì | sì | sì | sola lettura |
-| Configuratore | sì | sì | — | — |
+| Configuratore | sì | solo da un preventivo | — | — |
 | Preventivi | sì | sì | sì | — |
 | Commesse | sì | sì | sola lettura | — |
 | Cantieri | sì | sì | — | sì |
@@ -122,6 +122,7 @@ Nessuno.
 10. (23/12/2026) Il tasto Indietro delle decisioni 7 e 8 si sposta dalla riga del menu a sinistra del titolo della pagina, come pulsante con il bordo. Funziona come prima; non compare nelle pagine principali del menu. Richiesta di Mattia.
 11. (26/12/2026) Meno rosso: ogni colore ha un solo significato (§4.5) e il rosso aziendale resta solo nel logo. Sostituisce i colori della decisione 4. Approvato da Mattia sulle anteprime.
 12. (28/12/2026) Commesse e Cantieri sono una sola voce di menu, "Commesse". La pagina sta in `frontend/src/modules/cantieri/` (Cantieri può leggere le API di Commesse, §4.7). Il ruolo Cantiere vede la voce "Le mie ore". Nel preventivo ci sono i tasti "Trasforma in commessa" e "Apri la commessa": portano a `/commesse?preventivo=<id>`, senza leggere le API di Commesse. Approvato da Mattia sulle anteprime.
+13. (29/12/2026) La voce Configuratore la vede solo l'Amministratore. L'Ufficio apre la schermata di configurazione solo da un preventivo (indirizzo con `?ritorno=/preventivi/…`); senza, torna alla prima voce del menu. Il tasto Indietro lì porta ai Preventivi. Richiesta di Mattia. Vedi specifica 03, Allegato AE.
 
 ## 9. Domande aperte
 

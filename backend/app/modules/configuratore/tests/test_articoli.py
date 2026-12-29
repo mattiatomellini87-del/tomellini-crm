@@ -158,12 +158,14 @@ def test_permessi_api(client, token_di, sessione):
     agente = token_di(client, Ruolo.AGENTE, "agente.articoli@example.com")
     corpo = {"codice": _codice(), "categoria_id": str(_gruppo(sessione).id), "nome": "Prova API",
              "tipo_calcolo": "pezzo", "importo": "10"}
-    assert client.get("/api/configuratore/articoli", headers=agente).status_code == 403
+    for chi in (agente, ufficio):
+        assert client.get("/api/configuratore/articoli", headers=chi).status_code == 403
     assert client.post("/api/configuratore/articoli", json=corpo, headers=ufficio).status_code == 403
     r = client.post("/api/configuratore/articoli", json=corpo, headers=admin)
     assert r.status_code == 201, r.text
     articolo_id = r.json()["id"]
-    assert client.get(f"/api/configuratore/articoli/{articolo_id}", headers=ufficio).status_code == 200
+    assert client.get(f"/api/configuratore/articoli/{articolo_id}", headers=ufficio).status_code == 403
+    assert client.get(f"/api/configuratore/articoli/{articolo_id}", headers=admin).status_code == 200
     r = client.post(f"/api/configuratore/articoli/{articolo_id}/prezzi", json={"tipo": "pezzo", "importo": "12"},
                     headers=admin)
     assert r.status_code == 201 and Decimal(r.json()["prezzi"][0]["importo"]) == 12
