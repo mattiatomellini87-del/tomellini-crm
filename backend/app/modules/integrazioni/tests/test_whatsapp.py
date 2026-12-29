@@ -194,6 +194,7 @@ def test_messaggio_in_entrata_va_nella_timeline(meta):
         s.close()
     assert contatto.canale == "whatsapp" and contatto.direzione == "entrata"
     assert contatto.mittente == "+" + NUMERO_CLIENTE
+    assert contatto.nome_mittente == "Cliente Prova"
     assert contatto.testo == "Buongiorno, vorrei un preventivo"
     assert contatto.id_esterno == "wamid.1"
 

@@ -111,6 +111,11 @@ export interface Contatto {
   durata_sec: number | null;
   esito: string | null;
   mittente: string | null;
+  /** Nome del profilo WhatsApp di chi ha scritto. */
+  nome_mittente: string | null;
+  /** Scheda che sembra la stessa persona, da confermare. */
+  suggerito_id: string | null;
+  suggerito_nome: string | null;
   appuntamento_id: string | null;
   allegati: Allegato[];
   collegamento: string | null; // pagina da aprire, es. /cantieri/<id> per le voci di cantiere

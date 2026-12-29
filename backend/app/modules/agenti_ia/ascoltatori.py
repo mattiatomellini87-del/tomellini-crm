@@ -9,7 +9,7 @@ import uuid
 from sqlalchemy.orm import Session
 
 from app.core import service as core
-from app.modules.agenti_ia import data_quality, events, repository
+from app.modules.agenti_ia import contatti_automatici, data_quality, events, repository
 from app.modules.agenti_ia.schemas import FonteModifica, StatoModifica
 from app.modules.anagrafiche import events as anagrafiche_events
 from app.modules.anagrafiche import service as anagrafiche
@@ -69,6 +69,10 @@ def telefono_modificato(sessione: Session, dati: dict) -> None:
     data_quality.esegui(sessione, _id(dati["soggetto_id"]), anagrafiche_events.TELEFONO_MODIFICATO)
 
 
+def contatto_registrato(sessione: Session, dati: dict) -> None:
+    contatti_automatici.esegui(sessione, _id(dati["contatto_id"]))
+
+
 def ricontrollo_richiesto(sessione: Session, dati: dict) -> None:
     if dati.get("agente") == data_quality.AGENTE:
         data_quality.esegui(sessione, _id(dati["riferimento_id"]), dati.get("origine") or "ricontrollo")
@@ -84,5 +88,6 @@ core.eventi.ascolta(anagrafiche_events.SOGGETTO_CREATO, soggetto_creato)
 core.eventi.ascolta(anagrafiche_events.SOGGETTO_MODIFICATO, soggetto_modificato)
 core.eventi.ascolta(anagrafiche_events.EMAIL_MODIFICATA, email_modificata)
 core.eventi.ascolta(anagrafiche_events.TELEFONO_MODIFICATO, telefono_modificato)
+core.eventi.ascolta(anagrafiche_events.CONTATTO_REGISTRATO, contatto_registrato)
 core.eventi.ascolta(events.RICONTROLLO_RICHIESTO, ricontrollo_richiesto)
 core.lavori.pianifica(LAVORO_DATI_NON_OBBLIGATORI, ORARIO_DATI_NON_OBBLIGATORI, ricontrolla_dati_non_obbligatori)

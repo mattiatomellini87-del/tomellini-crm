@@ -223,3 +223,41 @@ SCHEMA_BOZZA_RISPOSTA: dict = {
         "telefonare": {"type": "boolean"},
     },
 }
+
+
+# ---------- Contatti automatici (specifica 08, §4.5) ----------
+
+
+class EsitoContatti(StrEnum):
+    CREATO = "creato"
+    COMPLETATO = "completato"  # aggiunti dati mancanti a una scheda esistente
+    ABBINATO = "abbinato"
+    SUGGERITO = "suggerito"  # forse è già in anagrafica: decide l'operatore
+    NIENTE = "niente"
+
+
+class RispostaContattiIA(BaseModel):
+    nome: str
+    cognome: str
+    certezza_nome: int = Field(ge=0, le=100)
+    ditta: str
+    certezza_ditta: int = Field(ge=0, le=100)
+    email: str
+    certezza_email: int = Field(ge=0, le=100)
+
+
+_CERTEZZA = {"type": "integer", "minimum": 0, "maximum": 100}
+SCHEMA_CONTATTI_AUTOMATICI: dict = {
+    "type": "object",
+    "additionalProperties": False,
+    "required": ["nome", "cognome", "certezza_nome", "ditta", "certezza_ditta", "email", "certezza_email"],
+    "properties": {
+        "nome": {"type": "string"},
+        "cognome": {"type": "string"},
+        "certezza_nome": _CERTEZZA,
+        "ditta": {"type": "string"},
+        "certezza_ditta": _CERTEZZA,
+        "email": {"type": "string"},
+        "certezza_email": _CERTEZZA,
+    },
+}

@@ -1,7 +1,8 @@
 import { useState } from "react";
-import { Button, Checkbox, Group, Modal, Select, Stack, Text, Title, UnstyledButton } from "@mantine/core";
+import { Anchor, Button, Checkbox, Group, Modal, Select, Stack, Text, Title, UnstyledButton } from "@mantine/core";
 import { useDebouncedValue, useMediaQuery } from "@mantine/hooks";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link } from "react-router-dom";
 import { useUtente } from "../../core/autenticazione";
 import { formattaTelefono } from "../../core/formati";
 import { avvisaErrore, avvisaOk } from "../../core/notifiche";
@@ -42,7 +43,10 @@ export function DaAbbinare() {
   });
 
   const abbina = useMutation({
-    mutationFn: () => abbinaContatto(scelto!.id, { soggetto_id: soggettoId!, referente_id: referenteId, salva_recapito: salvaRecapito }),
+    mutationFn: (d: { contatto: string; soggetto_id: string; referente_id: string | null; salva_recapito: boolean }) => {
+      const { contatto, ...dati } = d;
+      return abbinaContatto(contatto, dati);
+    },
     onSuccess: () => {
       avvisaOk("Contatto abbinato");
       chiudi();
@@ -72,6 +76,9 @@ export function DaAbbinare() {
   const attivo = aperto && gruppi.has(aperto) ? aperto : largo ? chiavi[0] : undefined;
   const messaggi = attivo ? gruppi.get(attivo)! : [];
   const nome = (c: Contatto) => mittente(c) || "(sconosciuto)";
+  const profilo = (gruppo: Contatto[]) => gruppo.find((c) => c.nome_mittente)?.nome_mittente;
+  const titolo = (gruppo: Contatto[]) => [profilo(gruppo), nome(gruppo[0])].filter(Boolean).join(" · ");
+  const suggerito = messaggi.find((c) => c.suggerito_id);
   const { data: finestre = [] } = usaFinestre(null, modificabile ? (messaggi[0]?.mittente ?? null) : null);
 
   return (
@@ -86,7 +93,7 @@ export function DaAbbinare() {
                 <div className={classi.dentro}>
                   <Group justify="space-between" wrap="nowrap" gap={6}>
                     <Text size="sm" fw={600} truncate>
-                      {nome(c)}
+                      {titolo(gruppi.get(k)!)}
                     </Text>
                     <Text size="xs" c="dimmed">
                       {quando(c.data_ora)}
@@ -117,11 +124,33 @@ export function DaAbbinare() {
                 Elenco
               </Button>
               <Title order={3} className={classi.nome}>
-                {nome(messaggi[0])}
+                {titolo(messaggi)}
               </Title>
               <span style={{ flex: 1 }} />
               {modificabile && <Button onClick={() => setScelto(messaggi[0])}>Abbina</Button>}
             </div>
+            {suggerito && (
+              <div className={classi.testata}>
+                <Text size="sm">
+                  Forse è già in anagrafica:{" "}
+                  <Anchor component={Link} to={`/anagrafiche/${suggerito.suggerito_id}`} fw={600}>
+                    {suggerito.suggerito_nome}
+                  </Anchor>
+                </Text>
+                <span style={{ flex: 1 }} />
+                {modificabile && (
+                  <Button
+                    variant="light"
+                    loading={abbina.isPending}
+                    onClick={() =>
+                      abbina.mutate({ contatto: suggerito.id, soggetto_id: suggerito.suggerito_id!, referente_id: null, salva_recapito: true })
+                    }
+                  >
+                    Sì, abbina
+                  </Button>
+                )}
+              </div>
+            )}
             <Messaggi key={attivo} contatti={messaggi} chi={(c) => (c.direzione === "uscita" ? "Noi" : nome(c))} />
             {finestre.length > 0 && (
               <div className={classi.scrivi}>
@@ -166,7 +195,10 @@ export function DaAbbinare() {
             />
           )}
           <Group justify="flex-end">
-            <Button disabled={!soggettoId} loading={abbina.isPending} onClick={() => abbina.mutate()}>
+            <Button disabled={!soggettoId} loading={abbina.isPending} onClick={() =>
+                abbina.mutate({ contatto: scelto!.id, soggetto_id: soggettoId!, referente_id: referenteId, salva_recapito: salvaRecapito })
+              }
+            >
               Abbina
             </Button>
           </Group>

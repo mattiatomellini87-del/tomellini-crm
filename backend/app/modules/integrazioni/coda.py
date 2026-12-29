@@ -196,6 +196,7 @@ def _registra_messaggio(sessione: Session, r: Ricezione, client: ClientWhatsApp 
             direzione=Direzione.USCITA if eco else Direzione.ENTRATA,
             data_ora=_data_ora(m.get("timestamp")),
             mittente=numero_e164(cliente) if cliente else None,
+            nome_mittente=None if eco else _nome_profilo(r.int_ric_dati.get("contatti"), cliente),
             testo="\n".join(t for t in righe if t) or None,
             id_esterno=m.get("id"),
             allegati=allegati,
@@ -203,6 +204,14 @@ def _registra_messaggio(sessione: Session, r: Ricezione, client: ClientWhatsApp 
     )
     r.int_ric_ana_con_id = contatto.id
     r.int_ric_stato = "elaborata"
+
+
+def _nome_profilo(contatti: list[dict] | None, numero: str | None) -> str | None:
+    """Nome del profilo WhatsApp di chi ha scritto, come lo manda Meta."""
+    for c in contatti or []:
+        if c.get("wa_id") == numero:
+            return (c.get("profile") or {}).get("name")
+    return None
 
 
 def _estensione(mime: str) -> str:

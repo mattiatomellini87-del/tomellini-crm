@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 from app.core import service as core
 from app.core.schemas import AzioneAudit
 from app.modules.agenti_ia import bozza_risposta as bozza_risposta_agente
-from app.modules.agenti_ia import data_quality, events, repository
+from app.modules.agenti_ia import contatti_automatici, data_quality, events, repository
 from app.modules.agenti_ia.models import (
     Duplicato,
     Esecuzione,
@@ -43,7 +43,7 @@ from app.modules.anagrafiche.schemas import (
 )
 
 MODULO = "agenti_ia"
-AGENTE_BOZZA_RISPOSTA = bozza_risposta_agente.AGENTE
+AGENTI_SUI_MESSAGGI = {bozza_risposta_agente.AGENTE, contatti_automatici.AGENTE}
 COSTO_STIMATO_PER_SCHEDA = 0.01  # euro, stima prudente: il modello IA si chiama solo per i casi dubbi
 PAGINA = 500
 

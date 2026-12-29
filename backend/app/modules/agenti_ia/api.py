@@ -1,7 +1,7 @@
 """Endpoint HTTP del modulo Agenti IA (prefisso /api/agenti-ia).
 
 Permessi:
-- log delle esecuzioni: tutti i ruoli (come la scheda del soggetto); il ruolo Cantiere non vede le bozze di risposta;
+- log delle esecuzioni: tutti i ruoli (come la scheda del soggetto); il ruolo Cantiere non vede quelle nate dai messaggi dei clienti;
 - bozza di risposta: Amministratore, Ufficio e Agente;
 - proposte, doppioni e rilancio: Amministratore, Ufficio e Agente (chi può modificare le anagrafiche);
 - ricontrollo una tantum di tutte le schede: solo Amministratore;
@@ -55,7 +55,7 @@ def _esegui(funzione, *args, **kwargs):
 def esecuzioni(modulo: str, riferimento_id: uuid.UUID, sessione: Sessione, utente: Lettura):
     trovate = service.esecuzioni_di(sessione, modulo, riferimento_id)
     if utente.ruolo == Ruolo.CANTIERE:  # non vede le conversazioni con i clienti (specifica 01, sezione 10)
-        trovate = [e for e in trovate if e.agente != service.AGENTE_BOZZA_RISPOSTA]
+        trovate = [e for e in trovate if e.agente not in service.AGENTI_SUI_MESSAGGI]
     return trovate
 
 

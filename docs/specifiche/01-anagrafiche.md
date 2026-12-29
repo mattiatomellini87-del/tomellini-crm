@@ -103,6 +103,8 @@ Email e cellulare del referente stanno nella tabella `recapiti`, collegati con `
 | `ana_con_id_esterno` | testo | id nel sistema di origine: evita doppioni |
 | `ana_con_mittente` | testo | numero (E.164) o email di provenienza: serve per la coda "da abbinare" |
 | `ana_con_cor_cal_id` | uuid | appuntamento creato nel calendario, se c'è |
+| `ana_con_nome_mittente` | testo | nome con cui si presenta chi ha scritto, es. profilo WhatsApp (aggiunta il 26/12/2026) |
+| `ana_con_suggerito_ana_sog_id` | uuid | scheda che sembra la stessa persona, da confermare in "da abbinare" (aggiunta il 26/12/2026) |
 
 Indice unico su `ana_con_canale` + `ana_con_id_esterno`: lo stesso messaggio o la stessa chiamata non si registra due volte.
 
@@ -126,7 +128,7 @@ Disposizione a colonne come un programma di messaggistica (approvata il 23/12/20
 
 - Le viste dei contatti mostrano al posto delle colonne 2, 3 e 4 una **tabella**: nome, ruoli, telefono, email, comune, ultimo contatto, validazione. Un clic apre la conversazione.
 - **Da rispondere** (pallino rosso): l'ultimo contatto, escluse le note, è un messaggio in entrata o una chiamata persa in entrata. Si calcola dai contatti, non si salva. Una telefonata con risposta non conta.
-- **Da abbinare**: i contatti sconosciuti sono raggruppati per mittente e si aprono come una conversazione, con il pulsante "Abbina".
+- **Da abbinare**: i contatti sconosciuti sono raggruppati per mittente e si aprono come una conversazione, con il pulsante "Abbina". Accanto al numero c'è il nome del profilo WhatsApp; se la persona potrebbe essere già in anagrafica si vede la scheda suggerita, con "Sì, abbina".
 - Un soggetto archiviato non compare nelle conversazioni, ma ritorna se scrive o chiama dopo l'archiviazione.
 - Tasti in alto e niente scorrimento della pagina su un monitor 1920 × 1080 (specifica 09 §4.5): scorrono solo le colonne. Sotto i 1200 px si vede una colonna alla volta.
 - Importazione e vista ridotta del ruolo Cantiere (sezione 10) restano pagine a parte.
@@ -183,6 +185,21 @@ Scelta di Mattia: Geoapify, tramite `core.mappe` (implementata da Integrazioni).
 - Se il servizio non risponde o è spento, il CRM funziona come prima.
 - Nella scheda, sotto l'indirizzo: "Posizione trovata", "Posizione inserita a mano" o "Posizione non trovata"; con un punto automatico compare la scritta "Powered by Geoapify · © OpenStreetMap".
 
+### 5.8 Contatti automatici (26/12/2026)
+Chi scrive su WhatsApp si inserisce da solo in anagrafica. I messaggi li legge l'agente "Contatti automatici" (specifica 08 §4.5); qui stanno il controllo di chi c'è già e la scrittura.
+
+| Caso | Cosa succede |
+|---|---|
+| Il numero è già in anagrafica | nessuna scheda nuova; si aggiungono solo il nome o l'email che mancano |
+| Numero nuovo, nome trovato, nessuna scheda simile | si crea la scheda con nome, cellulare ed eventuale email, e tutti i messaggi di quel numero passano lì |
+| Numero nuovo, ma email o nome (uguale o simile, anche di un referente) già presenti | non si crea e non si collega: resta in "da abbinare" con la scheda suggerita |
+| Nessun nome sicuro | resta in "da abbinare"; si riprova al messaggio successivo |
+
+- Per creare la scheda servono **nome e cognome**, oppure la **ditta**. Con la ditta nasce un'azienda, e la persona è un suo referente.
+- Le schede nuove hanno il ruolo **potenziale**. L'autore è l'utente tecnico "Agente IA" e tutto va nell'audit.
+- Mai partita IVA, codice fiscale, SDI, PEC o note; mai un valore già scritto.
+- Vale solo per i WhatsApp in entrata. Email (quando la posta sarà collegata) e telefonate restano fuori.
+
 ## 6. Documenti
 
 - Tutti gli allegati vengono salvati sul volume Railway tramite `core.documenti` (vedi CLAUDE.md, sezione 6).
@@ -201,6 +218,7 @@ Scelta di Mattia: Geoapify, tramite `core.mappe` (implementata da Integrazioni).
 - `registra_contatto(dati)` — idempotente su `ana_con_id_esterno`
 - `get_soggetto(id)`, `cerca_soggetti(filtri)`, `conversazioni(filtri)`, `conteggi_viste()`, `finestre_whatsapp(soggetto_id o numero)`, `prepara_risposta(...)`, `invia_risposta(...)`
 - `cerca_possibili_duplicati(soggetto_id)`, `compila_campi_vuoti(soggetto_id, campi, autore)`, `imposta_stato_validazione(soggetto_id, stato, nota, autore)` (sezione 11-bis)
+- `cerca_schede_esistenti(dati)`, `inserisci_mittente(contatto_id, dati, autore)` (sezione 5.8)
 
 ## 9. Eventi pubblicati
 
@@ -236,7 +254,7 @@ Richiesta dal modulo Agenti IA (agente "Data Quality", specifica 08), approvata 
 - `compila_campi_vuoti`: scrive solo nei campi vuoti (ragione sociale, nome, cognome, partita IVA, codice fiscale, codice SDI, PEC), mai nelle note; ogni scrittura va nell'audit con l'autore.
 - `imposta_stato_validazione`: l'operatore può sempre impostare lo stato a mano. Con `duplicato_rilevato` si indica la scheda originale; con gli altri stati il collegamento si svuota.
 - Se cambiano partita IVA, codice fiscale o ragione sociale, lo stato torna `da_verificare`.
-- L'IA propone e non scrive: scrive solo con certezza superiore all'80% (regola del modulo Agenti IA). Niente codice ATECO né settore.
+- L'IA propone e non scrive: scrive solo con certezza superiore all'80% (regola del modulo Agenti IA; unica eccezione i contatti automatici, sezione 5.8). Niente codice ATECO né settore.
 
 ## 12. Decisioni prese (03/12/2026)
 
@@ -258,6 +276,7 @@ Richiesta dal modulo Agenti IA (agente "Data Quality", specifica 08), approvata 
 16. (26/12/2026) Cantiere aperto/chiuso e foto e video di cantiere nella scheda del cliente, dagli eventi di Cantieri (sezione 5.6); elenco dei clienti con coordinate per l'ufficio. Nuova colonna `ana_cdo_provenienza`, nuovo canale `cantiere`. Richiesta e ok di Mattia.
 17. (26/12/2026) Il ruolo Cantiere non vede più gli indirizzi del cliente, solo quello del cantiere in Cantieri (sezione 10). Scelta di Mattia.
 18. (26/12/2026) Posizione automatica degli indirizzi con Geoapify tramite `core.mappe` (sezione 5.7): nuove colonne `ana_ind_posizione_origine` e `ana_ind_posizione_cercata_il`. Scelta e ok di Mattia.
+19. (26/12/2026) Contatti automatici da WhatsApp (sezione 5.8), con controllo di chi è già in anagrafica: approvati da Mattia. Due colonne nuove su `contatti`.
 
 ## 13. Domande aperte
 
