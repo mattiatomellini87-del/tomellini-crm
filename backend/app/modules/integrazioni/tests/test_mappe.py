@@ -13,6 +13,7 @@ from app.modules.integrazioni.mappe import MappeGeoapify
 
 CHIAVE = "chiave-di-prova"
 INDIRIZZO = ("Via Inventata 12/A", "37100", "Paese di Prova", "VR", None)
+SICURO = {"confidence": 1, "confidence_city_level": 1, "confidence_street_level": 1, "confidence_building_level": 1}
 TROVATO = {
     "lat": 45.12345678,
     "lon": 10.98765432,
@@ -21,7 +22,7 @@ TROVATO = {
     "housenumber": "12/A",
     "postcode": "37100",
     "city": "Paese di Prova",
-    "rank": {"match_type": "full_match"},
+    "rank": SICURO,
 }
 
 
@@ -63,11 +64,59 @@ def test_civico_trovato():
         {"housenumber": "2"},
         {"housenumber": "12"},
         {"housenumber": None, "result_type": "street"},
-        {"rank": {"match_type": "match_by_street"}},
+        {"street": "Via Diversa"},
+        {"rank": {**SICURO, "confidence": 0.5, "confidence_building_level": 0}},  # civico inesistente
+        {"rank": {**SICURO, "confidence": 0.35}},  # comune diverso con lo stesso CAP
     ],
 )
 def test_senza_il_civico_giusto_vale_solo_la_via(cambi):
     assert con_risultato(**cambi).trova_posizione(*INDIRIZZO).precisione == PrecisionePosizione.VIA
+
+
+@pytest.mark.parametrize(
+    ("scritta", "strada", "civico"),
+    [
+        ("Via Inventata 12/A", "Via Inventata", "12a"),
+        ("Via Inventata, n. 12", "Via Inventata", "12"),
+        ("Via Inventata 12 - Frazione Finta", "Via Inventata", "12"),
+        ("Via 25 Aprile,52", "Via Venticinque Aprile", "52"),
+        ("P.zza Bra 1", "Piazza Brà", "1"),
+        ("Via G. Inventato 3", "Via Giovanni Inventato", "3"),
+        ("Viale F.lli Inventati 3", "Viale Fratelli Inventati", "3"),
+        ("Via S. Finto 4", "Via San Finto", "4"),
+        ("Piazza Inventata 1/2", "Piazza Inventata", "1/2"),
+    ],
+)
+def test_stesso_indirizzo_scritto_in_un_altro_modo(scritta, strada, civico):
+    p = con_risultato(street=strada, housenumber=civico).trova_posizione(scritta, *INDIRIZZO[1:])
+    assert p.precisione == PrecisionePosizione.CIVICO
+
+
+@pytest.mark.parametrize(
+    ("scritta", "strada", "civico"),
+    [
+        ("Piazza Inventata 1/2", "Piazza Inventata", "1"),
+        ("Piazza Inventata 1/2", "Piazza Inventata", "2"),
+        ("Piazza Inventata 1/2", "Piazza Inventata", "12"),
+        ("Via Inventata 12 bis", "Via Inventata", "12"),
+        ("Via Interno Castello 2", "Via Dietro Castello", "2"),
+        ("Via 25 Aprile", "Via 25 Aprile", "25"),
+    ],
+)
+def test_indirizzo_simile_ma_diverso(scritta, strada, civico):
+    p = con_risultato(street=strada, housenumber=civico).trova_posizione(scritta, *INDIRIZZO[1:])
+    assert p.precisione == PrecisionePosizione.VIA
+
+
+def test_luogo_con_nome_al_civico_giusto():
+    p = con_risultato(result_type="amenity").trova_posizione(*INDIRIZZO)
+    assert p.precisione == PrecisionePosizione.CIVICO
+
+
+def test_via_sconosciuta_vale_solo_il_comune():
+    dubbio = {**SICURO, "confidence": 0.14, "confidence_street_level": 0.14}
+    p = con_risultato(street="Via Diversa", rank=dubbio).trova_posizione(*INDIRIZZO)
+    assert p.precisione == PrecisionePosizione.COMUNE
 
 
 def test_cap_diverso_non_vale_come_indirizzo_trovato():
