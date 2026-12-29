@@ -3,6 +3,7 @@ import { Button, Group, Modal, SegmentedControl, Text, Title } from "@mantine/co
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { useUtente } from "../../core/autenticazione";
+import { SchedaElenco, useTelefono } from "../../core/Telefono";
 import { Pagina, Scorre } from "../../core/Pagina";
 import { elencoPresenze, elencoSquadre, elencoUscite, useUtenti, type Uscita } from "./api";
 import { GrigliaSquadre, SchedaUscita, righeSquadre } from "./RigheSquadre";
@@ -20,6 +21,7 @@ const nelGiorno = (u: Uscita, g: string) => u.dal <= g && g <= u.al;
 
 /** Squadre × giorni, con in alternativa la vista calendario delle sole uscite (Mattia, 26/12/2026). */
 export function Pianificazione() {
+  const telefono = useTelefono();
   const [vista, setVista] = useState<Vista>("griglia");
   const [periodo, setPeriodo] = useState<Periodo>("settimana");
   const [riferimento, setRiferimento] = useState(() => lunedi(new Date()));
@@ -31,7 +33,7 @@ export function Pianificazione() {
   let numero: number;
   if (vista === "griglia") {
     inizio = lunedi(riferimento);
-    numero = 14;
+    numero = telefono ? 7 : 14;
   } else if (periodo === "mese") {
     inizio = lunedi(new Date(riferimento.getFullYear(), riferimento.getMonth(), 1));
     numero = 42;
@@ -52,7 +54,8 @@ export function Pianificazione() {
   const { data: presenze = [] } = useQuery({ queryKey: ["cantieri", "presenze", "periodo", dal, al], queryFn: () => elencoPresenze({ dal, al }) });
 
   const righe = righeSquadre(squadre, tecnici, uscite, nomi);
-  const trascina = useTrascinaUscite({ attivo: vista === "calendario" && (ruolo === "amministratore" || ruolo === "ufficio"), uscite });
+  const modificabile = ruolo === "amministratore" || ruolo === "ufficio";
+  const trascina = useTrascinaUscite({ attivo: vista === "calendario" && modificabile, uscite });
   const passo = vista === "griglia" ? 7 : periodo === "mese" ? 0 : periodo === "settimana" ? 7 : 1;
   const sposta = (verso: number) =>
     setRiferimento((r) => (passo ? aggiungi(r, verso * passo) : new Date(r.getFullYear(), r.getMonth() + verso, 1)));
@@ -66,13 +69,14 @@ export function Pianificazione() {
 
   return (
     <Pagina
+      principale={<Button onClick={() => setDialogo({ iniziale: { dal: oggi, al: oggi } })}>+ Uscita</Button>}
       titolo={<Title order={2}>Pianificazione</Title>}
       azioni={
         <>
           <Button variant="default" component={Link} to="/commesse/squadre">
             Squadre e tecnici
           </Button>
-          <Button onClick={() => setDialogo({ iniziale: { dal: oggi, al: oggi } })}>Pianifica uscita</Button>
+          <Button visibleFrom="sm" onClick={() => setDialogo({ iniziale: { dal: oggi, al: oggi } })}>Pianifica uscita</Button>
         </>
       }
     >
@@ -89,7 +93,7 @@ export function Pianificazione() {
           </Button>
           <Text fw={600}>{titoloPeriodo}</Text>
         </Group>
-        <Group gap="xs">
+        <Group gap="xs" display={telefono ? "none" : undefined}>
           {vista === "calendario" && (
             <SegmentedControl
               size="xs"
@@ -118,8 +122,48 @@ export function Pianificazione() {
       </Group>
 
       <Scorre>
-        {vista === "griglia" ? (
-          <GrigliaSquadre giorni={giorni} righe={righe} nomi={nomi} presenze={presenze} modificabile={ruolo === "amministratore" || ruolo === "ufficio"} onApriUscita={apri} onNuova={nuovaIl} />
+        {telefono ? (
+          giorni.map((d) => {
+            const g = giorno(d);
+            const conUscite = righe.filter((r) => r.uscite.some((u) => nelGiorno(u, g)));
+            const libere = righe.filter((r) => !r.uscite.some((u) => nelGiorno(u, g)));
+            const festivo = d.getDay() % 6 === 0;
+            if (festivo && !conUscite.length) return null;
+            return (
+              <div key={g} className={classi.giornoTelefono} data-oggi={g === oggi || undefined}>
+                <Text fz={15} fw={700} tt="capitalize" mb={6}>
+                  {g === oggi ? "Oggi · " : ""}
+                  {d.toLocaleDateString("it-IT", { weekday: "long", day: "numeric", month: "long" })}
+                </Text>
+                {conUscite.flatMap((r) =>
+                  r.uscite
+                    .filter((u) => nelGiorno(u, g))
+                    .map((u) => (
+                      <SchedaElenco
+                        key={`${r.id}-${u.id}`}
+                        colore={r.colore}
+                        titolo={u.cantiere_nome}
+                        destra={<Text fz={13}>{u.ora_inizio.slice(0, 5)}–{u.ora_fine.slice(0, 5)}</Text>}
+                        sotto={`${r.nome} · ${u.persone.map((x) => nomi[x] ?? "…").join(", ")}`}
+                        etichette={u.nota_evidenza && <Text fz={13} className={classi.nota}>⚠ {u.nota_evidenza}</Text>}
+                        onClick={() => apri(u)}
+                      />
+                    )),
+                )}
+                {modificabile && !festivo && libere.length > 0 && (
+                  <Group gap={6}>
+                    {libere.map((r) => (
+                      <Button key={r.id} variant="light" color="green" onClick={() => nuovaIl(g, r.iniziale)}>
+                        + {r.nome} libera
+                      </Button>
+                    ))}
+                  </Group>
+                )}
+              </div>
+            );
+          })
+        ) : vista === "griglia" ? (
+          <GrigliaSquadre giorni={giorni} righe={righe} nomi={nomi} presenze={presenze} modificabile={modificabile} onApriUscita={apri} onNuova={nuovaIl} />
         ) : (
           <>
           {trascina.avviso}

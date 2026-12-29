@@ -221,6 +221,13 @@ Proposta e anteprime: `/mnt/project-files/cantieri/proposta-schermate-cantieri.m
 - **Più tardi**: senza cantiere né cliente, la foto va in "Foto da collegare" con data e luogo (solo ufficio e amministratore; dei tecnici il luogo non si salva mai). L'ufficio la collega a un cantiere o a un cliente senza copie, oppure la scarta (scarto logico).
 - Rimandato: "cliente vicino" (servono le coordinate degli indirizzi, da scegliere il servizio).
 
+### 4.1-quater Vista da telefono (29/12/2026)
+Sotto i 768 px (specifica 09, §4.5); da computer non cambia niente.
+- **Commesse:** in alto i pulsanti di Pianificazione, Ore, Foto e video, Squadre, Scontrini e Da fare; sotto una scheda per commessa con "Apri in Maps".
+- **Commessa:** in alto numero e "Maps", gli altri pulsanti con ⋯. Nel Riepilogo indirizzo, accesso e mappa si aprono con un pulsante.
+- **Pianificazione:** una settimana, un giorno sotto l'altro, con le uscite e le squadre libere. Un'uscita si sposta aprendola: trascinare e copiare restano da computer.
+- **Ore e Scontrini:** una scheda per riga. Le ore si confermano una alla volta; la conferma di più righe insieme resta da computer.
+
 ### 4.2 App ragazzi cantiere (PWA)
 - I ragazzi usano il **proprio telefono personale** (Android o iPhone): l'app si installa dal browser, non chiede accesso a contatti, file o altro, solo fotocamera e posizione al momento dell'uso.
 - Login con l'utente di `core` (ruolo "cantiere"); la sessione resta attiva sul telefono.
@@ -331,6 +338,7 @@ Proposta e anteprime: `/mnt/project-files/cantieri/proposta-schermate-cantieri.m
   - La pagina della commessa ha le schede Riepilogo (dati della commessa, cosa manca, cantiere e mappa), Pianificazione, Ore, Scontrini, Documenti e disegni, Foto e diario, Note da fare ed Economia. L'Economia legge le API di Commesse; i tecnici non la vedono.
 - 29/12/2026 — Pianificazione con squadre e tecnici a sinistra (Mattia, "Sì, tutto" sulla bozza in /mnt/project-files/cantieri/squadre-calendario/). Tutte le squadre attive e i tecnici fuori squadra hanno una riga anche senza lavori, con "libero" nei giorni feriali vuoti. Ogni riga ha un colore calmo, mai rosso. Ufficio e Amministratore spostano un'uscita trascinandola su un altro giorno (la durata resta la stessa) o su un'altra riga (cambia la squadra o il tecnico). Il Calendario si aggiorna come per ogni modifica. Nel Calendario la stessa griglia è la vista "Squadre" (inserto `Viste`). Gli appuntamenti normali sono in grigio: quelli di un tecnico vanno sulla riga della sua squadra, con il suo nome; quelli di ufficio e agenti vanno nella sezione "Ufficio e agenti", con una riga per persona solo se ha appuntamenti; quelli senza persona vanno nella riga "Altri". Il ruolo Cantiere non ha la vista Squadre e continua a vedere solo le uscite.
 - 29/12/2026 — Trascina e copia-incolla (Mattia, "Sì, così"). Ufficio e Amministratore spostano un'uscita trascinandola, nella Pianificazione (Squadre e Calendario) e nel Calendario. Con Ctrl premuto, o con Ctrl+C e Ctrl+V, oppure con ⧉ e «Incolla», la copiano. La copia è un'uscita nuova: porta cantiere, squadra o tecnici, orari e nota; ore, foto e presenze no. I tecnici non spostano e non copiano nulla.
+- 29/12/2026 — Vista da telefono di Commesse, commessa, Pianificazione, Ore e Scontrini (Mattia, approvata sulle anteprime). Vedi §4.1-quater.
 
 ## 9. Domande aperte
 
