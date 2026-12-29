@@ -73,9 +73,11 @@ def test_articolo_con_fonte_composizione_e_totali(sessione, preventivo, articolo
     dati = _dati(sessione, v_id, monkeypatch)
     profilo = next(x for x in dati.voci if x.voce == "TOM_PROFILI_NEW")
     c = profilo.consigliato
-    assert (c.importo, c.fonte, c.dettaglio) == (D("988.50"), "listino_fornitore", "Listino AluK profili 06/2026")
+    # Materiale al m² vero e 5 ore di officina a serramento, senza ore di cantiere (spec 03, P.16).
+    assert (c.importo, c.fonte) == (D("713.88"), "listino_fornitore") and c.dettaglio
+    assert (c.composizione["ore_officina"], c.composizione["ore_montaggio"]) == (5, 0)
     assert sum(x for k, x in c.composizione.items() if not k.startswith("ore_")) == c.importo
-    assert profilo.totale_consigliato == D("2965.50") and profilo.fonte_prezzo == "Listino Tomellini"
+    assert profilo.totale_consigliato == D("2141.64") and profilo.fonte_prezzo == "Listino Tomellini"
     # Tutti i consigliati del Configuratore finiscono in una riga, una volta sola.
     fonti = configuratore.fonti_consigliate(sessione, articolo.id)
     assert sum(x.consigliato.importo or 0 for x in dati.voci) == sum(f.importo_consigliato or 0 for f in fonti)

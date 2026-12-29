@@ -263,7 +263,7 @@ def _tabella(numero: int, voci: list[VoceInterna], stili: dict, manodopera: str)
     nota = f"{senza} {'voce' if senza == 1 else 'voci'} senza consigliato, a prezzo di listino" if senza else ""
     for etichetta, valore, accanto in (
         ("Listino", sum((v.totale or ZERO for v in voci), ZERO), ""),
-        ("Consigliato", sum((v.totale_consigliato for v in voci), ZERO), nota),
+        ("Consigliato, senza montaggio", sum((v.totale_consigliato for v in voci), ZERO), nota),
     ):
         dati.append(["", "", "", Paragraph(f"<b>Totale posizione · {etichetta}</b>", importo)] + [""] * 7
                     + [Paragraph(f"<b>{pdf._euro(valore)}</b>", importo), Paragraph(accanto, mini)])
