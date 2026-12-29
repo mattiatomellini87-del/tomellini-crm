@@ -1,6 +1,6 @@
 # Modulo Configuratore — Specifica
 
-> Stato: APPROVATA (06/12/2026) · Revisione 1 (percorso guidato, Allegato C): APPROVATA il 07/12/2026 · Revisioni 2-5 (Allegati D-G): APPROVATE il 07/12/2026 · Revisione 6 (Allegato H): APPROVATA il 09/12/2026 · Revisione 13 (Allegato O, schermata Dettaglio): APPROVATA il 16/12/2026 · Revisione 14 (Allegato P, listino Tomellini): APPROVATA il 16/12/2026, P.6 varianti dai gruppi APPROVATO il 16/12/2026 (ordine delle righe aggiornato il 18/12/2026), P.7 colore tapparella APPROVATO il 17/12/2026, P.9 colonna Prezzo APPROVATO il 17/12/2026, P.10 unità di misura APPROVATO il 17/12/2026, P.11 persiane sui serramenti APPROVATO il 17/12/2026, P.8 aggiornamento mensile delle stime APPROVATO il 17/12/2026 · Revisione 15 (Allegato Q, disegno e aperture): APPROVATA il 16/12/2026 · Revisione 16 (Allegato R, sezione Articoli): APPROVATA il 16/12/2026 · Revisione 17 (Allegato S, disegno per gruppo): APPROVATA il 17/12/2026 · Revisione 18 (Allegato T, configuratore porte): APPROVATA il 17/12/2026 · Revisione 19 (Allegato U, configuratore inferriate): APPROVATA il 17/12/2026 · Revisione 20 (Allegato V, serratura nelle porte dei serramenti): APPROVATA il 17/12/2026 · Revisione 21 (Allegato W, persiana nel disegno del serramento): APPROVATA il 18/12/2026 · Revisione 22 (Allegato X, configuratore parapetti e cancelli): APPROVATA il 18/12/2026 · Revisione 23 (Allegato Z, configuratore tapparelle): APPROVATA il 18/12/2026 · Revisione 24 (Allegato Y, configuratore zanzariere): APPROVATA il 18/12/2026 · Revisione 25 (Allegato AA, trasmittanza Uw): APPROVATA il 18/12/2026 · Revisione 26 (Allegato AB, configuratore persiane): APPROVATA il 18/12/2026 · Revisione 27 (Allegato AC, profili nell'elenco Articoli e profilo obbligatorio sui serramenti): APPROVATA il 18/12/2026, AC.4 modifica completa e AC.5 profili tra gli articoli APPROVATI il 19/12/2026 · Revisione 28 (Allegato AD, configuratore portoni e serrande): APPROVATA il 20/12/2026
+> Stato: APPROVATA (06/12/2026) · Revisione 1 (percorso guidato, Allegato C): APPROVATA il 07/12/2026 · Revisioni 2-5 (Allegati D-G): APPROVATE il 07/12/2026 · Revisione 6 (Allegato H): APPROVATA il 09/12/2026 · Revisione 13 (Allegato O, schermata Dettaglio): APPROVATA il 16/12/2026 · Revisione 14 (Allegato P, listino Tomellini): APPROVATA il 16/12/2026, P.6 varianti dai gruppi APPROVATO il 16/12/2026 (ordine delle righe aggiornato il 18/12/2026), P.7 colore tapparella APPROVATO il 17/12/2026, P.9 colonna Prezzo APPROVATO il 17/12/2026, P.10 unità di misura APPROVATO il 17/12/2026, P.11 persiane sui serramenti APPROVATO il 17/12/2026, P.8 aggiornamento mensile delle stime APPROVATO il 17/12/2026 · Revisione 15 (Allegato Q, disegno e aperture): APPROVATA il 16/12/2026 · Revisione 16 (Allegato R, sezione Articoli): APPROVATA il 16/12/2026 · Revisione 17 (Allegato S, disegno per gruppo): APPROVATA il 17/12/2026 · Revisione 18 (Allegato T, configuratore porte): APPROVATA il 17/12/2026 · Revisione 19 (Allegato U, configuratore inferriate): APPROVATA il 17/12/2026 · Revisione 20 (Allegato V, serratura nelle porte dei serramenti): APPROVATA il 17/12/2026 · Revisione 21 (Allegato W, persiana nel disegno del serramento): APPROVATA il 18/12/2026 · Revisione 22 (Allegato X, configuratore parapetti e cancelli): APPROVATA il 18/12/2026 · Revisione 23 (Allegato Z, configuratore tapparelle): APPROVATA il 18/12/2026 · Revisione 24 (Allegato Y, configuratore zanzariere): APPROVATA il 18/12/2026 · Revisione 25 (Allegato AA, trasmittanza Uw): APPROVATA il 18/12/2026 · Revisione 26 (Allegato AB, configuratore persiane): APPROVATA il 18/12/2026 · Revisione 27 (Allegato AC, profili nell'elenco Articoli e profilo obbligatorio sui serramenti): APPROVATA il 18/12/2026, AC.4 modifica completa e AC.5 profili tra gli articoli APPROVATI il 19/12/2026 · Revisione 28 (Allegato AD, configuratore portoni e serrande): APPROVATA il 20/12/2026 · Revisione 29 (Allegato AE, chi vede il Configuratore): APPROVATA il 29/12/2026
 > Codice modulo: `cfg` · Schema Postgres: `configuratore`
 > Regole del modulo: `backend/app/modules/configuratore/CLAUDE.md`
 > Dipende da: `core`, `anagrafiche`
@@ -243,7 +243,7 @@ L'agente tecnico del Configuratore è un agente IA. Come tutti gli agenti IA viv
 Una configurazione in stato `in_uso` (usata in un preventivo inviato) non si modifica più. Per cambiarla si crea una nuova versione (`nuova_versione`), con lo stesso codice e versione +1; la vecchia diventa `sostituita` solo quando Preventivi usa la nuova.
 
 ### 4.5 Gestione del catalogo (solo admin e ufficio)
-Il configuratore, sia la configurazione dei prodotti sia la gestione del catalogo, lo usano **solo i ruoli Ufficio e Amministratore**. Gli agenti commerciali non vi accedono. Dal 09/12/2026 (Allegato H) **Catalogo e listini** e la **validazione dei fuori standard** sono solo dell'Amministratore.
+Il configuratore, sia la configurazione dei prodotti sia la gestione del catalogo, lo usano **solo i ruoli Ufficio e Amministratore**. Gli agenti commerciali non vi accedono. Dal 09/12/2026 (Allegato H) **Catalogo e listini** e la **validazione dei fuori standard** sono solo dell'Amministratore. Dal 29/12/2026 (Allegato AE) l'Ufficio configura **solo da un preventivo**; menu, elenco, Articoli e Catalogo sono solo dell'Amministratore.
 Schermate per categorie, prodotti, opzioni, valori, regole, materiali, prezziario, distinte e listini. Un listino si prepara in bozza e si pubblica con una data di inizio.
 
 ### 4.6 Layout unico per il cliente
@@ -307,6 +307,7 @@ Ascoltati: nessuno.
 - 07/12/2026 — Revisione 1 (Allegato C) APPROVATA da Mattia.
 - 22/12/2026 — Gruppo e Voce modificabili sulle configurazioni in bozza; "Aggiungi al preventivo" registra le modifiche prima di tornare al preventivo (Mattia). Vedi Allegato O.
 - 22/12/2026 — Schermata a tre colonne con i pulsanti in alto (Mattia, approvato sulle anteprime). Vedi Allegato O.1.
+- 29/12/2026 — Dal preventivo un solo tasto: Salva modifiche (posizione già presente) o Aggiungi al preventivo (prodotto nuovo); Registra ed Elenco solo dal menu (Mattia). Vedi Allegato O.1.
 
 ## 9. Domande aperte
 
@@ -505,7 +506,7 @@ Regole della schermata:
 - **Avanti** è sempre attivo; i problemi restano segnati nel riquadro. **Salva** è disattivato finché c'è un problema che blocca (come oggi).
 - Le scelte che una regola vieta si mostrano **disattivate** con il motivo al passaggio del mouse (es. a scomparsa oltre 150 kg).
 - Si parte dai valori predefiniti del prodotto: una finestra standard ha già un prezzo al passaggio 2.
-- "Aggiungi prodotto" in Preventivi apre lo stesso percorso e, al salvataggio, riporta al preventivo con la configurazione scelta (la parte di Preventivi la fa la chat Preventivi). Aggancio concordato il 07/12/2026: il percorso riceve `?ritorno=<percorso>` (accettato solo se inizia con `/preventivi/`); dopo il salvataggio compare **Aggiungi al preventivo**, che apre `<ritorno>` con `configurazione=<cfg_cnf_id>`. Il pulsante è attivo anche con un fuori standard: il blocco resta all'invio del preventivo.
+- "Aggiungi prodotto" in Preventivi apre lo stesso percorso e, al salvataggio, riporta al preventivo con la configurazione scelta (la parte di Preventivi la fa la chat Preventivi). Aggancio concordato il 07/12/2026: il percorso riceve `?ritorno=<percorso>` (accettato solo se inizia con `/preventivi/`); dopo il salvataggio compare (dal 29/12/2026 c'è subito, vedi Allegato O.1) **Aggiungi al preventivo**, che apre `<ritorno>` con `configurazione=<cfg_cnf_id>`. Il pulsante è attivo anche con un fuori standard: il blocco resta all'invio del preventivo.
 - Una configurazione in uso si apre al passaggio 6 in sola lettura, con "Nuova versione".
 
 ### C.3 Come le scelte del percorso diventano dati
@@ -1036,9 +1037,9 @@ Il configuratore diventa il **calcolo del prezzo di un articolo**: la schermata 
 - le scelte che dipendono da un'altra (cassonetto e posa del monoblocco sotto la tapparella, ante e tipologia sotto lo scuro, freccia dell'arco, dati del trapezio) compaiono come righe rientrate solo quando servono, come oggi;
 - sotto la tabella: le **voci di prezzo** con l'importo (dettaglio del listino), il **totale dell'articolo** IVA esclusa, la **descrizione** che andrà nel preventivo e gli **avvisi** delle regole.
 
-**Pulsanti:** **Registra** (salva la configurazione; disattivato se c'è un problema che blocca), **Aggiungi al preventivo** (solo se il configuratore è stato aperto da un preventivo; dal 22/12/2026 registra da solo le modifiche e poi torna al preventivo, senza passare da Registra) e **Annulla** (torna al preventivo o all'elenco).
+**Pulsanti (29/12/2026, Mattia: un solo tasto quando si modifica dal preventivo):** aperto da un preventivo c'è **un solo tasto**: **Salva modifiche** su una posizione già presente, **Aggiungi al preventivo** su un prodotto nuovo. Registra, torna al preventivo e aggiorna o aggiunge quella posizione; è disattivato se c'è un problema che blocca. **Annulla e torna al preventivo** esce senza cambiare nulla. Niente "Registra" e niente "Elenco". Su una configurazione già in uso c'è solo **Nuova versione**: creata la versione compare Salva modifiche. Aperto dal menu ci sono **Registra** (salva la configurazione) e **Annulla** (torna all'elenco).
 
-**Disposizione a tre colonne (22/12/2026, Mattia):** a sinistra articolo, misure e disegno; al centro la tabella delle varianti; a destra voci di prezzo, descrizione e controlli. Totale, Registra, Aggiungi al preventivo e Annulla stanno nella barra in alto. Su un monitor 1920 × 1080 la pagina non scorre: scorre da sola la colonna più lunga dello spazio. Sotto i 1200 px le colonne vanno una sotto l'altra. Anche elenco, Articoli e Catalogo tengono pulsanti e filtri fermi in alto. Tolti l'avviso verde del preventivo, "Clicca un'anta" e la nota lunga sul prezzo consigliato (resta passando il mouse sul titolo della colonna). Vedi specifica 09, §4.5.
+**Disposizione a tre colonne (22/12/2026, Mattia):** a sinistra articolo, misure e disegno; al centro la tabella delle varianti; a destra voci di prezzo, descrizione e controlli. Totale e pulsanti stanno nella barra in alto. Su un monitor 1920 × 1080 la pagina non scorre: scorre da sola la colonna più lunga dello spazio. Sotto i 1200 px le colonne vanno una sotto l'altra. Anche elenco, Articoli e Catalogo tengono pulsanti e filtri fermi in alto. Tolti l'avviso verde del preventivo, "Clicca un'anta" e la nota lunga sul prezzo consigliato (resta passando il mouse sul titolo della colonna). Vedi specifica 09, §4.5.
 
 ### O.2 Cosa resta uguale
 - Indirizzi, elenco delle configurazioni, Catalogo, aggancio con Preventivi (`?ritorno=` e `configurazione=`), versioni, sola lettura delle configurazioni in uso con "Nuova versione", validazione dei fuori standard solo Amministratore.
@@ -1305,7 +1306,7 @@ Il Configuratore espone le due bandierine in `ProdottoInfo` e in `Configurazione
 
 ### R.6 Permessi
 - **Amministratore**: crea, modifica, duplica, archivia e ripristina articoli e cambia i prezzi.
-- **Ufficio**: vede gli articoli (compresa la descrizione interna), non modifica (Mattia, 16/12/2026).
+- **Ufficio**: vede gli articoli (compresa la descrizione interna), non modifica (Mattia, 16/12/2026). Dal 29/12/2026 non li vede più: vedi Allegato AE.
 
 ### R.7 Funzioni ed endpoint
 - `service.elenca_articoli(filtri)`, `get_articolo(cfg_prd_id)`, `crea_articolo(dati, utente_id)`, `modifica_articolo(cfg_prd_id, dati, utente_id)`, `duplica_articolo(cfg_prd_id, codice, nome, utente_id)`, `archivia_articolo` / `ripristina_articolo(cfg_prd_id, utente_id)`, `nuovo_prezzo_articolo(cfg_prd_id, dati, utente_id)`. Ogni modifica va in `core.audit`.
@@ -1707,3 +1708,13 @@ Le tabelle di sezionale, sezionale con porta e scorrevole cieco erano identiche 
 `portoni.py` (nuovo), `disegno.py` (`svg_portone`), `service.py` (tipo di disegno "portone", ante, descrizione, disegno salvato), `schemas.py` (`PortoneInfo`), migrazione `0034_portoni.py` (solo dati, dopo la 0033), `tests/test_portoni.py`, gestionale `Configura.tsx` e `api.ts`. `porte.py` non cambia: il REI scorrevole passa al portone prima del controllo delle porte.
 
 Nessuna colonna o tabella nuova. Nessun altro modulo toccato.
+
+## Allegato AE — Chi vede il Configuratore (Revisione 29)
+
+> Stato: APPROVATA (29/12/2026). Mattia: "nessuno deve vedere il configuratore, solo io", poi "ok procedi". Il blocco vale per ruolo (Amministratore), non per persona.
+
+- **Amministratore**: voce di menu, elenco delle configurazioni, Articoli, varianti, Catalogo e configurazione dei prodotti.
+- **Ufficio**: solo la schermata di configurazione aperta da un preventivo (`/configuratore/nuova` e `/configuratore/configurazioni/{id}` con `?ritorno=/preventivi/…`), per aggiungere o modificare un prodotto. Niente voce di menu e niente tasto "Elenco".
+- **Agente e Cantiere**: nessun accesso, come prima.
+- **Server**: `GET /configurazioni` (elenco), `/articoli`, `/articoli/{id}`, `/varianti`, `/varianti/gruppi`, `/varianti/gruppi/{gruppo}/articoli` e `/varianti/{gruppo}/{codice}` rispondono 403 a chi non è Amministratore. Restano all'Ufficio, perché servono alla configurazione dal preventivo: `/categorie`, `/prodotti`, `/anteprima` e la singola configurazione.
+- Nessuna colonna, tabella o migrazione. I service usati da Preventivi non cambiano.

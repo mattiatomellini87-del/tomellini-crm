@@ -17,19 +17,9 @@ import { Documenti } from "./Documenti";
 import { FotoVideo } from "./FotoVideo";
 import { VALIDAZIONE, vuotoANull } from "./etichette";
 import { FormSoggetto } from "./FormSoggetto";
-import { Recapiti } from "./Recapiti";
+import { Matita, Recapiti, Riga, Vuoto } from "./Recapiti";
 import { InAlto } from "./InAlto";
 import classi from "./anagrafiche.module.css";
-
-function Dato({ etichetta, valore }: { etichetta: string; valore: string | null | undefined }) {
-  if (!valore) return null;
-  return (
-    <div className={classi.riga}>
-      <span className={classi.etichetta}>{etichetta}</span>
-      <span className={classi.valore}>{valore}</span>
-    </div>
-  );
-}
 
 /** Stato di validazione e possibili doppioni (spec 01 §11-bis). */
 function Validazione({ s, modificabile, barra }: { s: SoggettoDettaglio; modificabile: boolean; barra: HTMLElement | null }) {
@@ -72,6 +62,11 @@ function Validazione({ s, modificabile, barra }: { s: SoggettoDettaglio; modific
           <Text size="xs" c="dimmed">
             {formattaDataOra(s.validato_il)}
           </Text>
+        )}
+        {modificabile && (
+          <span style={{ marginLeft: "auto" }}>
+            <Matita nome="Modifica validazione" onClick={() => setAperta(true)} />
+          </span>
         )}
       </Group>
       {s.validazione_nota && (
@@ -161,6 +156,16 @@ export function Scheda({ s, modificabile }: { s: SoggettoDettaglio; modificabile
     onError: avvisaErrore,
   });
 
+  const apriModifica = modificabile ? () => setModifica(true) : null;
+  const dati: [string, string | null][] = [
+    ["Partita IVA", s.partita_iva],
+    ["Codice fiscale", s.codice_fiscale],
+    ["PEC", s.pec],
+    ["Codice SDI", s.codice_sdi],
+    ["Note", s.note],
+  ];
+  const compilati = dati.filter(([, valore]) => valore);
+
   return (
     <div className={classi.colonna}>
       <div className={classi.testata}>
@@ -186,16 +191,12 @@ export function Scheda({ s, modificabile }: { s: SoggettoDettaglio; modificabile
         <Recapiti s={s} modificabile={modificabile} barra={barra} />
         <div className={classi.riquadro}>
           <Title order={4}>Dati</Title>
-          <Dato etichetta="Partita IVA" valore={s.partita_iva} />
-          <Dato etichetta="Codice fiscale" valore={s.codice_fiscale} />
-          <Dato etichetta="PEC" valore={s.pec} />
-          <Dato etichetta="Codice SDI" valore={s.codice_sdi} />
-          <Dato etichetta="Note" valore={s.note} />
-          {!s.partita_iva && !s.codice_fiscale && !s.pec && !s.codice_sdi && !s.note && (
-            <Text size="sm" c="dimmed">
-              Nessun dato inserito.
-            </Text>
-          )}
+          {compilati.map(([etichetta, valore]) => (
+            <Riga key={etichetta} etichetta={etichetta} onModifica={apriModifica}>
+              {valore}
+            </Riga>
+          ))}
+          {!compilati.length && <Vuoto testo="Nessun dato inserito." nome="Inserisci dati" onInserisci={apriModifica} />}
         </div>
         <FotoVideo soggettoId={s.id} />
         <Documenti soggettoId={s.id} />

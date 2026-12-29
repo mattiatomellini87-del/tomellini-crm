@@ -52,17 +52,33 @@ function Sezione(props: { titolo: string; numero: number; children: ReactNode })
   );
 }
 
+export function Matita({ nome, onClick }: { nome: string; onClick: () => void }) {
+  return (
+    <ActionIcon size="xs" variant="subtle" color="gray" aria-label={nome} title={nome} onClick={onClick}>
+      ✎
+    </ActionIcon>
+  );
+}
+
+/** Riquadro senza valori: la matita apre l'inserimento. */
+export function Vuoto({ testo, nome, onInserisci }: { testo: string; nome: string; onInserisci: (() => void) | null }) {
+  return (
+    <div className={classi.riga}>
+      <Text c="dimmed" size="sm" flex={1}>
+        {testo}
+      </Text>
+      {onInserisci && <Matita nome={nome} onClick={onInserisci} />}
+    </div>
+  );
+}
+
 /** Etichetta, valore e matita: una riga stretta per la colonna di destra. */
-function Riga({ etichetta, children, onModifica }: { etichetta: string; children: ReactNode; onModifica: (() => void) | null }) {
+export function Riga({ etichetta, children, onModifica }: { etichetta: string; children: ReactNode; onModifica: (() => void) | null }) {
   return (
     <div className={classi.riga}>
       <span className={classi.etichetta}>{etichetta}</span>
       <span className={classi.valore}>{children}</span>
-      {onModifica && (
-        <ActionIcon size="xs" variant="subtle" color="gray" aria-label="Modifica" onClick={onModifica}>
-          ✎
-        </ActionIcon>
-      )}
+      {onModifica && <Matita nome={etichetta ? `Modifica ${etichetta}` : "Modifica"} onClick={onModifica} />}
     </div>
   );
 }
@@ -144,6 +160,14 @@ export function Recapiti({ s, modificabile, barra }: { s: SoggettoDettaglio; mod
   const delSoggetto = s.recapiti.filter((r) => !r.referente_id || !s.referenti.some((x) => x.id === r.referente_id));
   const conReferenti = s.tipo === "azienda" || s.referenti.length > 0;
 
+  const nuovoRecapito = () => setNuovi({ ...NUOVI_VUOTI });
+  const nuovoReferente = () => setRef({ id: null, dati: { nome: null, cognome: null, ruolo: null, note: null } });
+  const nuovoIndirizzo = () =>
+    setInd({
+      id: null,
+      dati: { tipo: s.tipo === "azienda" ? "sede legale" : "residenza", via: null, cap: null, comune: null, provincia: null, nazione: "IT" },
+    });
+
   return (
     <>
       {modificabile && (
@@ -156,27 +180,16 @@ export function Recapiti({ s, modificabile, barra }: { s: SoggettoDettaglio; mod
               </Button>
             </Menu.Target>
             <Menu.Dropdown>
-              <Menu.Item onClick={() => setNuovi({ ...NUOVI_VUOTI })}>Recapito</Menu.Item>
-              <Menu.Item
-                onClick={() =>
-                  setInd({
-                    id: null,
-                    dati: { tipo: s.tipo === "azienda" ? "sede legale" : "residenza", via: null, cap: null, comune: null, provincia: null, nazione: "IT" },
-                  })
-                }
-              >
-                Indirizzo
-              </Menu.Item>
-              {conReferenti && (
-                <Menu.Item onClick={() => setRef({ id: null, dati: { nome: null, cognome: null, ruolo: null, note: null } })}>Referente</Menu.Item>
-              )}
+              <Menu.Item onClick={nuovoRecapito}>Recapito</Menu.Item>
+              <Menu.Item onClick={nuovoIndirizzo}>Indirizzo</Menu.Item>
+              {conReferenti && <Menu.Item onClick={nuovoReferente}>Referente</Menu.Item>}
               <FileButton onChange={(f) => f && carica.mutate(f)}>{(props) => <Menu.Item {...props}>File</Menu.Item>}</FileButton>
             </Menu.Dropdown>
           </Menu>
         </InAlto>
       )}
       <Sezione titolo="Recapiti" numero={delSoggetto.length}>
-        {!delSoggetto.length && <Text c="dimmed" size="sm">Nessun recapito.</Text>}
+        {!delSoggetto.length && <Vuoto testo="Nessun recapito." nome="Inserisci recapito" onInserisci={modificabile ? nuovoRecapito : null} />}
         {delSoggetto.map((r) => (
           <Riga key={r.id} etichetta={TIPI_RECAPITO[r.tipo]} onModifica={modificabile ? () => setRec({ id: r.id, dati: r }) : null}>
             <Valore r={r} />
@@ -186,7 +199,7 @@ export function Recapiti({ s, modificabile, barra }: { s: SoggettoDettaglio; mod
 
       {conReferenti && (
         <Sezione titolo="Referenti" numero={s.referenti.length}>
-          {!s.referenti.length && <Text c="dimmed" size="sm">Nessun referente.</Text>}
+          {!s.referenti.length && <Vuoto testo="Nessun referente." nome="Inserisci referente" onInserisci={modificabile ? nuovoReferente : null} />}
           {s.referenti.map((r) => (
             <div key={r.id}>
               <Riga etichetta={nomeReferente(r.id) || "(senza nome)"} onModifica={modificabile ? () => setRef({ id: r.id, dati: r }) : null}>
@@ -205,7 +218,7 @@ export function Recapiti({ s, modificabile, barra }: { s: SoggettoDettaglio; mod
       )}
 
       <Sezione titolo="Indirizzi" numero={s.indirizzi.length}>
-        {!s.indirizzi.length && <Text c="dimmed" size="sm">Nessun indirizzo.</Text>}
+        {!s.indirizzi.length && <Vuoto testo="Nessun indirizzo." nome="Inserisci indirizzo" onInserisci={modificabile ? nuovoIndirizzo : null} />}
         {s.indirizzi.map((i) => (
           <Riga key={i.id} etichetta={TIPI_INDIRIZZO[i.tipo]} onModifica={modificabile ? () => setInd({ id: i.id, dati: i }) : null}>
             {[i.via, [i.cap, i.comune, i.provincia && `(${i.provincia})`].filter(Boolean).join(" ")].filter(Boolean).join(", ")}
