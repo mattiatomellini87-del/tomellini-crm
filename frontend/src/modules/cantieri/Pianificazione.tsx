@@ -6,6 +6,7 @@ import { useUtente } from "../../core/autenticazione";
 import { Pagina, Scorre } from "../../core/Pagina";
 import { elencoPresenze, elencoSquadre, elencoUscite, useUtenti, type Uscita } from "./api";
 import { GrigliaSquadre, SchedaUscita, righeSquadre } from "./RigheSquadre";
+import { useTrascinaUscite } from "./TrascinaUscite";
 import { DialogoPianifica } from "./DialogoPianifica";
 import { GIORNI, giorno } from "./etichette";
 import classi from "./cantieri.module.css";
@@ -51,6 +52,7 @@ export function Pianificazione() {
   const { data: presenze = [] } = useQuery({ queryKey: ["cantieri", "presenze", "periodo", dal, al], queryFn: () => elencoPresenze({ dal, al }) });
 
   const righe = righeSquadre(squadre, tecnici, uscite, nomi);
+  const trascina = useTrascinaUscite({ attivo: vista === "calendario" && (ruolo === "amministratore" || ruolo === "ufficio"), uscite });
   const passo = vista === "griglia" ? 7 : periodo === "mese" ? 0 : periodo === "settimana" ? 7 : 1;
   const sposta = (verso: number) =>
     setRiferimento((r) => (passo ? aggiungi(r, verso * passo) : new Date(r.getFullYear(), r.getMonth() + verso, 1)));
@@ -119,6 +121,8 @@ export function Pianificazione() {
         {vista === "griglia" ? (
           <GrigliaSquadre giorni={giorni} righe={righe} nomi={nomi} presenze={presenze} modificabile={ruolo === "amministratore" || ruolo === "ufficio"} onApriUscita={apri} onNuova={nuovaIl} />
         ) : (
+          <>
+          {trascina.avviso}
           <table className={classi.griglia}>
             {periodo !== "giorno" && (
               <thead>
@@ -135,20 +139,35 @@ export function Pianificazione() {
                   {giorni.slice(settimana * 7, settimana * 7 + 7).map((d) => {
                     const g = giorno(d);
                     const fuori = periodo === "mese" && d.getMonth() !== riferimento.getMonth();
+                    const { className, ...bersaglio } = trascina.cella(g);
                     return (
                       <td
                         key={g}
-                        className={`${classi.cella} ${g === oggi ? classi.oggi : ""}`}
+                        className={`${classi.cella} ${g === oggi ? classi.oggi : ""} ${className}`}
                         style={{ height: periodo === "mese" ? 110 : 420, opacity: fuori ? 0.5 : 1 }}
                         onClick={() => nuovaIl(g)}
+                        {...bersaglio}
                       >
+                        {trascina.copiata && (
+                          <Button
+                            size="compact-xs"
+                            variant="subtle"
+                            className={classi.incolla}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              trascina.incolla(g);
+                            }}
+                          >
+                            Incolla
+                          </Button>
+                        )}
                         <Text size="xs" fw={700} mb={2}>
                           {periodo === "giorno" ? d.toLocaleDateString("it-IT", { weekday: "long", day: "numeric", month: "long" }) : d.getDate()}
                         </Text>
                         {uscite
                           .filter((u) => nelGiorno(u, g))
                           .map((u) => (
-                            <SchedaUscita key={u.id} u={u} g={g} nomi={nomi} presenze={presenze} colore={righe.find((r) => r.uscite.includes(u))?.colore} onApri={() => apri(u)} />
+                            <SchedaUscita key={u.id} u={u} g={g} nomi={nomi} presenze={presenze} colore={righe.find((r) => r.uscite.includes(u))?.colore} onApri={() => apri(u)} {...trascina.scheda(u, g)} />
                           ))}
                       </td>
                     );
@@ -157,6 +176,7 @@ export function Pianificazione() {
               ))}
             </tbody>
           </table>
+          </>
         )}
         {righe.length === 0 && vista === "griglia" && (
           <Text c="dimmed" ta="center" mt="md">

@@ -14,7 +14,7 @@ import { Elenco as ElencoPreventivi } from "./modules/preventivi/Elenco";
 import { Scheda as SchedaPreventivo } from "./modules/preventivi/Scheda";
 import { TestiModello } from "./modules/preventivi/TestiModello";
 import { Calendario } from "./modules/core/Calendario";
-import { UscitaDaCalendario, UscitaInCalendario, VistaSquadre } from "./modules/cantieri/InseritiCalendario";
+import { UscitaDaCalendario, UscitaInCalendario, VistaSquadre, spostaUscitaDaCalendario } from "./modules/cantieri/InseritiCalendario";
 import { CollegaWhatsApp } from "./modules/integrazioni/CollegaWhatsApp";
 import { StatoRisposte } from "./modules/integrazioni/StatoRisposte";
 import { Utenti } from "./modules/core/Utenti";
@@ -40,6 +40,7 @@ export function App() {
   const insertiCalendario = {
     Azioni: UscitaDaCalendario,
     perModulo: { cantieri: UscitaInCalendario },
+    spostaPerModulo: { cantieri: spostaUscitaDaCalendario },
     Viste: utente.ruolo !== "amministratore" && utente.ruolo !== "ufficio" ? [] : [{ valore: "squadre", etichetta: "Squadre", Componente: VistaSquadre }],
   };
 
