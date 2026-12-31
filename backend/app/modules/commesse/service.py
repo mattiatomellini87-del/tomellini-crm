@@ -12,7 +12,7 @@ Specifica: docs/specifiche/05-commesse.md.
 """
 
 import uuid
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from decimal import ROUND_HALF_UP, Decimal
 from typing import BinaryIO
 from zoneinfo import ZoneInfo
@@ -113,6 +113,8 @@ def _info_commessa(c: Commessa) -> CommessaInfo:
         data_chiusura=c.com_com_data_chiusura,
         importo_contratto=c.com_com_importo_contratto,
         note=c.com_com_note,
+        pronta_il=c.com_com_pronta_il,
+        pronta_da=c.com_com_pronta_da,
         creato_il=c.com_com_creato_il,
         modificato_il=c.com_com_modificato_il,
     )
@@ -498,6 +500,28 @@ def chiudi_commessa(sessione: Session, commessa_id: uuid.UUID, utente_id: uuid.U
             "ana_sog_id": c.com_com_ana_sog_id,
             "data_chiusura": c.com_com_data_chiusura,
         },
+    )
+    return _info_commessa(c)
+
+
+def segna_pronta(sessione: Session, commessa_id: uuid.UUID, utente_id: uuid.UUID | None = None) -> CommessaInfo:
+    """"Lavoro pronto": lo stato non cambia; la seconda volta non fa nulla."""
+    c = _commessa_o_errore(sessione, commessa_id, blocca=True)
+    if c.com_com_stato not in (s.value for s in STATI_APERTI):
+        raise ErroreCommesse("Si può segnare pronta solo una commessa aperta o da finire")
+    if c.com_com_pronta_il:
+        return _info_commessa(c)
+    prima = _riga(c)
+    c.com_com_pronta_il = datetime.now(UTC)
+    c.com_com_pronta_da = utente_id
+    c.com_com_modificato_da = utente_id
+    sessione.flush()
+    sessione.refresh(c)
+    _audit(sessione, "commesse", c.com_com_id, AzioneAudit.MODIFICA, prima, _riga(c), utente_id)
+    eventi.pubblica(
+        sessione,
+        events.COMMESSA_PRONTA,
+        {"com_com_id": c.com_com_id, "ana_sog_id": c.com_com_ana_sog_id, "pronta_il": c.com_com_pronta_il},
     )
     return _info_commessa(c)
 
