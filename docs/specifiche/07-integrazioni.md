@@ -219,7 +219,7 @@ Riscritto il 21/12/2026 (decisione 24). Impianto: centralino **Yeastar S20 V4** 
 - Id esterno: il Message-ID dell'email.
 - Le email inviate dal CRM partono da `commerciale@tomellini.com` (es. invio del preventivo con PDF allegato) e vengono salvate anche nella cartella "Inviata" della casella.
 - Gli allegati si salvano tramite `core.documenti`. I DWG/DXF vengono poi convertiti come da 4.5, su richiesta di `core.documenti`.
-- **Prima implementazione (31/12/2026, decisione 31):**
+- **Prima implementazione (31/12/2026, decisione 32):**
   - La casella si apre **in sola lettura**: il CRM non segna niente come letto e non sposta né cancella email. Si guardano le email degli ultimi 3 giorni (`INT_EMAIL_GIORNI`); per quelle già salvate si legge solo il Message-ID, senza scaricarle di nuovo. Alla prima accensione entrano quindi le email degli ultimi 3 giorni.
   - La cartella della posta inviata si trova da sola (segno `\Sent` di IMAP, altrimenti i nomi più comuni); si può indicare con `INT_EMAIL_CARTELLA_INVIATA`.
   - L'email originale (.eml) si salva in `core.documenti` e il suo id in `int_ric_dati`; gli allegati si salvano a parte e vanno nella timeline. Oltre 50 MB si tengono intestazioni e testo, e gli allegati restano nella casella.
@@ -402,7 +402,7 @@ Il 26/12/2026:
 29. Il nome del profilo WhatsApp si passa ad Anagrafiche, per i contatti automatici (Mattia). Nessuna colonna nuova. Vedi 4.3.
 
 Il 31/12/2026:
-31. Posta (Mattia, "procedi con tutto", tunnel di vendita ai privati): lettura della casella Aruba in sola lettura ogni 2 minuti, richieste dal modulo del sito a nome del cliente con l'evento `integrazioni.richiesta_sito_ricevuta`, invio con SMTP di Aruba e copia in "Inviata". L'invio richiede il piano Pro di Railway oppure un servizio esterno: lo sceglie il titolare. Nessuna colonna nuova. Vedi 4.4.
+32. Posta (Mattia, "procedi con tutto", tunnel di vendita ai privati): lettura della casella Aruba in sola lettura ogni 2 minuti, richieste dal modulo del sito a nome del cliente con l'evento `integrazioni.richiesta_sito_ricevuta`, invio con SMTP di Aruba e copia in "Inviata". L'invio richiede il piano Pro di Railway oppure un servizio esterno: lo sceglie il titolare. Nessuna colonna nuova. Vedi 4.4.
 
 ## 9. Domande aperte
 
