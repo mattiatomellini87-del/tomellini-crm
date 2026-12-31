@@ -60,6 +60,9 @@ class Soggetto(Base):
     ana_sog_duplicato_ana_sog_id: Mapped[uuid.UUID | None] = mapped_column(
         Uuid, ForeignKey("anagrafiche.soggetti.ana_sog_id")
     )
+    # Messaggi automatici ai privati (specifica 01, sezione 5.9)
+    ana_sog_messaggi_consenso_il: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    ana_sog_messaggi_stop_il: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     ana_sog_creato_il: Mapped[datetime] = _creato_il()
     ana_sog_modificato_il: Mapped[datetime] = _modificato_il()
     ana_sog_creato_da: Mapped[uuid.UUID | None] = _utente()
