@@ -16,13 +16,14 @@ import dataclasses
 import uuid
 from datetime import UTC, date, datetime
 from decimal import Decimal
+from typing import BinaryIO
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.core.schemas import AzioneAudit
-from app.core.service import audit, eventi
+from app.core.service import anteprima_documenti, audit, documenti, eventi
 from app.modules.configuratore import (
     consigliato, disegno, events, inferriate, parapetti, persiane, porte, portoni, prezzi, regole, repository, tapparelle,
     trasmittanza, zanzariere,
@@ -34,7 +35,9 @@ from app.modules.configuratore.models import (
     Prodotto,
     RigaConfigurazione,
     RigaDistintaConfigurazione,
+    SchedaTecnica,
     Valore,
+    VoceSchedaTecnica,
 )
 from app.modules.configuratore.schemas import (
     APERTURE_CON_LATO,
@@ -97,6 +100,15 @@ from app.modules.configuratore.schemas import (
     VarianteDettaglio,
     VarianteListino,
     VoceMontaggio,
+    DatiScheda,
+    NonServe,
+    RifVoce,
+    SchedaDaStampare,
+    SchedaTecnicaInfo,
+    SchedeTecniche,
+    TipoScheda,
+    VoceListino,
+    VoceSchedabile,
 )
 
 MODULO = "configuratore"
@@ -2603,3 +2615,247 @@ def archivia_variante(sessione: Session, gruppo: str, codice: str, utente_id: uu
 
 def ripristina_variante(sessione: Session, gruppo: str, codice: str, utente_id: uuid.UUID | None = None) -> VarianteDettaglio:
     return _stato_variante(sessione, gruppo, codice, "attivo", AzioneAudit.MODIFICA, utente_id)
+
+
+# =====================================================================
+# Schede tecniche dei materiali (Allegato AF)
+# =====================================================================
+
+SCHEDA_MAX_MB = 5
+
+TIPO_SCHEDA_GRUPPO = {
+    **dict.fromkeys(("TOM_PROFILI_NEW", "TOM_PROFILI_PVC_NEW", "TOM_PROFI_LEGNO_NEW", "TOM_PROFILI_ACCIAIO",
+                     "TOM_PROFILO_REI", "TOM_PROFILO_PERSIAN"), TipoScheda.PROFILO),
+    "TOM_VETRI": TipoScheda.VETRO,
+    "TOM_MANIGLIE_NEW": TipoScheda.MANIGLIA,
+}
+# Gruppi per cui il preventivo avvisa se manca la scheda: materiali e prodotti acquistati.
+GRUPPI_AVVISO_SCHEDA = frozenset(TIPO_SCHEDA_GRUPPO) | {
+    "TOM_PORTE_BLIND_NEW", "TOM_PORTONI_NEW", "TOM_SARACINESCE_NEW", "TOM_PORTE_REI", "TOM_PORTE_INT_NEW",
+    "TOM_TAPPARELLE", "TOM_ZANZARIERE_NEW", "TOM_TENDE_NEW",
+}
+
+
+def _pagine_pdf(contenuto: bytes) -> int:
+    """Numero di pagine, cercato con core.anteprima_documenti (che protegge pdfium dall'uso in più thread)."""
+    def esiste(pagina: int) -> bool:
+        try:
+            anteprima_documenti().pagina_come_immagine(contenuto, pagina, dpi=10)
+        except ValueError:
+            return False
+        return True
+
+    if not contenuto.lstrip()[:5] == b"%PDF-" or not esiste(1):
+        raise ErroreConfiguratore("Il file non è un PDF leggibile, o è protetto da password")
+    ultima, oltre = 1, 2
+    while esiste(oltre):
+        ultima, oltre = oltre, oltre * 2
+    while oltre - ultima > 1:
+        meta = (ultima + oltre) // 2
+        if esiste(meta):
+            ultima = meta
+        else:
+            oltre = meta
+    return ultima
+
+
+def _salva_pdf_scheda(sessione: Session, cfg_sch_id: uuid.UUID, file: BinaryIO, nome: str, utente_id) -> tuple[uuid.UUID, int]:
+    contenuto = file.read(SCHEDA_MAX_MB * 1024 * 1024 + 1)
+    if len(contenuto) > SCHEDA_MAX_MB * 1024 * 1024:
+        raise ErroreConfiguratore(f"Il PDF supera {SCHEDA_MAX_MB} MB: serve la scheda commerciale, non il manuale")
+    pagine = _pagine_pdf(contenuto)
+    if not nome.lower().endswith(".pdf"):
+        nome += ".pdf"
+    return documenti.salva(sessione, contenuto, MODULO, nome, cfg_sch_id, utente_id, "application/pdf"), pagine
+
+
+def _scheda_o_errore(sessione: Session, cfg_sch_id: uuid.UUID) -> SchedaTecnica:
+    s = repository.scheda_tecnica(sessione, cfg_sch_id, blocca=True)
+    if s is None:
+        raise NonTrovato("Scheda tecnica non trovata")
+    return s
+
+
+def _info_schede(sessione: Session, schede: list[SchedaTecnica]) -> list[SchedaTecnicaInfo]:
+    nomi = {(g, c): VoceListino(gruppo=g, gruppo_nome=gn, codice=c, nome=n)
+            for g, gn, c, n in repository.voci_listino(sessione)}
+    voci: dict[uuid.UUID, list[VoceListino]] = {}
+    for svo, s in repository.voci_schede(sessione):
+        voce = nomi.get((svo.cfg_svo_gruppo, svo.cfg_svo_codice_esterno))
+        if s is not None and voce is not None:
+            voci.setdefault(s.cfg_sch_id, []).append(voce)
+    esito = []
+    for s in schede:
+        d = documenti.get(sessione, s.cfg_sch_cor_doc_id)
+        precedenti = [x for x in documenti.di(sessione, MODULO, s.cfg_sch_id) if x.id != d.id]
+        esito.append(SchedaTecnicaInfo(
+            id=s.cfg_sch_id, titolo=s.cfg_sch_titolo, documento_id=d.id, nome_file=d.nome_originale,
+            pagine=s.cfg_sch_pagine, dimensione=d.dimensione, caricata_il=d.creato_il, stato=s.cfg_sch_stato,
+            voci=sorted(voci.get(s.cfg_sch_id, []), key=lambda v: (v.gruppo_nome.lower(), v.nome.lower())),
+            precedenti=sorted(precedenti, key=lambda x: x.creato_il, reverse=True)))
+    return esito
+
+
+def elenca_schede_tecniche(sessione: Session, stato: str = "attivo") -> list[SchedaTecnicaInfo]:
+    return _info_schede(sessione, repository.schede_tecniche(sessione, stato))
+
+
+def voci_schedabili(sessione: Session) -> list[VoceSchedabile]:
+    """Tutte le voci del listino, con la scheda che hanno. Una scheda archiviata non conta."""
+    collegate = {(v.cfg_svo_gruppo, v.cfg_svo_codice_esterno): s for v, s in repository.voci_schede(sessione)}
+    esito = []
+    for gruppo, gruppo_nome, codice, nome in repository.voci_listino(sessione):
+        s = collegate.get((gruppo, codice))
+        attiva = s is not None and s.cfg_sch_stato == "attivo"
+        esito.append(VoceSchedabile(
+            gruppo=gruppo, gruppo_nome=gruppo_nome, codice=codice, nome=nome, avviso=gruppo in GRUPPI_AVVISO_SCHEDA,
+            non_serve=(gruppo, codice) in collegate and s is None,
+            scheda_id=s.cfg_sch_id if attiva else None, scheda_titolo=s.cfg_sch_titolo if attiva else None))
+    return esito
+
+
+def crea_scheda_tecnica(sessione: Session, titolo: str, file: BinaryIO, nome_file: str,
+                        utente_id: uuid.UUID | None = None) -> SchedaTecnicaInfo:
+    if not titolo.strip():
+        raise ErroreConfiguratore("Scrivi il titolo della scheda")
+    cfg_sch_id = uuid.uuid4()
+    documento_id, pagine = _salva_pdf_scheda(sessione, cfg_sch_id, file, nome_file, utente_id)
+    s = SchedaTecnica(cfg_sch_id=cfg_sch_id, cfg_sch_titolo=titolo.strip(), cfg_sch_cor_doc_id=documento_id,
+                      cfg_sch_pagine=pagine, cfg_sch_stato="attivo", cfg_sch_creato_da=utente_id)
+    sessione.add(s)
+    sessione.flush()
+    _audit(sessione, "schede_tecniche", cfg_sch_id, AzioneAudit.CREA, None, _riga(s), utente_id)
+    return _info_schede(sessione, [s])[0]
+
+
+def sostituisci_pdf_scheda(sessione: Session, cfg_sch_id: uuid.UUID, file: BinaryIO, nome_file: str,
+                           utente_id: uuid.UUID | None = None) -> SchedaTecnicaInfo:
+    """Il PDF vecchio resta in core.documenti e si vede tra i precedenti."""
+    s = _scheda_o_errore(sessione, cfg_sch_id)
+    prima = _riga(s)
+    s.cfg_sch_cor_doc_id, s.cfg_sch_pagine = _salva_pdf_scheda(sessione, cfg_sch_id, file, nome_file, utente_id)
+    s.cfg_sch_modificato_da = utente_id
+    sessione.flush()
+    _audit(sessione, "schede_tecniche", cfg_sch_id, AzioneAudit.MODIFICA, prima, _riga(s), utente_id)
+    return _info_schede(sessione, [s])[0]
+
+
+def _collega_voce(sessione: Session, attuali: dict, voce: tuple[str, str], cfg_sch_id: uuid.UUID | None, utente_id) -> None:
+    """Un solo collegamento attivo per voce: quello di prima si archivia."""
+    _scollega_voce(sessione, attuali, voce, utente_id)
+    v = VoceSchedaTecnica(cfg_svo_id=uuid.uuid4(), cfg_svo_cfg_sch_id=cfg_sch_id, cfg_svo_gruppo=voce[0],
+                          cfg_svo_codice_esterno=voce[1], cfg_svo_stato="attivo", cfg_svo_creato_da=utente_id)
+    sessione.add(v)
+    sessione.flush()
+    attuali[voce] = v
+    _audit(sessione, "schede_tecniche_voci", v.cfg_svo_id, AzioneAudit.CREA, None, _riga(v), utente_id)
+
+
+def _scollega_voce(sessione: Session, attuali: dict, voce: tuple[str, str], utente_id) -> None:
+    v = attuali.pop(voce, None)
+    if v is None:
+        return
+    prima = _riga(v)
+    v.cfg_svo_stato = "archiviato"
+    v.cfg_svo_modificato_da = utente_id
+    sessione.flush()
+    _audit(sessione, "schede_tecniche_voci", v.cfg_svo_id, AzioneAudit.ARCHIVIA, prima, _riga(v), utente_id)
+
+
+def _voci_valide(sessione: Session, voci: list[RifVoce]) -> set[tuple[str, str]]:
+    chieste = {(v.gruppo, v.codice) for v in voci}
+    if chieste - {(g, c) for g, _gn, c, _n in repository.voci_listino(sessione)}:
+        raise ErroreConfiguratore("Alcune voci non sono nel listino")
+    return chieste
+
+
+def modifica_scheda_tecnica(sessione: Session, cfg_sch_id: uuid.UUID, dati: DatiScheda,
+                            utente_id: uuid.UUID | None = None) -> SchedaTecnicaInfo:
+    """Titolo e voci della scheda. Una voce collegata a un'altra scheda passa a questa."""
+    s = _scheda_o_errore(sessione, cfg_sch_id)
+    if s.cfg_sch_stato != "attivo":
+        raise ErroreConfiguratore("La scheda è archiviata: ripristinala prima di modificarla")
+    if not dati.titolo.strip():
+        raise ErroreConfiguratore("Scrivi il titolo della scheda")
+    # Le voci già collegate restano ammesse anche se intanto archiviate nel listino.
+    attuali = {(v.cfg_svo_gruppo, v.cfg_svo_codice_esterno): v for v, _s in repository.voci_schede(sessione)}
+    mie = {k for k, v in attuali.items() if v.cfg_svo_cfg_sch_id == cfg_sch_id}
+    in_listino = {(g, c) for g, _gn, c, _n in repository.voci_listino(sessione)}
+    chieste = _voci_valide(sessione, [v for v in dati.voci if (v.gruppo, v.codice) not in mie])
+    chieste |= {(v.gruppo, v.codice) for v in dati.voci} & mie
+    if dati.titolo.strip() != s.cfg_sch_titolo:
+        prima = _riga(s)
+        s.cfg_sch_titolo = dati.titolo.strip()
+        s.cfg_sch_modificato_da = utente_id
+        sessione.flush()
+        _audit(sessione, "schede_tecniche", cfg_sch_id, AzioneAudit.MODIFICA, prima, _riga(s), utente_id)
+    for voce in sorted((mie - chieste) & in_listino):
+        _scollega_voce(sessione, attuali, voce, utente_id)
+    for voce in sorted(chieste - mie):
+        _collega_voce(sessione, attuali, voce, cfg_sch_id, utente_id)
+    return _info_schede(sessione, [s])[0]
+
+
+def segna_non_serve(sessione: Session, dati: NonServe, utente_id: uuid.UUID | None = None) -> None:
+    """Spegne (o riaccende) l'avviso di scheda mancante per una voce che non ha scheda."""
+    voce = (dati.gruppo, dati.codice)
+    _voci_valide(sessione, [dati])
+    schede = {(v.cfg_svo_gruppo, v.cfg_svo_codice_esterno): (v, s) for v, s in repository.voci_schede(sessione)}
+    riga, scheda = schede.get(voce, (None, None))
+    if scheda is not None and scheda.cfg_sch_stato == "attivo":
+        raise ErroreConfiguratore("La voce ha già una scheda: prima toglila dalla scheda")
+    attuali = {voce: riga} if riga is not None else {}
+    segnata = riga is not None and riga.cfg_svo_cfg_sch_id is None
+    if dati.non_serve and not segnata:
+        _collega_voce(sessione, attuali, voce, None, utente_id)
+    elif not dati.non_serve and segnata:
+        _scollega_voce(sessione, attuali, voce, utente_id)
+
+
+def _stato_scheda(sessione: Session, cfg_sch_id: uuid.UUID, stato: str, azione: AzioneAudit, utente_id) -> SchedaTecnicaInfo:
+    s = _scheda_o_errore(sessione, cfg_sch_id)
+    if s.cfg_sch_stato != stato:
+        prima = _riga(s)
+        s.cfg_sch_stato = stato
+        s.cfg_sch_modificato_da = utente_id
+        sessione.flush()
+        _audit(sessione, "schede_tecniche", cfg_sch_id, azione, prima, _riga(s), utente_id)
+    return _info_schede(sessione, [s])[0]
+
+
+def archivia_scheda_tecnica(sessione: Session, cfg_sch_id: uuid.UUID, utente_id: uuid.UUID | None = None) -> SchedaTecnicaInfo:
+    """Non si stampa più; PDF e collegamenti restano, così si può ripristinare."""
+    return _stato_scheda(sessione, cfg_sch_id, "archiviato", AzioneAudit.ARCHIVIA, utente_id)
+
+
+def ripristina_scheda_tecnica(sessione: Session, cfg_sch_id: uuid.UUID, utente_id: uuid.UUID | None = None) -> SchedaTecnicaInfo:
+    return _stato_scheda(sessione, cfg_sch_id, "attivo", AzioneAudit.MODIFICA, utente_id)
+
+
+def schede_tecniche(sessione: Session, cfg_cnf_ids: list[uuid.UUID]) -> SchedeTecniche:
+    """Schede dei materiali usati nelle configurazioni di un preventivo, per stamparle in fondo al PDF.
+
+    Ogni scheda una volta sola, in ordine profilo, vetro, maniglia, altro; a parità di tipo, nell'ordine delle
+    configurazioni. `mancanti`: voci senza scheda dei gruppi con avviso, tolte quelle segnate "Non serve".
+    """
+    if not cfg_cnf_ids:
+        return SchedeTecniche(schede=[], mancanti=[])
+    collegate = {(v.cfg_svo_gruppo, v.cfg_svo_codice_esterno): s for v, s in repository.voci_schede(sessione)}
+    ordine = {i: n for n, i in reversed(list(enumerate(cfg_cnf_ids)))}
+    voci = {}
+    for _cnf, gruppo, gruppo_nome, codice, nome in sorted(
+            repository.voci_configurazioni(sessione, cfg_cnf_ids), key=lambda r: ordine[r[0]]):
+        voci.setdefault((gruppo, codice), VoceListino(gruppo=gruppo, gruppo_nome=gruppo_nome, codice=codice, nome=nome))
+    schede: dict[uuid.UUID, SchedaDaStampare] = {}
+    mancanti = []
+    tipi = list(TipoScheda)
+    for chiave, voce in sorted(voci.items(), key=lambda x: tipi.index(TIPO_SCHEDA_GRUPPO.get(x[0][0], TipoScheda.ALTRO))):
+        s = collegate.get(chiave)
+        if s is not None and s.cfg_sch_stato == "attivo":
+            scheda = schede.setdefault(s.cfg_sch_id, SchedaDaStampare(
+                documento_id=s.cfg_sch_cor_doc_id, titolo=s.cfg_sch_titolo,
+                tipo=TIPO_SCHEDA_GRUPPO.get(chiave[0], TipoScheda.ALTRO), voci=[]))
+            scheda.voci.append(voce.nome)
+        elif chiave[0] in GRUPPI_AVVISO_SCHEDA and not (chiave in collegate and s is None):
+            mancanti.append(voce)
+    return SchedeTecniche(schede=list(schede.values()), mancanti=mancanti)

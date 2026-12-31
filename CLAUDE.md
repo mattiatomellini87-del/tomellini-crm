@@ -192,6 +192,8 @@ Formato: `<mod>_<tab>_<nome>`, dove `<mod>` e `<tab>` sono codici di 3 lettere.
 | configuratore.configurazioni | `cnf` | `cfg_cnf_` |
 | configuratore.configurazioni_righe | `cri` | `cfg_cri_` |
 | configuratore.configurazioni_distinte | `cdi` | `cfg_cdi_` |
+| configuratore.schede_tecniche | `sch` | `cfg_sch_` |
+| configuratore.schede_tecniche_voci | `svo` | `cfg_svo_` |
 | commesse.commesse | `com` | `com_com_` |
 | commesse.mancanze | `man` | `com_man_` |
 | commesse.costi | `cos` | `com_cos_` |

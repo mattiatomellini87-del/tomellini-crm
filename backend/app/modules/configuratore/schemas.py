@@ -10,6 +10,8 @@ from enum import StrEnum
 
 from pydantic import BaseModel, Field
 
+from app.core.schemas import DocumentoInfo
+
 
 class TipoOpzione(StrEnum):
     SCELTA_SINGOLA = "scelta_singola"
@@ -793,3 +795,68 @@ class NuovoPrezzoVariante(BaseModel):
     fonte_breve: str | None = None
     ore_officina: Decimal | None = Field(default=None, ge=0)
     ore_montaggio: Decimal | None = Field(default=None, ge=0)
+
+
+# ---------- Schede tecniche dei materiali (Allegato AF) ----------
+
+
+class TipoScheda(StrEnum):
+    PROFILO = "profilo"
+    VETRO = "vetro"
+    MANIGLIA = "maniglia"
+    ALTRO = "altro"
+
+
+class RifVoce(BaseModel):
+    """Voce del listino: gruppo e codice, uguali in tutti gli articoli che la usano."""
+
+    gruppo: str
+    codice: str
+
+
+class VoceListino(RifVoce):
+    nome: str
+    gruppo_nome: str
+
+
+class VoceSchedabile(VoceListino):
+    avviso: bool  # il preventivo avvisa se manca la scheda
+    non_serve: bool = False
+    scheda_id: uuid.UUID | None = None
+    scheda_titolo: str | None = None
+
+
+class SchedaTecnicaInfo(BaseModel):
+    id: uuid.UUID
+    titolo: str
+    documento_id: uuid.UUID
+    nome_file: str
+    pagine: int
+    dimensione: int
+    caricata_il: datetime
+    stato: str
+    voci: list[VoceListino]
+    precedenti: list[DocumentoInfo] = []  # PDF sostituiti, dal più recente
+
+
+class DatiScheda(BaseModel):
+    titolo: str = Field(min_length=1)
+    voci: list[RifVoce]
+
+
+class NonServe(RifVoce):
+    non_serve: bool
+
+
+class SchedaDaStampare(BaseModel):
+    documento_id: uuid.UUID  # PDF in core.documenti
+    titolo: str
+    tipo: TipoScheda
+    voci: list[str]
+
+
+class SchedeTecniche(BaseModel):
+    """Schede dei materiali di più configurazioni, senza doppioni, e voci che ne sono prive."""
+
+    schede: list[SchedaDaStampare]
+    mancanti: list[VoceListino]
