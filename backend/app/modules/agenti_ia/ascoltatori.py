@@ -96,6 +96,14 @@ def bozza_preventivo_richiesta(sessione: Session, dati: dict) -> None:
     prima_risposta.crea_bozza(sessione, _id(dati["percorso_id"]))
 
 
+def messaggio_aggiornato(sessione: Session, dati: dict) -> None:
+    prima_risposta.messaggio_aggiornato(sessione, dati)
+
+
+def percorsi_in_ritardo(sessione: Session) -> None:
+    prima_risposta.controlla_in_ritardo(sessione)
+
+
 def ricontrollo_richiesto(sessione: Session, dati: dict) -> None:
     if dati.get("agente") == data_quality.AGENTE:
         data_quality.esegui(sessione, _id(dati["riferimento_id"]), dati.get("origine") or "ricontrollo")
@@ -114,11 +122,11 @@ core.eventi.ascolta(anagrafiche_events.TELEFONO_MODIFICATO, telefono_modificato)
 core.eventi.ascolta(anagrafiche_events.TELEFONO_MODIFICATO, numero_abbinato)
 core.eventi.ascolta(anagrafiche_events.CONTATTO_REGISTRATO, contatto_registrato)
 core.eventi.ascolta(anagrafiche_events.CONTATTO_REGISTRATO, prima_risposta_contatto)  # dopo: la scheda può essere appena nata
-core.eventi.ascolta(core_events.MESSAGGIO_AGGIORNATO, prima_risposta.messaggio_aggiornato)
+core.eventi.ascolta(core_events.MESSAGGIO_AGGIORNATO, messaggio_aggiornato)
 core.eventi.ascolta(events.PERCORSO_DA_CONTROLLARE, percorso_da_controllare)
 core.eventi.ascolta(events.BOZZA_PREVENTIVO_RICHIESTA, bozza_preventivo_richiesta)
 core.eventi.ascolta(events.RICONTROLLO_RICHIESTO, ricontrollo_richiesto)
 core.lavori.pianifica(LAVORO_DATI_NON_OBBLIGATORI, ORARIO_DATI_NON_OBBLIGATORI, ricontrolla_dati_non_obbligatori)
 # I lavori del Core sono giornalieri: uno per ogni ora riprende i percorsi rimasti indietro.
 for _ora in range(24):
-    core.lavori.pianifica(f"agenti_ia.percorsi_{_ora:02d}", f"{_ora:02d}:20", prima_risposta.controlla_in_ritardo)
+    core.lavori.pianifica(f"agenti_ia.percorsi_{_ora:02d}", f"{_ora:02d}:20", percorsi_in_ritardo)
