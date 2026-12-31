@@ -1,6 +1,7 @@
 import { Center, Loader } from "@mantine/core";
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { useAccesso } from "./core/autenticazione";
+import { DaInviare } from "./core/DaInviare";
 import { Struttura } from "./core/Struttura";
 import { BozzaRisposta } from "./modules/agenti_ia/BozzaRisposta";
 import { PrimaRisposta, StatoRichiesta } from "./modules/agenti_ia/PrimaRisposta";
@@ -12,6 +13,7 @@ import { Catalogo } from "./modules/configuratore/Catalogo";
 import { Configura, Configurazioni } from "./modules/configuratore/Configura";
 import { SchedeTecniche } from "./modules/configuratore/SchedeTecniche";
 import { Elenco as ElencoPreventivi } from "./modules/preventivi/Elenco";
+import { MessaggiPronti } from "./modules/preventivi/MessaggiPronti";
 import { Scheda as SchedaPreventivo } from "./modules/preventivi/Scheda";
 import { TestiModello } from "./modules/preventivi/TestiModello";
 import { Calendario } from "./modules/core/Calendario";
@@ -67,6 +69,7 @@ export function App() {
         <Route path="/preventivi" element={<ElencoPreventivi />} />
         <Route path="/preventivi/testi-modello" element={<TestiModello />} />
         <Route path="/preventivi/:id" element={<SchedaPreventivo />} />
+        <Route path="/da-inviare" element={<DaInviare><MessaggiPronti /></DaInviare>} />
         <Route path="/commesse/*" element={<Cantieri />} />
         <Route path="/proposte-ia/*" element={<PrimaRisposta />} />
         <Route path="*" element={<Navigate to="/calendario" replace />} />

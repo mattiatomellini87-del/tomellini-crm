@@ -119,9 +119,8 @@ WHATSAPP_PROMEMORIA = (
 )
 
 
-# --- Messaggi automatici ai privati (§4.10, 31/12/2026) ---
-# Testi approvati da Mattia, uguali per WhatsApp ed email e identici ai modelli da registrare su Meta: {{1}} = nome,
-# {{2}} = numero. Firma lo staff; mai telefonate, prezzi o frasi su come fermare i messaggi.
+# --- Messaggi ai privati preparati dal CRM (§4.10, 31/12/2026) ---
+# Testi approvati da Mattia, uguali per WhatsApp ed email. Firma lo staff; mai telefonate, prezzi o frasi su come fermare i messaggi.
 
 FIRMA_STAFF = "Lo staff di Tomellini Corporation"
 OGGETTI_SEQUENZA = {
