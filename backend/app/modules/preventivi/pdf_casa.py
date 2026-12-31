@@ -246,6 +246,10 @@ def _spazio(millimetri: float) -> Spacer:
     return Spacer(1, millimetri * mm)
 
 
+def _altezza(parti: list) -> float:
+    return sum(_altezza(x._content) if isinstance(x, KeepTogether) else x.wrap(LARGHEZZA, ALTEZZA_PAGINA)[1] for x in parti)
+
+
 def _testata(testo: str, stili: dict) -> list:
     logo = pdf._immagine(pdf.LOGO, 42 * mm) or Paragraph("<b>TOMELLINI</b>", stili["titolo"])
     return [pdf._griglia([[logo, Paragraph(escape(testo), stili["testata"])]], [LARGHEZZA / 2] * 2,
@@ -349,7 +353,7 @@ def _presentazione(dati: pdf.DatiPdf, l: Lavoro, stili: dict) -> list:
         Paragraph("PERCHÉ AFFIDARSI A NOI", stili["occhiello"]), _spazio(2.5), *_due_colonne(perche(l), 3, stili),
         fatti,
     ]
-    libero = ALTEZZA_PAGINA - sum(x.wrap(LARGHEZZA, ALTEZZA_PAGINA)[1] for x in testata + corpo) - 6 * mm
+    libero = ALTEZZA_PAGINA - _altezza(testata + corpo) - 6 * mm
     altezza = min(46 * mm, libero)  # la foto si abbassa quanto basta per stare in una pagina
     foto = pdf._foto(vendita.FOTO_FERRO if ferro else vendita.FOTO_GRANDE, LARGHEZZA, altezza) if altezza >= 15 * mm else None
     return [*testata, *([foto, _spazio(5)] if foto else []), *corpo, PageBreak()]
@@ -617,14 +621,15 @@ def passi(dati: pdf.DatiPdf, l: Lavoro) -> list[tuple[str, str, str]]:
     return esito
 
 
-def _dopo_la_conferma(dati: pdf.DatiPdf, l: Lavoro, stili: dict) -> list:
+def _dopo_la_conferma(dati: pdf.DatiPdf, l: Lavoro, stili: dict, stretta: bool = False) -> list:
+    bordo = (2.3 if stretta else 3) * mm
     righe = [[Paragraph(str(i), stili["numerone"]),
               [Paragraph(t, stili["titoletto"]), _spazio(0.6), Paragraph(x, stili["testo"])], Paragraph(chi, stili["chi"])]
              for i, (t, x, chi) in enumerate(passi(dati, l), start=1)]
     tabella = pdf._griglia(
         righe, [14 * mm, 138 * mm, 28 * mm],
         ("LINEBELOW", (0, 0), (-1, -1), 0.5, LINEA), ("LINEABOVE", (0, 0), (-1, 0), 1.4, pdf.ROSSO),
-        ("TOPPADDING", (0, 0), (-1, -1), 3 * mm), ("BOTTOMPADDING", (0, 0), (-1, -1), 3.2 * mm),
+        ("TOPPADDING", (0, 0), (-1, -1), bordo), ("BOTTOMPADDING", (0, 0), (-1, -1), bordo + 0.2 * mm),
     )
     allegati = " e le condizioni generali di vendita" if dati.condizioni else ""
     firma = Table([[[
@@ -643,11 +648,10 @@ def _dopo_la_conferma(dati: pdf.DatiPdf, l: Lavoro, stili: dict) -> list:
     note = ("Può anche rispondere all’email. Per l’IVA agevolata servono i documenti che ne danno diritto. Dopo il rilievo "
             "delle misure il preventivo può essere adeguato insieme a lei. I disegni sono indicativi.")
     return [
-        PageBreak(), *_testata(_riferimento(dati), stili),
         Paragraph("DOPO LA SUA CONFERMA", stili["occhiello"]), _spazio(1.5),
         Paragraph("Cosa succede, passo per passo", stili["titolone"]), _spazio(2),
-        Paragraph("Da quando ci dice sì a quando il lavoro è finito, e dopo.", stili["sotto"]), _spazio(5),
-        tabella, _spazio(7),
+        *([_spazio(1)] if stretta else [Paragraph("Da quando ci dice sì a quando il lavoro è finito, e dopo.", stili["sotto"]), _spazio(5)]),
+        tabella, _spazio(4 if stretta else 7),
         KeepTogether([firma, _spazio(2), Paragraph(note, stili["piccola"]), _spazio(3),
                       Paragraph(f"{escape(pdf.AZIENDA)} · " + " · ".join(pdf.DATI_AZIENDA), stili["piccola"])]),
     ]
@@ -668,16 +672,26 @@ def genera(dati: pdf.DatiPdf) -> bytes:
         leftMargin=15 * mm - pdf.BORDO_CORNICE, rightMargin=15 * mm - pdf.BORDO_CORNICE,
         title=f"Preventivo {dati.numero} rev. {dati.revisione}",
     )
-    parti = [
-        *_presentazione(dati, l, stili),
+    prezzi = [
         *_testata(_riferimento(dati), stili),
         Paragraph("STANZA PER STANZA" if l.solo("serramento") else "PUNTO PER PUNTO", stili["occhiello"]), _spazio(1.5),
         Paragraph("Cosa facciamo e quanto costa", stili["titolone"]), _spazio(4),
         *_tabella_prezzi(dati, l, stili),
         *_riquadro_rate(dati, l, stili),
-        KeepTogether([pdf._griglia([[_elenco("Già compreso nel prezzo", si, True, stili),
-                                     _elenco("Non compreso", no, False, stili)]], [LARGHEZZA / 2] * 2)]),
-        *_dopo_la_conferma(dati, l, stili),
+    ]
+    elenchi = [KeepTogether([pdf._griglia([[_elenco("Già compreso nel prezzo", si, True, stili),
+                                            _elenco("Non compreso", no, False, stili)]], [LARGHEZZA / 2] * 2)])]
+    altra_pagina = [PageBreak(), *_testata(_riferimento(dati), stili)]
+    # Se gli elenchi non stanno sotto i prezzi si stampano sopra i passi, invece che da soli in una pagina.
+    insieme = [*altra_pagina[1:], *elenchi, _spazio(4), *_dopo_la_conferma(dati, l, stili, stretta=True)]
+    if _altezza(prezzi) <= ALTEZZA_PAGINA < _altezza(prezzi + elenchi) and _altezza(insieme) <= ALTEZZA_PAGINA:
+        seguito = [PageBreak(), *insieme]
+    else:
+        seguito = [*elenchi, *altra_pagina, *_dopo_la_conferma(dati, l, stili)]
+    parti = [
+        *_presentazione(dati, l, stili),
+        *prezzi,
+        *seguito,
         *(pdf._condizioni(dati, stili) if dati.condizioni else []),
         *dati.allegati,
     ]
