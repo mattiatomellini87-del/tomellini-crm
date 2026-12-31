@@ -5,6 +5,7 @@ import { DaInviare } from "./core/DaInviare";
 import { Struttura } from "./core/Struttura";
 import { BozzaRisposta } from "./modules/agenti_ia/BozzaRisposta";
 import { PrimaRisposta, StatoRichiesta } from "./modules/agenti_ia/PrimaRisposta";
+import { RispostePronte } from "./modules/agenti_ia/RispostePronte";
 import { Anagrafiche } from "./modules/anagrafiche/Conversazioni";
 import { Importa as ImportaAnagrafiche } from "./modules/anagrafiche/Importa";
 import { Accesso } from "./modules/core/Accesso";
@@ -69,7 +70,7 @@ export function App() {
         <Route path="/preventivi" element={<ElencoPreventivi />} />
         <Route path="/preventivi/testi-modello" element={<TestiModello />} />
         <Route path="/preventivi/:id" element={<SchedaPreventivo />} />
-        <Route path="/da-inviare" element={<DaInviare><MessaggiPronti /></DaInviare>} />
+        <Route path="/da-inviare" element={<DaInviare><RispostePronte /><MessaggiPronti /></DaInviare>} />
         <Route path="/commesse/*" element={<Cantieri />} />
         <Route path="/proposte-ia/*" element={<PrimaRisposta />} />
         <Route path="*" element={<Navigate to="/calendario" replace />} />

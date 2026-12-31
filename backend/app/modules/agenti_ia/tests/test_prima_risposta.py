@@ -10,7 +10,7 @@ from app.core import service as core
 from app.core.schemas import ErroreModelloIA, LivelloIA, Ruolo
 from app.modules.agenti_ia import events, prima_risposta, repository, service
 from app.modules.agenti_ia import testi_prima_risposta as testi
-from app.modules.agenti_ia.schemas import Lavoro, LetturaRichiestaIA, PassoPercorso
+from app.modules.agenti_ia.schemas import Lavoro, LetturaRichiestaIA, PassoPercorso, RispostaInviata
 from app.modules.anagrafiche import service as anagrafiche
 from app.modules.anagrafiche.schemas import (
     DatiRecapito,
@@ -88,7 +88,6 @@ class Finti:
         self.risposta = dict(VUOTA)
         self.errore = None
         self.testi: list[str] = []
-        self.inviati = []
         self.bozze = []
         self.errore_bozza = None
 
@@ -100,8 +99,7 @@ class Finti:
         return self.risposta
 
     def invia_messaggio(self, richiesta):
-        self.inviati.append(richiesta)
-        return str(uuid.uuid4())
+        raise AssertionError("Non deve partire niente da solo")
 
     def bozza_da_richiesta(self, sessione, soggetto_id, testo, documenti_id):
         self.bozze.append((soggetto_id, testo, documenti_id))
@@ -138,6 +136,18 @@ def _scheda(s, tipo="privato", **dati):
     return x
 
 
+def _invia(s, testo=None):
+    """L'operatore apre WhatsApp, invia e preme Inviato."""
+    p = service.percorso_di(s, NUMERO)
+    p = service.risposta_inviata(s, p.id, RispostaInviata(passo=p.risposta.passo, testo=testo or p.risposta.testo))
+    core.eventi.elabora(s)
+    return p
+
+
+def _uscite(s):
+    return [c for c in anagrafiche.coda_da_abbinare(s, 100, mittente=NUMERO) if c.direzione == "uscita"]
+
+
 def _passa_un_minuto(s):
     """Il cliente ha smesso di scrivere: scatta il controllo."""
     p = repository.percorso_per_numero(s, NUMERO)
@@ -155,35 +165,96 @@ def test_dal_saluto_alla_bozza(sessione, finti):
     _messaggio(sessione, "Buongiorno", 9)
     _messaggio(sessione, "vorrei un preventivo", 8)
     assert finti.testi == []  # si aspetta che finisca di scrivere
-    assert _passa_un_minuto(sessione).passo == P.SALUTO
-    assert finti.inviati[-1].testo == testi.saluto("Giulia") and len(finti.testi) == 1
-    assert [s.titolo for s in finti.inviati[-1].scelte][:2] == ["Finestre e porte", "Ringhiere e cancelli"]
-    _messaggio(sessione, finti.inviati[-1].testo, 7, "uscita")  # la nostra risposta non conta come una persona
+    p = _passa_un_minuto(sessione)
+    assert (p.passo, p.risposta.passo, p.risposta.testo, p.risposta.canale) == ("attesa", "saluto", testi.saluto("Giulia"), "whatsapp")
+    assert [x.id for x in service.risposte_da_inviare(sessione)] == [p.id] and len(finti.testi) == 1
+    p = _invia(sessione, p.risposta.testo + " Buona giornata")
+    assert (p.passo, p.risposta) == ("saluto", None) and service.risposte_da_inviare(sessione) == []
 
     finti.risposta |= {"lavoro": "finestre_porte", "cliente": "casa", "misure": True, "riassunto": "Finestre per casa"}
     foto = core.documenti.salva(sessione, b"foto", "integrazioni", "foto.jpg", mime="image/jpeg")
     _messaggio(sessione, "finestre per casa mia", 6, allegati=[foto])
-    assert _passa_un_minuto(sessione).passo == P.DOMANDE  # nessuna cifra: le misure non ci sono davvero
+    assert _passa_un_minuto(sessione).risposta.passo == P.DOMANDE  # nessuna cifra: le misure non ci sono davvero
+    assert _invia(sessione).passo == P.DOMANDE
     _messaggio(sessione, "due da 120x140", 5)
     p = _passa_un_minuto(sessione)
     assert (p.passo, p.bozza_stato, p.lavoro, p.riassunto) == ("concluso", "creata", "finestre_porte", "Finestre per casa")
-    assert p.preventivo_id and finti.inviati[-1].testo == testi.grazie("Giulia")
+    assert p.preventivo_id and p.risposta.testo == testi.grazie("Giulia")
     assert finti.bozze == [(s.id, "Buongiorno\nvorrei un preventivo\nfinestre per casa mia\ndue da 120x140", [foto])]
-    assert not any(r.scelte for r in finti.inviati[1:])
-    assert len({r.chiave_idempotenza for r in finti.inviati}) == 3
+    p = _invia(sessione)
+    assert (p.passo, p.risposta) == ("concluso", None)
 
+    nostre = [c for c in anagrafiche.timeline(sessione, s.id) if c.direzione == "uscita"]
+    assert len(nostre) == 3 and nostre[-1].testo.endswith("Buona giornata")
     _messaggio(sessione, "anzi tre", 1)
-    _passa_un_minuto(sessione)
-    assert (len(finti.inviati), len(finti.bozze)) == (3, 1)
+    assert _passa_un_minuto(sessione).risposta is None and len(finti.bozze) == 1
     for ese in repository.esecuzioni_di(sessione, "anagrafiche", s.id):
         assert "120x140" not in str((ese.aia_ese_ingresso, ese.aia_ese_uscita, ese.aia_ese_log))
+
+
+def test_se_il_cliente_riscrive_la_risposta_si_rifa(sessione, finti):
+    _messaggio(sessione, "Buongiorno", 5)
+    _passa_un_minuto(sessione)
+    finti.risposta |= {"lavoro": "scuri", "cliente": "casa"}
+    _messaggio(sessione, "vorrei degli scuri", 4)
+    assert service.percorso_di(sessione, NUMERO).risposta is None
+    r = _passa_un_minuto(sessione).risposta
+    assert r.passo == P.DOMANDE and r.testo.startswith("Buongiorno, siamo lo staff")
+
+
+def test_il_cliente_scrive_mentre_si_invia(sessione, finti):
+    _messaggio(sessione, "Buongiorno", 5)
+    p = _passa_un_minuto(sessione)
+    finti.risposta |= {"lavoro": "scuri", "cliente": "casa"}
+    _messaggio(sessione, "vorrei degli scuri", 4)
+    _passa_un_minuto(sessione)
+    dati = RispostaInviata(passo=P.SALUTO, testo=p.risposta.testo)
+    assert service.risposta_inviata(sessione, p.id, dati).passo == P.SALUTO
+    core.eventi.elabora(sessione)
+    r = _passa_un_minuto(sessione).risposta
+    assert r.passo == P.DOMANDE and "siamo lo staff" not in r.testo
+
+
+def test_doppio_clic_su_inviato(sessione, finti):
+    _messaggio(sessione, "Buongiorno", 5)
+    p = _passa_un_minuto(sessione)
+    dati = RispostaInviata(passo=P.SALUTO, testo=p.risposta.testo)
+    for _ in range(2):
+        assert service.risposta_inviata(sessione, p.id, dati).passo == P.SALUTO
+    assert len(_uscite(sessione)) == 1
+
+
+def test_messaggio_partito_dal_telefono_vale_come_inviato(sessione, finti):
+    _messaggio(sessione, "Buongiorno", 5)
+    p = _passa_un_minuto(sessione)
+    _messaggio(sessione, p.risposta.testo.replace("Buongiorno", "Buonasera"), 4, "uscita")
+    dopo = service.percorso_di(sessione, NUMERO)
+    assert (dopo.passo, dopo.risposta) == ("saluto", None)
+    service.risposta_inviata(sessione, p.id, RispostaInviata(passo=P.SALUTO, testo=p.risposta.testo))
+    assert len(_uscite(sessione)) == 1
+
+
+def test_salta(sessione, finti):
+    _messaggio(sessione, "Buongiorno", 5)
+    p = service.salta_risposta(sessione, _passa_un_minuto(sessione).id)
+    assert (p.passo, p.motivo, p.risposta) == ("ufficio", "Risposta saltata", None)
+    with pytest.raises(service.ErroreAgentiIA):
+        service.salta_risposta(sessione, p.id)
+
+
+def test_stop_nasconde_la_risposta_pronta(sessione, finti):
+    s = _scheda(sessione)
+    _messaggio(sessione, "Buongiorno", 5)
+    assert _passa_un_minuto(sessione).risposta
+    anagrafiche.imposta_messaggi(sessione, s.id, stop=True)
+    assert service.risposte_da_inviare(sessione) == []
 
 
 def test_spenta_di_base_non_fa_niente(sessione, finti):
     service.imposta_prima_risposta(sessione, False)
     _messaggio(sessione, "Buongiorno")
     assert _passa_un_minuto(sessione) is None
-    assert (finti.testi, finti.inviati) == ([], [])
+    assert finti.testi == []
 
 
 @pytest.mark.parametrize("caso", ["cliente", "azienda", "partita_iva", "stop", "vecchio", "telefonata", "risposto"])
@@ -207,7 +278,7 @@ def test_non_parte_per_chi_non_e_un_privato_nuovo(sessione, finti, caso):
         _messaggio(sessione, "Eccoci", 30, "uscita")
     _messaggio(sessione, "Vorrei un preventivo")
     assert _passa_un_minuto(sessione) is None
-    assert finti.inviati == []
+    assert service.risposte_da_inviare(sessione) == []
 
 
 def test_se_risponde_una_persona_si_ferma(sessione, finti):
@@ -217,7 +288,7 @@ def test_se_risponde_una_persona_si_ferma(sessione, finti):
     assert (p.passo, p.motivo) == ("ufficio", "Ha risposto una persona")
     _messaggio(sessione, "vorrei delle finestre", 3)
     _passa_un_minuto(sessione)
-    assert (finti.testi, finti.inviati) == ([], [])
+    assert finti.testi == []
 
 
 def test_diventa_azienda_a_meta(sessione, finti):
@@ -226,8 +297,8 @@ def test_diventa_azienda_a_meta(sessione, finti):
     _passa_un_minuto(sessione)
     anagrafiche.modifica_soggetto(sessione, s.id, ModificaSoggetto(partita_iva="01234567897"))
     _messaggio(sessione, "finestre", 3)
-    assert _passa_un_minuto(sessione).motivo.startswith("Controlla il tipo di cliente")
-    assert len(finti.inviati) == 1
+    p = _passa_un_minuto(sessione)
+    assert p.motivo.startswith("Controlla il tipo di cliente") and p.risposta is None
 
 
 def test_basta_messaggi_si_registra_in_anagrafica(sessione, finti):
@@ -236,7 +307,7 @@ def test_basta_messaggi_si_registra_in_anagrafica(sessione, finti):
     _messaggio(sessione, "Non scrivetemi più")
     assert _passa_un_minuto(sessione).passo == P.UFFICIO
     assert anagrafiche.get_soggetto(sessione, s.id).messaggi_stop_il is not None
-    assert finti.inviati == []
+    assert service.risposte_da_inviare(sessione) == []
 
 
 def test_numero_senza_scheda_la_bozza_aspetta_l_abbinamento(sessione, finti):
@@ -244,7 +315,7 @@ def test_numero_senza_scheda_la_bozza_aspetta_l_abbinamento(sessione, finti):
     c = _messaggio(sessione, "Scuri per casa mia, 4 da 100x120")
     p = _passa_un_minuto(sessione)
     assert (p.passo, p.bozza_stato, finti.bozze) == ("concluso", "attesa_scheda", [])
-    assert finti.inviati[0].testo.startswith("Grazie, abbiamo ricevuto")
+    assert p.risposta.testo.startswith("Grazie, abbiamo ricevuto")
     s = anagrafiche.crea_soggetto(sessione, DatiSoggetto(tipo="privato", nome="Giulia"))
     from app.modules.anagrafiche.schemas import Abbinamento
 
@@ -259,29 +330,7 @@ def test_ia_non_disponibile_riprova_e_poi_passa_all_ufficio(sessione, finti):
     assert _passa_un_minuto(sessione).passo == P.ATTESA
     assert _passa_un_minuto(sessione).passo == P.ATTESA
     assert _passa_un_minuto(sessione).passo == P.UFFICIO
-    assert (len(finti.testi), finti.inviati) == (3, [])
-
-
-def test_dopo_24_ore_non_scrive(sessione, finti):
-    _messaggio(sessione, "Buongiorno", 60 * 23 + 59)
-    repository.percorso_per_numero(sessione, NUMERO)
-    from app.modules.anagrafiche import service as ana
-
-    vecchia = ana.finestre_whatsapp(sessione, None, NUMERO)[0].model_copy(update={"aperta": False})
-    with pytest.MonkeyPatch.context() as m:
-        m.setattr(ana, "finestre_whatsapp", lambda *a, **k: [vecchia])
-        assert _passa_un_minuto(sessione).motivo == "Sono passate 24 ore dal suo messaggio"
-    assert finti.inviati == []
-
-
-def test_messaggio_non_arrivato_passa_all_ufficio(sessione, finti):
-    _messaggio(sessione, "Buongiorno")
-    p = _passa_un_minuto(sessione)
-    dati = {"modulo_origine": "agenti_ia", "stato": "errore", "riferimento_id": str(p.id)}
-    prima_risposta.messaggio_aggiornato(sessione, dati | {"modulo_origine": "preventivi"})
-    assert service.percorso_di(sessione, NUMERO).passo == P.SALUTO
-    prima_risposta.messaggio_aggiornato(sessione, dati)
-    assert service.percorso_di(sessione, NUMERO).passo == P.UFFICIO
+    assert len(finti.testi) == 3
 
 
 def test_bozza_non_riuscita_si_riprova(sessione, finti):
@@ -314,6 +363,11 @@ def test_api_permessi_e_interruttore(client, token_di, finti, sessione):
     assert client.put(f"{base}/impostazioni", json={"prima_risposta_attiva": False}, headers=admin).status_code == 200
     assert client.get(f"{base}/percorsi", headers=cantiere).status_code == 403
     assert client.get(f"{base}/percorsi", headers=ufficio).json() == []
+    assert client.get(f"{base}/risposte-pronte", headers=cantiere).status_code == 403
+    assert client.get(f"{base}/risposte-pronte", headers=ufficio).json() == []
+    assert client.post(f"{base}/percorsi/{uuid.uuid4()}/salta", headers=ufficio).status_code == 404
+    corpo = {"passo": "saluto", "testo": "Ciao"}
+    assert client.post(f"{base}/percorsi/{uuid.uuid4()}/inviata", json=corpo, headers=ufficio).status_code == 404
     assert client.post(f"{base}/percorsi/{uuid.uuid4()}/ferma", headers=ufficio).status_code == 404
 
 
@@ -322,6 +376,6 @@ def test_ferma_a_mano(sessione, finti):
     p = service.ferma_percorso(sessione, service.percorso_di(sessione, NUMERO).id)
     assert p.passo == P.UFFICIO
     _passa_un_minuto(sessione)
-    assert finti.inviati == []
+    assert service.risposte_da_inviare(sessione) == []
     with pytest.raises(service.ErroreAgentiIA):
         service.ferma_percorso(sessione, p.id)

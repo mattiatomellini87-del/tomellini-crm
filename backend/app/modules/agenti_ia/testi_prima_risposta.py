@@ -1,24 +1,14 @@
 """Testi fissi della Prima risposta (specifica 08, §4.6), approvati da Mattia il 31/12/2026.
 
-Sono gli unici messaggi che partono da soli. Prima di cambiarne uno serve il suo ok.
+Il CRM li prepara e una persona li invia. Prima di cambiarne uno serve il suo ok.
 Regole: Lei, firma dello staff, mai telefonate, mai prezzi, mai detrazioni.
 """
 
-from app.core.schemas import SceltaMessaggio
 from app.modules.agenti_ia.informazioni_azienda import ORARI
 from app.modules.agenti_ia.schemas import Lavoro
 
 FIRMA = "Lo staff di Tomellini Corporation"
 CASA_O_AZIENDA = "È per casa sua o per un'azienda?"
-
-# Elenco sotto al saluto: il cliente può scegliere il lavoro invece di scriverlo.
-LAVORI = [
-    SceltaMessaggio(titolo="Finestre e porte"),
-    SceltaMessaggio(titolo="Ringhiere e cancelli", descrizione="Anche recinzioni"),
-    SceltaMessaggio(titolo="Inferriate"),
-    SceltaMessaggio(titolo="Scuri e persiane"),
-    SceltaMessaggio(titolo="Altro"),
-]
 
 DOMANDE = {
     Lavoro.FINESTRE_PORTE: (

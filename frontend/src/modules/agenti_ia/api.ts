@@ -18,6 +18,13 @@ export const chiediBozza = (d: {
   bozza_attuale?: string | null;
 }) => chiamaApi<BozzaRisposta>("/api/agenti-ia/bozze-risposta", { corpo: d });
 
+export interface RispostaPronta {
+  passo: Percorso["passo"];
+  canale: "whatsapp" | "email";
+  testo: string;
+  preparata_il: string;
+}
+
 export interface Percorso {
   id: string;
   numero: string;
@@ -30,6 +37,7 @@ export interface Percorso {
   bozza_stato: "attesa_scheda" | "richiesta" | "creata" | "errore" | null;
   bozza_errore: string | null;
   preventivo_id: string | null;
+  risposta: RispostaPronta | null;
   creato_il: string;
 }
 
@@ -42,3 +50,7 @@ export const salvaImpostazioni = (d: Impostazioni) => chiamaApi<Impostazioni>("/
 export const percorsi = (numero?: string) => chiamaApi<Percorso[]>("/api/agenti-ia/percorsi", { parametri: { numero } });
 export const fermaPercorso = (id: string) => chiamaApi<Percorso>(`/api/agenti-ia/percorsi/${id}/ferma`, { metodo: "POST" });
 export const preparaBozza = (id: string) => chiamaApi<Percorso>(`/api/agenti-ia/percorsi/${id}/bozza`, { metodo: "POST" });
+export const risposteProntePercorsi = () => chiamaApi<Percorso[]>("/api/agenti-ia/risposte-pronte");
+export const rispostaInviata = (id: string, d: { passo: Percorso["passo"]; testo: string }) =>
+  chiamaApi<Percorso>(`/api/agenti-ia/percorsi/${id}/inviata`, { corpo: d });
+export const saltaRisposta = (id: string) => chiamaApi<Percorso>(`/api/agenti-ia/percorsi/${id}/salta`, { metodo: "POST" });
