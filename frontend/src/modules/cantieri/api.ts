@@ -325,6 +325,7 @@ export interface Commessa {
   id: string;
   numero: string;
   titolo: string;
+  pronta_il?: string | null;
   cliente_id: string;
   indirizzo_id: string | null;
   preventivo_id: string;
@@ -391,3 +392,56 @@ export const aggiungiMancanza = (id: string, descrizione: string) =>
 export const mancanzaFatta = (id: string) => chiamaApi<Mancanza>(`${M}/mancanze/${id}/fatta`, { metodo: "POST" });
 export const chiudiCommessa = (id: string) => chiamaApi<Commessa>(`${M}/commesse/${id}/chiudi`, { metodo: "POST" });
 export const apriCantiereDiCommessa = (id: string) => chiamaApi<Cantiere>(`${C}/commesse/${id}/apri-cantiere`, { metodo: "POST" });
+
+export const segnaPronta = (id: string) => chiamaApi<Commessa>(`${M}/commesse/${id}/pronta`, { metodo: "POST" });
+
+// Giorno di montaggio dopo "Lavoro pronto" (31/12/2026, spec 06 §4.1-quinquies).
+export type StatoPosa =
+  | "non_pronta"
+  | "azienda"
+  | "controlla_tipo"
+  | "senza_giorni"
+  | "bozza"
+  | "inviata"
+  | "promemoria"
+  | "in_attesa"
+  | "da_leggere"
+  | "scelto"
+  | "altro_giorno"
+  | "confermata";
+
+export interface GiornoProposto {
+  giorno: string;
+  can_squ_id: string | null;
+  squadra?: string | null;
+}
+
+export interface Posa {
+  cantiere_id: string;
+  commessa_id: string;
+  numero: string;
+  cliente: string | null;
+  stato: StatoPosa;
+  giorni: GiornoProposto[];
+  bozza: string | null;
+  canale: string | null;
+  destinatario: string | null;
+  pronta_il: string | null;
+  chiesta_il: string | null;
+  promemoria_il: string | null;
+  risposta: string | null;
+  risposta_il: string | null;
+  confermata_il: string | null;
+  can_pia_id: string | null;
+}
+
+export const leggiPosa = (id: string) => chiamaApi<Posa>(`${C}/cantieri/${id}/posa`);
+export const posaDaGestire = () => chiamaApi<Posa[]>(`${C}/posa/da-gestire`);
+export const giorniLiberi = (dal?: string) => chiamaApi<{ giorno: string; squadre: Squadra[] }[]>(`${C}/posa/giorni-liberi`, { parametri: dal ? { dal } : {} });
+export const preparaPosa = (id: string) => chiamaApi<Posa>(`${C}/cantieri/${id}/posa/prepara`, { metodo: "POST" });
+export const cambiaGiorniPosa = (id: string, giorni: GiornoProposto[]) => chiamaApi<Posa>(`${C}/cantieri/${id}/posa/giorni`, { metodo: "PUT", corpo: { giorni } });
+export const inviaPosa = (id: string, testo: string | null) => chiamaApi<Posa>(`${C}/cantieri/${id}/posa/invia`, { corpo: { testo } });
+export const promemoriaPosa = (id: string, testo: string | null) => chiamaApi<Posa>(`${C}/cantieri/${id}/posa/promemoria`, { corpo: { testo } });
+export const rispostaPosa = (id: string, risposta: string) => chiamaApi<Posa>(`${C}/cantieri/${id}/posa/risposta`, { corpo: { risposta } });
+export const confermaPosa = (id: string, dati: { giorno: string; can_squ_id: string; ora_inizio: string; ora_fine: string; testo: string | null }) =>
+  chiamaApi<Posa>(`${C}/cantieri/${id}/posa/conferma`, { corpo: dati });

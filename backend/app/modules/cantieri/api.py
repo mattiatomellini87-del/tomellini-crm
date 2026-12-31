@@ -20,7 +20,7 @@ from sqlalchemy.orm import Session
 from app.core.db import get_sessione
 from app.core.schemas import Ruolo, UtenteInfo
 from app.core.service import ErroreCore, FileTroppoGrande, richiede_ruolo, utente_corrente
-from app.modules.cantieri import service
+from app.modules.cantieri import posa, service
 from app.modules.cantieri.schemas import (
     CollegaFoto,
     FotoDaCollegareInfo,
@@ -67,6 +67,12 @@ from app.modules.cantieri.schemas import (
     StatoCantiere,
     VoceDiarioDaApp,
     VoceDiarioInfo,
+    ConfermaPosa,
+    GiorniPosa,
+    GiornoLibero,
+    InvioPosa,
+    PosaInfo,
+    RispostaPosa,
 )
 
 router = APIRouter(prefix="/api/cantieri", tags=["cantieri"])
@@ -544,3 +550,51 @@ def app_file_documento(cantiere_id: uuid.UUID, documento_id: uuid.UUID, sessione
     if not percorso.exists():
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="File non presente sul volume")
     return FileResponse(percorso, media_type=info.mime, filename=info.nome_originale)
+
+
+# ---------- Giorno di montaggio (31/12/2026, spec 06 §4.1-quinquies) ----------
+
+
+@router.get("/posa/da-gestire", response_model=list[PosaInfo])
+def posa_da_gestire(sessione: Sessione, _u: Ufficio):
+    return posa.da_gestire(sessione)
+
+
+@router.get("/posa/giorni-liberi", response_model=list[GiornoLibero])
+def posa_giorni_liberi(sessione: Sessione, _u: Ufficio, dal: date | None = None, quanti: int = Query(10, ge=1, le=30)):
+    return posa.giorni_liberi(sessione, dal, quanti)
+
+
+@router.get("/cantieri/{cantiere_id}/posa", response_model=PosaInfo)
+def posa_del_cantiere(cantiere_id: uuid.UUID, sessione: Sessione, _u: Ufficio):
+    return _esegui(posa.posa, sessione, cantiere_id)
+
+
+@router.post("/cantieri/{cantiere_id}/posa/prepara", response_model=PosaInfo)
+def posa_prepara(cantiere_id: uuid.UUID, sessione: Sessione, utente: Ufficio):
+    return _esegui(posa.prepara, sessione, cantiere_id, utente.id)
+
+
+@router.put("/cantieri/{cantiere_id}/posa/giorni", response_model=PosaInfo)
+def posa_giorni(cantiere_id: uuid.UUID, dati: GiorniPosa, sessione: Sessione, utente: Ufficio):
+    return _esegui(posa.cambia_giorni, sessione, cantiere_id, dati, utente.id)
+
+
+@router.post("/cantieri/{cantiere_id}/posa/invia", response_model=PosaInfo)
+def posa_invia(cantiere_id: uuid.UUID, dati: InvioPosa, sessione: Sessione, utente: Ufficio):
+    return _esegui(posa.invia_richiesta, sessione, cantiere_id, dati.testo, utente.id)
+
+
+@router.post("/cantieri/{cantiere_id}/posa/promemoria", response_model=PosaInfo)
+def posa_promemoria(cantiere_id: uuid.UUID, dati: InvioPosa, sessione: Sessione, utente: Ufficio):
+    return _esegui(posa.invia_promemoria, sessione, cantiere_id, dati.testo, utente.id)
+
+
+@router.post("/cantieri/{cantiere_id}/posa/risposta", response_model=PosaInfo)
+def posa_risposta(cantiere_id: uuid.UUID, dati: RispostaPosa, sessione: Sessione, utente: Ufficio):
+    return _esegui(posa.registra_risposta, sessione, cantiere_id, dati.risposta, utente.id)
+
+
+@router.post("/cantieri/{cantiere_id}/posa/conferma", response_model=PosaInfo)
+def posa_conferma(cantiere_id: uuid.UUID, dati: ConfermaPosa, sessione: Sessione, utente: Ufficio):
+    return _esegui(posa.conferma, sessione, cantiere_id, dati, utente.id)

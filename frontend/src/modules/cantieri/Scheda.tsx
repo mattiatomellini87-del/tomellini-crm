@@ -4,6 +4,7 @@ import { useDebouncedValue } from "@mantine/hooks";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useParams } from "react-router-dom";
 import { useTelefono } from "../../core/Telefono";
+import { useUtente } from "../../core/autenticazione";
 import { Pagina, Scorre } from "../../core/Pagina";
 import { apriDocumento, apriFile } from "../../core/api";
 import { formattaDataOra } from "../../core/formati";
@@ -11,6 +12,7 @@ import { avvisaErrore, avvisaOk } from "../../core/notifiche";
 import { cambiaStato, cerca, diario, elencoUscite, leggiCantiere, modificaCantiere, percorsoPdfLavoro, useUtenti, type Cantiere, type StatoCantiere, type Uscita } from "./api";
 import { ChiudiCommessa, DatiCommessa, Economia, STATI_COMMESSA, useCommessa } from "./Commessa";
 import { DaFare } from "./DaFare";
+import { GiornoMontaggio, LavoroPronto } from "./GiornoMontaggio";
 import { DialogoPianifica } from "./DialogoPianifica";
 import { Documenti } from "./Documenti";
 import { Mappa } from "./Mappa";
@@ -200,6 +202,8 @@ export function Scheda() {
     onError: avvisaErrore,
   });
   const { data: m } = useCommessa(c?.com_com_id);
+  const { ruolo } = useUtente();
+  const ufficio = ruolo === "amministratore" || ruolo === "ufficio";
   if (!c) return <Text>Caricamento…</Text>;
 
   const dati = (
@@ -247,6 +251,7 @@ export function Scheda() {
               {a.etichetta}
             </Button>
           ))}
+          {m && ufficio && <LavoroPronto m={m} />}
           {m && <ChiudiCommessa m={m} />}
         </>
       }
@@ -291,6 +296,7 @@ export function Scheda() {
       <Scorre>
         {scheda === "dati" && (
           <>
+            {ufficio && <GiornoMontaggio cantiereId={c.id} soggettoId={c.ana_sog_id} pronta={!!m?.pronta_il} />}
             {m && <DatiCommessa m={m} />}
             {telefono && !modifica ? (
               <Button fullWidth variant="default" onClick={() => setModifica(true)}>

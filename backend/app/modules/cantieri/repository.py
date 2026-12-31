@@ -415,3 +415,11 @@ def foto_da_collegare(sessione: Session) -> list[FotoDaCollegare]:
             .order_by(FotoDaCollegare.can_fdc_scattata_il.desc())
         )
     )
+
+
+def cantieri_con_posa_aperta(sessione: Session, soggetto_id: uuid.UUID | None = None) -> list[Cantiere]:
+    """Lavori pronti con il giorno di montaggio non ancora confermato (spec 06 §4.1-quinquies)."""
+    q = select(Cantiere).where(Cantiere.can_can_posa_pronta_il.is_not(None), Cantiere.can_can_posa_confermata_il.is_(None))
+    if soggetto_id:
+        q = q.where(Cantiere.can_can_ana_sog_id == soggetto_id)
+    return list(sessione.scalars(q.order_by(Cantiere.can_can_posa_pronta_il)))
