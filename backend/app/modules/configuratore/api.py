@@ -9,7 +9,7 @@ Gli altri moduli (es. Preventivi) non passano dalle API: usano le funzioni di se
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Response, UploadFile, status
 from sqlalchemy.orm import Session
 
 from app.core.db import get_sessione
@@ -43,6 +43,11 @@ from app.modules.configuratore.schemas import (
     ProdottoDettaglio,
     ProdottoInfo,
     Validazione,
+    DatiScheda,
+    NonServe,
+    SchedaTecnicaInfo,
+    StatoArticolo,
+    VoceSchedabile,
 )
 
 router = APIRouter(prefix="/api/configuratore", tags=["configuratore"])
@@ -193,6 +198,49 @@ def archivia_variante(gruppo: str, codice: str, sessione: Sessione, utente: Ammi
 @router.post("/varianti/{gruppo}/{codice}/ripristina", response_model=VarianteDettaglio)
 def ripristina_variante(gruppo: str, codice: str, sessione: Sessione, utente: Amministratore):
     return _esegui(service.ripristina_variante, sessione, gruppo, codice, utente.id)
+
+
+# ---------- Schede tecniche dei materiali (Allegato AF): solo Amministratore ----------
+
+
+@router.get("/schede-tecniche", response_model=list[SchedaTecnicaInfo])
+def schede_tecniche(sessione: Sessione, _u: Amministratore, stato: StatoArticolo = StatoArticolo.ATTIVO):
+    return service.elenca_schede_tecniche(sessione, stato.value)
+
+
+@router.get("/schede-tecniche/voci", response_model=list[VoceSchedabile])
+def voci_schede_tecniche(sessione: Sessione, _u: Amministratore):
+    return service.voci_schedabili(sessione)
+
+
+@router.post("/schede-tecniche/voci/non-serve", status_code=status.HTTP_204_NO_CONTENT)
+def scheda_non_serve(dati: NonServe, sessione: Sessione, utente: Amministratore):
+    _esegui(service.segna_non_serve, sessione, dati, utente.id)
+
+
+@router.post("/schede-tecniche", response_model=SchedaTecnicaInfo, status_code=status.HTTP_201_CREATED)
+def crea_scheda_tecnica(sessione: Sessione, utente: Amministratore, titolo: Annotated[str, Form()], file: UploadFile = File(...)):
+    return _esegui(service.crea_scheda_tecnica, sessione, titolo, file.file, file.filename or "scheda.pdf", utente.id)
+
+
+@router.put("/schede-tecniche/{cfg_sch_id}", response_model=SchedaTecnicaInfo)
+def modifica_scheda_tecnica(cfg_sch_id: uuid.UUID, dati: DatiScheda, sessione: Sessione, utente: Amministratore):
+    return _esegui(service.modifica_scheda_tecnica, sessione, cfg_sch_id, dati, utente.id)
+
+
+@router.post("/schede-tecniche/{cfg_sch_id}/pdf", response_model=SchedaTecnicaInfo)
+def sostituisci_pdf_scheda(cfg_sch_id: uuid.UUID, sessione: Sessione, utente: Amministratore, file: UploadFile = File(...)):
+    return _esegui(service.sostituisci_pdf_scheda, sessione, cfg_sch_id, file.file, file.filename or "scheda.pdf", utente.id)
+
+
+@router.post("/schede-tecniche/{cfg_sch_id}/archivia", response_model=SchedaTecnicaInfo)
+def archivia_scheda_tecnica(cfg_sch_id: uuid.UUID, sessione: Sessione, utente: Amministratore):
+    return _esegui(service.archivia_scheda_tecnica, sessione, cfg_sch_id, utente.id)
+
+
+@router.post("/schede-tecniche/{cfg_sch_id}/ripristina", response_model=SchedaTecnicaInfo)
+def ripristina_scheda_tecnica(cfg_sch_id: uuid.UUID, sessione: Sessione, utente: Amministratore):
+    return _esegui(service.ripristina_scheda_tecnica, sessione, cfg_sch_id, utente.id)
 
 
 # ---------- Configurazioni ----------

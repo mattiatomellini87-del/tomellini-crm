@@ -451,6 +451,9 @@ export function Articoli() {
           <Button variant="default" component={Link} to="/configuratore">
             Configurazioni
           </Button>
+          <Button variant="default" component={Link} to="/configuratore/schede-tecniche">
+            Schede tecniche
+          </Button>
           {amministratore &&
             (gruppoVarianti ? (
               <Button onClick={() => setNuovaVariante(true)}>Nuovo articolo</Button>

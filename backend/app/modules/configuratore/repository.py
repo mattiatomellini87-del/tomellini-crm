@@ -19,7 +19,9 @@ from app.modules.configuratore.models import (
     RigaConfigurazione,
     RigaDistinta,
     RigaDistintaConfigurazione,
+    SchedaTecnica,
     Valore,
+    VoceSchedaTecnica,
 )
 
 
@@ -345,3 +347,66 @@ def prezzi_varianti_in_vigore(sessione: Session, prodotti_id: list[uuid.UUID], g
         if attuale is None or _ordine_prezzo(r) >= _ordine_prezzo(attuale):
             per_valore[r.cfg_prz_cfg_val_id] = r
     return esito
+
+
+# ---------- Schede tecniche (Allegato AF) ----------
+
+
+def scheda_tecnica(sessione: Session, cfg_sch_id: uuid.UUID, blocca: bool = False) -> SchedaTecnica | None:
+    q = select(SchedaTecnica).where(SchedaTecnica.cfg_sch_id == cfg_sch_id)
+    return sessione.scalar(q.with_for_update() if blocca else q)
+
+
+def schede_tecniche(sessione: Session, stato: str) -> list[SchedaTecnica]:
+    return list(sessione.scalars(
+        select(SchedaTecnica).where(SchedaTecnica.cfg_sch_stato == stato).order_by(SchedaTecnica.cfg_sch_titolo)))
+
+
+def voci_schede(sessione: Session) -> list[tuple[VoceSchedaTecnica, SchedaTecnica | None]]:
+    """Collegamenti attivi con la loro scheda, anche se archiviata; scheda None = "Non serve"."""
+    q = (
+        select(VoceSchedaTecnica, SchedaTecnica)
+        .outerjoin(SchedaTecnica, SchedaTecnica.cfg_sch_id == VoceSchedaTecnica.cfg_svo_cfg_sch_id)
+        .where(VoceSchedaTecnica.cfg_svo_stato == "attivo")
+    )
+    return [tuple(r) for r in sessione.execute(q)]
+
+
+def voci_listino(sessione: Session) -> list[tuple[str, str, str, str]]:
+    """(gruppo, nome del gruppo, codice, nome) di articoli e varianti attivi del listino Tomellini, senza doppioni."""
+    varianti = (
+        select(Opzione.cfg_opz_codice, Opzione.cfg_opz_nome, Valore.cfg_val_codice_esterno, Valore.cfg_val_nome)
+        .join(Valore, Valore.cfg_val_cfg_opz_id == Opzione.cfg_opz_id)
+        .join(Prodotto, Prodotto.cfg_prd_id == Opzione.cfg_opz_cfg_prd_id)
+        .where(Opzione.cfg_opz_stato == "attiva", Valore.cfg_val_stato == "attivo", Prodotto.cfg_prd_stato == "attivo",
+               Valore.cfg_val_codice_esterno.is_not(None))
+        .distinct()
+    )
+    articoli = (
+        select(Categoria.cfg_cat_codice, Categoria.cfg_cat_nome, Prodotto.cfg_prd_codice_esterno, Prodotto.cfg_prd_nome)
+        .join(Categoria, Categoria.cfg_cat_id == Prodotto.cfg_prd_cfg_cat_id)
+        .where(Prodotto.cfg_prd_stato == "attivo", Prodotto.cfg_prd_codice_esterno.is_not(None))
+    )
+    voci = {(r[0], r[2]): tuple(r) for r in sessione.execute(varianti)}
+    voci.update({(r[0], r[2]): tuple(r) for r in sessione.execute(articoli)})
+    return sorted(voci.values(), key=lambda v: (v[1].lower(), v[3].lower()))
+
+
+def voci_configurazioni(sessione: Session, ids: list[uuid.UUID]) -> list[tuple[uuid.UUID, str, str, str, str]]:
+    """(configurazione, gruppo, nome del gruppo, codice, nome) dell'articolo e delle varianti scelte."""
+    articoli = (
+        select(Configurazione.cfg_cnf_id, Categoria.cfg_cat_codice, Categoria.cfg_cat_nome,
+               Prodotto.cfg_prd_codice_esterno, Prodotto.cfg_prd_nome)
+        .join(Prodotto, Prodotto.cfg_prd_id == Configurazione.cfg_cnf_cfg_prd_id)
+        .join(Categoria, Categoria.cfg_cat_id == Prodotto.cfg_prd_cfg_cat_id)
+        .where(Configurazione.cfg_cnf_id.in_(ids), Prodotto.cfg_prd_codice_esterno.is_not(None))
+    )
+    varianti = (
+        select(RigaConfigurazione.cfg_cri_cfg_cnf_id, Opzione.cfg_opz_codice, Opzione.cfg_opz_nome,
+               Valore.cfg_val_codice_esterno, Valore.cfg_val_nome)
+        .join(Valore, Valore.cfg_val_id == RigaConfigurazione.cfg_cri_cfg_val_id)
+        .join(Opzione, Opzione.cfg_opz_id == Valore.cfg_val_cfg_opz_id)
+        .where(RigaConfigurazione.cfg_cri_cfg_cnf_id.in_(ids), Valore.cfg_val_codice_esterno.is_not(None))
+        .order_by(Opzione.cfg_opz_ordine, Valore.cfg_val_ordine)
+    )
+    return [tuple(r) for q in (articoli, varianti) for r in sessione.execute(q)]

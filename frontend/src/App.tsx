@@ -10,6 +10,7 @@ import { Accesso } from "./modules/core/Accesso";
 import { Articoli, NuovoArticoloPagina, SchedaArticolo } from "./modules/configuratore/Articoli";
 import { Catalogo } from "./modules/configuratore/Catalogo";
 import { Configura, Configurazioni } from "./modules/configuratore/Configura";
+import { SchedeTecniche } from "./modules/configuratore/SchedeTecniche";
 import { Elenco as ElencoPreventivi } from "./modules/preventivi/Elenco";
 import { Scheda as SchedaPreventivo } from "./modules/preventivi/Scheda";
 import { TestiModello } from "./modules/preventivi/TestiModello";
@@ -59,6 +60,7 @@ export function App() {
         <Route path="/configuratore/nuova" element={<Configura key="nuova" />} />
         <Route path="/configuratore/configurazioni/:id" element={<Configura />} />
         <Route path="/configuratore/catalogo" element={<Catalogo />} />
+        <Route path="/configuratore/schede-tecniche" element={<SchedeTecniche />} />
         <Route path="/configuratore/articoli" element={<Articoli />} />
         <Route path="/configuratore/articoli/nuovo" element={<NuovoArticoloPagina />} />
         <Route path="/configuratore/articoli/:id" element={<SchedaArticolo />} />

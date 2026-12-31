@@ -1,6 +1,6 @@
 # Modulo Configuratore — Specifica
 
-> Stato: APPROVATA (06/12/2026) · Revisione 1 (percorso guidato, Allegato C): APPROVATA il 07/12/2026 · Revisioni 2-5 (Allegati D-G): APPROVATE il 07/12/2026 · Revisione 6 (Allegato H): APPROVATA il 09/12/2026 · Revisione 13 (Allegato O, schermata Dettaglio): APPROVATA il 16/12/2026 · Revisione 14 (Allegato P, listino Tomellini): APPROVATA il 16/12/2026, P.6 varianti dai gruppi APPROVATO il 16/12/2026 (ordine delle righe aggiornato il 18/12/2026), P.7 colore tapparella APPROVATO il 17/12/2026, P.9 colonna Prezzo APPROVATO il 17/12/2026, P.10 unità di misura APPROVATO il 17/12/2026, P.11 persiane sui serramenti APPROVATO il 17/12/2026, P.8 aggiornamento mensile delle stime APPROVATO il 17/12/2026 · Revisione 15 (Allegato Q, disegno e aperture): APPROVATA il 16/12/2026 · Revisione 16 (Allegato R, sezione Articoli): APPROVATA il 16/12/2026 · Revisione 17 (Allegato S, disegno per gruppo): APPROVATA il 17/12/2026 · Revisione 18 (Allegato T, configuratore porte): APPROVATA il 17/12/2026 · Revisione 19 (Allegato U, configuratore inferriate): APPROVATA il 17/12/2026 · Revisione 20 (Allegato V, serratura nelle porte dei serramenti): APPROVATA il 17/12/2026 · Revisione 21 (Allegato W, persiana nel disegno del serramento): APPROVATA il 18/12/2026 · Revisione 22 (Allegato X, configuratore parapetti e cancelli): APPROVATA il 18/12/2026 · Revisione 23 (Allegato Z, configuratore tapparelle): APPROVATA il 18/12/2026 · Revisione 24 (Allegato Y, configuratore zanzariere): APPROVATA il 18/12/2026 · Revisione 25 (Allegato AA, trasmittanza Uw): APPROVATA il 18/12/2026 · Revisione 26 (Allegato AB, configuratore persiane): APPROVATA il 18/12/2026 · Revisione 27 (Allegato AC, profili nell'elenco Articoli e profilo obbligatorio sui serramenti): APPROVATA il 18/12/2026, AC.4 modifica completa e AC.5 profili tra gli articoli APPROVATI il 19/12/2026 · Revisione 28 (Allegato AD, configuratore portoni e serrande): APPROVATA il 20/12/2026 · Revisione 29 (Allegato AE, chi vede il Configuratore): APPROVATA il 29/12/2026
+> Stato: APPROVATA (06/12/2026) · Revisione 1 (percorso guidato, Allegato C): APPROVATA il 07/12/2026 · Revisioni 2-5 (Allegati D-G): APPROVATE il 07/12/2026 · Revisione 6 (Allegato H): APPROVATA il 09/12/2026 · Revisione 13 (Allegato O, schermata Dettaglio): APPROVATA il 16/12/2026 · Revisione 14 (Allegato P, listino Tomellini): APPROVATA il 16/12/2026, P.6 varianti dai gruppi APPROVATO il 16/12/2026 (ordine delle righe aggiornato il 18/12/2026), P.7 colore tapparella APPROVATO il 17/12/2026, P.9 colonna Prezzo APPROVATO il 17/12/2026, P.10 unità di misura APPROVATO il 17/12/2026, P.11 persiane sui serramenti APPROVATO il 17/12/2026, P.8 aggiornamento mensile delle stime APPROVATO il 17/12/2026 · Revisione 15 (Allegato Q, disegno e aperture): APPROVATA il 16/12/2026 · Revisione 16 (Allegato R, sezione Articoli): APPROVATA il 16/12/2026 · Revisione 17 (Allegato S, disegno per gruppo): APPROVATA il 17/12/2026 · Revisione 18 (Allegato T, configuratore porte): APPROVATA il 17/12/2026 · Revisione 19 (Allegato U, configuratore inferriate): APPROVATA il 17/12/2026 · Revisione 20 (Allegato V, serratura nelle porte dei serramenti): APPROVATA il 17/12/2026 · Revisione 21 (Allegato W, persiana nel disegno del serramento): APPROVATA il 18/12/2026 · Revisione 22 (Allegato X, configuratore parapetti e cancelli): APPROVATA il 18/12/2026 · Revisione 23 (Allegato Z, configuratore tapparelle): APPROVATA il 18/12/2026 · Revisione 24 (Allegato Y, configuratore zanzariere): APPROVATA il 18/12/2026 · Revisione 25 (Allegato AA, trasmittanza Uw): APPROVATA il 18/12/2026 · Revisione 26 (Allegato AB, configuratore persiane): APPROVATA il 18/12/2026 · Revisione 27 (Allegato AC, profili nell'elenco Articoli e profilo obbligatorio sui serramenti): APPROVATA il 18/12/2026, AC.4 modifica completa e AC.5 profili tra gli articoli APPROVATI il 19/12/2026 · Revisione 28 (Allegato AD, configuratore portoni e serrande): APPROVATA il 20/12/2026 · Revisione 29 (Allegato AE, chi vede il Configuratore): APPROVATA il 29/12/2026 · Revisione 30 (Allegato AF, schede tecniche dei materiali): APPROVATA il 31/12/2026
 > Codice modulo: `cfg` · Schema Postgres: `configuratore`
 > Regole del modulo: `backend/app/modules/configuratore/CLAUDE.md`
 > Dipende da: `core`, `anagrafiche`
@@ -1718,3 +1718,53 @@ Nessuna colonna o tabella nuova. Nessun altro modulo toccato.
 - **Agente e Cantiere**: nessun accesso, come prima.
 - **Server**: `GET /configurazioni` (elenco), `/articoli`, `/articoli/{id}`, `/varianti`, `/varianti/gruppi`, `/varianti/gruppi/{gruppo}/articoli` e `/varianti/{gruppo}/{codice}` rispondono 403 a chi non è Amministratore. Restano all'Ufficio, perché servono alla configurazione dal preventivo: `/categorie`, `/prodotti`, `/anteprima` e la singola configurazione.
 - Nessuna colonna, tabella o migrazione. I service usati da Preventivi non cambiano.
+
+## Allegato AF — Schede tecniche dei materiali (Revisione 30)
+
+> Stato: APPROVATA (31/12/2026). Mattia: "vorrei inserire sempre nei preventivi dei privati le schede tecniche dei materiali usati", poi "Sì, procedi" sulla proposta.
+
+### AF.1 Pagina "Schede tecniche"
+Si apre dagli Articoli, solo per l'Amministratore.
+1. **Carica schede PDF**: anche più file insieme; il titolo parte dal nome del file e si cambia. Solo PDF leggibili, senza password, fino a 5 MB; oltre 4 pagine un avviso, senza bloccare.
+2. **Vale per**: una scheda si collega a più voci del listino. Il collegamento usa gruppo e codice (`cfg_val_codice_esterno`, `cfg_prd_codice_esterno`), così vale in tutti gli articoli che usano la voce, anche in quelli creati dopo.
+3. Ogni voce ha una sola scheda: se si collega a un'altra, la pagina chiede conferma e sposta il collegamento.
+4. **Sostituisci PDF**: vale dal preventivo successivo. Il PDF vecchio resta in `core.documenti` e si apre dalla scheda.
+5. **Archivia / ripristina**: la scheda archiviata non si stampa; PDF e collegamenti restano.
+
+### AF.2 Avviso di scheda mancante
+- Avvisano: profili (alluminio, PVC, legno, acciaio, REI, persiane), vetri, maniglie, porte blindate, portoni, serrande, porte REI, porte interne, tapparelle, zanzariere, tende. I motori compresi in questi gruppi seguono la stessa regola.
+- Non avvisano tutti gli altri gruppi. Una scheda si può collegare anche a loro: se c'è, si stampa.
+- "Non serve" spegne l'avviso per una voce che non ha scheda.
+
+### AF.3 Dati
+Due tabelle nuove (migrazione 0040). `cfg_prd_cor_doc_id` e `cfg_val_cor_doc_id` restano per le immagini.
+
+**configuratore.schede_tecniche** — prefisso `cfg_sch_`
+
+| Colonna | Tipo | Note |
+|---|---|---|
+| `cfg_sch_id` | uuid | chiave primaria |
+| `cfg_sch_titolo` | testo | |
+| `cfg_sch_cor_doc_id` | uuid | PDF in vigore (core.documenti, riferito alla scheda) |
+| `cfg_sch_pagine` | intero | |
+| `cfg_sch_stato` | testo | attivo / archiviato |
+
+**configuratore.schede_tecniche_voci** — prefisso `cfg_svo_`
+
+| Colonna | Tipo | Note |
+|---|---|---|
+| `cfg_svo_id` | uuid | chiave primaria |
+| `cfg_svo_cfg_sch_id` | uuid | scheda; vuota = "Non serve" |
+| `cfg_svo_gruppo` | testo | codice del gruppo, es. `TOM_PROFILI_NEW` |
+| `cfg_svo_codice_esterno` | testo | codice della voce nel listino |
+| `cfg_svo_stato` | testo | attivo / archiviato; una sola riga attiva per voce |
+
+### AF.4 Funzione per Preventivi
+`schede_tecniche(sessione, cfg_cnf_ids)` restituisce:
+- `schede`: `documento_id`, `titolo`, `tipo` (profilo, vetro, maniglia, altro) e `voci`; ognuna una volta sola, in quest'ordine;
+- `mancanti`: gruppo, codice e nome delle voci senza scheda dei gruppi con avviso, tolte quelle "Non serve".
+
+L'unione al PDF e l'avviso all'ufficio sono di Preventivi (specifica 04).
+
+### AF.5 API (solo Amministratore)
+`GET /schede-tecniche?stato=`, `GET /schede-tecniche/voci`, `POST /schede-tecniche`, `PUT /schede-tecniche/{id}`, `POST /schede-tecniche/{id}/pdf`, `POST …/archivia`, `POST …/ripristina`, `POST /schede-tecniche/voci/non-serve`.

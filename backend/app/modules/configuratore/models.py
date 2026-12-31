@@ -16,12 +16,14 @@ from sqlalchemy import (
     Date,
     DateTime,
     ForeignKey,
+    Index,
     Integer,
     Numeric,
     Text,
     UniqueConstraint,
     Uuid,
     func,
+    text,
 )
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import Mapped, mapped_column
@@ -336,3 +338,39 @@ class RigaDistintaConfigurazione(Base):
     cfg_cdi_modificato_il: Mapped[datetime] = _modificato_il()
     cfg_cdi_creato_da: Mapped[uuid.UUID | None] = _utente()
     cfg_cdi_modificato_da: Mapped[uuid.UUID | None] = _utente()
+
+
+class SchedaTecnica(Base):
+    """PDF di una scheda tecnica (Allegato AF). I PDF sostituiti restano in core.documenti, riferiti alla scheda."""
+
+    __tablename__ = "schede_tecniche"
+
+    cfg_sch_id: Mapped[uuid.UUID] = _id()
+    cfg_sch_titolo: Mapped[str] = mapped_column(Text, nullable=False)
+    cfg_sch_cor_doc_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    cfg_sch_pagine: Mapped[int] = mapped_column(Integer, nullable=False)
+    cfg_sch_stato: Mapped[str] = mapped_column(Text, nullable=False)  # attivo, archiviato
+    cfg_sch_creato_il: Mapped[datetime] = _creato_il()
+    cfg_sch_modificato_il: Mapped[datetime] = _modificato_il()
+    cfg_sch_creato_da: Mapped[uuid.UUID | None] = _utente()
+    cfg_sch_modificato_da: Mapped[uuid.UUID | None] = _utente()
+
+
+class VoceSchedaTecnica(Base):
+    """Voce del listino (gruppo e codice) a cui vale una scheda. Senza scheda = "Non serve"."""
+
+    __tablename__ = "schede_tecniche_voci"
+    __table_args__ = (
+        Index("ix_schede_tecniche_voci_attiva", "cfg_svo_gruppo", "cfg_svo_codice_esterno", unique=True,
+              postgresql_where=text("cfg_svo_stato = 'attivo'")),
+    )
+
+    cfg_svo_id: Mapped[uuid.UUID] = _id()
+    cfg_svo_cfg_sch_id: Mapped[uuid.UUID | None] = _rif("schede_tecniche.cfg_sch_id", obbligatorio=False)
+    cfg_svo_gruppo: Mapped[str] = mapped_column(Text, nullable=False)
+    cfg_svo_codice_esterno: Mapped[str] = mapped_column(Text, nullable=False)
+    cfg_svo_stato: Mapped[str] = mapped_column(Text, nullable=False)  # attivo, archiviato
+    cfg_svo_creato_il: Mapped[datetime] = _creato_il()
+    cfg_svo_modificato_il: Mapped[datetime] = _modificato_il()
+    cfg_svo_creato_da: Mapped[uuid.UUID | None] = _utente()
+    cfg_svo_modificato_da: Mapped[uuid.UUID | None] = _utente()
