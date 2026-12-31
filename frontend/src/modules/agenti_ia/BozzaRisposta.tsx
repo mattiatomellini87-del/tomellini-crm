@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { Badge, Button, Loader, Text, TextInput } from "@mantine/core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { avvisaErrore } from "../../core/notifiche";
-import { chiediBozza, type BozzaRisposta as Bozza } from "./api";
+import { chiediBozza, percorsi, type BozzaRisposta as Bozza } from "./api";
+import { CHIAVE, finito } from "./comuni";
 
 /** Bozza dell'IA per rispondere a un cliente (spec 08 §4.4). Scrive nella casella di Anagrafiche, non invia niente. */
 export function BozzaRisposta({
@@ -22,11 +23,15 @@ export function BozzaRisposta({
 }) {
   const qc = useQueryClient();
   const [istruzioni, setIstruzioni] = useState("");
+  // Per un cliente nuovo il testo lo prepara la Prima risposta: qui la bozza si fa solo se richiesta.
+  const { data: richieste, isError: senzaRichieste } = useQuery({ queryKey: [...CHIAVE, numero], queryFn: () => percorsi(numero), refetchInterval: 15_000 });
+  const richiesta = richieste?.[0];
+  const libera = senzaRichieste || (richieste !== undefined && !(richiesta && (richiesta.risposta || !finito(richiesta))));
   const chiave = ["agenti_ia", "bozza-risposta", soggettoId, numero, ultimoId];
   const { data, isFetching, isError } = useQuery({
     queryKey: chiave,
     queryFn: () => chiediBozza({ soggetto_id: soggettoId, numero }),
-    enabled: daRispondere,
+    enabled: daRispondere && libera,
     staleTime: Infinity, // vale finché il cliente non scrive altro
     gcTime: Infinity,
     retry: false,

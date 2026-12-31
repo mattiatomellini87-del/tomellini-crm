@@ -398,7 +398,7 @@ Il codice non crede a `misure` se nei messaggi del cliente non c'è nemmeno una 
 
 ## 5. Schermate e funzionamento
 
-- **Prima risposta**: nella conversazione di Anagrafiche una riga dice a che punto è il percorso, con "Ferma" e, a bozza pronta, il collegamento al preventivo. Nella pagina Proposte IA ci sono l'interruttore e l'elenco delle ultime richieste.
+- **Prima risposta**: la risposta pronta è nella pagina "Da inviare" e nella conversazione di Anagrafiche, con "Apri WhatsApp", "L'ho inviato" e "Salta"; intanto la bozza dell'IA (§4.4) non si prepara da sola. Senza risposte pronte, nella conversazione una riga dice a che punto è il percorso, con "Ferma" e, a bozza pronta, il collegamento al preventivo. Nella pagina Proposte IA ci sono l'interruttore e l'elenco delle ultime richieste.
 
 - **Proposte da confermare**: elenco delle modifiche `da_confermare` e dei duplicati `da_valutare`, con pulsanti Conferma / Rifiuta. Una conferma applica il valore tramite il `service` del modulo proprietario.
 - **Log nella scheda**: nella scheda del soggetto un riquadro mostra le esecuzioni dell'agente con il log leggibile.
