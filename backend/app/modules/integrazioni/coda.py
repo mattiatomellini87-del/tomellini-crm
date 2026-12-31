@@ -1,4 +1,4 @@
-"""Coda di Integrazioni per WhatsApp (specifica 07, §4.1 e §4.3).
+"""Coda di Integrazioni per WhatsApp ed email (specifica 07, §4.1, §4.3 e §4.4).
 
 - Prima si salva, poi si elabora: il webhook di Meta scrive in `ricezioni` e risponde subito.
 - La coda (ricezioni e invii) si elabora in sottofondo: all'arrivo di qualcosa di nuovo
@@ -18,6 +18,7 @@ from app.core.db import nuova_sessione
 from app.core.schemas import CanaleMessaggio, RichiestaMessaggio, StatoMessaggio
 from app.modules.anagrafiche import service as anagrafiche
 from app.modules.anagrafiche.schemas import Canale, Direzione, NuovoContatto
+from app.modules.integrazioni import email as posta_email
 from app.modules.integrazioni import repository
 from app.modules.integrazioni.models import Invio, Ricezione
 from app.modules.integrazioni.whatsapp import (
@@ -32,6 +33,7 @@ MODULO = "integrazioni"
 MODULO_ANAGRAFICHE = "anagrafiche"
 CODA_DA_ELABORARE = "integrazioni.coda_da_elaborare"  # evento interno, senza dati (vedi events.py)
 CANALE_WHATSAPP = "whatsapp"
+CANALE_EMAIL = posta_email.CANALE_EMAIL
 ATTESE = [timedelta(minutes=1), timedelta(minutes=5), timedelta(minutes=30), timedelta(hours=2)]
 ATTESA_DOPO = timedelta(hours=6)
 MAX_TENTATIVI = 10
@@ -130,7 +132,7 @@ def _con_tentativi(sessione: Session, riga, prefisso: str, lavoro) -> None:
         testo = f"{type(errore).__name__}: {errore}"[:2000]
         setattr(riga, f"{prefisso}_tentativi", tentativi)
         setattr(riga, f"{prefisso}_errore", testo)
-        definitivo = isinstance(errore, ErroreWhatsApp) and not errore.da_riprovare
+        definitivo = getattr(errore, "da_riprovare", True) is False
         if definitivo or tentativi >= MAX_TENTATIVI:
             setattr(riga, f"{prefisso}_stato", "errore")
             setattr(riga, f"{prefisso}_prossimo_tentativo_il", None)
@@ -144,7 +146,9 @@ def _con_tentativi(sessione: Session, riga, prefisso: str, lavoro) -> None:
 
 
 def _elabora_ricezione(sessione: Session, r: Ricezione, client: ClientWhatsApp | None) -> None:
-    if r.int_ric_tipo in (TIPO_MESSAGGIO, TIPO_ECO):
+    if r.int_ric_canale == CANALE_EMAIL:
+        posta_email.registra_email(sessione, r, _posta)
+    elif r.int_ric_tipo in (TIPO_MESSAGGIO, TIPO_ECO):
         _registra_messaggio(sessione, r, client)
     elif r.int_ric_tipo == TIPO_STATO:
         _aggiorna_stato(sessione, r)
@@ -243,6 +247,9 @@ def _aggiorna_stato(sessione: Session, r: Ricezione) -> None:
 
 
 def _elabora_invio(sessione: Session, i: Invio, client: ClientWhatsApp | None) -> None:
+    if i.int_inv_canale == CANALE_EMAIL:
+        _dopo_invio(sessione, i, posta_email.invia_email(sessione, i, _posta), Canale.EMAIL, i.int_inv_testo)
+        return
     if i.int_inv_canale != CANALE_WHATSAPP:
         raise ErroreWhatsApp(f"canale {i.int_inv_canale} non ancora attivo", da_riprovare=False)
     if client is None:
@@ -271,23 +278,27 @@ def _elabora_invio(sessione: Session, i: Invio, client: ClientWhatsApp | None) -
         id_file = client.invia_documento(destinatario, media_id, nome)
         id_esterno = id_esterno or id_file
 
+    testo = i.int_inv_testo
+    if i.int_inv_modello:
+        parametri = ", ".join(i.int_inv_modello_parametri or [])
+        testo = f"[modello {i.int_inv_modello}" + (f": {parametri}]" if parametri else "]")
+    _dopo_invio(sessione, i, id_esterno, Canale.WHATSAPP, testo)
+
+
+def _dopo_invio(sessione: Session, i: Invio, id_esterno: str | None, canale: Canale, testo: str | None) -> None:
     adesso = _adesso()
     i.int_inv_id_esterno = id_esterno
     i.int_inv_stato = StatoMessaggio.INVIATO.value
     i.int_inv_inviato_il = adesso
     _pubblica_stato(sessione, i, StatoMessaggio.INVIATO, None, adesso)
-
-    testo = i.int_inv_testo
-    if i.int_inv_modello:
-        parametri = ", ".join(i.int_inv_modello_parametri or [])
-        testo = f"[modello {i.int_inv_modello}" + (f": {parametri}]" if parametri else "]")
     contatto = anagrafiche.registra_contatto(
         sessione,
         NuovoContatto(
-            canale=Canale.WHATSAPP,
+            canale=canale,
             direzione=Direzione.USCITA,
             data_ora=adesso,
-            mittente=destinatario,
+            mittente=i.int_inv_destinatario,
+            oggetto=i.int_inv_oggetto if canale == Canale.EMAIL else None,
             testo=testo,
             id_esterno=id_esterno,
             allegati=list(i.int_inv_allegati_cor_doc_id or []),
@@ -340,6 +351,7 @@ def riprova_invio(sessione: Session, invio_id: uuid.UUID, utente_id: uuid.UUID |
 
 
 _client: ClientWhatsApp | None = None
+_posta: posta_email.Posta | None = None
 
 
 def imposta_client(client: ClientWhatsApp | None) -> None:
@@ -347,15 +359,39 @@ def imposta_client(client: ClientWhatsApp | None) -> None:
     _client = client
 
 
+def imposta_posta(posta: posta_email.Posta | None) -> None:
+    global _posta
+    _posta = posta
+
+
+def controlla_posta() -> int:
+    """Un controllo della casella (ogni 2 minuti, da events.py). Le email nuove passano poi dalla coda."""
+    if _posta is None:
+        return 0
+    sessione = nuova_sessione()
+    try:
+        nuove = posta_email.controlla_casella(sessione, _posta)
+        if nuove:
+            core.eventi.pubblica(sessione, CODA_DA_ELABORARE, {})
+        sessione.commit()
+        return nuove
+    finally:
+        sessione.close()
+
+
 def client_whatsapp() -> ClientWhatsApp | None:
     return _client
 
 
 class MessaggiIntegrazioni:
-    """core.messaggi: per ora solo WhatsApp. L'email risponde "canale non ancora attivo"."""
+    """core.messaggi: WhatsApp e, se la posta è collegata, email."""
 
     def invia_messaggio(self, richiesta: RichiestaMessaggio) -> str:
-        if richiesta.canale != CanaleMessaggio.WHATSAPP:
+        attivo = {
+            CanaleMessaggio.WHATSAPP: _client is not None,
+            CanaleMessaggio.EMAIL: _posta is not None and _posta.spedizione is not None,
+        }
+        if not attivo.get(richiesta.canale):
             raise core.ServizioNonDisponibile(f"Canale {richiesta.canale.value} non ancora attivo")
         chiave = richiesta.chiave_idempotenza or str(uuid.uuid4())
         sessione = nuova_sessione()

@@ -96,3 +96,28 @@ def invio_per_chiave(sessione: Session, chiave: str) -> Invio | None:
 def invio_per_id_esterno(sessione: Session, canale: str, id_esterno: str) -> Invio | None:
     q = select(Invio).where(Invio.int_inv_canale == canale, Invio.int_inv_id_esterno == id_esterno).with_for_update()
     return sessione.scalars(q).first()
+
+
+def ricezioni_esistenti(sessione: Session, canale: str, tipo: str, id_esterni: list[str]) -> set[str]:
+    """Quali di questi id esterni sono già stati salvati (per non scaricare due volte la stessa email)."""
+    if not id_esterni:
+        return set()
+    q = select(Ricezione.int_ric_id_esterno).where(
+        Ricezione.int_ric_canale == canale, Ricezione.int_ric_tipo == tipo, Ricezione.int_ric_id_esterno.in_(id_esterni)
+    )
+    return set(sessione.scalars(q))
+
+
+def nuova_ricezione(sessione: Session, canale: str, tipo: str, id_esterno: str, dati: dict):
+    """Come `aggiungi_ricezione`, ma restituisce la ricezione creata (None se c'era già)."""
+    q = (
+        insert(Ricezione)
+        .values(
+            int_ric_canale=canale, int_ric_tipo=tipo, int_ric_id_esterno=id_esterno, int_ric_dati=dati,
+            int_ric_stato="da_elaborare", int_ric_tentativi=0,
+        )
+        .on_conflict_do_nothing(index_elements=["int_ric_canale", "int_ric_tipo", "int_ric_id_esterno"])
+        .returning(Ricezione.int_ric_id)
+    )
+    riga = sessione.execute(q).first()
+    return sessione.get(Ricezione, riga[0]) if riga else None
