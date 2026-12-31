@@ -42,6 +42,8 @@ Nomi delle colonne secondo CLAUDE.md, sezione 5-bis. Ogni tabella ha anche le 4 
 | `ana_sog_validazione_nota` | testo | motivo breve dell'ultimo stato |
 | `ana_sog_validato_il` | timestamptz | momento dell'ultima valutazione |
 | `ana_sog_duplicato_ana_sog_id` | uuid | scheda di cui questo soggetto è doppione (solo con stato duplicato_rilevato) |
+| `ana_sog_messaggi_consenso_il` | timestamptz | quando il privato ha dato il consenso ai messaggi automatici (sezione 5.9) |
+| `ana_sog_messaggi_stop_il` | timestamptz | quando ha chiesto di non ricevere altri messaggi automatici (sezione 5.9) |
 
 **Dati per tipo di soggetto** (decisione del 03/12/2026). La scheda mostra i campi giusti per il tipo, ma **nessun dato è obbligatorio**: si può salvare un soggetto anche incompleto.
 - **Azienda:** ragione sociale, partita IVA, PEC (`ana_sog_pec`), codice SDI, indirizzo di tipo "sede legale". Le persone che lavorano nell'azienda sono i **referenti** (nome, cognome, email, cellulare).
@@ -200,6 +202,14 @@ Chi scrive su WhatsApp si inserisce da solo in anagrafica. I messaggi li legge l
 - Mai partita IVA, codice fiscale, SDI, PEC o note; mai un valore già scritto.
 - Vale solo per i WhatsApp in entrata. Email (quando la posta sarà collegata) e telefonate restano fuori.
 
+### 5.9 Messaggi automatici ai privati (31/12/2026)
+Per il tunnel di vendita ai privati (specifica 04): Anagrafiche registra solo il consenso e lo stop; i messaggi li manda Preventivi.
+
+- **Solo clienti privati:** tipo Privato, senza partita IVA né ragione sociale. Per gli altri il consenso non si può segnare; lo stop sì.
+- `imposta_messaggi(soggetto_id, consenso, stop, utente)`: `True` segna data e ora attuali, `False` toglie, `None` lascia com'è. Ogni modifica va nell'audit e pubblica `soggetto_modificato`.
+- `ha_scritto_dal(soggetto_id, dal)`: vero se il soggetto ha scritto su WhatsApp o per email (contatti in entrata) da `dal` in poi. Telefonate e note non contano.
+- Nella scheda del privato, riquadro **Messaggi automatici** con due caselle: "Ha dato il consenso" e "Non vuole altri messaggi", con la data.
+
 ## 6. Documenti
 
 - Tutti gli allegati vengono salvati sul volume Railway tramite `core.documenti` (vedi CLAUDE.md, sezione 6).
@@ -219,6 +229,7 @@ Chi scrive su WhatsApp si inserisce da solo in anagrafica. I messaggi li legge l
 - `get_soggetto(id)`, `cerca_soggetti(filtri)`, `conversazioni(filtri)`, `conteggi_viste()`, `finestre_whatsapp(soggetto_id o numero)`, `prepara_risposta(...)`, `invia_risposta(...)`
 - `cerca_possibili_duplicati(soggetto_id)`, `compila_campi_vuoti(soggetto_id, campi, autore)`, `imposta_stato_validazione(soggetto_id, stato, nota, autore)` (sezione 11-bis)
 - `cerca_schede_esistenti(dati)`, `inserisci_mittente(contatto_id, dati, autore)` (sezione 5.8)
+- `imposta_messaggi(soggetto_id, consenso, stop, utente)`, `ha_scritto_dal(soggetto_id, dal)` (sezione 5.9)
 
 ## 9. Eventi pubblicati
 
@@ -278,6 +289,7 @@ Richiesta dal modulo Agenti IA (agente "Data Quality", specifica 08), approvata 
 18. (26/12/2026) Posizione automatica degli indirizzi con Geoapify tramite `core.mappe` (sezione 5.7): nuove colonne `ana_ind_posizione_origine` e `ana_ind_posizione_cercata_il`. Scelta e ok di Mattia.
 19. (26/12/2026) Contatti automatici da WhatsApp (sezione 5.8), con controllo di chi è già in anagrafica: approvati da Mattia. Due colonne nuove su `contatti`.
 20. (29/12/2026) Matita ✎ su tutti i campi modificabili della scheda, anche nei riquadri vuoti (sezione 4). Richiesta e ok di Mattia sulla bozza.
+21. (31/12/2026) Consenso e stop ai messaggi automatici, solo per i privati (sezione 5.9): colonne `ana_sog_messaggi_consenso_il` e `ana_sog_messaggi_stop_il`. Tappa 1 del tunnel di vendita, ok di Mattia ("Procedi con tutto e pubblica").
 
 ## 13. Domande aperte
 

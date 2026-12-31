@@ -32,6 +32,8 @@ export interface Soggetto extends DatiSoggetto {
   validazione_nota: string | null;
   validato_il: string | null;
   duplicato_di_id: string | null;
+  messaggi_consenso_il: string | null;
+  messaggi_stop_il: string | null;
   creato_il: string;
   modificato_il: string;
 }
@@ -249,6 +251,8 @@ export const archiviaSoggetto = (id: string) => chiamaApi<Soggetto>(`${B}/sogget
 export const ripristinaSoggetto = (id: string) => chiamaApi<Soggetto>(`${B}/soggetti/${id}/ripristina`, { metodo: "POST" });
 export const impostaValidazione = (id: string, d: { stato: StatoValidazione; nota: string | null; duplicato_di_id: string | null }) =>
   chiamaApi<Soggetto>(`${B}/soggetti/${id}/validazione`, { corpo: d });
+export const impostaMessaggi = (id: string, d: { consenso?: boolean; stop?: boolean }) =>
+  chiamaApi<Soggetto>(`${B}/soggetti/${id}/messaggi`, { corpo: d });
 export const possibiliDuplicati = (id: string) => chiamaApi<PossibileDuplicato[]>(`${B}/soggetti/${id}/possibili-duplicati`);
 
 export const creaReferente = (soggettoId: string, d: DatiReferente) =>

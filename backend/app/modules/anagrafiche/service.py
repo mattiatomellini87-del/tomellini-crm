@@ -208,6 +208,8 @@ def _info_soggetto(s: Soggetto) -> SoggettoInfo:
         validazione_nota=s.ana_sog_validazione_nota,
         validato_il=s.ana_sog_validato_il,
         duplicato_di_id=s.ana_sog_duplicato_ana_sog_id,
+        messaggi_consenso_il=s.ana_sog_messaggi_consenso_il,
+        messaggi_stop_il=s.ana_sog_messaggi_stop_il,
         creato_il=s.ana_sog_creato_il,
         modificato_il=s.ana_sog_modificato_il,
     )
@@ -772,6 +774,51 @@ def imposta_validazione(
 ) -> SoggettoInfo:
     """Come imposta_stato_validazione, con i dati in un unico oggetto (usata dalle API)."""
     return imposta_stato_validazione(sessione, soggetto_id, dati.stato, dati.nota, autore, dati.duplicato_di_id)
+
+
+# =====================================================================
+# Messaggi automatici ai privati (sezione 5.9)
+# =====================================================================
+
+
+def _e_privato(s: Soggetto) -> bool:
+    return s.ana_sog_tipo == TipoSoggetto.PRIVATO.value and not s.ana_sog_partita_iva and not s.ana_sog_ragione_sociale
+
+
+def imposta_messaggi(
+    sessione: Session,
+    soggetto_id: uuid.UUID,
+    consenso: bool | None = None,
+    stop: bool | None = None,
+    utente_id: uuid.UUID | None = None,
+) -> SoggettoInfo:
+    """Consenso e stop ai messaggi automatici. True segna l'ora attuale, False toglie, None lascia com'è.
+
+    Il consenso vale solo per i privati; lo stop si può sempre segnare.
+    """
+    s = _soggetto_o_errore(sessione, soggetto_id)
+    if consenso and not _e_privato(s):
+        raise ErroreAnagrafiche("I messaggi automatici valgono solo per i clienti privati (tipo Privato, senza partita IVA né ragione sociale)")
+    prima = _riga(s)
+    adesso = datetime.now(UTC)
+    campi = []
+    if consenso is not None and bool(s.ana_sog_messaggi_consenso_il) != consenso:
+        s.ana_sog_messaggi_consenso_il = adesso if consenso else None
+        campi.append("messaggi_consenso_il")
+    if stop is not None and bool(s.ana_sog_messaggi_stop_il) != stop:
+        s.ana_sog_messaggi_stop_il = adesso if stop else None
+        campi.append("messaggi_stop_il")
+    if campi:
+        s.ana_sog_modificato_da = utente_id
+        sessione.flush()
+        _audit(sessione, "soggetti", s.ana_sog_id, AzioneAudit.MODIFICA, prima, _riga(s), utente_id)
+        _soggetto_modificato(sessione, s.ana_sog_id, campi)
+    return _info_soggetto(s)
+
+
+def ha_scritto_dal(sessione: Session, soggetto_id: uuid.UUID, dal: datetime) -> bool:
+    """True se il soggetto ha scritto (WhatsApp o email in entrata) da `dal` in poi."""
+    return repository.ha_scritto_dal(sessione, soggetto_id, dal, [Canale.WHATSAPP.value, Canale.EMAIL.value])
 
 
 # =====================================================================
