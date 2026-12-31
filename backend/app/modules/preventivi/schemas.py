@@ -239,6 +239,9 @@ FORMATI_ALLEGATI = {
 }
 """Allegati che si possono far leggere all'IA, per estensione."""
 
+DA_COMPLETARE = "DA COMPLETARE"
+"""Inizio delle posizioni che il CRM non ha potuto prezzare (§4.11): finché ce n'è una il preventivo non parte."""
+
 SICUREZZA_MINIMA = 80
 """Sotto questa sicurezza (in %) l'IA chiede conferma: propone da sola solo oltre l'80%."""
 
@@ -588,6 +591,7 @@ class PreventivoInfo(BaseModel):
     archiviato_il: datetime | None = None
     rifiuto_motivo: MotivoRifiuto | None = None
     rifiuto_nota: str | None = None
+    da_richiesta_il: datetime | None = None  # bozza creata dal CRM dalle indicazioni del cliente (§4.11)
     creato_il: datetime
     modificato_il: datetime
 

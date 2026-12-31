@@ -37,6 +37,7 @@ import {
   allineaVersione,
   anteprimaPdf,
   archiviaPreventivo,
+  daControllare,
   leggiPreventivo,
   haTrasporto,
   leggiVersione,
@@ -795,6 +796,13 @@ export function Scheda() {
               </Alert>
             )}
             {telefono && <div>{dati}</div>}
+            {daControllare(p) && inBozza && (
+              <Alert color="orange" p="xs" title="Da controllare">
+                <Text size="xs" style={{ whiteSpace: "pre-wrap", maxHeight: 160, overflow: "auto" }}>
+                  {p.note_interne}
+                </Text>
+              </Alert>
+            )}
             <Schede versione={v} modificabile={lavora && inBozza} note={p.note_interne} />
           </>
         )}

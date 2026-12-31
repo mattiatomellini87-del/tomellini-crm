@@ -176,6 +176,7 @@ export interface Preventivo {
   archiviato_il: string | null; // in archivio (diverso da Eliminato), spec 04 §4.1
   rifiuto_motivo: MotivoRifiuto | null;
   rifiuto_nota: string | null;
+  da_richiesta_il: string | null; // bozza creata dal CRM dalle indicazioni del cliente (§4.11)
   creato_il: string;
 }
 
@@ -227,6 +228,9 @@ export const puoLavorare = (r: Ruolo) => r === "amministratore" || r === "uffici
 export const puoGestireTesti = (r: Ruolo) => r === "amministratore" || r === "ufficio";
 
 const B = "/api/preventivi";
+
+/** Bozza creata dal CRM dalle indicazioni del cliente e non ancora inviata (spec 04 §4.11). */
+export const daControllare = (p: Preventivo) => !!p.da_richiesta_il && p.stato === "bozza" && p.revisione === 1;
 
 export const elencoPreventivi = (f: FiltriPreventivi) => chiamaApi<Preventivo[]>(B, { parametri: f });
 export const leggiPreventivo = (id: string) => chiamaApi<PreventivoDettaglio>(`${B}/${id}`);

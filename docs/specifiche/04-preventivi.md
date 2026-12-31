@@ -59,6 +59,7 @@ Un **preventivo** è la pratica (numero, cliente, agente). Ha una o più **versi
 | `pre_pre_messaggi_fermati_il` | timestamptz | aggiunta 31/12/2026: l'ufficio ha fermato i messaggi automatici di questo preventivo (§4.10) |
 | `pre_pre_rifiuto_motivo` | testo | aggiunta 31/12/2026: prezzo / tempi / altro_fornitore / lavoro_rimandato / altro |
 | `pre_pre_rifiuto_nota` | testo | aggiunta 31/12/2026: nota libera sul rifiuto |
+| `pre_pre_da_richiesta_il` | timestamptz | aggiunta 31/12/2026: bozza creata dal CRM dalle indicazioni del cliente (§4.11) |
 | `pre_pre_foto` | jsonb | aggiunta 26/12/2026: foto e video del lavoro, solo interni: elenco di `{cor_doc_id, spuntata, provenienza}`; vuota se non ce ne sono |
 | `pre_pre_referenti` | jsonb | aggiunta 29/12/2026: elenco ordinato degli id dei referenti (Anagrafiche); vuota nei preventivi di prima, dove vale `pre_pre_ana_ref_id` |
 
@@ -416,6 +417,15 @@ Approvati da Mattia con la proposta "Tunnel di vendita per i clienti privati". C
 - **Rifiutato:** "Segna come rifiutato" su un preventivo inviato o scaduto, con motivo e nota. Pubblica `preventivi.preventivo_rifiutato`. Si riparte con una nuova versione.
 - **Endpoint:** `GET` e `PUT /api/preventivi/{id}/messaggi`, `POST /api/preventivi/{id}/rifiutato` (Amministratore, Ufficio, Agente).
 
+### 4.11 Bozza dalle indicazioni del cliente (31/12/2026)
+Mattia: "vorrei inoltre che tu facessi bozza preventivo dalle indicazioni del cliente".
+- Funzione pubblica `bozza_da_richiesta(sessione, soggetto_id, testo, documenti_id)`, chiamata da Agenti IA in sottofondo. Codice in `bozza.py`.
+- Riusa "Da allegati" (§4.8): i messaggi diventano un file di testo e le foto o i PDF si copiano come allegati della bozza; gli originali restano nella timeline. Audio, video e altri formati non si leggono.
+- I prezzi li calcola sempre il Configuratore. Una posizione senza misure, articolo o scelte obbligatorie entra come riga "DA COMPLETARE" a 0 €: finché ce n'è una il preventivo **non si può inviare** né trasformare in commessa.
+- Ipotesi, scelte di base non chieste dal cliente e domande aperte vanno nelle note interne. La scheda mostra l'avviso "Da controllare" e l'elenco un'etichetta.
+- Se la lettura non riesce o non c'è nessun lavoro da preventivare, non si crea niente e chi chiama riceve l'errore.
+- Il cliente non riceve niente in automatico: controlla e invia l'ufficio. Mai forbici di prezzo.
+
 ## 5. Cosa NON fa questo modulo
 
 - Non calcola i prezzi dei prodotti configurati: li riceve da `configuratore.service`.
@@ -539,6 +549,7 @@ Costanti in `core.events`, pubblicati da Integrazioni per conto del Core. Preven
 - 29/12/2026 — Vista da telefono di elenco, preventivo e Riepilogo (Mattia, approvata sulle anteprime). Vedi §4.2-terdecies.
 - 29/12/2026 — Listino o consigliato come prezzo per il cliente, per tutto il preventivo e per posizione; con il consigliato le ore di cantiere entrano già nel prezzo (§4.2-terdecies, Mattia).
 - 31/12/2026 — Messaggi automatici ai privati ai giorni 4 e 14, solo il grazie alla conferma, preventivo rifiutato con il motivo, promemoria di scadenza alle 10:00 (Mattia: "Procedi con tutto e pubblica"). Colonne `pre_pre_messaggi_fermati_il`, `pre_pre_rifiuto_motivo`, `pre_pre_rifiuto_nota` (migrazione 0016). Vedi §4.10.
+- 31/12/2026 — Bozza di preventivo creata dal CRM dalle indicazioni del cliente, da controllare e inviare a mano (Mattia). Colonna `pre_pre_da_richiesta_il` (migrazione 0016). Vedi §4.11.
 
 ## 9. Domande aperte
 

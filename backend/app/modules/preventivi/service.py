@@ -1,7 +1,7 @@
 """Funzioni del modulo Preventivi (specifica 04).
 
 PUBBLICHE per gli altri moduli (sezione 6): get_preventivo, get_versione, get_versione_firmata,
-cerca_preventivi, elenca_preventivi_soggetto. Le altre funzioni le usano le API del modulo,
+cerca_preventivi, elenca_preventivi_soggetto, bozza_da_richiesta. Le altre funzioni le usano le API del modulo,
 gli ascoltatori degli eventi e il lavoro notturno.
 
 Regole principali:
@@ -72,6 +72,7 @@ from app.modules.preventivi.schemas import (
     BasePrezzo,
     CanaleInvio,
     CorrezioneOreCantiere,
+    DA_COMPLETARE,
     DatiAccettazione,
     DatiReferentePreventivo,
     DatiTrasformaInCommessa,
@@ -496,6 +497,7 @@ def _info_preventivo(sessione: Session, p: Preventivo) -> PreventivoInfo:
         archiviato_il=p.pre_pre_archiviato_il,
         rifiuto_motivo=MotivoRifiuto(p.pre_pre_rifiuto_motivo) if p.pre_pre_rifiuto_motivo else None,
         rifiuto_nota=p.pre_pre_rifiuto_nota,
+        da_richiesta_il=p.pre_pre_da_richiesta_il,
         creato_il=p.pre_pre_creato_il,
         modificato_il=p.pre_pre_modificato_il,
     )
@@ -2553,6 +2555,8 @@ def _blocca(sessione: Session, p: Preventivo, v: Versione, utente_id) -> None:
     """Primo invio: copia del cliente, date, PDF definitivo della versione, blocco."""
     if not any(r.pre_rig_tipo in calcoli.TIPI_CON_IMPORTO for r in repository.righe_di(sessione, v.pre_ver_id)):
         raise ErrorePreventivi("Il preventivo non ha righe con un importo")
+    if any((r.pre_rig_descrizione or "").startswith(DA_COMPLETARE) for r in repository.righe_di(sessione, v.pre_ver_id)):
+        raise ErrorePreventivi("Ci sono posizioni ancora da completare: completale o toglile prima di inviare")
     _segna_configurazioni_in_uso(sessione, v, utente_id)
     prima = _valori(v)
     oggi = _oggi()
@@ -2860,6 +2864,18 @@ def registra_accettazione(
     _audit(sessione, "firme", f.pre_fir_id, AzioneAudit.CREA, None, _valori(f), utente_id)
     _segna_firmata(sessione, p, v, f, utente_id)
     return get_versione(sessione, v.pre_ver_id)
+
+
+def bozza_da_richiesta(
+    sessione: Session, soggetto_id: uuid.UUID, testo: str, documenti_id: list[uuid.UUID] | None = None
+) -> PreventivoInfo:
+    """Preventivo in bozza dai messaggi e dalle foto del cliente (§4.11), da controllare e inviare a mano.
+
+    PUBBLICA, per Agenti IA: va chiamata in sottofondo perché aspetta il modello IA. ErrorePreventivi se non riesce.
+    """
+    from app.modules.preventivi import bozza  # allegati.py importa questo file
+
+    return bozza.crea_da_richiesta(sessione, soggetto_id, testo, documenti_id or [])
 
 
 def segna_rifiutato(
