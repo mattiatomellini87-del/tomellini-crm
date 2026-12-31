@@ -183,3 +183,17 @@ def test_evento_commessa_pronta_prepara_una_volta(sessione, ufficio, messaggi):
     p = posa.posa(sessione, c.id)
     assert p.stato == StatoPosa.BOZZA and p.pronta_il
     assert messaggi.inviati == []
+
+
+def test_lavoro_pronto_da_commesse(sessione, ufficio, messaggi):
+    from app.modules.commesse import service as commesse
+
+    service.crea_squadra(sessione, DatiSquadra(nome="Blu"), ufficio)
+    c, _ = _cantiere(sessione, ufficio)
+    commesse.segna_pronta(sessione, c.com_com_id, ufficio)
+    sessione.commit()
+    elabora_eventi()
+    sessione.expire_all()
+    p = posa.posa(sessione, c.id)
+    assert p.stato == StatoPosa.BOZZA and len(p.giorni) == 2
+    assert messaggi.inviati == []
