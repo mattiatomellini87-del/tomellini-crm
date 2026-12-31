@@ -76,7 +76,7 @@ export function Invio({ versione, cliente, aperto, onChiudi }: { versione: Versi
             </Group>
             <Textarea
               label="Messaggio"
-              description="Se lo lasci vuoto si usa il testo modello predefinito, altrimenti quello del layout (privato o azienda)"
+              description="Se lo lasci vuoto si usa il testo modello predefinito, altrimenti quello del layout scelto"
               autosize
               minRows={2}
               value={messaggio}

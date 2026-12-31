@@ -1,6 +1,6 @@
 """PDF del preventivo nel layout aziendale Tomellini (specifica 04, §4.4; modello di Mattia del 14/12/2026).
 
-Due layout (Mattia, 23/12/2026): "privato", con pagina di presentazione, foto e passi dopo la conferma; "azienda",
+Layout (Mattia, 23/12/2026): "casa" sta in pdf_casa.py; "privato", con pagina di presentazione, foto e passi dopo la conferma; "azienda",
 senza testi di marketing. I testi stanno in vendita.py.
 Intestazione compatta con logo, dati aziendali e certificazioni; fascia con numero, oggetto, cantiere, pagamento,
 validità e cliente ("Spett."); una tabella
@@ -92,6 +92,12 @@ class RigaPdf:
     compresa: bool = False  # importo compreso in un'altra riga: si stampa senza prezzo, "compreso"
     pezzi: Decimal | None = None  # righe a mq o ml: numero di pezzi, la quantità sono i metri fatturati
     disegno_png: bytes | None = None  # disegno ritagliato dall'allegato, se il Configuratore non disegna (§4.8)
+    # Solo per il layout "casa" (§4.12)
+    locale: str | None = None
+    gruppo: str | None = None  # gruppo dell'articolo nel listino
+    configurazione: dict | None = None  # copia della configurazione
+    testo_a_mano: bool = False  # descrizione del prodotto riscritta dall'ufficio
+    detraibile: bool | None = None  # vuoto = proposta del CRM
 
 
 @dataclass
@@ -115,6 +121,8 @@ class DatiPdf:
     schema_iva_agevolata: bool = False
     quota_manodopera: Decimal = Decimal("20")
     layout: str = vendita.PRIVATO
+    nome: str = ""  # come si saluta il cliente
+    detrazione_percentuale: Decimal | None = None
 
 
 DISEGNO_LARGHEZZA = 24 * mm
@@ -124,8 +132,8 @@ LARGHEZZE = [12 * mm, 27 * mm, 64 * mm, 10 * mm, 12 * mm, 11 * mm, 22 * mm, 22 *
 INTESTAZIONE_TABELLA = ["Pos.", "", "Descrizione", "Pz", "Qtà", "U.m.", "Prezzo", "Totale"]
 
 
-def _disegno(svg: str | None):
-    """SVG del Configuratore → disegno reportlab, in proporzione dentro 24 × 28 mm. None se non si riesce."""
+def _disegno(svg: str | None, larghezza: float = DISEGNO_LARGHEZZA, altezza: float = DISEGNO_ALTEZZA):
+    """SVG del Configuratore → disegno reportlab, in proporzione dentro il riquadro. None se non si riesce."""
     if not svg:
         return None
     try:
@@ -135,14 +143,14 @@ def _disegno(svg: str | None):
         return None
     if disegno is None or not disegno.width or not disegno.height:
         return None
-    scala = min(DISEGNO_LARGHEZZA / disegno.width, DISEGNO_ALTEZZA / disegno.height)
+    scala = min(larghezza / disegno.width, altezza / disegno.height)
     disegno.width, disegno.height = disegno.width * scala, disegno.height * scala
     disegno.scale(scala, scala)
     return disegno
 
 
-def _disegno_immagine(contenuto: bytes | None):
-    """Disegno preso dall'allegato (PNG) in proporzione dentro 24 × 28 mm. None se manca o non si legge."""
+def _disegno_immagine(contenuto: bytes | None, larghezza: float = DISEGNO_LARGHEZZA, altezza: float = DISEGNO_ALTEZZA):
+    """Disegno preso dall'allegato (PNG) in proporzione dentro il riquadro. None se manca o non si legge."""
     if not contenuto:
         return None
     try:
@@ -152,7 +160,7 @@ def _disegno_immagine(contenuto: bytes | None):
         return None
     if not immagine.imageWidth or not immagine.imageHeight:
         return None
-    scala = min(DISEGNO_LARGHEZZA / immagine.imageWidth, DISEGNO_ALTEZZA / immagine.imageHeight)
+    scala = min(larghezza / immagine.imageWidth, altezza / immagine.imageHeight)
     immagine.drawWidth, immagine.drawHeight = immagine.imageWidth * scala, immagine.imageHeight * scala
     return immagine
 

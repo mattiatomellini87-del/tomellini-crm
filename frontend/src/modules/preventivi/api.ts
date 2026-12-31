@@ -9,7 +9,7 @@ export type StatoVersione = "bozza" | "inviata" | "firmata" | "rifiutata" | "sca
 export type TipoRiga = "prodotto_configurato" | "voce_prodotto" | "libera" | "sezione" | "testo" | "sconto";
 export type RegimeIva = "ordinaria_22" | "ridotta_10" | "mista_10_22";
 export type CanaleInvio = "email" | "whatsapp" | "a_mano";
-export type Layout = "privato" | "azienda"; // PDF e messaggi (spec 04 §4.4, 23/12/2026)
+export type Layout = "privato" | "casa" | "azienda"; // PDF e messaggi (spec 04 §4.4 e §4.12)
 export type MetodoFirma = "codice_whatsapp" | "email_cliente" | "pdf_firmato_cliente" | "conferma_ufficio";
 export type TipoTesto = "introduzione" | "condizioni" | "pagamento" | "messaggio_invio" | "messaggio_promemoria";
 
@@ -43,6 +43,7 @@ export interface DatiRiga {
   // Articoli (17/12/2026): riga non stampata nel PDF; importo compreso in un'altra riga. Nel gestionale la riga
   // principale si indica con la sua chiave; salvaRighe la trasforma nella posizione (compresa_in) per il backend.
   nascondi_pdf?: boolean;
+  detraibile?: boolean | null; // detrazione fiscale (§4.12), sulla prima riga della posizione; vuota = proposta
   disegno_documento_id?: string | null; // disegno ritagliato dall'allegato (spec 04 §4.8)
   // Listino o consigliato (§4.2-terdecies): li ricevono solo Amministratore e Ufficio. prezzo_consigliato è per unità,
   // con la quota di montaggio; vuoto se la voce è a listino.
@@ -143,6 +144,7 @@ export interface Versione {
   sconto_percentuale: string | null;
   mostra_iva: boolean;
   layout: Layout;
+  detrazione_percentuale: string | null; // solo layout "casa" (§4.12)
   mostra_uw: boolean; // trasmittanza Uw nel PDF (spec 04 §4.4, 18/12/2026)
   schema_iva_agevolata: boolean;
   quota_manodopera: string;
@@ -252,8 +254,15 @@ export const nuovaVariante = (id: string) => chiamaApi<PreventivoDettaglio>(`${B
 export const leggiVersione = (id: string) => chiamaApi<Versione>(`${B}/versioni/${id}`);
 export const modificaVersione = (
   id: string,
-  d: { testo_introduttivo?: string | null; condizioni?: string | null; pagamento?: string | null; sconto_percentuale?: Importo | null; valida_fino?: string | null; mostra_iva?: boolean; mostra_uw?: boolean; layout?: Layout; schema_iva_agevolata?: boolean; quota_manodopera?: Importo },
+  d: { testo_introduttivo?: string | null; condizioni?: string | null; pagamento?: string | null; sconto_percentuale?: Importo | null; valida_fino?: string | null; mostra_iva?: boolean; mostra_uw?: boolean; layout?: Layout; detrazione_percentuale?: number | null; schema_iva_agevolata?: boolean; quota_manodopera?: Importo },
 ) => chiamaApi<Versione>(`${B}/versioni/${id}`, { metodo: "PATCH", corpo: d });
+// Avvisi sul PDF per il cliente, schede tecniche allegate e prime righe delle posizioni detraibili (§4.12).
+export interface ControlloPdf {
+  avvisi: string[];
+  schede: string[];
+  detraibili: string[];
+}
+export const controlloPdf = (id: string) => chiamaApi<ControlloPdf>(`${B}/versioni/${id}/controllo-pdf`);
 export const salvaRighe = (id: string, righe: DatiRiga[]) => {
   const posizioni = new Map<string, number>();
   righe.forEach((r, i) => r.chiave && posizioni.set(r.chiave, i + 1));

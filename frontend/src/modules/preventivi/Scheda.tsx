@@ -37,6 +37,7 @@ import {
   allineaVersione,
   anteprimaPdf,
   archiviaPreventivo,
+  controlloPdf,
   daControllare,
   leggiPreventivo,
   haTrasporto,
@@ -176,10 +177,16 @@ function Condizioni({ versione, modificabile, barra }: { versione: Versione; mod
   });
 
   const mostraIva = useMutation({
-    mutationFn: (d: { mostra_iva?: boolean; mostra_uw?: boolean; layout?: Layout; schema_iva_agevolata?: boolean; quota_manodopera?: number }) =>
+    mutationFn: (d: { mostra_iva?: boolean; mostra_uw?: boolean; layout?: Layout; detrazione_percentuale?: number | null; schema_iva_agevolata?: boolean; quota_manodopera?: number }) =>
       modificaVersione(versione.id, d),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["preventivi"] }),
     onError: avvisaErrore,
+  });
+
+  const { data: controllo } = useQuery({
+    queryKey: ["preventivi", "controllo-pdf", versione.id],
+    queryFn: () => controlloPdf(versione.id),
+    enabled: modificabile && versione.layout !== "azienda",
   });
 
   const campoTesto = (chiave: "testo_introduttivo" | "condizioni", tipo: TipoTesto, etichetta: string) => {
@@ -269,22 +276,40 @@ function Condizioni({ versione, modificabile, barra }: { versione: Versione; mod
           )}
           <Select
             label="Layout"
-            w={130}
+            w={210}
             allowDeselect={false}
             data={[
               { value: "privato", label: "Privato" },
+              { value: "casa", label: "Privato - da convincere" },
               { value: "azienda", label: "Azienda" },
             ]}
             value={versione.layout}
             disabled={!modificabile || mostraIva.isPending}
             onChange={(l) => l && mostraIva.mutate({ layout: l as Layout })}
           />
-          <Checkbox
-            label="Mostra IVA e totale IVA compresa nel PDF"
-            checked={versione.mostra_iva}
-            disabled={!modificabile || mostraIva.isPending}
-            onChange={(e) => mostraIva.mutate({ mostra_iva: e.currentTarget.checked })}
-          />
+          {versione.layout === "casa" && (
+            <Select
+              label="Detrazione"
+              w={210}
+              allowDeselect={false}
+              data={[
+                { value: "0", label: "Non mostrare" },
+                { value: "50", label: "50% abitazione principale" },
+                { value: "36", label: "36% altri casi" },
+              ]}
+              value={String(numero(versione.detrazione_percentuale) ?? 0)}
+              disabled={!modificabile || mostraIva.isPending}
+              onChange={(v) => mostraIva.mutate({ detrazione_percentuale: Number(v) || null })}
+            />
+          )}
+          {versione.layout !== "casa" && (
+            <Checkbox
+              label="Mostra IVA e totale IVA compresa nel PDF"
+              checked={versione.mostra_iva}
+              disabled={!modificabile || mostraIva.isPending}
+              onChange={(e) => mostraIva.mutate({ mostra_iva: e.currentTarget.checked })}
+            />
+          )}
           <Checkbox
             label="Mostra trasmittanza Uw nel PDF"
             checked={versione.mostra_uw}
@@ -316,6 +341,15 @@ function Condizioni({ versione, modificabile, barra }: { versione: Versione; mod
             )}
           </Group>
         </Group>
+        {!!controllo?.avvisi.length && (
+          <Alert color="yellow" variant="light" p="xs">
+            {controllo.avvisi.map((a) => (
+              <Text key={a} size="xs">
+                {a}
+              </Text>
+            ))}
+          </Alert>
+        )}
         <Group grow align="flex-start" className={classi.testi}>
           {campoTesto("testo_introduttivo", "introduzione", "Introduzione")}
           {campoTesto("condizioni", "condizioni", "Condizioni")}
@@ -435,8 +469,8 @@ function Schede({ versione, modificabile, note }: { versione: Versione; modifica
       </Tabs.Panel>
       <Tabs.Panel value="testi" className={classi.pannello}>
         <div className={classi.scorre}>
-          <Condizioni versione={versione} modificabile={modificabile} barra={scheda === "testi" ? barra : null} />
           <MessaggiPreventivo preventivoId={versione.preventivo_id} />
+          <Condizioni versione={versione} modificabile={modificabile} barra={scheda === "testi" ? barra : null} />
           <InviiEFirme v={versione} />
           {note && (
             <Paper withBorder p="xs">

@@ -1,6 +1,8 @@
-"""Testi del preventivo per i due layout, privato e azienda (specifica 04, §4.4 e §4.5; Mattia, 23/12/2026).
+"""Testi del preventivo per i layout privato, casa e azienda (specifica 04, §4.4, §4.5 e §4.12; Mattia, 23 e 31/12/2026).
 
-Privato: presentazione, passi dopo la conferma, tono personale. Azienda: solo testi formali, niente marketing.
+Privato: presentazione, passi dopo la conferma, tono personale. Casa ("Privato - da convincere"): parla lo staff, le
+squadre sono tre, mai telefonate promesse né forbici di prezzo; le frasi sugli articoli stanno in articoli.py.
+Azienda: solo testi formali, niente marketing.
 I fatti sull'azienda vengono da tomellini.com: non aggiungere garanzie, tempi o percentuali senza una fonte.
 Le parti tra graffe ({nome}, {cliente}, {numero}, {revisione}, {scadenza}, {oggetto}) si riempiono con `riempi`,
 anche nei testi modello scritti dall'ufficio.
@@ -8,8 +10,9 @@ anche nei testi modello scritti dall'ufficio.
 
 import re
 
-PRIVATO, AZIENDA = "privato", "azienda"
+PRIVATO, CASA, AZIENDA = "privato", "casa", "azienda"
 TELEFONO = "045 8840606"
+FIRMA_STAFF = "Lo staff di Tomellini Corporation"
 
 # --- Pagina di presentazione (solo privato) ---
 
@@ -29,8 +32,8 @@ VANTAGGI = [
      "Ferramenta, vetri stratificati, inferriate e persiane: le consigliamo la protezione giusta apertura per "
      "apertura, senza farle pagare quello che non serve."),
     ("Posa a regola d’arte",
-     "Anche il serramento migliore rende solo se è posato bene. La nostra posa è certificata, e chi monta risponde "
-     "alla stessa azienda che produce."),
+     "Anche il serramento migliore rende solo se è posato bene. La nostra posa rientra nel sistema qualità "
+     "certificato ISO 9001, e chi monta risponde alla stessa azienda che produce."),
     ("Un solo interlocutore",
      "Rilievo, produzione, montaggio e assistenza: un’unica azienda, un unico numero. Nessun rimpallo tra "
      "fornitore e posatore."),
@@ -53,25 +56,64 @@ PASSI = [
     ("Conferma", "Rispondendo all’email o rimandandoci il PDF firmato."),
     ("Rilievo", "Verifichiamo in cantiere misure e dettagli prima di produrre."),
     ("Produzione", "Realizziamo i serramenti su misura per lei."),
-    ("Posa", "La nostra squadra monta e controlla tutto con lei."),
+    ("Posa", "Le nostre squadre montano e controllano tutto con lei."),
     ("Assistenza", "Restiamo il suo riferimento per regolazioni e manutenzione."),
 ]
 INTRODUZIONE = {
     PRIVATO: "Gentile {nome}, grazie per averci contattato. Abbiamo preparato questa soluzione per la sua casa. "
              "Per ogni posizione trova cosa comprende e quanto costa.",
+    CASA: "Per la sua casa le proponiamo {articoli}. Nella pagina dopo trova misure e prezzi, uno per uno. Per "
+          "qualsiasi dubbio può scriverci o passare a trovarci: lo guardiamo insieme.",
     AZIENDA: "Con riferimento alla Vostra richiesta, Vi sottoponiamo la nostra offerta.",
 }
 CHIUSURA_PRIVATO = f"Ha una domanda o vuole vedere i campioni? Ci chiami allo <b>{TELEFONO}</b>: le rispondiamo volentieri."
 CHIUSURA_AZIENDA = "Distinti saluti,"
 
+# --- Layout "Privato - da convincere" (§4.12) ---
+
+SALUTO_CASA = "Buongiorno {nome}, le scrive lo staff Tomellini."
+FIRMA_CASA = "Lo staff Tomellini"
+# Foto dell'articolo con l'importo più alto: ferro e scale hanno la loro, gli altri quella delle finestre.
+FOTO_FERRO = "presentazione-3.jpg"
+
+ANNO_DETRAZIONE = 2027  # aliquote della legge di bilancio 2027: dal 2028 non si stampa nulla finché non si aggiornano
+SPESA_MASSIMA_DETRAZIONE = 96000
+CHI_DETRAE = {
+    50: "abitazione principale",
+    36: "immobili diversi dall’abitazione principale",
+}
+NOTA_DETRAZIONE = {
+    50: "Detrazione: aliquota per le spese del 2027 sull’abitazione principale, per chi paga ed è proprietario o ha un "
+        "diritto reale sull’immobile; 36% negli altri casi. ",
+    36: "Detrazione: aliquota per le spese del 2027 sugli immobili diversi dall’abitazione principale. ",
+}
+NOTA_DETRAZIONE_FINE = (
+    "Spesa massima 96.000 € per abitazione. Si recupera dall’IRPEF in 10 quote annuali uguali, pagando con bonifico "
+    "parlante, e può ridursi con redditi oltre 75.000 €. L’importo è indicativo: la spettanza va verificata con il suo "
+    "commercialista o CAF."
+)
+
+# Rate a tasso zero con Compass (Mattia, 31/12/2026). SPENTO: si accende solo quando Mattia conferma il TAEG della
+# convenzione e Compass il testo del riquadro (art. 123 TUB).
+COMPASS_ATTIVO = False
+COMPASS_RATE = 12
+COMPASS_MASSIMO = 30000
+COMPASS_TAEG = "0%"
+COMPASS_TESTO = (
+    "<b>TAN</b> è il tasso di interesse. <b>TAEG</b> è il costo totale del finanziamento in un anno, spese comprese: 0% "
+    "significa che paga solo il prezzo del lavoro, niente di più."
+)
+
 # --- Messaggi di invio e promemoria ---
 
 OGGETTO_INVIO = {
     PRIVATO: "Preventivo {numero}: la soluzione per la sua casa",
+    CASA: "Preventivo {numero}: la soluzione per la sua casa",
     AZIENDA: "Offerta {numero} - Tomellini Corporation Srl",
 }
 OGGETTO_PROMEMORIA = {
     PRIVATO: "Il preventivo {numero} scade il {scadenza}",
+    CASA: "Il preventivo {numero} scade il {scadenza}",
     AZIENDA: "Scadenza offerta {numero}",
 }
 EMAIL_INVIO = {
@@ -83,6 +125,13 @@ Se vuole procedere, può rispondere a questa email o rimandarci il PDF firmato. 
 
 Cordiali saluti,
 Tomellini Corporation, serramenti a Verona dal 1981""",
+    CASA: f"""Buongiorno {{nome}},
+
+in allegato trova il preventivo {{numero}}, preparato sulle sue esigenze. In poche pagine legge cosa le proponiamo, quanto costa ogni cosa, cosa è già compreso e cosa succede dopo la sua conferma. Prezzi e condizioni sono validi fino al {{scadenza}}.
+
+Per confermare può rispondere a questa email o rimandarci il PDF firmato. Se ha un dubbio su un materiale, un colore o un importo, risponda qui: lo guardiamo insieme.
+
+{FIRMA_STAFF}""",
     AZIENDA: f"""Spett.le {{cliente}},
 
 in allegato la nostra offerta {{numero}}, valida fino al {{scadenza}}.
@@ -101,6 +150,13 @@ C'è qualcosa che vorrebbe cambiare o chiarire? Risponda a questa email o ci chi
 
 Cordiali saluti,
 Tomellini Corporation""",
+    CASA: f"""Buongiorno {{nome}},
+
+le ricordiamo che il preventivo {{numero}} è valido fino al {{scadenza}}. Fino a quel giorno prezzi e condizioni restano quelli che ha ricevuto.
+
+C'è qualcosa che vorrebbe cambiare o chiarire? Risponda a questa email. Se ha già deciso diversamente, ce lo scriva pure.
+
+{FIRMA_STAFF}""",
     AZIENDA: f"""Spett.le {{cliente}},
 
 ricordiamo che la nostra offerta {{numero}} scade il {{scadenza}}. Restiamo a disposizione per chiarimenti o variazioni allo {TELEFONO}.
@@ -122,7 +178,6 @@ WHATSAPP_PROMEMORIA = (
 # --- Messaggi ai privati preparati dal CRM (§4.10, 31/12/2026) ---
 # Testi approvati da Mattia, uguali per WhatsApp ed email. Firma lo staff; mai telefonate, prezzi o frasi su come fermare i messaggi.
 
-FIRMA_STAFF = "Lo staff di Tomellini Corporation"
 OGGETTI_SEQUENZA = {
     "sollecito": "Il suo preventivo {numero}",
     "feedback": "Cosa ne pensa del preventivo {numero}?",

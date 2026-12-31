@@ -11,6 +11,7 @@ import { avvisaErrore, avvisaOk } from "../../core/notifiche";
 import {
   apriNelConfiguratore,
   configuraNuovo,
+  controlloPdf,
   duplicaConfigurazione,
   leggiDisegno,
   puoConfigurare,
@@ -128,7 +129,13 @@ export function Riepilogo({
   const [inBlocco, setInBlocco] = useState(false);
   const conCaselle = modificabile && configura;
   const conPrezzi = vedeCosti(ruolo) && versione.righe.some((r) => r.tipo === "prodotto_configurato");
-  const colonne = 7 + (conCaselle ? 1 : 0) + (conPrezzi ? 1 : 0); // senza l'importo
+  const conDetrazione = modificabile && versione.layout === "casa" && !!versione.detrazione_percentuale;
+  const { data: controllo } = useQuery({
+    queryKey: ["preventivi", "controllo-pdf", versione.id],
+    queryFn: () => controlloPdf(versione.id),
+    enabled: conDetrazione,
+  });
+  const colonne = 7 + (conCaselle ? 1 : 0) + (conPrezzi ? 1 : 0) + (conDetrazione ? 1 : 0); // senza l'importo
   const prodotti: PosizioneScelta[] = posizioni.flatMap(({ righe: [r] }) =>
     r.tipo === "prodotto_configurato" && r.configurazione_id && r.configurazione_snapshot
       ? [{ configurazione_id: r.configurazione_id, prodotto_id: r.configurazione_snapshot.prodotto_id }]
@@ -144,11 +151,25 @@ export function Riepilogo({
   });
   const dati = (lista: Posizione[]) => lista.flatMap((p) => p.righe.map(datiDi));
 
-  const cambiaLocale = (i: number, locale: string) => {
+  const cambia = (i: number, d: Partial<DatiRiga>) => {
     const lista = dati(posizioni);
     const primo = posizioni.slice(0, i).reduce((s, p) => s + p.righe.length, 0);
-    lista[primo] = { ...lista[primo], locale: locale || null };
+    lista[primo] = { ...lista[primo], ...d };
     salva.mutate(lista);
+  };
+  const cambiaLocale = (i: number, locale: string) => cambia(i, { locale: locale || null });
+  const casellaDetrazione = (i: number, etichetta?: string) => {
+    const r = posizioni[i].righe[0];
+    return (
+      <Checkbox
+        size={etichetta ? "sm" : "xs"}
+        label={etichetta}
+        aria-label={`Posizione ${posizioni[i].numero} in detrazione`}
+        checked={controllo?.detraibili.includes(r.id) ?? false}
+        disabled={!controllo || salva.isPending}
+        onChange={(e) => cambia(i, { detraibile: e.currentTarget.checked })}
+      />
+    );
   };
   const sposta = (verso: -1 | 1) => {
     const j = scelta + verso;
@@ -180,6 +201,7 @@ export function Riepilogo({
           base_prezzo: primo.base_prezzo,
           sconto_percentuale: primo.sconto_percentuale,
           locale: v.tipo === "prodotto_configurato" ? (primo.locale ?? null) : null,
+          detraibile: v.tipo === "prodotto_configurato" ? (primo.detraibile ?? null) : null,
           disegno_documento_id: v.tipo === "prodotto_configurato" ? (primo.disegno_documento_id ?? null) : null,
           compresa_chiave: primo.compresa_chiave ?? null,
         }));
@@ -341,6 +363,7 @@ export function Riepilogo({
           {modificabile && corrente && corrente.numero !== null && (
             <CampoLocale largo valore={primo?.locale ?? ""} salva={(v) => cambiaLocale(Math.min(scelta, posizioni.length - 1), v)} />
           )}
+          {conDetrazione && corrente && corrente.numero !== null && casellaDetrazione(Math.min(scelta, posizioni.length - 1), "In detrazione")}
           {modificabile && (
             <>
               <Button disabled={occupato} onClick={modifica}>Modifica</Button>
@@ -379,6 +402,7 @@ export function Riepilogo({
               <Table.Th>Pos.</Table.Th>
               <Table.Th>Voce</Table.Th>
               <Table.Th>Locale</Table.Th>
+              {conDetrazione && <Table.Th title="Posizioni contate nella detrazione">Detr.</Table.Th>}
               {conPrezzi && <Table.Th>Prezzo</Table.Th>}
               <Table.Th ta="right">Qtà</Table.Th>
               <Table.Th ta="right">Mq</Table.Th>
@@ -425,7 +449,7 @@ export function Riepilogo({
                   )}
                   <Table.Td>{p.numero ?? ""}</Table.Td>
                   {p.numero === null ? (
-                    <Table.Td colSpan={conPrezzi ? 8 : 7} fw={r.tipo === "sezione" ? 700 : undefined} c={r.tipo === "testo" ? "dimmed" : undefined}>
+                    <Table.Td colSpan={colonne - (conCaselle ? 1 : 0)} fw={r.tipo === "sezione" ? 700 : undefined} c={r.tipo === "testo" ? "dimmed" : undefined}>
                       {r.descrizione}
                     </Table.Td>
                   ) : (
@@ -434,6 +458,11 @@ export function Riepilogo({
                       <Table.Td>
                         {modificabile ? <CampoLocale valore={r.locale ?? ""} salva={(v) => cambiaLocale(i, v)} /> : r.locale}
                       </Table.Td>
+                      {conDetrazione && (
+                        <Table.Td onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
+                          {casellaDetrazione(i)}
+                        </Table.Td>
+                      )}
                       {conPrezzi && (
                         <Table.Td onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
                           {r.tipo === "prodotto_configurato" && r.configurazione_id && (
