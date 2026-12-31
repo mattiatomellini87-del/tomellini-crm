@@ -13,6 +13,9 @@ export type Layout = "privato" | "azienda"; // PDF e messaggi (spec 04 §4.4, 23
 export type MetodoFirma = "codice_whatsapp" | "email_cliente" | "pdf_firmato_cliente" | "conferma_ufficio";
 export type TipoTesto = "introduzione" | "condizioni" | "pagamento" | "messaggio_invio" | "messaggio_promemoria";
 
+export type TipoInvio = "preventivo" | "promemoria_scadenza" | "sollecito" | "feedback" | "grazie";
+export type MotivoRifiuto = "prezzo" | "tempi" | "altro_fornitore" | "lavoro_rimandato" | "altro";
+
 export type Importo = string | number;
 export type BasePrezzo = "listino" | "consigliato";
 
@@ -85,7 +88,7 @@ export interface Configurazione {
 
 export interface Invio {
   id: string;
-  tipo: "preventivo" | "promemoria_scadenza";
+  tipo: TipoInvio;
   canale: CanaleInvio;
   destinatario: string | null;
   stato: "in_coda" | "inviato" | "consegnato" | "letto" | "errore";
@@ -171,6 +174,8 @@ export interface Preventivo {
   note_interne: string | null;
   variante_di_id: string | null;
   archiviato_il: string | null; // in archivio (diverso da Eliminato), spec 04 §4.1
+  rifiuto_motivo: MotivoRifiuto | null;
+  rifiuto_nota: string | null;
   creato_il: string;
 }
 
@@ -334,6 +339,21 @@ export const registraAccettazione = (
 // "Trasforma in commessa" (28/12/2026): conferma dell'ufficio senza firma né file. Solo Amministratore e Ufficio.
 export const trasformaInCommessa = (id: string, conferma_fuori_validita: boolean) =>
   chiamaApi<Versione>(`${B}/versioni/${id}/trasforma-in-commessa`, { corpo: { conferma_fuori_validita } });
+
+// ---------- Messaggi automatici e rifiuto (spec 04 §4.10) ----------
+
+export interface MessaggiPreventivo {
+  visibile: boolean;
+  motivo: string | null;
+  prossimo: TipoInvio | null;
+  prossimo_il: string | null;
+  fermati_il: string | null;
+}
+export const leggiMessaggi = (id: string) => chiamaApi<MessaggiPreventivo>(`${B}/${id}/messaggi`);
+export const fermaMessaggi = (id: string, fermi: boolean) =>
+  chiamaApi<MessaggiPreventivo>(`${B}/${id}/messaggi`, { metodo: "PUT", corpo: { fermi } });
+export const segnaRifiutato = (id: string, d: { motivo: MotivoRifiuto; nota: string | null }) =>
+  chiamaApi<PreventivoDettaglio>(`${B}/${id}/rifiutato`, { corpo: d });
 
 export const elencoConfigurazioni = (testo: string) =>
   chiamaApi<Configurazione[]>(`${B}/configurazioni`, { parametri: { testo: testo || undefined, limite: 50 } });

@@ -21,7 +21,7 @@ import re
 import time
 import uuid
 from dataclasses import dataclass
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from zoneinfo import ZoneInfo
 
@@ -76,6 +76,7 @@ from app.modules.preventivi.schemas import (
     DatiReferentePreventivo,
     DatiTrasformaInCommessa,
     DatiRiga,
+    DatiRifiuto,
     DatiTestoModello,
     DisegnoFinestra,
     EsitoAllineamento,
@@ -83,13 +84,13 @@ from app.modules.preventivi.schemas import (
     FiltriPreventivi,
     FirmaInfo,
     Layout,
-    GIORNI_PROMEMORIA,
     GruppoOreCantiere,
     InvioInfo,
     MetodoFirma,
     ModificaPreventivo,
     ModificaTestoModello,
     ModificaVersione,
+    MotivoRifiuto,
     NuoveMisure,
     NuovoPreventivo,
     OreCantiere,
@@ -127,8 +128,13 @@ log = logging.getLogger("crm.preventivi")
 
 MODULO = "preventivi"
 FUSO_ITALIA = ZoneInfo("Europe/Rome")
-MODELLO_META_INVIO = "invio_preventivo"
-MODELLO_META_PROMEMORIA = "promemoria_scadenza"
+MODELLI_META = {
+    TipoInvio.PREVENTIVO: "invio_preventivo",
+    TipoInvio.PROMEMORIA_SCADENZA: "promemoria_scadenza",
+    TipoInvio.SOLLECITO: "sollecito_preventivo",
+    TipoInvio.FEEDBACK: "feedback_preventivo",
+    TipoInvio.GRAZIE: "grazie_conferma",
+}
 ZERO = Decimal("0")
 
 
@@ -488,6 +494,8 @@ def _info_preventivo(sessione: Session, p: Preventivo) -> PreventivoInfo:
         note_interne=p.pre_pre_note_interne,
         variante_di_id=p.pre_pre_variante_di_pre_pre_id,
         archiviato_il=p.pre_pre_archiviato_il,
+        rifiuto_motivo=MotivoRifiuto(p.pre_pre_rifiuto_motivo) if p.pre_pre_rifiuto_motivo else None,
+        rifiuto_nota=p.pre_pre_rifiuto_nota,
         creato_il=p.pre_pre_creato_il,
         modificato_il=p.pre_pre_modificato_il,
     )
@@ -2591,6 +2599,9 @@ def _messaggio(
     sessione: Session, p: Preventivo, v: Versione, tipo: TipoInvio, canale: CanaleInvio, scritto: str | None = None
 ) -> tuple[str, str]:
     """Oggetto e testo: il messaggio scritto a mano, il testo modello predefinito o quello del layout (23/12/2026)."""
+    valori = _valori_testi(p, v, v.pre_ver_cliente_snapshot)
+    if tipo.value in vendita.TESTI_SEQUENZA:
+        return vendita.riempi(vendita.OGGETTI_SEQUENZA[tipo.value], valori), vendita.riempi(vendita.TESTI_SEQUENZA[tipo.value], valori)
     promemoria = tipo == TipoInvio.PROMEMORIA_SCADENZA
     layout = _layout(sessione, v).value
     if canale == CanaleInvio.WHATSAPP:
@@ -2601,7 +2612,6 @@ def _messaggio(
     modello = _testo_predefinito(
         sessione, TipoTesto.MESSAGGIO_PROMEMORIA if promemoria else TipoTesto.MESSAGGIO_INVIO
     )
-    valori = _valori_testi(p, v, v.pre_ver_cliente_snapshot)
     return vendita.riempi(oggetto, valori), vendita.riempi(scritto or modello or del_layout, valori)
 
 
@@ -2636,17 +2646,19 @@ def _spedisci(
     if canale == CanaleInvio.A_MANO:
         invio.pre_inv_stato = StatoInvio.CONSEGNATO.value
     else:
+        della_sequenza = tipo.value in vendita.TESTI_SEQUENZA  # solo testo, senza il PDF
+        valori = _valori_testi(p, v, v.pre_ver_cliente_snapshot)
         richiesta = RichiestaMessaggio(
             canale=CanaleMessaggio(canale.value),
             destinatario=destinatario,
             oggetto=oggetto,
             testo=testo,
-            allegati=[v.pre_ver_cor_doc_id] if v.pre_ver_cor_doc_id else [],
-            modello_meta=(
-                (MODELLO_META_INVIO if tipo == TipoInvio.PREVENTIVO else MODELLO_META_PROMEMORIA)
-                if canale == CanaleInvio.WHATSAPP else None
+            allegati=[v.pre_ver_cor_doc_id] if v.pre_ver_cor_doc_id and not della_sequenza else [],
+            modello_meta=MODELLI_META[tipo] if canale == CanaleInvio.WHATSAPP else None,
+            parametri_modello=(
+                [valori["nome"], valori["numero"]] if della_sequenza
+                else [p.pre_pre_numero, str(v.pre_ver_numero), f"{v.pre_ver_valida_fino:%d/%m/%Y}"]
             ),
-            parametri_modello=[p.pre_pre_numero, str(v.pre_ver_numero), f"{v.pre_ver_valida_fino:%d/%m/%Y}"],
             modulo_origine=MODULO,
             # Lo stato arriva con core.messaggio_aggiornato: riferimento = il singolo invio (decisione 05/12/2026).
             riferimento_id=invio.pre_inv_id,
@@ -2681,6 +2693,7 @@ def invia(
 
     if v.pre_ver_bloccata_il is None:
         _blocca(sessione, p, v, utente_id)
+        p.pre_pre_messaggi_fermati_il = None  # una versione nuova fa ripartire i messaggi
     for canale, destinatario, recapito_id in destinatari:
         _spedisci(sessione, p, v, TipoInvio.PREVENTIVO, canale, destinatario, recapito_id, richiesta.messaggio, utente_id)
 
@@ -2849,6 +2862,43 @@ def registra_accettazione(
     return get_versione(sessione, v.pre_ver_id)
 
 
+def segna_rifiutato(
+    sessione: Session, preventivo_id: uuid.UUID, dati: DatiRifiuto, utente_id: uuid.UUID | None = None
+) -> PreventivoDettaglio:
+    """Il cliente ha detto di no: l'ufficio registra il motivo e i messaggi si fermano (§4.10)."""
+    p = _preventivo(sessione, preventivo_id, per_modifica=True)
+    _controlla_modificabile(p)
+    v = _versione(sessione, p.pre_pre_corrente_pre_ver_id)
+    if p.pre_pre_stato not in (StatoPreventivo.INVIATO, StatoPreventivo.SCADUTO):
+        raise ErrorePreventivi("Si segna come rifiutato solo un preventivo inviato o scaduto")
+    prima_p, prima_v = _valori(p), _valori(v)
+    p.pre_pre_stato = StatoPreventivo.RIFIUTATO.value
+    p.pre_pre_rifiuto_motivo = dati.motivo.value
+    p.pre_pre_rifiuto_nota = (dati.nota or "").strip() or None
+    v.pre_ver_stato = StatoVersione.RIFIUTATA.value
+    p.pre_pre_modificato_da = v.pre_ver_modificato_da = utente_id
+    sessione.flush()
+    _audit(sessione, "preventivi", p.pre_pre_id, AzioneAudit.MODIFICA, prima_p, _valori(p), utente_id)
+    _audit(sessione, "versioni", v.pre_ver_id, AzioneAudit.MODIFICA, prima_v, _valori(v), utente_id)
+    core.eventi.pubblica(
+        sessione, events.PREVENTIVO_RIFIUTATO,
+        {"preventivo_id": p.pre_pre_id, "versione_id": v.pre_ver_id, "motivo": dati.motivo.value},
+    )
+    return get_preventivo(sessione, p.pre_pre_id)
+
+
+def ferma_messaggi(
+    sessione: Session, preventivo_id: uuid.UUID, fermi: bool, utente_id: uuid.UUID | None = None
+) -> None:
+    """"Ferma i messaggi" e "Riprendi" nella scheda del preventivo."""
+    p = _preventivo(sessione, preventivo_id, per_modifica=True)
+    prima = _valori(p)
+    p.pre_pre_messaggi_fermati_il = _adesso() if fermi else None
+    p.pre_pre_modificato_da = utente_id
+    sessione.flush()
+    _audit(sessione, "preventivi", p.pre_pre_id, AzioneAudit.MODIFICA, prima, _valori(p), utente_id)
+
+
 def messaggio_aggiornato(sessione: Session, dati: dict) -> None:
     """Ascoltatore di core.messaggio_aggiornato: aggiorna lo stato del singolo invio."""
     if dati.get("modulo_origine") != MODULO or not dati.get("riferimento_id"):
@@ -2867,15 +2917,12 @@ def messaggio_aggiornato(sessione: Session, dati: dict) -> None:
 
 
 # =====================================================================
-# Lavoro notturno: scadenze e promemoria (ogni notte alle 02:00)
+# Lavoro notturno: scadenze (ogni notte alle 02:00). I messaggi delle 10:00 stanno in sequenza.py
 # =====================================================================
 
 
 def controlla_scadenze(sessione: Session) -> None:
-    """Segna come scadute le versioni oltre la validità e manda il promemoria 3 giorni prima.
-
-    Si può ripetere senza danni: le versioni già scadute o già ricordate non vengono ritoccate.
-    """
+    """Segna come scadute le versioni oltre la validità. Si può ripetere senza danni."""
     oggi = _oggi()
     for v in repository.versioni_da_far_scadere(sessione, oggi):
         p = _preventivo(sessione, v.pre_ver_pre_pre_id, per_modifica=True)
@@ -2889,35 +2936,6 @@ def controlla_scadenze(sessione: Session) -> None:
                 sessione, events.PREVENTIVO_SCADUTO, {"preventivo_id": p.pre_pre_id, "versione_id": v.pre_ver_id}
             )
     sessione.flush()
-
-    for v in repository.versioni_da_ricordare(sessione, oggi, oggi + timedelta(days=GIORNI_PROMEMORIA)):
-        p = _preventivo(sessione, v.pre_ver_pre_pre_id)
-        if p.pre_pre_corrente_pre_ver_id != v.pre_ver_id or p.pre_pre_stato != StatoPreventivo.INVIATO:
-            continue
-        if p.pre_pre_archiviato_il is not None:  # in archivio: niente promemoria al cliente
-            continue
-        destinatari = []
-        for i in repository.invii_di(sessione, v.pre_ver_id):
-            chiave = (i.pre_inv_canale, i.pre_inv_destinatario)
-            if (
-                i.pre_inv_tipo == TipoInvio.PREVENTIVO
-                and i.pre_inv_canale != CanaleInvio.A_MANO
-                and chiave not in [(d[0], d[1]) for d in destinatari]
-            ):
-                destinatari.append((i.pre_inv_canale, i.pre_inv_destinatario, i.pre_inv_ana_rec_id))
-        if destinatari:
-            try:
-                core.messaggi()
-            except core.ServizioNonDisponibile:
-                log.warning("Promemoria non inviati: servizio messaggi non disponibile")
-                return
-        for canale, destinatario, recapito_id in destinatari:
-            _spedisci(
-                sessione, p, v, TipoInvio.PROMEMORIA_SCADENZA, CanaleInvio(canale), destinatario, recapito_id,
-                None, None, chiave=f"promemoria:{v.pre_ver_id}:{canale}:{destinatario}",
-            )
-        v.pre_ver_promemoria_inviato_il = _adesso()
-        sessione.flush()
 
 
 # =====================================================================

@@ -1,4 +1,4 @@
-import type { CanaleInvio, MetodoFirma, RegimeIva, StatoPreventivo, StatoVersione, TipoRiga, TipoTesto } from "./api";
+import type { CanaleInvio, MetodoFirma, MotivoRifiuto, RegimeIva, StatoPreventivo, StatoVersione, TipoInvio, TipoRiga, TipoTesto } from "./api";
 
 export const STATI_PREVENTIVO: Record<StatoPreventivo, { etichetta: string; colore: string }> = {
   bozza: { etichetta: "Bozza", colore: "gray" },
@@ -31,6 +31,22 @@ export const REGIMI_IVA: Record<RegimeIva, string> = {
 };
 
 export const CANALI_INVIO: Record<CanaleInvio, string> = { email: "Email", whatsapp: "WhatsApp", a_mano: "Consegnato a mano" };
+
+export const TIPI_INVIO: Record<TipoInvio, string> = {
+  preventivo: "Preventivo",
+  promemoria_scadenza: "Promemoria di scadenza",
+  sollecito: "Sollecito",
+  feedback: "Richiesta di feedback",
+  grazie: "Grazie",
+};
+
+export const MOTIVI_RIFIUTO: Record<MotivoRifiuto, string> = {
+  prezzo: "Prezzo",
+  tempi: "Tempi",
+  altro_fornitore: "Ha scelto un altro fornitore",
+  lavoro_rimandato: "Lavoro rimandato",
+  altro: "Altro",
+};
 
 export const METODI_FIRMA: Record<MetodoFirma, string> = {
   codice_whatsapp: "Codice WhatsApp",

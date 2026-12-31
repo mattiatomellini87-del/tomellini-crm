@@ -219,16 +219,6 @@ def _valida_fino(sessione, versione_id, giorni):
     sessione.flush()
 
 
-def test_promemoria_3_giorni_prima(sessione, preventivo, messaggi):
-    v = service.invia(sessione, preventivo.versione_corrente_id, INVIO_EMAIL)
-    _valida_fino(sessione, v.id, 3)
-    service.controlla_scadenze(sessione)
-    service.controlla_scadenze(sessione)  # ripetibile senza doppioni
-    promemoria = [m for m in messaggi.inviati if m.chiave_idempotenza.startswith("promemoria:")]
-    assert len(promemoria) == 1 and promemoria[0].destinatario == "cliente@esempio.test"
-    assert service.get_versione(sessione, v.id).promemoria_inviato_il
-
-
 def test_scadenza(sessione, pubblicati, preventivo, messaggi):
     v = service.invia(sessione, preventivo.versione_corrente_id, INVIO_WHATSAPP)
     _valida_fino(sessione, v.id, -1)
