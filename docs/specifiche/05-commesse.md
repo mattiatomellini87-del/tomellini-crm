@@ -56,6 +56,8 @@ Nuovi codici tabella da aggiungere al registro di CLAUDE.md (previa approvazione
 | `com_com_perc_costi_generali` | numerico | come sopra |
 | `com_com_perc_utile_target` | numerico | come sopra |
 | `com_com_note` | testo | |
+| `com_com_pronta_il` | timestamptz | quando l'ufficio ha segnato "Lavoro pronto" (aggiunta 31/12/2026) |
+| `com_com_pronta_da` | uuid | utente che l'ha segnato (aggiunta 31/12/2026) |
 
 ### commesse.mancanze — prefisso `com_man_`
 Le cose che mancano per finire il lavoro, di solito segnalate dal cliente.
@@ -138,6 +140,7 @@ Una sola riga con i parametri del modulo, modificabili dall'Amministratore.
 - `chiusa`: lavoro finito; si può chiudere solo se non ci sono mancanze `da_fare`.
 - `archiviata`: al posto della cancellazione.
 - Ogni cambio di stato è registrato in `core.audit` e pubblica un evento.
+- **Lavoro pronto** (31/12/2026): il pulsante "Lavoro pronto" su una commessa `aperta` o `da_finire` salva `com_com_pronta_il`/`com_com_pronta_da` e pubblica `commesse.commessa_pronta`. Gli stati non cambiano. Premerlo di nuovo non fa nulla. Cantieri ascolta l'evento e prepara la bozza per fissare il giorno di montaggio (tunnel di vendita ai privati, tappa 5).
 
 ### 4.3 Cose da finire
 - Dalla scheda commessa l'ufficio aggiunge una mancanza scrivendo cosa manca e, se c'è, collega la telefonata, l'email o il WhatsApp del cliente da cui arriva la segnalazione, scegliendolo dalla timeline del cliente.
@@ -184,6 +187,7 @@ Una sola riga con i parametri del modulo, modificabili dall'Amministratore.
 - `registra_costo(dati)` — idempotente su `com_cos_id_esterno`
 - `riepilogo_economico(com_com_id)` — ricavi, costi reali per categoria, margine
 - `parametri_economici(com_com_id=None)` — tariffe e percentuali in vigore per la commessa (generali se `None`)
+- `segna_pronta(com_com_id)` — "Lavoro pronto" (31/12/2026)
 - `documenti_per_tecnici(com_com_id)` — disegni più documenti spuntati, mai fatture, ordini e accettazione (26/12/2026)
 - `imposta_visibile_tecnici(com_doc_id, visibile)` — spunta "Visibile ai tecnici" (26/12/2026)
 - `scheda_lavoro(com_com_id)`, `scheda_lavoro_pdf(com_com_id)` — scheda senza prezzi della versione firmata, letta da Preventivi (26/12/2026)
@@ -195,6 +199,7 @@ Pubblicati:
 - `commesse.commessa_creata` — con `com_com_id`, `pre_pre_id`, `pre_ver_id`, `ana_sog_id`
 - `commesse.commessa_stato_cambiato`
 - `commesse.commessa_chiusa`
+- `commesse.commessa_pronta` — `{com_com_id, ana_sog_id, pronta_il}` (31/12/2026)
 
 Ascoltati:
 - `preventivi.preventivo_firmato`
@@ -224,6 +229,7 @@ Ascoltati:
 - 05/12/2026: gli scontrini registrati in Cantieri entrano nei costi della commessa all'imponibile, con la foto come giustificativo (evento `cantieri.scontrino_registrato`).
 - 26/12/2026: documenti visibili ai tecnici (colonna `com_doc_visibile_tecnici`, migrazione 0003) e scheda lavoro senza prezzi per Cantieri (Mattia, "Ok procedi" sulla proposta schermate Cantieri).
 - 28/12/2026: "Commesse" unica nel gestionale (Mattia). Commesse e Cantieri restano due moduli con le loro tabelle, ma nelle schermate sono una sola pagina per commessa: le schermate stanno nella cartella di Cantieri, che legge le API di Commesse. La commessa nasce anche senza firma, con il metodo `conferma_ufficio` ("Trasforma in commessa" di Preventivi). Dall'evento `preventivo_firmato` si prendono anche il titolo (l'oggetto del preventivo) e l'indirizzo dei lavori (`com_com_ana_ind_id`, colonna già presente).
+- 31/12/2026: pulsante "Lavoro pronto" (colonne `com_com_pronta_il`, `com_com_pronta_da`, migrazione 0004, evento `commesse.commessa_pronta`), stati invariati (Mattia, tunnel di vendita ai privati).
 
 ## 10. Domande aperte
 

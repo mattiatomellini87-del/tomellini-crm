@@ -102,6 +102,11 @@ def chiudi(commessa_id: uuid.UUID, sessione: Sessione, utente: Ufficio):
     return _esegui(service.chiudi_commessa, sessione, commessa_id, utente.id)
 
 
+@router.post("/commesse/{commessa_id}/pronta", response_model=CommessaInfo)
+def pronta(commessa_id: uuid.UUID, sessione: Sessione, utente: Ufficio):
+    return _esegui(service.segna_pronta, sessione, commessa_id, utente.id)
+
+
 @router.post("/commesse/{commessa_id}/archivia", response_model=CommessaInfo)
 def archivia(commessa_id: uuid.UUID, sessione: Sessione, utente: Ufficio):
     return _esegui(service.archivia_commessa, sessione, commessa_id, utente.id)
