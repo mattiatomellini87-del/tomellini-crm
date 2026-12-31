@@ -37,6 +37,7 @@ import {
   allineaVersione,
   anteprimaPdf,
   archiviaPreventivo,
+  daControllare,
   leggiPreventivo,
   haTrasporto,
   leggiVersione,
@@ -57,11 +58,13 @@ import {
   type Versione,
 } from "./api";
 import { descriviIndirizzo, nomeReferente, useCliente, useRicercaClienti } from "./clienti";
-import { CANALI_INVIO, METODI_FIRMA, STATI_INVIO, STATI_PREVENTIVO, STATI_VERSIONE, numero, vuotoANull } from "./etichette";
+import { CANALI_INVIO, METODI_FIRMA, MOTIVI_RIFIUTO, STATI_INVIO, STATI_PREVENTIVO, STATI_VERSIONE, TIPI_INVIO, numero, vuotoANull } from "./etichette";
 import { TastoPrezzi } from "./BasePrezzi";
 import { Foto } from "./Foto";
 import { Invio } from "./Invio";
+import { MessaggiAutomatici } from "./MessaggiAutomatici";
 import { Referenti } from "./Referenti";
+import { Rifiuto } from "./Rifiuto";
 import { Righe } from "./Righe";
 import { Riepilogo } from "./Riepilogo";
 import classi from "./preventivo.module.css";
@@ -433,6 +436,7 @@ function Schede({ versione, modificabile, note }: { versione: Versione; modifica
       <Tabs.Panel value="testi" className={classi.pannello}>
         <div className={classi.scorre}>
           <Condizioni versione={versione} modificabile={modificabile} barra={scheda === "testi" ? barra : null} />
+          <MessaggiAutomatici preventivoId={versione.preventivo_id} />
           <InviiEFirme v={versione} />
           {note && (
             <Paper withBorder p="xs">
@@ -467,9 +471,9 @@ function InviiEFirme({ v }: { v: Versione }) {
             <Badge size="sm" variant="light">
               {CANALI_INVIO[i.canale]}
             </Badge>
-            {i.tipo === "promemoria_scadenza" && (
+            {i.tipo !== "preventivo" && (
               <Badge size="sm" variant="outline">
-                promemoria
+                {TIPI_INVIO[i.tipo]}
               </Badge>
             )}
             <Text size="sm" c="dimmed">
@@ -518,6 +522,7 @@ export function Scheda() {
   const [invio, setInvio] = useState(false);
   const [accettazione, setAccettazione] = useState(false);
   const [trasforma, setTrasforma] = useState(false);
+  const [rifiuto, setRifiuto] = useState(false);
   const [confermaArchivia, setConfermaArchivia] = useState(false);
   const [nuovoNumero, setNuovoNumero] = useState<string | null>(null);
   const [cambiaCliente, setCambiaCliente] = useState(false);
@@ -672,6 +677,11 @@ export function Scheda() {
             <Badge variant="light" color={STATI_PREVENTIVO[p.stato].colore}>
               {STATI_PREVENTIVO[p.stato].etichetta}
             </Badge>
+            {p.stato === "rifiutato" && p.rifiuto_motivo && (
+              <Text size="xs" c="dimmed">
+                {[MOTIVI_RIFIUTO[p.rifiuto_motivo], p.rifiuto_nota].filter(Boolean).join(": ")}
+              </Text>
+            )}
             {p.archiviato_il && (
               <Badge variant="outline" color="gray">
                 In archivio dal {formattaData(p.archiviato_il)}
@@ -752,6 +762,7 @@ export function Scheda() {
                   </Menu.Target>
                   <Menu.Dropdown>
                     {!firmato && v && v.stato !== "bozza" && <Menu.Item onClick={() => azione.mutate("versione")}>Modifica (crea nuova versione)</Menu.Item>}
+                    {corrente && (p.stato === "inviato" || p.stato === "scaduto") && <Menu.Item onClick={() => setRifiuto(true)}>Segna come rifiutato</Menu.Item>}
                     {firmato && <Menu.Item onClick={() => azione.mutate("variante")}>Nuova variante</Menu.Item>}
                   </Menu.Dropdown>
                 </Menu>
@@ -785,6 +796,13 @@ export function Scheda() {
               </Alert>
             )}
             {telefono && <div>{dati}</div>}
+            {daControllare(p) && inBozza && (
+              <Alert color="orange" p="xs" title="Da controllare">
+                <Text size="xs" style={{ whiteSpace: "pre-wrap", maxHeight: 160, overflow: "auto" }}>
+                  {p.note_interne}
+                </Text>
+              </Alert>
+            )}
             <Schede versione={v} modificabile={lavora && inBozza} note={p.note_interne} />
           </>
         )}
@@ -795,6 +813,7 @@ export function Scheda() {
       </Modal>
       {referenti && <Referenti preventivo={p} stampati={stampati} modificabile={lavora && !!inBozza} chiudi={() => setReferenti(false)} />}
       {v && trasforma && <TrasformaInCommessa versione={v} preventivoId={p.id} aperto={trasforma} onChiudi={() => setTrasforma(false)} />}
+      {rifiuto && <Rifiuto preventivoId={p.id} onChiudi={() => setRifiuto(false)} />}
       {v && accettazione && <Accettazione versione={v} soggettoId={p.soggetto_id} aperto={accettazione} onChiudi={() => setAccettazione(false)} />}
 
       <Modal opened={nuovoNumero !== null} onClose={() => setNuovoNumero(null)} title="Cambia numero del preventivo">

@@ -579,3 +579,75 @@ class VisibilitaDocumento(BaseModel):
 class CollegaDocumento(BaseModel):
     documento_id: uuid.UUID
     categoria: str = "progetto"
+
+
+# ---------- Giorno di montaggio (31/12/2026, spec 06 §4.1-quinquies) ----------
+
+
+class StatoPosa(StrEnum):
+    NON_PRONTA = "non_pronta"
+    AZIENDA = "azienda"  # per le aziende il giorno si fissa come prima
+    CONTROLLA_TIPO = "controlla_tipo"  # tipo Privato con partita IVA o ragione sociale (o il contrario)
+    SENZA_GIORNI = "senza_giorni"  # nessuna squadra libera nei prossimi giorni: li sceglie l'ufficio
+    BOZZA = "bozza"
+    INVIATA = "inviata"
+    PROMEMORIA = "promemoria"  # due giorni lavorativi senza risposta: bozza del promemoria
+    IN_ATTESA = "in_attesa"  # altri due giorni dopo il promemoria
+    DA_LEGGERE = "da_leggere"  # il cliente ha risposto con parole sue
+    SCELTO = "scelto"
+    ALTRO_GIORNO = "altro_giorno"
+    CONFERMATA = "confermata"
+
+
+RISPOSTA_ALTRO = "altro"
+RISPOSTA_DA_LEGGERE = "da_leggere"
+
+
+class GiornoProposto(BaseModel):
+    giorno: date
+    can_squ_id: uuid.UUID | None = None
+    squadra: str | None = None
+
+
+class GiornoLibero(BaseModel):
+    giorno: date
+    squadre: list[SquadraInfo]
+
+
+class PosaInfo(BaseModel):
+    cantiere_id: uuid.UUID
+    commessa_id: uuid.UUID
+    numero: str
+    cliente: str | None = None
+    stato: StatoPosa
+    giorni: list[GiornoProposto] = []
+    bozza: str | None = None  # messaggio pronto da inviare con l'ok dell'ufficio
+    canale: str | None = None
+    destinatario: str | None = None
+    pronta_il: datetime | None = None
+    chiesta_il: datetime | None = None
+    promemoria_il: datetime | None = None
+    risposta: str | None = None
+    risposta_il: datetime | None = None
+    confermata_il: datetime | None = None
+    can_pia_id: uuid.UUID | None = None
+
+
+class GiorniPosa(BaseModel):
+    giorni: list[GiornoProposto] = Field(min_length=2, max_length=2)
+
+
+class InvioPosa(BaseModel):
+    testo: str | None = None  # se vuoto parte la bozza preparata dal CRM
+
+
+class RispostaPosa(BaseModel):
+    risposta: str  # "AAAA-MM-GG" oppure "altro"
+
+
+class ConfermaPosa(BaseModel):
+    giorno: date
+    can_squ_id: uuid.UUID
+    ora_inizio: time = ORA_INIZIO_PREDEFINITA
+    ora_fine: time = ORA_FINE_PREDEFINITA
+    testo: str | None = None

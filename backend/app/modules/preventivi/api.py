@@ -19,7 +19,7 @@ from app.core.db import get_sessione
 from app.core.schemas import Ruolo, UtenteInfo
 from app.core.service import ErroreCore, FileTroppoGrande, richiede_ruolo
 from app.modules.configuratore.schemas import ArticoloInfo, ConfigurazionePrezzata, FiltriConfigurazioni
-from app.modules.preventivi import allegati, foto, service
+from app.modules.preventivi import allegati, foto, sequenza, service
 from app.modules.preventivi.schemas import (
     AllegatoCaricato,
     AnteprimaBlocco,
@@ -28,12 +28,15 @@ from app.modules.preventivi.schemas import (
     DatiReferentePreventivo,
     DatiTrasformaInCommessa,
     DatiRiga,
+    DatiRifiuto,
     DatiTestoModello,
     DisegnoAllegato,
     DisegnoFinestra,
     EsitoAllineamento,
     FiltriPreventivi,
+    FermaMessaggi,
     FotoPreventivo,
+    MessaggiPreventivo,
     MetodoFirma,
     ModificaPreventivo,
     ModificaTestoModello,
@@ -244,6 +247,22 @@ def metti_in_archivio(preventivo_id: uuid.UUID, sessione: Sessione, utente: Oper
 @router.post("/{preventivo_id}/ripristina", response_model=PreventivoDettaglio)
 def ripristina(preventivo_id: uuid.UUID, sessione: Sessione, utente: Operatore):
     return _senza_costi(_esegui(service.ripristina_da_archivio, sessione, preventivo_id, utente.id), utente)
+
+
+@router.post("/{preventivo_id}/rifiutato", response_model=PreventivoDettaglio)
+def segna_rifiutato(preventivo_id: uuid.UUID, dati: DatiRifiuto, sessione: Sessione, utente: Operatore):
+    return _senza_costi(_esegui(service.segna_rifiutato, sessione, preventivo_id, dati, utente.id), utente)
+
+
+@router.get("/{preventivo_id}/messaggi", response_model=MessaggiPreventivo)
+def messaggi_automatici(preventivo_id: uuid.UUID, sessione: Sessione, _u: Operatore):
+    return _esegui(sequenza.stato, sessione, preventivo_id)
+
+
+@router.put("/{preventivo_id}/messaggi", response_model=MessaggiPreventivo)
+def ferma_messaggi(preventivo_id: uuid.UUID, dati: FermaMessaggi, sessione: Sessione, utente: Operatore):
+    _esegui(service.ferma_messaggi, sessione, preventivo_id, dati.fermi, utente.id)
+    return sequenza.stato(sessione, preventivo_id)
 
 
 @router.post("/{preventivo_id}/nuova-versione", response_model=PreventivoDettaglio)

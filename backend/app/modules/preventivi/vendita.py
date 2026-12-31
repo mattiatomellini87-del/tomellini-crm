@@ -119,6 +119,31 @@ WHATSAPP_PROMEMORIA = (
 )
 
 
+# --- Messaggi automatici ai privati (§4.10, 31/12/2026) ---
+# Testi approvati da Mattia, uguali per WhatsApp ed email e identici ai modelli da registrare su Meta: {{1}} = nome,
+# {{2}} = numero. Firma lo staff; mai telefonate, prezzi o frasi su come fermare i messaggi.
+
+FIRMA_STAFF = "Lo staff di Tomellini Corporation"
+OGGETTI_SEQUENZA = {
+    "sollecito": "Il suo preventivo {numero}",
+    "feedback": "Cosa ne pensa del preventivo {numero}?",
+    "grazie": "Grazie per aver confermato il preventivo {numero}",
+}
+TESTI_SEQUENZA = {
+    "sollecito": f"""Buongiorno {{nome}}, ha avuto modo di guardare il preventivo n. {{numero}}? Se ha dubbi su misure, materiali o colori ci scriva pure qui.
+
+{FIRMA_STAFF}""",
+    "feedback": f"""Buongiorno {{nome}}, due settimane fa le abbiamo inviato il preventivo n. {{numero}}. Ci farebbe piacere sapere cosa ne pensa: c’è qualcosa che non la convince, o ha deciso di rimandare il lavoro?
+
+Ci risponda liberamente e senza impegno.
+
+{FIRMA_STAFF}""",
+    "grazie": f"""Grazie {{nome}}, abbiamo ricevuto la conferma del preventivo n. {{numero}}. Siamo felici che abbia scelto noi!
+
+{FIRMA_STAFF}""",
+}
+
+
 def riempi(testo: str, valori: dict[str, str]) -> str:
     """Sostituisce le parti tra graffe conosciute; le altre graffe restano com'erano."""
     return re.sub(r"\{(\w+)\}", lambda m: valori.get(m[1], m[0]), testo)

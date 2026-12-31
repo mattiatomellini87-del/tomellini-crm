@@ -56,6 +56,10 @@ Un **preventivo** è la pratica (numero, cliente, agente). Ha una o più **versi
 | `pre_pre_note_interne` | testo | non vanno nel PDF |
 | `pre_pre_variante_di_pre_pre_id` | uuid | facoltativo: preventivo originale di cui questo è una variante in corso d'opera |
 | `pre_pre_archiviato_il` | timestamptz | aggiunta 10/12/2026: quando il preventivo è stato messo in archivio; vuota se non è in archivio |
+| `pre_pre_messaggi_fermati_il` | timestamptz | aggiunta 31/12/2026: l'ufficio ha fermato i messaggi automatici di questo preventivo (§4.10) |
+| `pre_pre_rifiuto_motivo` | testo | aggiunta 31/12/2026: prezzo / tempi / altro_fornitore / lavoro_rimandato / altro |
+| `pre_pre_rifiuto_nota` | testo | aggiunta 31/12/2026: nota libera sul rifiuto |
+| `pre_pre_da_richiesta_il` | timestamptz | aggiunta 31/12/2026: bozza creata dal CRM dalle indicazioni del cliente (§4.11) |
 | `pre_pre_foto` | jsonb | aggiunta 26/12/2026: foto e video del lavoro, solo interni: elenco di `{cor_doc_id, spuntata, provenienza}`; vuota se non ce ne sono |
 | `pre_pre_referenti` | jsonb | aggiunta 29/12/2026: elenco ordinato degli id dei referenti (Anagrafiche); vuota nei preventivi di prima, dove vale `pre_pre_ana_ref_id` |
 
@@ -127,7 +131,7 @@ Un **preventivo** è la pratica (numero, cliente, agente). Ha una o più **versi
 |---|---|---|
 | `pre_inv_id` | uuid | chiave primaria |
 | `pre_inv_pre_ver_id` | uuid | versione inviata |
-| `pre_inv_tipo` | testo | preventivo / promemoria_scadenza |
+| `pre_inv_tipo` | testo | preventivo / promemoria_scadenza / sollecito / feedback / grazie (gli ultimi tre dal 31/12/2026, §4.10) |
 | `pre_inv_canale` | testo | email / whatsapp / a_mano |
 | `pre_inv_destinatario` | testo | email o numero E.164 |
 | `pre_inv_ana_rec_id` | uuid | recapito usato, facoltativo |
@@ -311,7 +315,7 @@ qualsiasi stato non firmato ──▶ archiviato (cancellazione logica)
 - Un preventivo firmato non si modifica e non si archivia.
 - Validità standard: **30 giorni di calendario dalla data del preventivo** (data di emissione all'invio), modificabile sulla singola versione; in "Testi e condizioni" la data calcolata si vede già in bozza e, se non la si cambia, all'invio si calcola dalla data di emissione (decisione 18/12/2026, sostituisce i 30 giorni lavorativi del 07/12/2026).
 - Ogni notte un controllo segna come scadute le versioni oltre `pre_ver_valida_fino`.
-- **Promemoria al cliente:** 3 giorni prima della scadenza, se la versione è inviata e non ancora firmata o rifiutata, il cliente riceve un promemoria sugli stessi canali dell'invio (WhatsApp ed email). Si manda una sola volta (`pre_ver_promemoria_inviato_il`) e resta nello storico degli invii come `promemoria_scadenza`.
+- **Promemoria al cliente:** 3 giorni prima della scadenza, se la versione è inviata e non ancora firmata o rifiutata, il cliente riceve un promemoria sugli stessi canali dell'invio (WhatsApp ed email). Si manda una sola volta (`pre_ver_promemoria_inviato_il`) e resta nello storico degli invii come `promemoria_scadenza`. Dal 31/12/2026 parte alle 10:00 nei giorni lavorativi, non più alle 02:00: se cade in un giorno festivo si anticipa. Ai privati va su un canale solo e non parte se il cliente ha già risposto (§4.10).
 
 ### 4.4 PDF
 - Nelle righe prodotto il PDF mostra il disegno della finestra (vista interna, dal Configuratore con `disegno_configurazione`) accanto alla descrizione; nella scheda c'è la stessa anteprima, apribile in grande con vista interna ed esterna (decisione 07/12/2026).
@@ -392,6 +396,35 @@ Richiesta di Mattia: i tecnici vedono il preventivo firmato senza i prezzi ("Ved
 - La descrizione è testo libero e resta com'è: i prezzi si scrivono solo nei campi dei prezzi.
 - **PDF "Scheda lavoro"** (`pdf_lavoro.py`): stesso stile della stampa, senza colonne Prezzo e Totale. Si genera al momento e non si salva. Può unire più versioni firmate, per esempio il preventivo e le sue varianti.
 - Solo versioni firmate. Nessun endpoint in Preventivi: il ruolo Cantiere continua a non avere accesso al modulo. I tecnici ci arrivano da Cantieri, tramite Commesse. Nessuna colonna nuova.
+
+### 4.10 Messaggi automatici ai clienti privati (31/12/2026)
+Approvati da Mattia con la proposta "Tunnel di vendita per i clienti privati". Codice in `sequenza.py`, testi in `vendita.py`.
+
+| Quando | Tipo di invio | Modello Meta |
+|---|---|---|
+| giorno 4 dall'emissione | `sollecito` | `sollecito_preventivo` |
+| giorno 14 | `feedback` | `feedback_preventivo`, con i pulsanti "Ho una domanda", "Ci sto pensando", "Non mi interessa" |
+| 3 giorni prima della scadenza | `promemoria_scadenza` | `promemoria_scadenza` (c'era già) |
+| il cliente conferma | `grazie` | `grazie_conferma` |
+
+- **Solo ai privati:** tipo Privato, senza partita IVA né ragione sociale, layout non Azienda. Nel dubbio non parte niente e la scheda scrive "Controlla il tipo di cliente". Il promemoria di scadenza resta anche per le aziende.
+- **Orario:** lavoro `preventivi.messaggi` alle 10:00, solo nei giorni lavorativi. Il sollecito può slittare fino al giorno 10 e il feedback fino al giorno 20; dopo si saltano. Un messaggio al giorno per cliente.
+- **Canale:** uno solo, il primo con cui il preventivo è stato inviato. Senza PDF allegato.
+- **Si fermano** se il cliente scrive dopo l'invio (WhatsApp o email), se il preventivo è firmato, rifiutato, scaduto, in archivio o eliminato, se l'ufficio preme "Ferma i messaggi", o se in Anagrafiche il cliente non vuole messaggi. Una versione nuova li fa ripartire.
+- **Conferma:** all'evento `preventivi.preventivo_firmato` parte solo il grazie, una volta.
+- **Testi:** li firma "Lo staff di Tomellini Corporation". Niente telefonate, prezzi, soluzioni a confronto o frasi su come fermare i messaggi (Mattia). I testi del CRM devono restare uguali ai modelli registrati su Meta: `{{1}}` = nome, `{{2}}` = numero.
+- **Accensione:** variabile `PRE_MESSAGGI_DAL` su Railway con una data (AAAA-MM-GG). Vuota: sollecito, feedback e grazie non partono. Con la data partono solo per i preventivi emessi da quel giorno. Si accende quando Meta ha approvato i modelli.
+- **Rifiutato:** "Segna come rifiutato" su un preventivo inviato o scaduto, con motivo e nota. Pubblica `preventivi.preventivo_rifiutato`. Si riparte con una nuova versione.
+- **Endpoint:** `GET` e `PUT /api/preventivi/{id}/messaggi`, `POST /api/preventivi/{id}/rifiutato` (Amministratore, Ufficio, Agente).
+
+### 4.11 Bozza dalle indicazioni del cliente (31/12/2026)
+Mattia: "vorrei inoltre che tu facessi bozza preventivo dalle indicazioni del cliente".
+- Funzione pubblica `bozza_da_richiesta(sessione, soggetto_id, testo, documenti_id)`, chiamata da Agenti IA in sottofondo. Codice in `bozza.py`.
+- Riusa "Da allegati" (§4.8): i messaggi diventano un file di testo e le foto o i PDF si copiano come allegati della bozza; gli originali restano nella timeline. Audio, video e altri formati non si leggono.
+- I prezzi li calcola sempre il Configuratore. Una posizione senza misure, articolo o scelte obbligatorie entra come riga "DA COMPLETARE" a 0 €: finché ce n'è una il preventivo **non si può inviare** né trasformare in commessa.
+- Ipotesi, scelte di base non chieste dal cliente e domande aperte vanno nelle note interne. La scheda mostra l'avviso "Da controllare" e l'elenco un'etichetta.
+- Se la lettura non riesce o non c'è nessun lavoro da preventivare, non si crea niente e chi chiama riceve l'errore.
+- Il cliente non riceve niente in automatico: controlla e invia l'ufficio. Mai forbici di prezzo.
 
 ## 5. Cosa NON fa questo modulo
 
@@ -515,12 +548,14 @@ Costanti in `core.events`, pubblicati da Integrazioni per conto del Core. Preven
 - 29/12/2026 — Più referenti nel preventivo, con ruolo, telefono ed email, a schermo e in tutte le stampe; ai tecnici senza email (Mattia). Colonna `pre_pre_referenti` (migrazione 0014). Vedi §4.2-duodecies.
 - 29/12/2026 — Vista da telefono di elenco, preventivo e Riepilogo (Mattia, approvata sulle anteprime). Vedi §4.2-terdecies.
 - 29/12/2026 — Listino o consigliato come prezzo per il cliente, per tutto il preventivo e per posizione; con il consigliato le ore di cantiere entrano già nel prezzo (§4.2-terdecies, Mattia).
+- 31/12/2026 — Messaggi automatici ai privati ai giorni 4 e 14, solo il grazie alla conferma, preventivo rifiutato con il motivo, promemoria di scadenza alle 10:00 (Mattia: "Procedi con tutto e pubblica"). Colonne `pre_pre_messaggi_fermati_il`, `pre_pre_rifiuto_motivo`, `pre_pre_rifiuto_nota` (migrazione 0016). Vedi §4.10.
+- 31/12/2026 — Bozza di preventivo creata dal CRM dalle indicazioni del cliente, da controllare e inviare a mano (Mattia). Colonna `pre_pre_da_richiesta_il` (migrazione 0016). Vedi §4.11.
 
 ## 9. Domande aperte
 
 Nessuna.
 
 ### Punti da concordare con gli altri moduli (non si modificano da qui)
-- **Integrazioni (07):** modelli di messaggio WhatsApp approvati da Meta per invio del preventivo e promemoria di scadenza.
+- **Integrazioni (07):** modelli di messaggio WhatsApp approvati da Meta per invio del preventivo, promemoria di scadenza, sollecito, feedback e grazie (§4.10).
 - **Agenti (02):** funzione che restituisce l'agente del cliente; ascolto di `preventivo_firmato` per le provvigioni.
 - **Commesse (05):** ascolto di `preventivo_firmato` e uso di `get_versione_firmata`; con `variante_di_pre_pre_id` pieno aggiunge un ricavo "variante" alla commessa esistente.

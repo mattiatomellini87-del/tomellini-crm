@@ -158,6 +158,17 @@ def versioni_da_ricordare(sessione: Session, oggi: date, entro: date) -> list[Ve
     return list(sessione.scalars(q.with_for_update()))
 
 
+def versioni_in_attesa(sessione: Session, dal: date, al: date, oggi: date) -> list[Versione]:
+    """Versioni inviate e ancora valide, emesse tra `dal` e `al` compresi, dalla più vecchia."""
+    q = select(Versione).where(
+        Versione.pre_ver_stato == "inviata",
+        Versione.pre_ver_data_emissione >= dal,
+        Versione.pre_ver_data_emissione <= al,
+        Versione.pre_ver_valida_fino >= oggi,
+    )
+    return list(sessione.scalars(q.order_by(Versione.pre_ver_data_emissione, Versione.pre_ver_id).with_for_update()))
+
+
 def testi_modello(sessione: Session, tipo: str | None = None, solo_attivi: bool = True) -> list[TestoModello]:
     q = select(TestoModello)
     if tipo:
