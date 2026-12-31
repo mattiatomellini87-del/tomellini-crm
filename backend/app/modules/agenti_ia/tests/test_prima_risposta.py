@@ -157,6 +157,7 @@ def test_dal_saluto_alla_bozza(sessione, finti):
     assert finti.testi == []  # si aspetta che finisca di scrivere
     assert _passa_un_minuto(sessione).passo == P.SALUTO
     assert finti.inviati[-1].testo == testi.saluto("Giulia") and len(finti.testi) == 1
+    assert [s.titolo for s in finti.inviati[-1].scelte][:2] == ["Finestre e porte", "Ringhiere e cancelli"]
     _messaggio(sessione, finti.inviati[-1].testo, 7, "uscita")  # la nostra risposta non conta come una persona
 
     finti.risposta |= {"lavoro": "finestre_porte", "cliente": "casa", "misure": True, "riassunto": "Finestre per casa"}
@@ -168,6 +169,7 @@ def test_dal_saluto_alla_bozza(sessione, finti):
     assert (p.passo, p.bozza_stato, p.lavoro, p.riassunto) == ("concluso", "creata", "finestre_porte", "Finestre per casa")
     assert p.preventivo_id and finti.inviati[-1].testo == testi.grazie("Giulia")
     assert finti.bozze == [(s.id, "Buongiorno\nvorrei un preventivo\nfinestre per casa mia\ndue da 120x140", [foto])]
+    assert not any(r.scelte for r in finti.inviati[1:])
     assert len({r.chiave_idempotenza for r in finti.inviati}) == 3
 
     _messaggio(sessione, "anzi tre", 1)

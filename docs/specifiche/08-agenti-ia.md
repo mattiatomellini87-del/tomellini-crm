@@ -356,7 +356,7 @@ I messaggi si leggono dopo **un minuto di silenzio**, così più messaggi di seg
 **Passi**
 | Passo | Il cliente ha detto | Cosa parte |
 |---|---|---|
-| attesa | non si sa ancora il lavoro | saluto con le due domande: casa o azienda, e quale lavoro |
+| attesa | non si sa ancora il lavoro | saluto con le due domande: casa o azienda, e quale lavoro; sotto, l'elenco dei lavori da toccare |
 | attesa | il lavoro | saluto e domanda adatta al lavoro |
 | saluto | il lavoro | domanda adatta al lavoro |
 | domande | mancano le misure | richiesta delle misure, una volta sola |

@@ -393,6 +393,7 @@ def _invia(p: Percorso, d: Decisione) -> str:
             modulo_origine="agenti_ia",
             riferimento_id=p.aia_per_id,
             chiave_idempotenza=f"agenti_ia:percorso:{p.aia_per_id}:{d.passo.value}",
+            scelte=testi.LAVORI if d.passo == PassoPercorso.SALUTO else [],
         )
     )
 
