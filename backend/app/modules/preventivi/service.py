@@ -23,8 +23,10 @@ import uuid
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from decimal import Decimal
+from io import BytesIO
 from zoneinfo import ZoneInfo
 
+from pypdf import PdfReader, PdfWriter
 from sqlalchemy.orm import Session
 
 from app.core import service as core
@@ -50,6 +52,7 @@ from app.modules.configuratore.schemas import (
     LatoCerniere,
     ProdottoDettaglio,
     Scelta,
+    SchedeTecniche,
     StatoConfigurazione,
     TipoOpzione,
 )
@@ -60,6 +63,7 @@ from app.modules.preventivi import (
     events,
     foto,
     pdf,
+    pdf_casa,
     pdf_interno,
     pdf_lavoro,
     repository,
@@ -71,6 +75,7 @@ from app.modules.preventivi.schemas import (
     AnteprimaBlocco,
     BasePrezzo,
     CanaleInvio,
+    ControlloPdf,
     CorrezioneOreCantiere,
     DA_COMPLETARE,
     DatiAccettazione,
@@ -128,6 +133,9 @@ from app.modules.preventivi.schemas import (
 log = logging.getLogger("crm.preventivi")
 
 MODULO = "preventivi"
+# Allegati (§4.4, 31/12/2026): oltre, molte caselle email rifiutano il messaggio; per WhatsApp vale il limite del CRM.
+PESO_MASSIMO_MB = {CanaleInvio.EMAIL: 20, CanaleInvio.WHATSAPP: 50}
+NOME_CANALE = {CanaleInvio.EMAIL: "l'email", CanaleInvio.WHATSAPP: "WhatsApp"}
 FUSO_ITALIA = ZoneInfo("Europe/Rome")
 MODELLI_META = {
     TipoInvio.PREVENTIVO: "invio_preventivo",
@@ -389,6 +397,7 @@ def _info_riga(r: Riga, ordini: dict, fatturata: Fatturata) -> RigaInfo:
         disegno_documento_id=r.pre_rig_disegno_cor_doc_id,
         base_prezzo=_base_di(r),
         prezzo_consigliato=r.pre_rig_prezzo_consigliato,
+        detraibile=r.pre_rig_detraibile,
     )
 
 
@@ -467,6 +476,7 @@ def _info_versione(sessione: Session, v: Versione, completa: bool = True) -> Ver
         layout=_layout(sessione, v),
         schema_iva_agevolata=v.pre_ver_schema_iva_agevolata,
         quota_manodopera=v.pre_ver_quota_manodopera,
+        detrazione_percentuale=v.pre_ver_detrazione_percentuale,
         righe=_info_righe(sessione, repository.righe_di(sessione, v.pre_ver_id)) if completa else [],
         invii=[_info_invio(i) for i in repository.invii_di(sessione, v.pre_ver_id)] if completa else [],
         firme=[_info_firma(f) for f in repository.firme_di(sessione, v.pre_ver_id)] if completa else [],
@@ -896,6 +906,7 @@ def nuova_versione(sessione: Session, preventivo_id: uuid.UUID, utente_id: uuid.
     nuova.pre_ver_quota_manodopera = vecchia.pre_ver_quota_manodopera
     nuova.pre_ver_ore_cantiere = vecchia.pre_ver_ore_cantiere
     nuova.pre_ver_base_prezzi = vecchia.pre_ver_base_prezzi
+    nuova.pre_ver_detrazione_percentuale = vecchia.pre_ver_detrazione_percentuale
     vecchie = repository.righe_di(sessione, vecchia.pre_ver_id)
     nuovi_id = {r.pre_rig_id: uuid.uuid4() for r in vecchie}
     for r in vecchie:
@@ -1619,6 +1630,7 @@ def imposta_righe(
             pre_rig_disegno_cor_doc_id=r.disegno_documento_id,
             pre_rig_base_prezzo=r.base_prezzo.value if r.base_prezzo else None,
             pre_rig_prezzo_consigliato=r.prezzo_consigliato,
+            pre_rig_detraibile=r.detraibile,
             pre_rig_creato_da=utente_id,
             pre_rig_modificato_da=utente_id,
         ))
@@ -1832,6 +1844,7 @@ def _con_le_scelte_di_prima(nuove: list[DatiRiga], vecchie: list[DatiRiga]) -> l
             "nascondi_pdf": prima.nascondi_pdf,
             "base_prezzo": capo.base_prezzo,
             "locale": capo.locale if prodotto else None,
+            "detraibile": capo.detraibile if prodotto else None,
             "disegno_documento_id": capo.disegno_documento_id if prodotto else None,
         }))
     return risultato
@@ -2183,6 +2196,7 @@ def modifica_versione(
         "layout": "pre_ver_layout",
         "schema_iva_agevolata": "pre_ver_schema_iva_agevolata",
         "quota_manodopera": "pre_ver_quota_manodopera",
+        "detrazione_percentuale": "pre_ver_detrazione_percentuale",
     }
     for campo, valore in cambi.items():
         setattr(v, colonne[campo], valore)
@@ -2301,11 +2315,123 @@ def _valori_testi(p: Preventivo, v: Versione, snapshot: dict | None) -> dict[str
     }
 
 
-def _genera_pdf(sessione: Session, p: Preventivo, v: Versione, snapshot: dict) -> bytes:
+def _gruppi_articoli(sessione: Session, righe: list[Riga]) -> dict[str, str]:
+    """Gruppo del listino di ogni prodotto delle righe, per id del prodotto."""
+    prodotti = {i for r in righe if (i := (r.pre_rig_configurazione_snapshot or {}).get("prodotto_id"))}
+    if not prodotti:
+        return {}
+    categorie = {c.id: c.codice for c in configuratore.elenca_categorie(sessione)}
+    trovati = {i: configuratore.get_prodotto(sessione, uuid.UUID(i)) for i in prodotti}
+    return {i: categorie[t.categoria_id] for i, t in trovati.items() if t and t.categoria_id in categorie}
+
+
+def _schede_tecniche(sessione: Session, righe: list[Riga]) -> SchedeTecniche:
+    """Schede dei materiali delle posizioni stampate (§4.4): una chiamata sola, così ognuna compare una volta."""
+    configurazioni = dict.fromkeys(
+        r.pre_rig_cfg_cnf_id for r in righe if r.pre_rig_cfg_cnf_id is not None and not r.pre_rig_nascondi_pdf
+    )
+    return configuratore.schede_tecniche(sessione, list(configurazioni))
+
+
+def _con_schede_tecniche(sessione: Session, contenuto: bytes, righe: list[Riga]) -> bytes:
+    """Il PDF con le schede tecniche in fondo. Una scheda che non si legge si salta: non ferma il preventivo."""
+    allegate = []
+    for scheda in _schede_tecniche(sessione, righe).schede:
+        try:
+            lettore = PdfReader(BytesIO(core.documenti.leggi(sessione, scheda.documento_id)))
+            allegate.append([*lettore.pages])
+        except Exception:  # noqa: BLE001
+            log.warning("Scheda tecnica %s non leggibile: PDF senza", scheda.documento_id)
+    if not allegate:
+        return contenuto
+    unito = PdfWriter(clone_from=BytesIO(contenuto))
+    for pagine in allegate:
+        for pagina in pagine:
+            unito.add_page(pagina)
+    uscita = BytesIO()
+    unito.write(uscita)
+    return uscita.getvalue()
+
+
+def controllo_pdf(sessione: Session, versione_id: uuid.UUID) -> ControlloPdf:
+    """Avvisi per l'ufficio sul PDF di una bozza e posizioni contate nella detrazione (§4.12). Non blocca niente."""
+    v = _versione(sessione, versione_id)
+    layout = _layout(sessione, v)
+    if layout == Layout.AZIENDA or v.pre_ver_stato != StatoVersione.BOZZA:
+        return ControlloPdf()
     righe = repository.righe_di(sessione, v.pre_ver_id)
+    schede = _schede_tecniche(sessione, righe)
+    esito = ControlloPdf(schede=[s.titolo for s in schede.schede])
+    if layout == Layout.CASA:
+        stampate = _righe_pdf(sessione, v, righe, layout, disegni=False)
+        esito.avvisi += pdf_casa.avvisi(stampate)
+        id_riga = {id(s): r.pre_rig_id for s, r in zip(stampate, righe, strict=True)}
+        esito.detraibili = [
+            id_riga[id(p.righe[0])] for tipo, p in pdf_casa.posizioni(stampate)
+            if tipo == "posizione" and pdf_casa.detraibile(p)
+        ]
+    if schede.mancanti:
+        esito.avvisi.append("Schede tecniche mancanti: " + ", ".join(m.nome for m in schede.mancanti))
+    peso = 0
+    for s in schede.schede:
+        documento = core.documenti.get(sessione, s.documento_id)
+        peso += documento.dimensione if documento else 0
+    for canale, limite in PESO_MASSIMO_MB.items():
+        if peso > limite * 1024 * 1024:
+            esito.avvisi.append(f"Le schede tecniche pesano {_mb(peso)} MB: troppo per {NOME_CANALE[canale]} (massimo {limite} MB)")
+    return esito
+
+
+def _mb(byte: int) -> str:
+    return f"{byte / 1024 / 1024:.1f}".replace(".", ",")
+
+
+def _controlla_peso(sessione: Session, v: Versione, canali: set[CanaleInvio]) -> None:
+    documento = core.documenti.get(sessione, v.pre_ver_cor_doc_id) if v.pre_ver_cor_doc_id else None
+    for canale in canali & PESO_MASSIMO_MB.keys():
+        if documento and documento.dimensione > PESO_MASSIMO_MB[canale] * 1024 * 1024:
+            raise ErrorePreventivi(
+                f"Il PDF con le schede tecniche pesa {_mb(documento.dimensione)} MB, troppo per {NOME_CANALE[canale]} "
+                f"(massimo {PESO_MASSIMO_MB[canale]} MB): togli o alleggerisci una scheda, oppure consegnalo a mano"
+            )
+
+
+def _righe_pdf(sessione: Session, v: Versione, righe: list[Riga], layout: Layout, disegni: bool = True) -> list[pdf.RigaPdf]:
     importi = _importi_pdf(righe)
     fatturate = _fatturate(sessione, righe)
+    gruppi = _gruppi_articoli(sessione, righe) if layout == Layout.CASA else {}
+    return [
+        pdf.RigaPdf(
+            tipo=r.pre_rig_tipo,
+            codice=r.pre_rig_codice,
+            descrizione=_testo_pdf_con_uw(r, v.pre_ver_mostra_uw),
+            unita_misura=fatturate[r.pre_rig_id].unita,
+            quantita=fatturate[r.pre_rig_id].quantita(r.pre_rig_quantita),
+            pezzi=r.pre_rig_quantita if fatturate[r.pre_rig_id].per_pezzo else None,
+            prezzo_unitario=fatturate[r.pre_rig_id].prezzo(importi[r.pre_rig_id][0]),
+            sconto_percentuale=importi[r.pre_rig_id][1],
+            totale=importi[r.pre_rig_id][2],
+            iva=_etichetta_iva(r),
+            disegno_svg=_disegno_per_pdf(sessione, r) if disegni else None,
+            disegno_png=_disegno_allegato_pdf(sessione, r) if disegni else None,
+            configurazione_id=str(r.pre_rig_cfg_cnf_id) if r.pre_rig_cfg_cnf_id else None,
+            voce=r.pre_rig_voce,
+            nascosta=r.pre_rig_nascondi_pdf,
+            compresa=r.pre_rig_compresa_in_pre_rig_id is not None,
+            locale=r.pre_rig_locale,
+            gruppo=gruppi.get((r.pre_rig_configurazione_snapshot or {}).get("prodotto_id")),
+            configurazione=r.pre_rig_configurazione_snapshot,
+            testo_a_mano=r.pre_rig_tipo == TipoRiga.PRODOTTO_CONFIGURATO and _descrizione_essenziale(r) is None,
+            detraibile=r.pre_rig_detraibile,
+        )
+        for r in righe
+    ]
+
+
+def _genera_pdf(sessione: Session, p: Preventivo, v: Versione, snapshot: dict) -> bytes:
+    righe = repository.righe_di(sessione, v.pre_ver_id)
     layout = _layout(sessione, v)
+    valori = _valori_testi(p, v, snapshot)
     dati = pdf.DatiPdf(
         numero=p.pre_pre_numero,
         revisione=v.pre_ver_numero,
@@ -2315,31 +2441,11 @@ def _genera_pdf(sessione: Session, p: Preventivo, v: Versione, snapshot: dict) -
         oggetto=p.pre_pre_oggetto,
         cliente=snapshot,
         testo_introduttivo=vendita.riempi(
-            v.pre_ver_testo_introduttivo or vendita.INTRODUZIONE[layout.value], _valori_testi(p, v, snapshot)
+            v.pre_ver_testo_introduttivo or vendita.INTRODUZIONE[layout.value], valori
         ),
         condizioni=v.pre_ver_condizioni,
         pagamento=v.pre_ver_pagamento,
-        righe=[
-            pdf.RigaPdf(
-                tipo=r.pre_rig_tipo,
-                codice=r.pre_rig_codice,
-                descrizione=_testo_pdf_con_uw(r, v.pre_ver_mostra_uw),
-                unita_misura=fatturate[r.pre_rig_id].unita,
-                quantita=fatturate[r.pre_rig_id].quantita(r.pre_rig_quantita),
-                pezzi=r.pre_rig_quantita if fatturate[r.pre_rig_id].per_pezzo else None,
-                prezzo_unitario=fatturate[r.pre_rig_id].prezzo(importi[r.pre_rig_id][0]),
-                sconto_percentuale=importi[r.pre_rig_id][1],
-                totale=importi[r.pre_rig_id][2],
-                iva=_etichetta_iva(r),
-                disegno_svg=_disegno_per_pdf(sessione, r),
-                disegno_png=_disegno_allegato_pdf(sessione, r),
-                configurazione_id=str(r.pre_rig_cfg_cnf_id) if r.pre_rig_cfg_cnf_id else None,
-                voce=r.pre_rig_voce,
-                nascosta=r.pre_rig_nascondi_pdf,
-                compresa=r.pre_rig_compresa_in_pre_rig_id is not None,
-            )
-            for r in righe
-        ],
+        righe=_righe_pdf(sessione, v, righe, layout),
         sconto_percentuale=v.pre_ver_sconto_percentuale,
         riepilogo_iva=[{k: Decimal(x) for k, x in voce.items()} for voce in v.pre_ver_riepilogo_iva or []],
         totale_imponibile=v.pre_ver_totale_imponibile or ZERO,
@@ -2348,8 +2454,11 @@ def _genera_pdf(sessione: Session, p: Preventivo, v: Versione, snapshot: dict) -
         mostra_iva=v.pre_ver_mostra_iva,
         schema_iva_agevolata=v.pre_ver_schema_iva_agevolata,
         quota_manodopera=v.pre_ver_quota_manodopera,
+        nome=valori["nome"],
+        detrazione_percentuale=v.pre_ver_detrazione_percentuale,
     )
-    return pdf.genera(dati)
+    contenuto = pdf_casa.genera(dati) if layout == Layout.CASA else pdf.genera(dati)
+    return contenuto if layout == Layout.AZIENDA else _con_schede_tecniche(sessione, contenuto, righe)
 
 
 def anteprima_pdf(sessione: Session, versione_id: uuid.UUID) -> bytes:
@@ -2698,6 +2807,7 @@ def invia(
     if v.pre_ver_bloccata_il is None:
         _blocca(sessione, p, v, utente_id)
         p.pre_pre_messaggi_fermati_il = None  # una versione nuova fa ripartire i messaggi
+    _controlla_peso(sessione, v, {c for c, _, _ in destinatari})
     for canale, destinatario, recapito_id in destinatari:
         _spedisci(sessione, p, v, TipoInvio.PREVENTIVO, canale, destinatario, recapito_id, richiesta.messaggio, utente_id)
 

@@ -23,6 +23,7 @@ from app.modules.preventivi import allegati, foto, sequenza, service
 from app.modules.preventivi.schemas import (
     AllegatoCaricato,
     AnteprimaBlocco,
+    ControlloPdf,
     CorrezioneOreCantiere,
     DatiAccettazione,
     DatiReferentePreventivo,
@@ -373,6 +374,12 @@ def anteprima_pdf(versione_id: uuid.UUID, sessione: Sessione, _u: Operatore) -> 
         media_type="application/pdf",
         headers={"Content-Disposition": 'inline; filename="anteprima.pdf"'},
     )
+
+
+@router.get("/versioni/{versione_id}/controllo-pdf", response_model=ControlloPdf)
+def controllo_pdf(versione_id: uuid.UUID, sessione: Sessione, _u: Operatore):
+    """Avvisi per l'ufficio e posizioni detraibili (§4.12)."""
+    return _esegui(service.controllo_pdf, sessione, versione_id)
 
 
 @router.get("/versioni/{versione_id}/stampa-interna")

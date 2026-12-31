@@ -78,12 +78,13 @@ Un **preventivo** è la pratica (numero, cliente, agente). Ha una o più **versi
 | `pre_ver_pagamento` | testo | condizioni di pagamento (es. acconto alla firma) |
 | `pre_ver_sconto_percentuale` | numerico | sconto sul totale, facoltativo |
 | `pre_ver_mostra_uw` | booleano | trasmittanza Uw delle posizioni nel PDF, di base no (18/12/2026) |
-| `pre_ver_layout` | testo | layout del PDF e dei messaggi: privato / azienda; vuoto = dal tipo di cliente in Anagrafiche, all'invio si salva quello usato (23/12/2026) |
+| `pre_ver_layout` | testo | layout del PDF e dei messaggi: privato / casa ("Privato - da convincere", §4.12) / azienda; vuoto = dal tipo di cliente in Anagrafiche, all'invio si salva quello usato (23/12/2026) |
 | `pre_ver_mostra_iva` | booleano | nel PDF anche IVA e totale IVA compresa; senza, solo imponibile con la nota "IVA esclusa" (14/12/2026) |
 | `pre_ver_schema_iva_agevolata` | booleano | IVA calcolata con lo schema dei beni significativi sul totale e schema nel PDF (14/12/2026) |
 | `pre_ver_quota_manodopera` | numerico(5,2) | quota di manodopera dello schema, % dell'imponibile, di partenza 20 (14/12/2026) |
 | `pre_ver_ore_cantiere` | jsonb | ore di cantiere corrette a mano, `{gruppo: {operatori, ore}}`; vuota = stima (29/12/2026, §4.2-decies) |
 | `pre_ver_base_prezzi` | testo | prezzo delle posizioni nuove: listino / consigliato; vuota = listino (29/12/2026, §4.2-terdecies) |
+| `pre_ver_detrazione_percentuale` | numerico(5,2) | detrazione fiscale da mostrare nel layout "Privato - da convincere": 50, 36 o vuota = non mostrare (31/12/2026, §4.12) |
 | `pre_ver_totale_imponibile` | numerico(12,2) | |
 | `pre_ver_totale_iva` | numerico(12,2) | |
 | `pre_ver_riepilogo_iva` | jsonb | imponibile e imposta per aliquota (22%, 10%), compresa la ripartizione dei beni significativi |
@@ -125,6 +126,7 @@ Un **preventivo** è la pratica (numero, cliente, agente). Ha una o più **versi
 
 | `pre_rig_base_prezzo` | testo | aggiunta 29/12/2026 (§4.2-terdecies): prezzo scelto per la posizione, listino / consigliato; vuota = listino |
 | `pre_rig_prezzo_consigliato` | numerico(12,2) | aggiunta 29/12/2026: consigliato per unità usato per la voce, con la quota di montaggio; vuota = la voce è a listino. Se il prezzo unitario è diverso, è stato scritto a mano |
+| `pre_rig_detraibile` | booleano | aggiunta 31/12/2026 (§4.12), sulla prima riga della posizione: contata nella detrazione; vuota = proposta del CRM |
 
 ### preventivi.invii — prefisso `pre_inv_`
 | Colonna | Tipo | Note |
@@ -328,6 +330,9 @@ qualsiasi stato non firmato ──▶ archiviato (cancellazione logica)
   - In comune: intestazione compatta (azienda, loghi e numero SOA, fascia con numero, oggetto, cantiere, pagamento, validità e cliente), posizioni, totali, note in un solo paragrafo, condizioni in allegato con la firma. Sostituisce l'intestazione del 14/12/2026.
   - Montserrat 7,5; condizioni 6,5; note 6,8; più grandi solo i titoli; interlinea più ampia nella fascia con i dati del preventivo e del cliente (sostituisce la dimensione 9 del 15/12/2026).
   - I testi stanno in `vendita.py`. Garanzie, tempi e percentuali si scrivono solo con una fonte certa. L'introduzione scritta nella versione sostituisce quella del layout.
+  - Dal 31/12/2026 c'è anche **"Privato - da convincere"** (§4.12). Nel layout Privato la posa si descrive come "in qualità certificata ISO 9001" e a montare sono "le nostre squadre" (sono tre).
+- **Schede tecniche** (Mattia, 31/12/2026): nei layout per i privati (Privato e "Privato - da convincere", mai Azienda) il PDF finisce con le schede tecniche dei materiali, dopo le condizioni generali, ognuna una volta sola. Arrivano da `configuratore.service.schede_tecniche` (spec 03, Allegato AF.4), chiamata una volta con tutte le configurazioni stampate, e si uniscono con pypdf. Una scheda che manca o non si legge non ferma il PDF: la scheda del preventivo dice quale.
+- **Peso del PDF** (31/12/2026): il CRM avvisa se le schede superano il limite degli allegati (email 20 MB, WhatsApp 50 MB) e in quel caso l'invio su quel canale si ferma prima di partire; "Consegnato a mano" resta possibile.
 - **Stampa "Interno"** (Mattia, 23-24/12/2026): terzo layout, solo per l'ufficio, dal pulsante "Stampa interna" (`GET /api/preventivi/versioni/{id}/stampa-interna`, solo Amministratore e Ufficio). Foglio in orizzontale (`pdf_interno.py`).
   - Ogni voce con un prezzo ha due righe con le stesse colonne, **Listino** (prezzo del preventivo) e **Consigliato** (prezzo di confronto del Configuratore, spec 03 P.13): costo materiale, ore officina, ore montaggio, manodopera, costi generali 10%, utile 20%, prezzo, totale, fonte.
   - Il listino Tomellini comprende già tutto e non si divide (Mattia, 29/12/2026): le sue colonne della composizione restano con il trattino.
@@ -425,6 +430,37 @@ Mattia: "vorrei inoltre che tu facessi bozza preventivo dalle indicazioni del cl
 - Ipotesi, scelte di base non chieste dal cliente e domande aperte vanno nelle note interne. La scheda mostra l'avviso "Da controllare" e l'elenco un'etichetta.
 - Se la lettura non riesce o non c'è nessun lavoro da preventivare, non si crea niente e chi chiama riceve l'errore.
 - Il cliente non riceve niente in automatico: controlla e invia l'ufficio. Mai forbici di prezzo.
+
+### 4.12 Layout "Privato - da convincere" (31/12/2026)
+Approvato da Mattia il 31/12/2026. Terzo layout per il cliente, valore interno `casa`, scelto a mano in "Testi, sconto e PDF": di partenza resta Privato. Il nome si vede solo nel gestionale, mai nel PDF, nel nome del file o nei messaggi.
+
+**Regole sui testi**
+- Parla e firma "lo staff Tomellini", al plurale. Le squadre di montaggio sono tre. I testi non dicono mai che chiamiamo o contattiamo il cliente, non danno forbici di prezzo e non propongono due soluzioni a confronto.
+- Sono frasi pronte in `vendita.py` e `articoli.py`, scelte in base alle voci del preventivo; nessuna IA. Una frase compare solo se quella scelta c'è davvero. Un articolo non riconosciuto entra con il suo nome, senza riquadro.
+- Restano fuori: consegna garantita, garanzia completa, protezione di pavimenti e mobili, isolamento acustico in dB. Per le finestre mai "posa certificata RINA": quel certificato è di una persona e vale per le chiusure tagliafuoco (UNI 11473-3).
+
+**Pagina 1**: foto del prodotto con l'importo più alto, nome e indirizzo del lavoro, validità, saluto che nomina articoli e luoghi (l'introduzione scritta nella versione lo sostituisce), fino a quattro riquadri "Cosa prevede la nostra proposta" a partire dagli importi più alti, sei riquadri "Perché affidarsi a noi", dati dell'azienda.
+
+**Pagina 2**: per ogni posizione disegno, locale (o "Posizione 1"…), descrizione, misure, vetro e maniglia scelti nel Configuratore, le altre voci stampate e l'importo. Smontaggio e smaltimento hanno una riga loro. Poi sconto, imponibile, IVA, totale IVA compresa (sempre), detrazione se scelta, "Già compreso nel prezzo" e "Non compreso". Le righe nascoste contano nel totale della posizione, come negli altri layout.
+
+**Pagina 3**: sei passi dopo la conferma e riquadro per la firma. Percentuale di anticipo e giorni lavorativi si leggono dal pagamento e dalle condizioni della versione; se non ci sono, il testo rimanda alle condizioni. Seguono condizioni generali e schede tecniche.
+
+| Voce | Quando è compresa |
+|---|---|
+| Smaltimento | se nel preventivo c'è `TOM_SMALTIMENTO` (o lo smontaggio con trasporto a demolizione); se è solo su alcune posizioni il testo le nomina; altrimenti "Non compreso" |
+| Smontaggio | se c'è la voce "Smontaggio serramenti esistenti" (`SMONT_SERRAMENT`); altrimenti "Non compreso" e il passo 4 ricorda di toglierli prima |
+| Posa, pulizia, controllo | sempre, tranne le posizioni "solo fornitura" |
+| Coprifili | solo serramenti, con la posa |
+| Ricambi per 10 anni | tutti gli articoli tranne ringhiere, inferriate, cancelli, recinzioni, scale e corrimano |
+| Pratica ENEA | a parte, 250 € più IVA, per serramenti, persiane e scuri; compresa se c'è una riga che la nomina |
+
+Smontaggio e smaltimento si citano solo per serramenti e persiane, o se la voce c'è.
+
+**Detrazione**: l'ufficio sceglie non mostrare (di partenza), 50% o 36% (`pre_ver_detrazione_percentuale`). Il CRM propone le posizioni detraibili (serramenti, persiane e scuri, inferriate) e l'ufficio può cambiarle dal Riepilogo (`pre_rig_detraibile`). Si calcola sulla spesa IVA compresa di quelle posizioni, al massimo 96.000 €, e si scrive "Detrazione fiscale possibile … fino a", mai "costo reale". Niente se il preventivo vale oltre il 31/12/2027: aliquote da aggiornare.
+
+**Rate con Compass**: tasso zero in 12 mesi, al massimo 30.000 € (oltre, il resto si paga direttamente), prima rata un mese dopo approvazione e firma del contratto Compass, ultima rata con gli arrotondamenti. Il riquadro "Bozza di rateazione" è scritto ma **spento** (`vendita.COMPASS_ATTIVO`): si accende solo quando Mattia conferma il TAEG della convenzione e Compass il testo (art. 123 TUB).
+
+**Avvisi per l'ufficio** (`GET /versioni/{id}/controllo-pdf`): schede tecniche mancanti, maniglia non scelta, nessun articolo riconosciuto, peso oltre il limite. Non bloccano.
 
 ## 5. Cosa NON fa questo modulo
 
@@ -550,6 +586,9 @@ Costanti in `core.events`, pubblicati da Integrazioni per conto del Core. Preven
 - 29/12/2026 — Listino o consigliato come prezzo per il cliente, per tutto il preventivo e per posizione; con il consigliato le ore di cantiere entrano già nel prezzo (§4.2-terdecies, Mattia).
 - 31/12/2026 — Messaggi automatici ai privati ai giorni 4 e 14, solo il grazie alla conferma, preventivo rifiutato con il motivo, promemoria di scadenza alle 10:00 (Mattia: "Procedi con tutto e pubblica"). Colonne `pre_pre_messaggi_fermati_il`, `pre_pre_rifiuto_motivo`, `pre_pre_rifiuto_nota` (migrazione 0016). Vedi §4.10.
 - 31/12/2026 — Bozza di preventivo creata dal CRM dalle indicazioni del cliente, da controllare e inviare a mano (Mattia). Colonna `pre_pre_da_richiesta_il` (migrazione 0016). Vedi §4.11.
+- 31/12/2026 — Terzo layout per il cliente "Privato - da convincere" (Mattia, "Sì, procedi"), con testi secondo gli articoli, vetro e maniglia, compreso e non compreso secondo le voci, passi dopo la conferma e detrazione facoltativa. Colonne `pre_ver_detrazione_percentuale` e `pre_rig_detraibile` (migrazione 0017). Vedi §4.12.
+- 31/12/2026 — Schede tecniche dei materiali sempre in fondo ai preventivi per i privati, una volta sola ciascuna (Mattia). Vedi §4.4.
+- 31/12/2026 — Rate a tasso zero in 12 mesi con Compass, massimo 30.000 € (Mattia): testo pronto ma spento finché non sono confermati TAEG e testo. Vedi §4.12.
 
 ## 9. Domande aperte
 

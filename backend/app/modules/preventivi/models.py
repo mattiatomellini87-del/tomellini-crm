@@ -118,7 +118,7 @@ class Versione(Base):
     pre_ver_mostra_iva: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
     # Casella "Mostra trasmittanza Uw nel PDF" (18/12/2026), spenta di base: Uw dal Configuratore (spec 03 All. X).
     pre_ver_mostra_uw: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
-    # Layout del PDF e dei messaggi (23/12/2026): privato / azienda; vuoto = dal tipo di cliente in Anagrafiche.
+    # Layout del PDF e dei messaggi (23/12/2026): privato / casa (§4.12) / azienda; vuoto = dal tipo di cliente in Anagrafiche.
     pre_ver_layout: Mapped[str | None] = mapped_column(Text)
     pre_ver_schema_iva_agevolata: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=False, server_default="false"
@@ -130,6 +130,8 @@ class Versione(Base):
     pre_ver_ore_cantiere: Mapped[dict | None] = mapped_column(JSONB)
     # Prezzo delle posizioni nuove (§4.2-terdecies, 29/12/2026): listino / consigliato; vuota = listino.
     pre_ver_base_prezzi: Mapped[str | None] = mapped_column(Text)
+    # Detrazione da mostrare nel layout "casa" (§4.12, 31/12/2026): 50, 36 o vuota.
+    pre_ver_detrazione_percentuale: Mapped[Decimal | None] = mapped_column(Numeric(5, 2))
     pre_ver_creato_il: Mapped[datetime] = _creato_il()
     pre_ver_modificato_il: Mapped[datetime] = _modificato_il()
     pre_ver_creato_da: Mapped[uuid.UUID | None] = _utente()
@@ -177,6 +179,8 @@ class Riga(Base):
     # unità, con la quota di montaggio; se il prezzo unitario è diverso, è stato scritto a mano.
     pre_rig_base_prezzo: Mapped[str | None] = mapped_column(Text)
     pre_rig_prezzo_consigliato: Mapped[Decimal | None] = _importo()
+    # Posizione contata nella detrazione (§4.12), sulla sua prima riga; vuota = proposta del CRM.
+    pre_rig_detraibile: Mapped[bool | None] = mapped_column(Boolean)
     pre_rig_creato_il: Mapped[datetime] = _creato_il()
     pre_rig_modificato_il: Mapped[datetime] = _modificato_il()
     pre_rig_creato_da: Mapped[uuid.UUID | None] = _utente()
