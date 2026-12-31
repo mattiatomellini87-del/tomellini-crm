@@ -413,7 +413,7 @@ Il CRM prepara i testi, li invia una persona. Mattia, 31/12/2026: "Facciamo che 
 | nei 7 giorni dopo la conferma | `grazie` | privati |
 
 - **Non parte niente da solo**, nemmeno il promemoria di scadenza, che prima era automatico. Niente modelli Meta né variabile `PRE_MESSAGGI_DAL`. Senza scelte da toccare: il cliente risponde scrivendo.
-- **Dove:** pagina "Da inviare" nel menu e scheda del preventivo. Il testo si corregge, poi "Apri WhatsApp" (`wa.me`) o "Apri la posta" (`mailto:`) lo portano già scritto nell'altra app. "L'ho inviato" lo registra tra gli invii e nella conversazione del cliente; "Salta" lo toglie dall'elenco.
+- **Dove:** Anagrafiche, vista "Da inviare", e scheda del preventivo. Il testo si corregge, poi "Apri WhatsApp" (`wa.me`) o "Apri la posta" (`mailto:`) lo portano già scritto nell'altra app. "L'ho inviato" lo registra tra gli invii e nella conversazione del cliente; "Salta" lo toglie dall'elenco.
 - **Le bozze non si salvano:** si calcolano quando si apre la pagina. In `preventivi.invii` resta solo l'esito, `inviato` o `saltato`.
 - **Canale:** quello con cui il cliente ha scritto per ultimo (Mattia: "Se il cliente scrive mail prepara bozze mail se scrive whatapp prepara bozza whatapp"). Se non ha scritto, quello con cui è stato inviato il preventivo; poi cellulare o email della scheda. Senza PDF allegato.
 - **Privato** = tipo Privato, senza partita IVA né ragione sociale, layout non Azienda. Nel dubbio non si prepara niente e la scheda scrive "Controlla il tipo di cliente".

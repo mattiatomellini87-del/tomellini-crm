@@ -1,12 +1,12 @@
-import { useEffect, useState } from "react";
-import { Alert, Avatar, Button, Group, Modal, Text, TextInput, Title, UnstyledButton } from "@mantine/core";
+import { useContext, useEffect, useState } from "react";
+import { Alert, Avatar, Button, Group, Modal, Stack, Text, TextInput, Title, UnstyledButton } from "@mantine/core";
 import { useDebouncedValue, useMediaQuery } from "@mantine/hooks";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useUtente } from "../../core/autenticazione";
 import { adessoInItalia, formattaData, formattaOra, giornoItaliano } from "../../core/formati";
 import { avvisaErrore, avvisaOk } from "../../core/notifiche";
-import { Pagina } from "../../core/Pagina";
+import { Pagina, Scorre } from "../../core/Pagina";
 import {
   conversazioni,
   creaSoggetto,
@@ -25,20 +25,30 @@ import { FormSoggetto, SOGGETTO_VUOTO } from "./FormSoggetto";
 import { Inserti, type InsertiRisposta } from "./Risposta";
 import { Scheda } from "./Scheda";
 import { Timeline } from "./Timeline";
-import { DA_ABBINARE, trovaVista, Viste, type Vista } from "./Viste";
+import { DA_ABBINARE, DA_INVIARE, DaInviare, trovaVista, Viste, type MessaggiDaInviare, type Vista } from "./Viste";
 import classi from "./anagrafiche.module.css";
 
 const PER_VOLTA = 50;
 
 /** Anagrafiche: viste, conversazioni, conversazione aperta e scheda, oppure la tabella dei contatti (spec 01 §4).
  *  Il ruolo Cantiere ha la sua vista ridotta (§10). */
-export function Anagrafiche({ vista, inserti = null }: { vista?: string; inserti?: InsertiRisposta | null }) {
+export function Anagrafiche({
+  vista,
+  inserti = null,
+  daInviare = null,
+}: {
+  vista?: string;
+  inserti?: InsertiRisposta | null;
+  daInviare?: MessaggiDaInviare | null;
+}) {
   const { ruolo } = useUtente();
   const { id } = useParams();
   if (vedeSoloSchedaRidotta(ruolo)) return id ? <SchedaCantiere /> : <ElencoCantiere />;
   return (
     <Inserti.Provider value={inserti}>
-      <Completa vistaFissa={vista} id={id} />
+      <DaInviare.Provider value={daInviare}>
+        <Completa vistaFissa={vista} id={id} />
+      </DaInviare.Provider>
     </Inserti.Provider>
   );
 }
@@ -49,6 +59,7 @@ function Completa({ vistaFissa, id }: { vistaFissa?: string; id?: string }) {
   const qc = useQueryClient();
   const [parametri] = useSearchParams();
   const vista = trovaVista(vistaFissa ?? parametri.get("vista"));
+  const messaggi = useContext(DaInviare);
   const [nuovo, setNuovo] = useState(false);
   const crea = useMutation({
     mutationFn: creaSoggetto,
@@ -79,6 +90,12 @@ function Completa({ vistaFissa, id }: { vistaFissa?: string; id?: string }) {
         <Viste attiva={vista.chiave} />
         {vista.chiave === DA_ABBINARE ? (
           <DaAbbinare />
+        ) : vista.chiave === DA_INVIARE ? (
+          <Scorre>
+            <Stack gap={8} p={4} maw={900}>
+              {messaggi && <messaggi.Elenco />}
+            </Stack>
+          </Scorre>
         ) : vista.tabella && !id ? (
           <Elenco key={vista.chiave} vista={vista} />
         ) : (

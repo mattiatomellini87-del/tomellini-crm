@@ -39,9 +39,11 @@ export function MessaggioPronto({ m, conCliente }: { m: Pronto; conCliente?: boo
   );
 }
 
-/** Messaggi sui preventivi nella pagina "Da inviare" (spec 04 §4.10). */
+export const usaMessaggiPronti = () => useQuery({ queryKey: CHIAVE, queryFn: messaggiDaInviare, refetchInterval: 60_000 });
+
+/** Messaggi sui preventivi in Anagrafiche, "Da inviare" (spec 04 §4.10). */
 export function MessaggiPronti() {
-  const { data, isError } = useQuery({ queryKey: CHIAVE, queryFn: messaggiDaInviare });
+  const { data, isError } = usaMessaggiPronti();
   if (isError) return <Text c="red">I messaggi sui preventivi non si caricano: riprova tra poco.</Text>;
   if (!data) return <Loader size="sm" />;
   if (!data.length) return <Text c="dimmed">Nessun messaggio da inviare sui preventivi.</Text>;

@@ -29,7 +29,7 @@ function Azioni({ p }: { p: Percorso }) {
   const bozza = useMutation({ mutationFn: () => preparaBozza(p.id), ...opzioni });
   if (p.risposta)
     return (
-      <Button size="compact-sm" component={Link} to="/da-inviare">
+      <Button size="compact-sm" component={Link} to="/anagrafiche/da-inviare">
         Vai a Da inviare
       </Button>
     );

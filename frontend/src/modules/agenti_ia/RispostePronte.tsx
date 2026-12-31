@@ -32,15 +32,19 @@ export function RispostaPronta({ p, r, titolo }: { p: Percorso; r: Risposta; tit
   );
 }
 
-/** Prime risposte nella pagina "Da inviare". L'Agente vede la pagina ma non queste. */
-export function RispostePronte() {
+/** Prime risposte in Anagrafiche, "Da inviare". L'Agente vede la pagina ma non queste. */
+export function usaRispostePronte() {
   const { ruolo } = useUtente();
-  const { data = [], isError } = useQuery({
+  return useQuery({
     queryKey: [...CHIAVE, "pronte"],
     queryFn: risposteProntePercorsi,
     enabled: ruolo === "amministratore" || ruolo === "ufficio",
     refetchInterval: 30_000,
   });
+}
+
+export function RispostePronte() {
+  const { data = [], isError } = usaRispostePronte();
   if (isError) return <Text c="red">Le prime risposte non si caricano: riprova tra poco.</Text>;
   if (!data.length) return null;
   return (
