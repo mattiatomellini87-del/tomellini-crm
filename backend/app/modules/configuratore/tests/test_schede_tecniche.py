@@ -3,11 +3,13 @@
 import io
 import uuid
 
+import pypdfium2 as pdfium
 import pytest
 from reportlab.lib.pdfencrypt import StandardEncryption
 from reportlab.pdfgen import canvas
 from sqlalchemy import text
 
+from app.core import service as core
 from app.core.db import motore
 from app.core.schemas import Ruolo
 from app.core.service import documenti
@@ -24,11 +26,25 @@ VETRO = RifVoce(gruppo="TOM_VETRI", codice="VETRO 33 NOR CC TEST")
 SCELTE = {PROFILI: ["VEKA_SOFTLINE_76_MD"], "TOM_VETRI": ["VETRO_33_NOR_CC_TEST"]}
 
 
-@pytest.fixture(scope="module", autouse=True)
-def servizi_di_core():
-    from app.main import crea_app  # l'import registra i servizi: non prima dei test di core
+class _Anteprima:
+    """Come core.anteprima_documenti di Integrazioni, senza importare un altro modulo."""
 
-    crea_app()
+    def pagina_come_immagine(self, contenuto_pdf, pagina, dpi=150):
+        try:
+            documento = pdfium.PdfDocument(contenuto_pdf)
+        except pdfium.PdfiumError as e:
+            raise ValueError("PDF illeggibile") from e
+        try:
+            if not 1 <= pagina <= len(documento):
+                raise ValueError("pagina inesistente")
+            return b"png"
+        finally:
+            documento.close()
+
+
+@pytest.fixture(autouse=True)
+def anteprima(monkeypatch):
+    monkeypatch.setitem(core._servizi, "anteprima_documenti", _Anteprima())
 
 
 @pytest.fixture(autouse=True)
