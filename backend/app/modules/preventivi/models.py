@@ -78,6 +78,12 @@ class Preventivo(Base):
     pre_pre_foto: Mapped[list | None] = mapped_column(JSONB)
     # Referenti scelti (§4.2-duodecies), id di Anagrafiche in ordine; vuota = solo pre_pre_ana_ref_id, che è il primo.
     pre_pre_referenti: Mapped[list | None] = mapped_column(JSONB)
+    # Messaggi automatici fermati dall'ufficio e preventivo rifiutato (§4.10, 31/12/2026).
+    pre_pre_messaggi_fermati_il: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    pre_pre_rifiuto_motivo: Mapped[str | None] = mapped_column(Text)
+    pre_pre_rifiuto_nota: Mapped[str | None] = mapped_column(Text)
+    # Bozza creata dal CRM dalle indicazioni del cliente (§4.11, 31/12/2026).
+    pre_pre_da_richiesta_il: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     pre_pre_creato_il: Mapped[datetime] = _creato_il()
     pre_pre_modificato_il: Mapped[datetime] = _modificato_il()
     pre_pre_creato_da: Mapped[uuid.UUID | None] = _utente()

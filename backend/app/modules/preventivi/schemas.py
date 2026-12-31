@@ -59,6 +59,18 @@ class CanaleInvio(StrEnum):
 class TipoInvio(StrEnum):
     PREVENTIVO = "preventivo"
     PROMEMORIA_SCADENZA = "promemoria_scadenza"
+    # Messaggi automatici ai privati (§4.10, 31/12/2026)
+    SOLLECITO = "sollecito"
+    FEEDBACK = "feedback"
+    GRAZIE = "grazie"
+
+
+class MotivoRifiuto(StrEnum):
+    PREZZO = "prezzo"
+    TEMPI = "tempi"
+    ALTRO_FORNITORE = "altro_fornitore"
+    LAVORO_RIMANDATO = "lavoro_rimandato"
+    ALTRO = "altro"
 
 
 class StatoInvio(StrEnum):
@@ -115,6 +127,15 @@ class NuovoPreventivo(BaseModel):
     note_interne: str | None = None
     # Numero scritto a mano (10/12/2026); vuoto: automatico anno/progressivo.
     numero: str | None = Field(default=None, max_length=40)
+
+
+class DatiRifiuto(BaseModel):
+    motivo: MotivoRifiuto
+    nota: str | None = Field(default=None, max_length=1000)
+
+
+class FermaMessaggi(BaseModel):
+    fermi: bool
 
 
 class ModificaPreventivo(BaseModel):
@@ -217,6 +238,9 @@ FORMATI_ALLEGATI = {
     "txt": "text/plain",
 }
 """Allegati che si possono far leggere all'IA, per estensione."""
+
+DA_COMPLETARE = "DA COMPLETARE"
+"""Inizio delle posizioni che il CRM non ha potuto prezzare (§4.11): finché ce n'è una il preventivo non parte."""
 
 SICUREZZA_MINIMA = 80
 """Sotto questa sicurezza (in %) l'IA chiede conferma: propone da sola solo oltre l'80%."""
@@ -565,8 +589,21 @@ class PreventivoInfo(BaseModel):
     note_interne: str | None
     variante_di_id: uuid.UUID | None
     archiviato_il: datetime | None = None
+    rifiuto_motivo: MotivoRifiuto | None = None
+    rifiuto_nota: str | None = None
+    da_richiesta_il: datetime | None = None  # bozza creata dal CRM dalle indicazioni del cliente (§4.11)
     creato_il: datetime
     modificato_il: datetime
+
+
+class MessaggiPreventivo(BaseModel):
+    """Messaggi automatici del preventivo (§4.10): il prossimo previsto o il motivo per cui non ne partono."""
+
+    visibile: bool
+    motivo: str | None = None
+    prossimo: TipoInvio | None = None
+    prossimo_il: date | None = None
+    fermati_il: datetime | None = None
 
 
 class PreventivoDettaglio(PreventivoInfo):

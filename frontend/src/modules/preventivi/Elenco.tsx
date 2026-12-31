@@ -8,7 +8,7 @@ import { SchedaElenco, useTelefono } from "../../core/Telefono";
 import { useUtente } from "../../core/autenticazione";
 import { formattaData, formattaEuro } from "../../core/formati";
 import { avvisaErrore, avvisaOk } from "../../core/notifiche";
-import { creaPreventivo, elencoPreventivi, puoGestireTesti, puoLavorare, type StatoPreventivo } from "./api";
+import { creaPreventivo, daControllare, elencoPreventivi, puoGestireTesti, puoLavorare, type StatoPreventivo } from "./api";
 import { descriviIndirizzo, nomeReferente, useCliente, useNomiClienti, useRicercaClienti } from "./clienti";
 import { STATI_PREVENTIVO, numero, vuotoANull } from "./etichette";
 
@@ -182,6 +182,7 @@ export function Elenco() {
                   <Badge variant="light" size="md" color={STATI_PREVENTIVO[p.stato].colore}>
                     {STATI_PREVENTIVO[p.stato].etichetta}
                   </Badge>
+                  {daControllare(p) && <Badge variant="outline" color="orange">Da controllare</Badge>}
                   <Text fz={12} c="dimmed">
                     {p.numero}
                     {p.revisione && p.revisione > 1 ? ` rev.${p.revisione}` : ""} · {formattaData(p.creato_il)}
@@ -218,6 +219,7 @@ export function Elenco() {
                   <Badge variant="light" color={STATI_PREVENTIVO[p.stato].colore}>
                     {STATI_PREVENTIVO[p.stato].etichetta}
                   </Badge>
+                  {daControllare(p) && <Badge variant="outline" color="orange">Da controllare</Badge>}
                   {p.variante_di_id && (
                     <Badge variant="outline" ml={4}>
                       variante

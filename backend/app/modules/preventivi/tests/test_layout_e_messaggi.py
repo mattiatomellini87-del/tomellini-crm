@@ -6,7 +6,7 @@ import pytest
 
 from app.modules.anagrafiche import service as anagrafiche
 from app.modules.anagrafiche.schemas import DatiSoggetto, TipoSoggetto
-from app.modules.preventivi import pdf, service, vendita
+from app.modules.preventivi import calcoli, pdf, sequenza, service, vendita
 from app.modules.preventivi.models import Versione
 from app.modules.preventivi.schemas import (
     CanaleInvio,
@@ -112,10 +112,13 @@ def test_messaggio_scritto_o_modello_vincono(sessione, preventivo, preventivo_az
     assert messaggi.inviati[1].testo == "A mano"
 
 
-def test_promemoria_del_layout(sessione, preventivo_azienda, messaggi):
+def test_promemoria_del_layout(sessione, preventivo_azienda, messaggi, monkeypatch):
+    monkeypatch.setattr(calcoli, "lavorativo", lambda _giorno: True)
     v = service.invia(sessione, preventivo_azienda.versione_corrente_id, RichiestaInvio(destinatari=[EMAIL]))
     sessione.get(Versione, v.id).pre_ver_valida_fino = service._oggi() + timedelta(days=3)
     sessione.flush()
-    service.controlla_scadenze(sessione)
+    sequenza.invia_messaggi(sessione)
+    sequenza.invia_messaggi(sessione)  # ripetibile senza doppioni
+    assert len(messaggi.inviati) == 2
     assert messaggi.inviati[-1].oggetto == f"Scadenza offerta {preventivo_azienda.numero}"
     assert "scade il" in messaggi.inviati[-1].testo
