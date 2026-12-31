@@ -63,6 +63,8 @@ class Commessa(Base):
     com_com_perc_costi_generali: Mapped[Decimal | None] = mapped_column(PERCENTUALE)
     com_com_perc_utile_target: Mapped[Decimal | None] = mapped_column(PERCENTUALE)
     com_com_note: Mapped[str | None] = mapped_column(Text)
+    com_com_pronta_il: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    com_com_pronta_da: Mapped[uuid.UUID | None] = mapped_column(Uuid)
     com_com_creato_il: Mapped[datetime] = _creato_il()
     com_com_modificato_il: Mapped[datetime] = _modificato_il()
     com_com_creato_da: Mapped[uuid.UUID | None] = _utente()

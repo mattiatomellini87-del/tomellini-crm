@@ -25,6 +25,7 @@ from app.modules.anagrafiche.schemas import (
     ConversazioneInfo,
     DatiAppuntamento,
     DatiIndirizzo,
+    DatiMessaggi,
     DatiRecapito,
     DatiReferente,
     DatiSoggetto,
@@ -122,6 +123,12 @@ def ripristina(soggetto_id: uuid.UUID, sessione: Sessione, utente: Scrittura):
 def validazione(soggetto_id: uuid.UUID, dati: DatiValidazione, sessione: Sessione, utente: Scrittura):
     """L'operatore imposta lo stato di validazione a mano."""
     return _esegui(service.imposta_validazione, sessione, soggetto_id, dati, utente.id)
+
+
+@router.post("/soggetti/{soggetto_id}/messaggi", response_model=SoggettoInfo)
+def messaggi(soggetto_id: uuid.UUID, dati: DatiMessaggi, sessione: Sessione, utente: Scrittura):
+    """Consenso e stop ai messaggi automatici (solo clienti privati)."""
+    return _esegui(service.imposta_messaggi, sessione, soggetto_id, dati.consenso, dati.stop, utente.id)
 
 
 @router.get("/soggetti/{soggetto_id}/possibili-duplicati", response_model=list[PossibileDuplicato])
