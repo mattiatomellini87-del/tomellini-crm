@@ -1,52 +1,48 @@
-"""Messaggi automatici ai clienti privati dopo il preventivo (specifica 04, §4.10; Mattia, 31/12/2026).
+"""Messaggi da inviare al cliente dopo il preventivo (specifica 04, §4.10).
 
-Giorno 4 un sollecito, giorno 14 la richiesta di feedback, 3 giorni prima della scadenza il promemoria, alla conferma
-solo il grazie. Sollecito, feedback e grazie partono solo se PRE_MESSAGGI_DAL contiene una data (es. 2027-01-15) e solo
-per i preventivi emessi da quel giorno: prima servono i modelli approvati da Meta. Il promemoria c'era già e resta
-acceso, anche per le aziende.
+Il CRM prepara i testi e li invia una persona (Mattia, 31/12/2026: "prepari solo i testi e io invio"): qui non parte
+niente. Ai privati un sollecito dal giorno 4, la richiesta di parere dal giorno 14 e il grazie alla conferma; a tutti il
+promemoria 3 giorni prima della scadenza. Le bozze si calcolano al momento: nel database resta solo cosa è stato
+inviato o saltato.
 """
 
-import logging
-import os
 import uuid
 from datetime import date, timedelta
 
 from sqlalchemy.orm import Session
 
-from app.core import service as core
+from app.core.schemas import AzioneAudit
 from app.modules.anagrafiche import service as anagrafiche
-from app.modules.anagrafiche.schemas import SoggettoDettaglio, TipoSoggetto
+from app.modules.anagrafiche.schemas import (
+    Canale,
+    Direzione,
+    FiltriTimeline,
+    NuovoContatto,
+    SoggettoDettaglio,
+    TipoRecapito,
+    TipoSoggetto,
+)
 from app.modules.preventivi import calcoli, repository, service
-from app.modules.preventivi.models import Preventivo, Versione
+from app.modules.preventivi.models import Invio, Preventivo, Versione
 from app.modules.preventivi.schemas import (
     GIORNI_PROMEMORIA,
     CanaleInvio,
+    EsitoMessaggio,
     Layout,
     MessaggiPreventivo,
+    MessaggioPronto,
     StatoInvio,
     StatoPreventivo,
     StatoVersione,
     TipoInvio,
 )
 
-log = logging.getLogger("crm.preventivi.sequenza")
-
-VARIABILE_DAL = "PRE_MESSAGGI_DAL"
-# Primo e ultimo giorno utile dall'emissione: dopo l'ultimo il messaggio non avrebbe più senso e si salta.
-FINESTRE = {TipoInvio.SOLLECITO: (4, 10), TipoInvio.FEEDBACK: (14, 20)}
-
-
-def attivi_dal() -> date | None:
-    valore = os.environ.get(VARIABILE_DAL, "").strip()
-    try:
-        return date.fromisoformat(valore) if valore else None
-    except ValueError:
-        log.error("%s non è una data (AAAA-MM-GG): messaggi automatici spenti", VARIABILE_DAL)
-        return None
-
+# Primo e ultimo giorno utile dall'emissione: dopo l'ultimo il testo non avrebbe più senso e la bozza sparisce.
+FINESTRE = {TipoInvio.SOLLECITO: (4, 13), TipoInvio.FEEDBACK: (14, 20)}
+GIORNI_GRAZIE = 7
 
 def _non_privato(s: SoggettoDettaglio | None, v: Versione) -> str | None:
-    """Perché il cliente non riceve i messaggi per i privati; None se è un privato. Nel dubbio non parte niente."""
+    """Perché il cliente non riceve i messaggi per i privati; None se è un privato. Nel dubbio non si prepara niente."""
     if s is None or s.tipo != TipoSoggetto.PRIVATO:
         return "Solo per i clienti privati"
     if s.partita_iva or s.ragione_sociale:
@@ -57,7 +53,7 @@ def _non_privato(s: SoggettoDettaglio | None, v: Versione) -> str | None:
 
 
 def _fermo(sessione: Session, p: Preventivo, v: Versione, s: SoggettoDettaglio | None) -> str | None:
-    """Perché i messaggi di questo preventivo sono fermi; None se possono partire."""
+    """Perché i messaggi di questo preventivo sono fermi; None se si possono preparare."""
     if p.pre_pre_stato != StatoPreventivo.INVIATO or v.pre_ver_stato != StatoVersione.INVIATA:
         return "Il preventivo non è in attesa di risposta"
     if p.pre_pre_archiviato_il is not None:
@@ -71,126 +67,146 @@ def _fermo(sessione: Session, p: Preventivo, v: Versione, s: SoggettoDettaglio |
     return None
 
 
-def _destinatari(sessione: Session, v: Versione) -> list[tuple[str, str | None, uuid.UUID | None]]:
-    """Canali e recapiti a cui è andato il preventivo, senza doppioni."""
-    trovati: dict = {}
+def _destinatario(sessione: Session, s: SoggettoDettaglio, v: Versione) -> tuple[CanaleInvio | None, str | None]:
+    """Il canale con cui il cliente ha scritto per ultimo, poi quello del preventivo, poi i recapiti della scheda."""
+    entrata = FiltriTimeline(direzione=Direzione.ENTRATA, limite=50)
+    for c in anagrafiche.timeline(sessione, s.id, entrata):
+        if c.canale in (Canale.WHATSAPP, Canale.EMAIL) and c.mittente:
+            return CanaleInvio(c.canale.value), c.mittente
     for i in repository.invii_di(sessione, v.pre_ver_id):
         if (
             i.pre_inv_tipo == TipoInvio.PREVENTIVO
             and i.pre_inv_canale != CanaleInvio.A_MANO
             and i.pre_inv_stato != StatoInvio.ERRORE
         ):
-            trovati.setdefault((i.pre_inv_canale, i.pre_inv_destinatario), i.pre_inv_ana_rec_id)
-    return [(canale, destinatario, recapito) for (canale, destinatario), recapito in trovati.items()]
+            return CanaleInvio(i.pre_inv_canale), i.pre_inv_destinatario
+    for tipo, canale in ((TipoRecapito.CELLULARE, CanaleInvio.WHATSAPP), (TipoRecapito.EMAIL, CanaleInvio.EMAIL)):
+        recapiti = sorted((r for r in s.recapiti if r.tipo == tipo), key=lambda r: (not r.whatsapp, not r.principale))
+        if recapiti:
+            return canale, recapiti[0].valore
+    return None, None
 
 
-def _manda(sessione: Session, p: Preventivo, v: Versione, tipo: TipoInvio, destinatari: list, chiave: str) -> bool:
-    """Un messaggio per destinatario. Un canale non disponibile non ferma gli altri preventivi."""
-    partito = False
-    for canale, destinatario, recapito_id in destinatari:
-        try:
-            with sessione.begin_nested():
-                service._spedisci(
-                    sessione, p, v, tipo, CanaleInvio(canale), destinatario, recapito_id, None, None,
-                    chiave=f"{chiave}:{canale}:{destinatario}",
-                )
-            partito = True
-        except core.ServizioNonDisponibile as e:
-            log.warning("Messaggio %s del preventivo %s non inviato: %s", tipo.value, p.pre_pre_id, e)
-    return partito
-
-
-def _gia_mandati(sessione: Session, v: Versione) -> set[str]:
+def _gestiti(sessione: Session, v: Versione) -> set[str]:
+    """Tipi di messaggio già inviati o saltati."""
     return {i.pre_inv_tipo for i in repository.invii_di(sessione, v.pre_ver_id)}
 
 
-def invia_messaggi(sessione: Session) -> None:
-    """Lavoro delle 10:00, solo nei giorni lavorativi. Si può ripetere senza doppioni."""
-    oggi = service._oggi()
-    if not calcoli.lavorativo(oggi):
-        return
-    _promemoria(sessione, oggi)
-    dal = attivi_dal()
-    if dal is not None:
-        _sequenza(sessione, oggi, dal)
-
-
-def _promemoria(sessione: Session, oggi: date) -> None:
+def _entro_promemoria(oggi: date) -> date:
     # Prima di un fine settimana o di una festa si anticipano i promemoria che cadrebbero in quei giorni.
-    prossimo = calcoli.aggiungi_giorni_lavorativi(oggi, 1)
-    entro = prossimo + timedelta(days=GIORNI_PROMEMORIA - 1)
-    for v in repository.versioni_da_ricordare(sessione, oggi, entro):
-        p = repository.preventivo(sessione, v.pre_ver_pre_pre_id)
-        if (
-            p.pre_pre_corrente_pre_ver_id != v.pre_ver_id
-            or p.pre_pre_stato != StatoPreventivo.INVIATO
-            or p.pre_pre_archiviato_il is not None
-        ):
-            continue
-        destinatari = _destinatari(sessione, v)
-        s = anagrafiche.get_soggetto(sessione, p.pre_pre_ana_sog_id)
-        if _non_privato(s, v) is None:
-            if _fermo(sessione, p, v, s):
-                continue
-            destinatari = destinatari[:1]  # ai privati un canale solo
-        if not destinatari or _manda(sessione, p, v, TipoInvio.PROMEMORIA_SCADENZA, destinatari, f"promemoria:{v.pre_ver_id}"):
-            v.pre_ver_promemoria_inviato_il = service._adesso()
-            sessione.flush()
+    return calcoli.aggiungi_giorni_lavorativi(oggi, 1) + timedelta(days=GIORNI_PROMEMORIA - 1)
 
 
-def _sequenza(sessione: Session, oggi: date, dal: date) -> None:
-    primo, ultimo = min(a for a, _ in FINESTRE.values()), max(b for _, b in FINESTRE.values())
-    serviti: set[uuid.UUID] = set()  # chi ha più preventivi riceve un messaggio al giorno
-    inizio = max(dal, oggi - timedelta(days=ultimo))
-    for v in repository.versioni_in_attesa(sessione, inizio, oggi - timedelta(days=primo), oggi):
-        giorni = (oggi - v.pre_ver_data_emissione).days
-        tipo = next((t for t, (a, b) in FINESTRE.items() if a <= giorni <= b), None)
-        p = repository.preventivo(sessione, v.pre_ver_pre_pre_id)
-        if tipo is None or p.pre_pre_corrente_pre_ver_id != v.pre_ver_id or p.pre_pre_ana_sog_id in serviti:
-            continue
-        if tipo.value in _gia_mandati(sessione, v):
-            continue
-        s = anagrafiche.get_soggetto(sessione, p.pre_pre_ana_sog_id)
-        if _non_privato(s, v) or _fermo(sessione, p, v, s):
-            continue
-        if _manda(sessione, p, v, tipo, _destinatari(sessione, v)[:1], f"{tipo.value}:{v.pre_ver_id}"):
-            serviti.add(p.pre_pre_ana_sog_id)
+def _tipo_pronto(sessione: Session, p: Preventivo, v: Versione, s: SoggettoDettaglio, oggi: date) -> TipoInvio | None:
+    if p.pre_pre_corrente_pre_ver_id != v.pre_ver_id or p.pre_pre_archiviato_il is not None:
+        return None
+    gestiti, non_privato = _gestiti(sessione, v), _non_privato(s, v)
+    if p.pre_pre_stato == StatoPreventivo.FIRMATO:
+        if non_privato or s.messaggi_stop_il is not None or TipoInvio.GRAZIE in gestiti:
+            return None
+        return TipoInvio.GRAZIE
+    if p.pre_pre_stato != StatoPreventivo.INVIATO or v.pre_ver_stato != StatoVersione.INVIATA:
+        return None
+    if non_privato is None and _fermo(sessione, p, v, s):
+        return None
+    if v.pre_ver_promemoria_inviato_il is None and v.pre_ver_valida_fino and oggi <= v.pre_ver_valida_fino <= _entro_promemoria(oggi):
+        return TipoInvio.PROMEMORIA_SCADENZA
+    if non_privato or v.pre_ver_data_emissione is None or (v.pre_ver_valida_fino and v.pre_ver_valida_fino < oggi):
+        return None
+    giorni = (oggi - v.pre_ver_data_emissione).days
+    return next((t for t, (a, b) in FINESTRE.items() if a <= giorni <= b and t not in gestiti), None)
 
 
-def ringrazia(sessione: Session, dati: dict) -> None:
-    """Il cliente ha confermato: solo il grazie. Gli altri messaggi si fermano perché il preventivo è firmato."""
-    dal = attivi_dal()
-    v = repository.versione(sessione, uuid.UUID(str(dati["versione_id"])))
-    if dal is None or v is None or v.pre_ver_data_emissione is None or v.pre_ver_data_emissione < dal:
-        return
+def _pronto(sessione: Session, v: Versione, oggi: date) -> MessaggioPronto | None:
     p = repository.preventivo(sessione, v.pre_ver_pre_pre_id)
-    s = anagrafiche.get_soggetto(sessione, p.pre_pre_ana_sog_id)
-    if _non_privato(s, v) or s.messaggi_stop_il is not None or TipoInvio.GRAZIE.value in _gia_mandati(sessione, v):
-        return
-    _manda(sessione, p, v, TipoInvio.GRAZIE, _destinatari(sessione, v)[:1], f"grazie:{v.pre_ver_id}")
+    s = anagrafiche.get_soggetto(sessione, p.pre_pre_ana_sog_id) if p else None
+    tipo = _tipo_pronto(sessione, p, v, s, oggi) if s else None
+    if tipo is None:
+        return None
+    canale, destinatario = _destinatario(sessione, s, v)
+    oggetto, testo = service._messaggio(sessione, p, v, tipo, canale or CanaleInvio.WHATSAPP)
+    return MessaggioPronto(
+        versione_id=v.pre_ver_id, preventivo_id=p.pre_pre_id, numero=p.pre_pre_numero, soggetto_id=s.id,
+        cliente=s.denominazione, tipo=tipo, canale=canale, destinatario=destinatario, oggetto=oggetto, testo=testo,
+    )
+
+
+def da_inviare(sessione: Session) -> list[MessaggioPronto]:
+    """Tutti i messaggi pronti, dal preventivo più vecchio."""
+    oggi = service._oggi()
+    dal = service._adesso() - timedelta(days=GIORNI_GRAZIE)
+    versioni = repository.versioni_con_messaggi(sessione, oggi, dal)
+    return [m for v in versioni if (m := _pronto(sessione, v, oggi)) is not None]
+
+
+def registra(
+    sessione: Session, versione_id: uuid.UUID, esito: EsitoMessaggio, utente_id: uuid.UUID | None = None
+) -> None:
+    """L'ufficio ha inviato il messaggio con WhatsApp o la posta, oppure ha scelto di non mandarlo."""
+    v = repository.versione(sessione, versione_id, blocca=True)
+    pronto = _pronto(sessione, v, service._oggi()) if v else None
+    if pronto is None or pronto.tipo != esito.tipo:
+        raise service.ErrorePreventivi("Questo messaggio non è più da inviare: aggiorna la pagina")
+    testo = (esito.testo or "").strip() or pronto.testo
+    canale = pronto.canale or CanaleInvio.A_MANO
+    invio = Invio(
+        pre_inv_id=uuid.uuid4(),
+        pre_inv_pre_ver_id=v.pre_ver_id,
+        pre_inv_tipo=pronto.tipo.value,
+        pre_inv_canale=canale.value,
+        pre_inv_destinatario=pronto.destinatario,
+        pre_inv_messaggio=testo if esito.inviato else None,
+        pre_inv_stato=(StatoInvio.INVIATO if esito.inviato else StatoInvio.SALTATO).value,
+        pre_inv_data_ora=service._adesso(),
+        pre_inv_creato_da=utente_id,
+        pre_inv_modificato_da=utente_id,
+    )
+    sessione.add(invio)
+    if pronto.tipo == TipoInvio.PROMEMORIA_SCADENZA:
+        v.pre_ver_promemoria_inviato_il = service._adesso()
+    sessione.flush()
+    service._audit(sessione, "invii", invio.pre_inv_id, AzioneAudit.CREA, None, service._valori(invio), utente_id)
+    if esito.inviato and pronto.canale:
+        anagrafiche.registra_contatto(
+            sessione,
+            NuovoContatto(
+                canale=Canale(canale.value), direzione=Direzione.USCITA, data_ora=service._adesso(),
+                soggetto_id=pronto.soggetto_id, operatore_id=utente_id, mittente=pronto.destinatario,
+                oggetto=pronto.oggetto if canale == CanaleInvio.EMAIL else None, testo=testo,
+                id_esterno=f"preventivi:{invio.pre_inv_id}",
+            ),
+            utente_id,
+        )
+
+
+def _firmato_da_poco(sessione: Session, p: Preventivo, v: Versione) -> bool:
+    """Falso solo per i preventivi confermati da più di una settimana: il grazie arriverebbe tardi."""
+    if p.pre_pre_stato != StatoPreventivo.FIRMATO:
+        return True
+    dal = service._adesso() - timedelta(days=GIORNI_GRAZIE)
+    return any(f.pre_fir_esito_il and f.pre_fir_esito_il >= dal for f in repository.firme_di(sessione, v.pre_ver_id))
 
 
 def stato(sessione: Session, preventivo_id: uuid.UUID) -> MessaggiPreventivo:
-    """Prossimo messaggio previsto, oppure perché non ne partono: per la scheda del preventivo."""
+    """Il messaggio pronto o il prossimo previsto, oppure perché non ce ne sono: per la scheda del preventivo."""
     p = service._preventivo(sessione, preventivo_id)
     fermati_il = p.pre_pre_messaggi_fermati_il
     v = repository.versione(sessione, p.pre_pre_corrente_pre_ver_id)
+    oggi = service._oggi()
+    pronto = _pronto(sessione, v, oggi) if v and v.pre_ver_bloccata_il and _firmato_da_poco(sessione, p, v) else None
+    if pronto:
+        return MessaggiPreventivo(visibile=True, pronto=pronto, fermati_il=fermati_il)
     if v is None or v.pre_ver_bloccata_il is None or p.pre_pre_stato != StatoPreventivo.INVIATO:
         return MessaggiPreventivo(visibile=False, fermati_il=fermati_il)
     s = anagrafiche.get_soggetto(sessione, p.pre_pre_ana_sog_id)
-    dal = attivi_dal()
     motivo = _non_privato(s, v) or _fermo(sessione, p, v, s)
-    if motivo is None and (dal is None or v.pre_ver_data_emissione < dal):
-        motivo = "Messaggi automatici non ancora accesi"
-    if motivo is None and not _destinatari(sessione, v):
-        motivo = "Il preventivo non è stato inviato per email o WhatsApp"
     if motivo:
         return MessaggiPreventivo(visibile=True, motivo=motivo, fermati_il=fermati_il)
-    oggi, mandati = service._oggi(), _gia_mandati(sessione, v)
+    gestiti = _gestiti(sessione, v)
     previsti = [
         (t, v.pre_ver_data_emissione + timedelta(days=a))
         for t, (a, b) in FINESTRE.items()
-        if t.value not in mandati and v.pre_ver_data_emissione + timedelta(days=b) >= oggi
+        if t.value not in gestiti and v.pre_ver_data_emissione + timedelta(days=b) >= oggi
     ]
     if v.pre_ver_promemoria_inviato_il is None and v.pre_ver_valida_fino:
         previsti.append((TipoInvio.PROMEMORIA_SCADENZA, v.pre_ver_valida_fino - timedelta(days=GIORNI_PROMEMORIA)))
@@ -198,7 +214,4 @@ def stato(sessione: Session, preventivo_id: uuid.UUID) -> MessaggiPreventivo:
     if not previsti:
         return MessaggiPreventivo(visibile=True, motivo="Nessun altro messaggio previsto", fermati_il=fermati_il)
     tipo, giorno = min(previsti, key=lambda x: x[1])
-    passo = timedelta(days=-1 if tipo == TipoInvio.PROMEMORIA_SCADENZA else 1)  # il promemoria si anticipa
-    while not calcoli.lavorativo(giorno):
-        giorno += passo
     return MessaggiPreventivo(visibile=True, prossimo=tipo, prossimo_il=giorno, fermati_il=fermati_il)

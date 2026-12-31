@@ -2,24 +2,17 @@ import { Alert, Badge, Button, Group, Stack, Switch, Table, Text, Title } from "
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { useUtente } from "../../core/autenticazione";
-import { formattaDataOra, formattaTelefono } from "../../core/formati";
+import { formattaDataOra } from "../../core/formati";
 import { avvisaErrore, avvisaOk } from "../../core/notifiche";
 import { Pagina, Scorre } from "../../core/Pagina";
 import { useTelefono } from "../../core/Telefono";
 import { fermaPercorso, impostazioni, percorsi, preparaBozza, salvaImpostazioni, type Percorso } from "./api";
-
-const LAVORI: Record<string, string> = {
-  finestre_porte: "Finestre e porte",
-  ringhiere: "Ringhiere e cancelli",
-  inferriate: "Inferriate",
-  scuri: "Scuri e persiane",
-  altro: "Altro",
-};
-const CHIAVE = ["agenti_ia", "percorsi"];
-const finito = (p: Percorso) => p.passo === "concluso" || p.passo === "ufficio";
+import { CHIAVE, Cliente, finito, LAVORI } from "./comuni";
+import { RispostaPronta } from "./RispostePronte";
 
 /** Colori della specifica 09 §4.5: blu = ci lavora il CRM, verde = a buon fine, arancione = aspetta l'ufficio. */
 function stato(p: Percorso): { testo: string; colore: string; nota?: string | null } {
+  if (p.risposta) return { testo: "Risposta da inviare", colore: "orange" };
   if (p.bozza_stato === "creata") return { testo: "Bozza da controllare", colore: "green" };
   if (p.bozza_stato === "richiesta") return { testo: "Preparo la bozza", colore: "blue" };
   if (p.bozza_stato === "attesa_scheda") return { testo: "Abbina il numero", colore: "orange", nota: "La bozza parte quando il numero ha una scheda" };
@@ -34,6 +27,12 @@ function Azioni({ p }: { p: Percorso }) {
   const opzioni = { onSettled: () => qc.invalidateQueries({ queryKey: CHIAVE }), onError: avvisaErrore };
   const ferma = useMutation({ mutationFn: () => fermaPercorso(p.id), ...opzioni });
   const bozza = useMutation({ mutationFn: () => preparaBozza(p.id), ...opzioni });
+  if (p.risposta)
+    return (
+      <Button size="compact-sm" component={Link} to="/da-inviare">
+        Vai a Da inviare
+      </Button>
+    );
   if (p.preventivo_id)
     return (
       <Button size="compact-sm" component={Link} to={`/preventivi/${p.preventivo_id}`}>
@@ -59,6 +58,7 @@ export function StatoRichiesta({ numero }: { numero: string }) {
   const { data = [] } = useQuery({ queryKey: [...CHIAVE, numero], queryFn: () => percorsi(numero), refetchInterval: 15_000 });
   const p = data[0];
   if (!p) return null;
+  if (p.risposta) return <RispostaPronta key={p.risposta.testo} p={p} r={p.risposta} titolo={p.lavoro && <Text size="sm">{LAVORI[p.lavoro]}</Text>} />;
   const s = stato(p);
   const dettaglio = [p.lavoro && LAVORI[p.lavoro], s.nota].filter(Boolean).join(" · ");
   return (
@@ -73,10 +73,6 @@ export function StatoRichiesta({ numero }: { numero: string }) {
     </Group>
   );
 }
-
-const Cliente = ({ p }: { p: Percorso }) => (
-  <Link to={p.soggetto_id ? `/anagrafiche/${p.soggetto_id}` : "/anagrafiche/da-abbinare"}>{p.cliente || formattaTelefono(p.numero)}</Link>
-);
 
 const Stato = ({ p }: { p: Percorso }) => {
   const s = stato(p);
@@ -118,8 +114,8 @@ export function PrimaRisposta() {
           checked={attiva}
           disabled={!imp || ruolo !== "amministratore" || salva.isPending}
           onChange={(e) => salva.mutate({ prima_risposta_attiva: e.currentTarget.checked })}
-          label={`Prima risposta automatica ai privati: ${attiva ? "accesa" : "spenta"}`}
-          description="Saluta i clienti privati nuovi su WhatsApp, fa le domande per il preventivo e ne prepara la bozza. Il preventivo lo controlla e lo invia l'ufficio."
+          label={`Prepara la prima risposta ai privati: ${attiva ? "accesa" : "spenta"}`}
+          description="Per i privati nuovi su WhatsApp prepara il saluto, le domande e la bozza di preventivo. I messaggi li invii tu da Da inviare: da solo non parte niente."
         />
       </Alert>
       <Scorre>

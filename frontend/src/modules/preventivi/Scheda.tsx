@@ -63,7 +63,7 @@ import { CANALI_INVIO, METODI_FIRMA, MOTIVI_RIFIUTO, STATI_INVIO, STATI_PREVENTI
 import { TastoPrezzi } from "./BasePrezzi";
 import { Foto } from "./Foto";
 import { Invio } from "./Invio";
-import { MessaggiAutomatici } from "./MessaggiAutomatici";
+import { MessaggiPreventivo } from "./MessaggiPreventivo";
 import { Referenti } from "./Referenti";
 import { Rifiuto } from "./Rifiuto";
 import { Righe } from "./Righe";
@@ -469,8 +469,8 @@ function Schede({ versione, modificabile, note }: { versione: Versione; modifica
       </Tabs.Panel>
       <Tabs.Panel value="testi" className={classi.pannello}>
         <div className={classi.scorre}>
+          <MessaggiPreventivo preventivoId={versione.preventivo_id} />
           <Condizioni versione={versione} modificabile={modificabile} barra={scheda === "testi" ? barra : null} />
-          <MessaggiAutomatici preventivoId={versione.preventivo_id} />
           <InviiEFirme v={versione} />
           {note && (
             <Paper withBorder p="xs">

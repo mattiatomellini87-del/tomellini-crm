@@ -36,9 +36,11 @@ from app.modules.preventivi.schemas import (
     DisegnoFinestra,
     EsitoAllineamento,
     FiltriPreventivi,
+    EsitoMessaggio,
     FermaMessaggi,
     FotoPreventivo,
     MessaggiPreventivo,
+    MessaggioPronto,
     MetodoFirma,
     ModificaPreventivo,
     ModificaTestoModello,
@@ -202,6 +204,16 @@ def elenco(sessione: Sessione, _u: Operatore, filtri: Annotated[FiltriPreventivi
 @router.post("", response_model=PreventivoDettaglio, status_code=status.HTTP_201_CREATED)
 def nuovo(dati: NuovoPreventivo, sessione: Sessione, utente: Operatore):
     return _senza_costi(_esegui(service.crea_preventivo, sessione, dati, utente.id), utente)
+
+
+@router.get("/da-inviare", response_model=list[MessaggioPronto])
+def messaggi_da_inviare(sessione: Sessione, _u: Operatore):
+    return sequenza.da_inviare(sessione)
+
+
+@router.post("/da-inviare/{versione_id}", status_code=status.HTTP_204_NO_CONTENT)
+def registra_messaggio(versione_id: uuid.UUID, esito: EsitoMessaggio, sessione: Sessione, utente: Operatore):
+    _esegui(sequenza.registra, sessione, versione_id, esito, utente.id)
 
 
 @router.get("/soggetti/{soggetto_id}", response_model=list[PreventivoInfo])

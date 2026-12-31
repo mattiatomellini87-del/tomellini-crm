@@ -137,5 +137,10 @@ def percorsi(sessione: Session, limite: int = 50) -> list[Percorso]:
     return list(sessione.scalars(select(Percorso).order_by(Percorso.aia_per_creato_il.desc()).limit(limite)))
 
 
+def percorsi_da_inviare(sessione: Session) -> list[Percorso]:
+    q = select(Percorso).where(Percorso.aia_per_risposta_testo.is_not(None))
+    return list(sessione.scalars(q.order_by(Percorso.aia_per_risposta_preparata_il)))
+
+
 def percorsi_da_controllare(sessione: Session, adesso: datetime) -> list[uuid.UUID]:
     return list(sessione.scalars(select(Percorso.aia_per_id).where(Percorso.aia_per_prossimo_controllo_il <= adesso)))

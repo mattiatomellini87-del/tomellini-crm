@@ -140,13 +140,7 @@ MODULO = "preventivi"
 # Indirizzo del CRM nei link delle schede tecniche: i preventivi già inviati usano quello di quando sono partiti.
 INDIRIZZO_CRM = "https://backend-production-89931af2.up.railway.app"
 FUSO_ITALIA = ZoneInfo("Europe/Rome")
-MODELLI_META = {
-    TipoInvio.PREVENTIVO: "invio_preventivo",
-    TipoInvio.PROMEMORIA_SCADENZA: "promemoria_scadenza",
-    TipoInvio.SOLLECITO: "sollecito_preventivo",
-    TipoInvio.FEEDBACK: "feedback_preventivo",
-    TipoInvio.GRAZIE: "grazie_conferma",
-}
+MODELLO_META_INVIO = "invio_preventivo"
 ZERO = Decimal("0")
 
 
@@ -2741,7 +2735,6 @@ def _spedisci(
     recapito_id,
     messaggio: str | None,
     utente_id,
-    chiave: str | None = None,
 ) -> Invio:
     oggetto, testo = _messaggio(sessione, p, v, tipo, canale, messaggio)
     invio = Invio(
@@ -2762,23 +2755,18 @@ def _spedisci(
     if canale == CanaleInvio.A_MANO:
         invio.pre_inv_stato = StatoInvio.CONSEGNATO.value
     else:
-        della_sequenza = tipo.value in vendita.TESTI_SEQUENZA  # solo testo, senza il PDF
-        valori = _valori_testi(p, v, v.pre_ver_cliente_snapshot)
         richiesta = RichiestaMessaggio(
             canale=CanaleMessaggio(canale.value),
             destinatario=destinatario,
             oggetto=oggetto,
             testo=testo,
-            allegati=[v.pre_ver_cor_doc_id] if v.pre_ver_cor_doc_id and not della_sequenza else [],
-            modello_meta=MODELLI_META[tipo] if canale == CanaleInvio.WHATSAPP else None,
-            parametri_modello=(
-                [valori["nome"], valori["numero"]] if della_sequenza
-                else [p.pre_pre_numero, str(v.pre_ver_numero), f"{v.pre_ver_valida_fino:%d/%m/%Y}"]
-            ),
+            allegati=[v.pre_ver_cor_doc_id] if v.pre_ver_cor_doc_id else [],
+            modello_meta=MODELLO_META_INVIO if canale == CanaleInvio.WHATSAPP else None,
+            parametri_modello=[p.pre_pre_numero, str(v.pre_ver_numero), f"{v.pre_ver_valida_fino:%d/%m/%Y}"],
             modulo_origine=MODULO,
             # Lo stato arriva con core.messaggio_aggiornato: riferimento = il singolo invio (decisione 05/12/2026).
             riferimento_id=invio.pre_inv_id,
-            chiave_idempotenza=chiave or str(invio.pre_inv_id),
+            chiave_idempotenza=str(invio.pre_inv_id),
         )
         invio.pre_inv_id_esterno = core.messaggi().invia_messaggio(richiesta)
     sessione.flush()

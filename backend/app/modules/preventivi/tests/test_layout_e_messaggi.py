@@ -117,8 +117,7 @@ def test_promemoria_del_layout(sessione, preventivo_azienda, messaggi, monkeypat
     v = service.invia(sessione, preventivo_azienda.versione_corrente_id, RichiestaInvio(destinatari=[EMAIL]))
     sessione.get(Versione, v.id).pre_ver_valida_fino = service._oggi() + timedelta(days=3)
     sessione.flush()
-    sequenza.invia_messaggi(sessione)
-    sequenza.invia_messaggi(sessione)  # ripetibile senza doppioni
-    assert len(messaggi.inviati) == 2
-    assert messaggi.inviati[-1].oggetto == f"Scadenza offerta {preventivo_azienda.numero}"
-    assert "scade il" in messaggi.inviati[-1].testo
+    (pronto,) = sequenza.da_inviare(sessione)
+    assert pronto.canale == "email" and pronto.destinatario == "cliente@esempio.test"
+    assert pronto.oggetto == f"Scadenza offerta {preventivo_azienda.numero}" and "scade il" in pronto.testo
+    assert len(messaggi.inviati) == 1  # solo il preventivo

@@ -353,10 +353,27 @@ export const registraAccettazione = (
 export const trasformaInCommessa = (id: string, conferma_fuori_validita: boolean) =>
   chiamaApi<Versione>(`${B}/versioni/${id}/trasforma-in-commessa`, { corpo: { conferma_fuori_validita } });
 
-// ---------- Messaggi automatici e rifiuto (spec 04 §4.10) ----------
+// ---------- Messaggi da inviare e rifiuto (spec 04 §4.10) ----------
+
+export interface MessaggioPronto {
+  versione_id: string;
+  preventivo_id: string;
+  numero: string;
+  soggetto_id: string;
+  cliente: string;
+  tipo: TipoInvio;
+  canale: CanaleInvio | null;
+  destinatario: string | null;
+  oggetto: string;
+  testo: string;
+}
+export const messaggiDaInviare = () => chiamaApi<MessaggioPronto[]>(`${B}/da-inviare`);
+export const registraMessaggio = (versione_id: string, d: { tipo: TipoInvio; inviato: boolean; testo?: string }) =>
+  chiamaApi<void>(`${B}/da-inviare/${versione_id}`, { corpo: d });
 
 export interface MessaggiPreventivo {
   visibile: boolean;
+  pronto: MessaggioPronto | null;
   motivo: string | null;
   prossimo: TipoInvio | null;
   prossimo_il: string | null;

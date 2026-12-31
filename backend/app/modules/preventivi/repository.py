@@ -1,9 +1,9 @@
 """Accesso al database del modulo Preventivi (PRIVATO)."""
 
 import uuid
-from datetime import date
+from datetime import date, datetime
 
-from sqlalchemy import func, or_, select, text
+from sqlalchemy import and_, func, or_, select, text
 from sqlalchemy.orm import Session
 
 from app.modules.preventivi.models import Firma, Invio, Preventivo, Riga, TestoModello, Versione
@@ -20,7 +20,9 @@ def preventivo(sessione: Session, preventivo_id: uuid.UUID, per_modifica: bool =
     return sessione.get(Preventivo, preventivo_id)
 
 
-def versione(sessione: Session, versione_id: uuid.UUID) -> Versione | None:
+def versione(sessione: Session, versione_id: uuid.UUID, blocca: bool = False) -> Versione | None:
+    if blocca:
+        return sessione.scalar(select(Versione).where(Versione.pre_ver_id == versione_id).with_for_update())
     return sessione.get(Versione, versione_id)
 
 
@@ -148,25 +150,16 @@ def versioni_da_far_scadere(sessione: Session, oggi: date) -> list[Versione]:
     return list(sessione.scalars(q.with_for_update()))
 
 
-def versioni_da_ricordare(sessione: Session, oggi: date, entro: date) -> list[Versione]:
+def versioni_con_messaggi(sessione: Session, oggi: date, firmate_dal: datetime) -> list[Versione]:
+    """Versioni inviate e ancora valide, o firmate da `firmate_dal`, dalla più vecchia."""
+    firmate = select(Firma.pre_fir_pre_ver_id).where(Firma.pre_fir_esito_il >= firmate_dal)
     q = select(Versione).where(
-        Versione.pre_ver_stato == "inviata",
-        Versione.pre_ver_promemoria_inviato_il.is_(None),
-        Versione.pre_ver_valida_fino >= oggi,
-        Versione.pre_ver_valida_fino <= entro,
+        or_(
+            and_(Versione.pre_ver_stato == "inviata", Versione.pre_ver_valida_fino >= oggi),
+            and_(Versione.pre_ver_stato == "firmata", Versione.pre_ver_id.in_(firmate)),
+        )
     )
-    return list(sessione.scalars(q.with_for_update()))
-
-
-def versioni_in_attesa(sessione: Session, dal: date, al: date, oggi: date) -> list[Versione]:
-    """Versioni inviate e ancora valide, emesse tra `dal` e `al` compresi, dalla più vecchia."""
-    q = select(Versione).where(
-        Versione.pre_ver_stato == "inviata",
-        Versione.pre_ver_data_emissione >= dal,
-        Versione.pre_ver_data_emissione <= al,
-        Versione.pre_ver_valida_fino >= oggi,
-    )
-    return list(sessione.scalars(q.order_by(Versione.pre_ver_data_emissione, Versione.pre_ver_id).with_for_update()))
+    return list(sessione.scalars(q.order_by(Versione.pre_ver_data_emissione, Versione.pre_ver_id)))
 
 
 def testi_modello(sessione: Session, tipo: str | None = None, solo_attivi: bool = True) -> list[TestoModello]:

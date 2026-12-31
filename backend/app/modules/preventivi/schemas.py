@@ -60,7 +60,7 @@ class CanaleInvio(StrEnum):
 class TipoInvio(StrEnum):
     PREVENTIVO = "preventivo"
     PROMEMORIA_SCADENZA = "promemoria_scadenza"
-    # Messaggi automatici ai privati (§4.10, 31/12/2026)
+    # Messaggi ai privati preparati dal CRM e inviati da una persona (§4.10, 31/12/2026)
     SOLLECITO = "sollecito"
     FEEDBACK = "feedback"
     GRAZIE = "grazie"
@@ -80,6 +80,7 @@ class StatoInvio(StrEnum):
     CONSEGNATO = "consegnato"
     LETTO = "letto"
     ERRORE = "errore"
+    SALTATO = "saltato"  # messaggio preparato dal CRM che l'ufficio ha scelto di non mandare
 
 
 class Layout(StrEnum):
@@ -609,10 +610,32 @@ class PreventivoInfo(BaseModel):
     modificato_il: datetime
 
 
+class MessaggioPronto(BaseModel):
+    """Testo preparato dal CRM, da inviare a mano (§4.10). Senza canale il cliente non ha cellulare né email."""
+
+    versione_id: uuid.UUID
+    preventivo_id: uuid.UUID
+    numero: str
+    soggetto_id: uuid.UUID
+    cliente: str
+    tipo: TipoInvio
+    canale: CanaleInvio | None
+    destinatario: str | None
+    oggetto: str
+    testo: str
+
+
+class EsitoMessaggio(BaseModel):
+    tipo: TipoInvio
+    inviato: bool  # False = saltato
+    testo: str | None = Field(default=None, max_length=4000)  # come l'ha corretto l'ufficio
+
+
 class MessaggiPreventivo(BaseModel):
-    """Messaggi automatici del preventivo (§4.10): il prossimo previsto o il motivo per cui non ne partono."""
+    """Messaggi del preventivo (§4.10): quello pronto, il prossimo previsto o il motivo per cui non ce ne sono."""
 
     visibile: bool
+    pronto: MessaggioPronto | None = None
     motivo: str | None = None
     prossimo: TipoInvio | None = None
     prossimo_il: date | None = None

@@ -324,6 +324,22 @@ SCHEMA_LETTURA_RICHIESTA: dict = {
 }
 
 
+class RispostaPronta(BaseModel):
+    """Testo preparato dal CRM, che una persona invia da WhatsApp."""
+
+    passo: PassoPercorso
+    canale: str
+    testo: str
+    preparata_il: datetime
+
+
+class RispostaInviata(BaseModel):
+    """`passo` è quello della bozza aperta: se nel frattempo la bozza è cambiata si sa comunque cosa è partito."""
+
+    passo: PassoPercorso
+    testo: str = Field(min_length=1, max_length=4096)
+
+
 class PercorsoInfo(BaseModel):
     id: uuid.UUID
     numero: str
@@ -336,6 +352,7 @@ class PercorsoInfo(BaseModel):
     bozza_stato: StatoBozzaPreventivo | None = None
     bozza_errore: str | None = None
     preventivo_id: uuid.UUID | None = None
+    risposta: RispostaPronta | None = None
     creato_il: datetime
 
 

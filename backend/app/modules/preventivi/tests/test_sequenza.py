@@ -1,37 +1,46 @@
-"""Messaggi automatici ai privati, grazie, rifiuto (specifica 04, §4.10)."""
+"""Messaggi preparati dal CRM e inviati da una persona, rifiuto (specifica 04, §4.10)."""
 
 import uuid
 from datetime import UTC, date, datetime, timedelta
 
 import pytest
 
-from app.core import service as core
 from app.modules.anagrafiche import service as anagrafiche
-from app.modules.anagrafiche.schemas import Canale, Direzione, ModificaSoggetto, NuovoContatto
-from app.modules.preventivi import ascoltatori, events, sequenza, service
+from app.modules.anagrafiche.schemas import (
+    Canale,
+    DatiSoggetto,
+    Direzione,
+    FiltriTimeline,
+    ModificaSoggetto,
+    NuovoContatto,
+    TipoSoggetto,
+)
+from app.modules.preventivi import sequenza, service, vendita
 from app.modules.preventivi.models import Preventivo, Versione
 from app.modules.preventivi.schemas import (
     CanaleInvio,
     DatiRifiuto,
     DatiTrasformaInCommessa,
     Destinatario,
+    EsitoMessaggio,
     MotivoRifiuto,
+    NuovoPreventivo,
     RichiestaInvio,
     TipoInvio,
 )
+from app.modules.preventivi.tests.conftest import riga
 
-EMISSIONE = date(2027, 2, 1)  # lunedì
 WHATSAPP = Destinatario(canale=CanaleInvio.WHATSAPP, destinatario="333 000 0000")
 EMAIL = Destinatario(canale=CanaleInvio.EMAIL, destinatario="cliente@esempio.test")
+A_MANO = Destinatario(canale=CanaleInvio.A_MANO)
 
 
 @pytest.fixture
 def oggi(monkeypatch):
-    """Imposta il giorno: oggi(4) = quattro giorni dopo l'emissione, alle 10 in Italia."""
+    """Imposta il giorno: oggi(4) = quattro giorni dopo l'emissione (lunedì 1/2/2027), alle 10 in Italia."""
     def imposta(giorni):
         adesso = datetime(2027, 2, 1, 9, tzinfo=UTC) + timedelta(days=giorni)
         monkeypatch.setattr(service, "_adesso", lambda: adesso)
-    monkeypatch.setenv(sequenza.VARIABILE_DAL, "2027-01-15")
     imposta(0)
     return imposta
 
@@ -43,91 +52,109 @@ def inviato(sessione, oggi, preventivo, messaggi):
     return preventivo
 
 
-def _passa(sessione, oggi, giorni):
+def _pronti(sessione, oggi, giorni):
     oggi(giorni)
-    sequenza.invia_messaggi(sessione)
+    return sequenza.da_inviare(sessione)
 
 
-def _modelli(messaggi):
-    return [m.modello_meta for m in messaggi.inviati]
+def _tipi(sessione, oggi, giorni):
+    return [m.tipo for m in _pronti(sessione, oggi, giorni)]
 
 
-def test_giorno_4_e_14_un_canale_solo(sessione, inviato, messaggi, oggi):
-    _passa(sessione, oggi, 3)
-    assert messaggi.inviati == []
-    _passa(sessione, oggi, 4)
-    _passa(sessione, oggi, 4)
-    _passa(sessione, oggi, 7)
-    assert _modelli(messaggi) == ["sollecito_preventivo"]
-    m = messaggi.inviati[0]
-    assert m.canale == "whatsapp" and m.allegati == [] and m.parametri_modello == ["Anna Prova", inviato.numero]
-    assert m.testo.endswith("Lo staff di Tomellini Corporation") and "{" not in m.testo
-    _passa(sessione, oggi, 14)
-    _passa(sessione, oggi, 15)
-    assert _modelli(messaggi) == ["sollecito_preventivo", "feedback_preventivo"]
+def _registra(sessione, m, inviato=True, testo=None):
+    sequenza.registra(sessione, m.versione_id, EsitoMessaggio(tipo=m.tipo, inviato=inviato, testo=testo))
+
+
+def _scrive(sessione, cliente, canale, mittente, quando):
+    anagrafiche.registra_contatto(sessione, NuovoContatto(
+        canale=canale, direzione=Direzione.ENTRATA, data_ora=quando, testo="Buongiorno",
+        id_esterno=uuid.uuid4().hex, soggetto_id=cliente["id"], mittente=mittente,
+    ))
+
+
+def test_prepara_e_non_invia(sessione, inviato, cliente, messaggi, oggi):
+    assert _pronti(sessione, oggi, 3) == []
+    (m,) = _pronti(sessione, oggi, 4)
+    assert (m.tipo, m.canale, m.destinatario) == ("sollecito", "whatsapp", "+393330000000")
+    assert m.testo.endswith("Lo staff di Tomellini Corporation") and "{" not in m.testo and inviato.numero in m.testo
+    assert sequenza.stato(sessione, inviato.id).pronto == m
+
+    _registra(sessione, m, testo="Testo corretto")
+    assert _pronti(sessione, oggi, 5) == [] and messaggi.inviati == []
+    invio = service.get_versione(sessione, m.versione_id).invii[-1]
+    assert (invio.tipo, invio.stato, invio.messaggio) == ("sollecito", "inviato", "Testo corretto")
+    (contatto,) = anagrafiche.timeline(sessione, cliente["id"], FiltriTimeline(direzione=Direzione.USCITA))
+    assert contatto.testo == "Testo corretto" and contatto.canale == "whatsapp"
+    with pytest.raises(service.ErrorePreventivi, match="non è più da inviare"):
+        _registra(sessione, m)
+    assert _tipi(sessione, oggi, 14) == ["feedback"]
+    assert _tipi(sessione, oggi, 21) == []
+
+
+def test_salta(sessione, inviato, cliente, oggi):
+    (m,) = _pronti(sessione, oggi, 4)
+    _registra(sessione, m, inviato=False)
+    assert _pronti(sessione, oggi, 5) == []
+    assert service.get_versione(sessione, m.versione_id).invii[-1].stato == "saltato"
+    assert anagrafiche.timeline(sessione, cliente["id"], FiltriTimeline(direzione=Direzione.USCITA)) == []
 
 
 def test_testi_senza_telefonate_ne_frasi_per_fermare():
-    from app.modules.preventivi import vendita
-
     for testo in vendita.TESTI_SEQUENZA.values():
         assert not any(p in testo.lower() for p in ("chiam", "telefon", "045", "stop", "ricontatt", "€", "altri messaggi"))
 
 
-def test_fine_settimana_si_aspetta_il_lunedi(sessione, preventivo, messaggi, oggi):
-    oggi(2)  # mercoledì: il quarto giorno è domenica
-    service.invia(sessione, preventivo.versione_corrente_id, RichiestaInvio(destinatari=[WHATSAPP]))
-    messaggi.inviati.clear()
-    _passa(sessione, oggi, 6)
-    assert messaggi.inviati == []
-    _passa(sessione, oggi, 7)
-    assert _modelli(messaggi) == ["sollecito_preventivo"]
+@pytest.mark.parametrize(("canale", "mittente"), [("email", "anna@esempio.test"), ("whatsapp", "+393331112222")])
+def test_canale_con_cui_ha_scritto_il_cliente(sessione, preventivo, cliente, messaggi, oggi, canale, mittente):
+    _scrive(sessione, cliente, Canale(canale), mittente, datetime(2027, 1, 30, 9, tzinfo=UTC))
+    altro = WHATSAPP if canale == "email" else EMAIL
+    service.invia(sessione, preventivo.versione_corrente_id, RichiestaInvio(destinatari=[altro]))
+    (m,) = _pronti(sessione, oggi, 4)
+    assert (m.canale, m.destinatario) == (canale, mittente)
 
 
-def test_spenti_senza_data_o_per_preventivi_di_prima(sessione, inviato, messaggi, oggi, monkeypatch):
-    for valore in ("", "domani", "2027-02-02"):
-        monkeypatch.setenv(sequenza.VARIABILE_DAL, valore)
-        _passa(sessione, oggi, 4)
-    assert messaggi.inviati == []
-    assert sequenza.stato(sessione, inviato.id).motivo == "Messaggi automatici non ancora accesi"
+def test_senza_recapiti_si_prepara_lo_stesso(sessione, oggi, messaggi):
+    s = anagrafiche.crea_soggetto(sessione, DatiSoggetto(tipo=TipoSoggetto.PRIVATO, nome="Senza", cognome="Recapiti"))
+    p = service.crea_preventivo(sessione, NuovoPreventivo(soggetto_id=s.id))
+    service.imposta_righe(sessione, p.versione_corrente_id, [riga(100)])
+    service.invia(sessione, p.versione_corrente_id, RichiestaInvio(destinatari=[A_MANO]))
+    (m,) = _pronti(sessione, oggi, 4)
+    assert m.canale is None and m.destinatario is None
+    _registra(sessione, m)
+    assert _pronti(sessione, oggi, 4) == []
 
 
 @pytest.mark.parametrize("cambio", [{"tipo": "azienda", "ragione_sociale": "Prova Srl"}, {"partita_iva": "00743110157"}, {"ragione_sociale": "Prova Srl"}])
-def test_mai_alle_aziende(sessione, inviato, cliente, messaggi, oggi, cambio):
+def test_mai_alle_aziende(sessione, inviato, cliente, oggi, cambio):
     anagrafiche.modifica_soggetto(sessione, cliente["id"], ModificaSoggetto(**cambio))
-    _passa(sessione, oggi, 4)
-    assert messaggi.inviati == []
+    assert _pronti(sessione, oggi, 4) == []
+    assert _tipi(sessione, oggi, 28) == ["promemoria_scadenza"]  # la scadenza si ricorda a tutti
 
 
-def test_layout_azienda_non_parte(sessione, inviato, messaggi, oggi):
+def test_layout_azienda_solo_promemoria(sessione, inviato, oggi):
     sessione.get(Versione, inviato.versione_corrente_id).pre_ver_layout = "azienda"
-    _passa(sessione, oggi, 4)
-    assert messaggi.inviati == []
+    assert _pronti(sessione, oggi, 4) == []
 
 
-def test_si_ferma_se_il_cliente_risponde(sessione, inviato, cliente, messaggi, oggi):
-    anagrafiche.registra_contatto(sessione, NuovoContatto(
-        canale=Canale.WHATSAPP, direzione=Direzione.ENTRATA, data_ora=datetime(2027, 2, 2, 9, tzinfo=UTC),
-        testo="Lo guardo, grazie", id_esterno=uuid.uuid4().hex, soggetto_id=cliente["id"],
-    ))
-    _passa(sessione, oggi, 4)
-    assert messaggi.inviati == []
+def test_si_ferma_se_il_cliente_risponde(sessione, inviato, cliente, oggi):
+    _scrive(sessione, cliente, Canale.WHATSAPP, "+393330000000", datetime(2027, 2, 2, 9, tzinfo=UTC))
+    assert _pronti(sessione, oggi, 4) == []
     assert sequenza.stato(sessione, inviato.id).motivo == "Il cliente ha risposto"
 
 
-def test_si_ferma_se_non_vuole_messaggi(sessione, inviato, cliente, messaggi, oggi):
+def test_si_ferma_se_non_vuole_messaggi(sessione, inviato, cliente, oggi):
     anagrafiche.imposta_messaggi(sessione, cliente["id"], stop=True)
-    _passa(sessione, oggi, 4)
+    assert _pronti(sessione, oggi, 4) == []
     service.trasforma_in_commessa(sessione, inviato.versione_corrente_id, DatiTrasformaInCommessa())
-    sequenza.ringrazia(sessione, {"versione_id": str(inviato.versione_corrente_id)})
-    assert messaggi.inviati == []
+    assert _pronti(sessione, oggi, 4) == []
 
 
 def test_ferma_riprendi_e_nuova_versione(sessione, inviato, messaggi, oggi):
     service.ferma_messaggi(sessione, inviato.id, True)
-    _passa(sessione, oggi, 4)
-    assert messaggi.inviati == [] and sequenza.stato(sessione, inviato.id).motivo == "Fermati dall'ufficio"
+    assert _pronti(sessione, oggi, 4) == []
+    assert sequenza.stato(sessione, inviato.id).motivo == "Fermati dall'ufficio"
     service.ferma_messaggi(sessione, inviato.id, False)
+    oggi(2)
     prossimo = sequenza.stato(sessione, inviato.id)
     assert prossimo.prossimo == TipoInvio.SOLLECITO and prossimo.prossimo_il == date(2027, 2, 5)
     service.ferma_messaggi(sessione, inviato.id, True)
@@ -137,39 +164,31 @@ def test_ferma_riprendi_e_nuova_versione(sessione, inviato, messaggi, oggi):
 
 
 def test_conferma_solo_grazie(sessione, inviato, messaggi, oggi):
-    oggi(2)
+    oggi(4)
     service.trasforma_in_commessa(sessione, inviato.versione_corrente_id, DatiTrasformaInCommessa())
-    dati = {"versione_id": str(inviato.versione_corrente_id)}
-    sequenza.ringrazia(sessione, dati)
-    sequenza.ringrazia(sessione, dati)
-    for giorno in (4, 14, 28):
-        _passa(sessione, oggi, giorno)
-    assert _modelli(messaggi) == ["grazie_conferma"]
-
-
-def test_promemoria_un_canale_e_anticipato_prima_del_fine_settimana(sessione, inviato, messaggi, oggi, monkeypatch):
-    monkeypatch.delenv(sequenza.VARIABILE_DAL)  # il promemoria non dipende dall'accensione dei messaggi nuovi
-    _passa(sessione, oggi, 24)
+    (m,) = _pronti(sessione, oggi, 5)
+    assert m.tipo == "grazie" and sequenza.stato(sessione, inviato.id).pronto == m
+    assert _pronti(sessione, oggi, 12) == [] and not sequenza.stato(sessione, inviato.id).visibile
+    oggi(5)
+    _registra(sessione, m)
+    for giorno in (5, 14, 28):
+        assert _pronti(sessione, oggi, giorno) == []
     assert messaggi.inviati == []
-    _passa(sessione, oggi, 25)  # scade il 3 marzo: tre giorni prima è domenica 28, si anticipa a venerdì 26
-    _passa(sessione, oggi, 28)
-    assert _modelli(messaggi) == ["promemoria_scadenza"]
 
 
-def test_canale_non_disponibile_non_blocca_gli_altri(sessione, inviato, messaggi, oggi, monkeypatch):
-    def non_attivo(_):
-        raise core.ServizioNonDisponibile("Canale non attivo")
-    monkeypatch.setattr(messaggi, "invia_messaggio", non_attivo)
-    _passa(sessione, oggi, 4)
-    assert all(i.tipo == TipoInvio.PREVENTIVO for i in service.get_versione(sessione, inviato.versione_corrente_id).invii)
+def test_promemoria_anticipato_prima_del_fine_settimana(sessione, inviato, oggi):
+    assert _pronti(sessione, oggi, 24) == []
+    (m,) = _pronti(sessione, oggi, 25)  # scade il 3 marzo: tre giorni prima è domenica 28, si anticipa a venerdì 26
+    assert m.tipo == "promemoria_scadenza"
+    _registra(sessione, m)
+    assert _pronti(sessione, oggi, 28) == []
 
 
-def test_rifiutato(sessione, inviato, messaggi, oggi):
+def test_rifiutato(sessione, inviato, oggi):
     p = service.segna_rifiutato(sessione, inviato.id, DatiRifiuto(motivo=MotivoRifiuto.PREZZO, nota=" Troppo caro "))
     assert p.stato == "rifiutato" and p.rifiuto_motivo == "prezzo" and p.rifiuto_nota == "Troppo caro"
     assert p.versione_corrente.stato == "rifiutata"
-    _passa(sessione, oggi, 4)
-    assert messaggi.inviati == []
+    assert _pronti(sessione, oggi, 4) == []
     with pytest.raises(service.ErrorePreventivi):
         service.segna_rifiutato(sessione, inviato.id, DatiRifiuto(motivo=MotivoRifiuto.ALTRO))
     assert service.nuova_versione(sessione, inviato.id).stato == "bozza"
@@ -178,21 +197,3 @@ def test_rifiutato(sessione, inviato, messaggi, oggi):
 def test_bozza_non_si_rifiuta(sessione, preventivo):
     with pytest.raises(service.ErrorePreventivi):
         service.segna_rifiutato(sessione, preventivo.id, DatiRifiuto(motivo=MotivoRifiuto.ALTRO))
-
-
-def test_lavoro_e_ascoltatore_registrati():
-    assert core._lavori["preventivi.messaggi"] == ("10:00", ascoltatori.invia_messaggi)
-    assert ascoltatori.preventivo_firmato in core._ascoltatori[events.PREVENTIVO_FIRMATO]
-
-
-def test_errore_nel_ringraziamento_non_blocca_gli_altri_ascoltatori(sessione, monkeypatch):
-    from app.core import service as core
-    from app.modules.preventivi import ascoltatori, events
-
-    sentiti = []
-    monkeypatch.setitem(core._ascoltatori, events.PREVENTIVO_FIRMATO, [
-        ascoltatori.preventivo_firmato, lambda s, dati: sentiti.append(dati),
-    ])
-    core.eventi.pubblica(sessione, events.PREVENTIVO_FIRMATO, {"titolo": "senza versione"})
-    core.eventi.elabora(sessione)
-    assert len(sentiti) == 1
