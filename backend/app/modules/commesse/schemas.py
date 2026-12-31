@@ -119,6 +119,8 @@ class CommessaInfo(BaseModel):
     data_chiusura: date | None
     importo_contratto: Decimal
     note: str | None
+    pronta_il: datetime | None = None
+    pronta_da: uuid.UUID | None = None
     creato_il: datetime
     modificato_il: datetime
 
