@@ -41,6 +41,8 @@ from app.modules.agenti_ia.schemas import (
     PercorsoInfo,
     ProposteDaConfermare,
     RichiestaBozza,
+    RispostaInviata,
+    RispostaPronta,
     StatoBozzaPreventivo,
     StatoDuplicato,
     StatoModifica,
@@ -214,12 +216,22 @@ def _info_percorso(sessione: Session, p: Percorso) -> PercorsoInfo:
         bozza_stato=p.aia_per_bozza_stato,
         bozza_errore=p.aia_per_bozza_errore,
         preventivo_id=p.aia_per_pre_pre_id,
+        risposta=RispostaPronta(
+            passo=p.aia_per_risposta_passo, canale=p.aia_per_risposta_canale, testo=p.aia_per_risposta_testo,
+            preparata_il=p.aia_per_risposta_preparata_il,
+        ) if p.aia_per_risposta_testo and prima_risposta.si_puo_scrivere(s) else None,
         creato_il=p.aia_per_creato_il,
     )
 
 
 def percorsi(sessione: Session, limite: int = 50) -> list[PercorsoInfo]:
     return [_info_percorso(sessione, p) for p in repository.percorsi(sessione, limite)]
+
+
+def risposte_da_inviare(sessione: Session) -> list[PercorsoInfo]:
+    """Risposte pronte, dalla più vecchia. Le invia una persona da WhatsApp."""
+    tutte = [_info_percorso(sessione, p) for p in repository.percorsi_da_inviare(sessione)]
+    return [p for p in tutte if p.risposta]
 
 
 def percorso_di(sessione: Session, numero: str) -> PercorsoInfo | None:
@@ -234,10 +246,36 @@ def _percorso_o_errore(sessione: Session, percorso_id: uuid.UUID) -> Percorso:
     return p
 
 
+def risposta_inviata(
+    sessione: Session, percorso_id: uuid.UUID, dati: RispostaInviata, utente_id: uuid.UUID | None = None
+) -> PercorsoInfo:
+    p = _percorso_o_errore(sessione, percorso_id)
+    if dati.passo not in (PassoPercorso.SALUTO, PassoPercorso.DOMANDE, PassoPercorso.MISURE, PassoPercorso.CONCLUSO):
+        raise ErroreAgentiIA("Risposta non valida")
+    if not dati.testo.strip():
+        raise ErroreAgentiIA("Il testo è vuoto")
+    prima = _riga(p)
+    prima_risposta.risposta_inviata(sessione, p, dati.passo, dati.testo.strip(), utente_id)
+    sessione.flush()
+    core.audit.registra(sessione, MODULO, "percorsi", p.aia_per_id, AzioneAudit.MODIFICA, prima, _riga(p), utente_id)
+    return _info_percorso(sessione, p)
+
+
+def salta_risposta(sessione: Session, percorso_id: uuid.UUID, utente_id: uuid.UUID | None = None) -> PercorsoInfo:
+    p = _percorso_o_errore(sessione, percorso_id)
+    if p.aia_per_risposta_testo is None:
+        raise ErroreAgentiIA("Non c'è nessuna risposta da saltare")
+    prima = _riga(p)
+    prima_risposta.salta_risposta(p, utente_id)
+    sessione.flush()
+    core.audit.registra(sessione, MODULO, "percorsi", p.aia_per_id, AzioneAudit.MODIFICA, prima, _riga(p), utente_id)
+    return _info_percorso(sessione, p)
+
+
 def ferma_percorso(sessione: Session, percorso_id: uuid.UUID, utente_id: uuid.UUID | None = None) -> PercorsoInfo:
     p = _percorso_o_errore(sessione, percorso_id)
     if p.aia_per_passo not in PASSI_APERTI:
-        raise ErroreAgentiIA("I messaggi automatici sono già finiti")
+        raise ErroreAgentiIA("Le risposte per questo cliente sono già finite")
     prima = _riga(p)
     prima_risposta.passa_all_ufficio(p, "Fermato dall'ufficio", utente_id)
     sessione.flush()

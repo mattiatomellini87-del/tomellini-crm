@@ -132,17 +132,21 @@ La richiesta di un cliente nuovo, dal primo messaggio alla bozza di preventivo (
 | `aia_per_id` | uuid | chiave primaria |
 | `aia_per_numero` | testo | cellulare E.164, unico |
 | `aia_per_ana_sog_id` | uuid | soggetto, vuoto finché il numero non è abbinato |
-| `aia_per_passo` | testo | attesa / saluto / domande / misure / concluso / ufficio |
+| `aia_per_passo` | testo | ultimo passo inviato: attesa / saluto / domande / misure / concluso / ufficio |
 | `aia_per_motivo` | testo | perché la richiesta è passata all'ufficio |
 | `aia_per_lavoro` | testo | finestre_porte / ringhiere / inferriate / scuri / altro |
 | `aia_per_riassunto` | testo | cosa chiede il cliente, in poche parole |
-| `aia_per_messaggi` | jsonb | testi fissi inviati (passo, testo, id dell'invio, data) |
+| `aia_per_messaggi` | jsonb | testi inviati da una persona (passo, testo, data) |
 | `aia_per_ultimo_ana_con_id` | uuid | ultimo messaggio del cliente già letto |
 | `aia_per_prossimo_controllo_il` | timestamptz | quando leggere i messaggi arrivati |
 | `aia_per_tentativi` | intero | letture non riuscite di seguito |
 | `aia_per_bozza_stato` | testo | attesa_scheda / richiesta / creata / errore |
 | `aia_per_bozza_errore` | testo | perché la bozza di preventivo non è riuscita |
 | `aia_per_pre_pre_id` | uuid | preventivo in bozza creato |
+| `aia_per_risposta_testo` | testo | risposta pronta da inviare, vuota se non ce n'è |
+| `aia_per_risposta_passo` | testo | passo a cui si arriva inviandola |
+| `aia_per_risposta_canale` | testo | whatsapp (email in futuro) |
+| `aia_per_risposta_preparata_il` | timestamptz | |
 
 ## 4. Agenti
 
@@ -340,9 +344,15 @@ Esempio: materia 4.000 €, 30 h officina, 40 h cantiere → costo diretto 6.450
 
 ### 4.6 Prima risposta ai clienti privati (`prima_risposta`)
 
-**Scopo**: quando un cliente nuovo scrive su WhatsApp per un preventivo, il CRM lo saluta, gli fa le domande adatte al lavoro e, con le risposte, fa preparare a Preventivi una **bozza** da controllare. Approvato da Mattia il 31/12/2026 (proposta "Tunnel di vendita per i clienti privati", tappe 2 e 3).
+**Scopo**: quando un cliente nuovo scrive su WhatsApp per un preventivo, il CRM prepara il saluto e le domande adatte al lavoro e, con le risposte, fa preparare a Preventivi una **bozza** da controllare. Approvato da Mattia il 31/12/2026 (proposta "Tunnel di vendita per i clienti privati", tappe 2 e 3).
 
-**Eccezione alla regola "l'invio è sempre di una persona"**: in automatico partono **solo i testi fissi** di `testi_prima_risposta.py`, approvati da Mattia. L'IA legge i messaggi e dice cosa c'è scritto; quale testo mandare lo decide il codice. Un testo scritto dall'IA non parte mai da solo.
+**Non invia mai niente da sola** (decisione 29): il testo resta pronto e una persona lo invia. L'IA legge i messaggi e dice cosa c'è scritto; quale testo preparare, tra quelli fissi di `testi_prima_risposta.py` approvati da Mattia, lo decide il codice.
+
+**Invio a mano**: le risposte pronte sono nella pagina "Da inviare" e nella conversazione. Un clic apre WhatsApp con numero e testo già scritti (`wa.me`), che si può correggere. Poi si preme:
+- **Inviato**: il testo si registra nella conversazione come nostro messaggio e il percorso va avanti. Un secondo clic non fa niente. Se intanto il cliente ha scritto, si rilegge dal passo appena inviato.
+- **Salta**: niente parte e la richiesta passa all'ufficio.
+
+Se il messaggio partito dal telefono arriva nel CRM da solo (numero collegato a Meta), una risposta uguale o simile a quella pronta vale come "Inviato"; una diversa ferma il percorso.
 
 **Acceso o spento**: interruttore dell'Amministratore nella pagina Proposte IA, **spento di base**.
 
@@ -351,12 +361,12 @@ Esempio: materia 4.000 €, 30 h officina, 40 h cantiere → costo diretto 6.450
 - tutti i contatti di quel numero e della scheda (note escluse) sono in entrata e delle ultime 24 ore;
 - la scheda, se c'è, è di un privato (tipo Privato, senza partita IVA né ragione sociale), non è già Cliente, non ha preventivi e non ha chiesto di fermare i messaggi.
 
-I messaggi si leggono dopo **un minuto di silenzio**, così più messaggi di seguito ricevono una risposta sola.
+I messaggi si leggono dopo **un minuto di silenzio**, così più messaggi di seguito ricevono una risposta sola. Se il cliente scrive ancora prima dell'invio, il testo si rifà.
 
 **Passi**
-| Passo | Il cliente ha detto | Cosa parte |
+| Passo | Il cliente ha detto | Testo preparato |
 |---|---|---|
-| attesa | non si sa ancora il lavoro | saluto con le due domande: casa o azienda, e quale lavoro; sotto, l'elenco dei lavori da toccare |
+| attesa | non si sa ancora il lavoro | saluto con le due domande: casa o azienda, e quale lavoro |
 | attesa | il lavoro | saluto e domanda adatta al lavoro |
 | saluto | il lavoro | domanda adatta al lavoro |
 | domande | mancano le misure | richiesta delle misure, una volta sola |
@@ -366,7 +376,7 @@ I messaggi si leggono dopo **un minuto di silenzio**, così più messaggi di seg
 
 Se non si sa ancora se è per casa o per un'azienda, la domanda si aggiunge al messaggio. Se il cliente non lo dice nemmeno dopo, passa all'ufficio.
 
-**Passa all'ufficio, senza mandare niente**: scrive per un'azienda; non chiede un preventivo; chiede di parlare con una persona o si lamenta; fa una domanda a cui i testi fissi non rispondono; chiede di non ricevere messaggi (si registra anche in Anagrafiche); il tipo di cliente non torna; una persona ha già risposto dal CRM o dal telefono; sono passate 24 ore; il messaggio non è partito; l'IA non risponde per tre volte. L'ufficio può anche fermare il percorso a mano. Se la domanda arriva insieme alle informazioni complete, la bozza si prepara lo stesso.
+**Passa all'ufficio, senza preparare niente**: scrive per un'azienda; non chiede un preventivo; chiede di parlare con una persona o si lamenta; fa una domanda a cui i testi fissi non rispondono; chiede di non ricevere messaggi (si registra anche in Anagrafiche); il tipo di cliente non torna; una persona ha risposto con altre parole; la risposta è stata saltata; l'IA non risponde per tre volte. L'ufficio può anche fermare il percorso a mano. Se la domanda arriva insieme alle informazioni complete, la bozza si prepara lo stesso.
 
 **Regole dei testi**: firma "Lo staff di Tomellini Corporation", Lei, mai telefonate, mai prezzi o forbici, mai detrazioni.
 
@@ -442,7 +452,7 @@ Il codice non crede a `misure` se nei messaggi del cliente non c'è nemmeno una 
 - `controlla_margine_preventivo(pre_ver_id)`, `ricalcola_margine_commessa(com_com_id)`
 - `analisi_di(com_com_id=None, pre_ver_id=None)` — analisi attuale e storico
 - `bozza_risposta(richiesta, utente)` — testo proposto per rispondere su WhatsApp (§4.4)
-- `imposta_prima_risposta(attiva, utente)`, `percorsi(limite)`, `percorso_di(numero)`, `ferma_percorso(id, utente)`, `chiedi_bozza(id, utente)` — prima risposta (§4.6)
+- `imposta_prima_risposta(attiva, utente)`, `percorsi(limite)`, `percorso_di(numero)`, `risposte_da_inviare()`, `risposta_inviata(id, dati, utente)`, `salta_risposta(id, utente)`, `ferma_percorso(id, utente)`, `chiedi_bozza(id, utente)` — prima risposta (§4.6)
 - `calcola_margine_commessa(prodotti, parametri)` — solo calcolo, senza IA né database
 
 ## 9. Eventi pubblicati e ascoltati
@@ -454,7 +464,6 @@ Pubblicati
 Ascoltati
 - `anagrafiche.soggetto_creato`, `anagrafiche.soggetto_modificato`, `anagrafiche.email_modificata`, `anagrafiche.telefono_modificato`
 - `anagrafiche.contatto_registrato` (§4.5 e §4.6)
-- `core.messaggio_aggiornato` (§4.6, solo i propri messaggi non riusciti)
 - `commesse.commessa_creata`, `commesse.commessa_chiusa`
 - `configuratore.configurazione_salvata`
 
@@ -487,7 +496,8 @@ Ascoltati
 25. (25/12/2026) Stesso telefono e stessa email sono motivi di possibile doppione, mai certo: l'IA non può escluderli, li valuta l'operatore. Il controllo riparte anche quando si aggiunge o cambia un telefono.
 26. (25/12/2026) Tariffe di officina e cantiere portate da 35 a 30 €/h (Mattia: "porta tutto a 30"), come in Commesse; sostituisce il valore della decisione 9. L'agente continua a leggere la tariffa da `commesse.service.parametri_economici(...)`: il codice non cambia.
 27. (26/12/2026) Quinto agente: Contatti automatici (§4.5), approvato da Mattia ("Sì, con l'IA che legge i messaggi"). Eccezione alla decisione 2, solo per nome, ditta, cellulare ed email di chi scrive. Nessuna modifica al database di questo modulo.
-28. (31/12/2026) Sesto agente: Prima risposta ai clienti privati (§4.6), approvato da Mattia ("Procedi con tutto e pubblica"). Eccezione alla decisione 23: in automatico partono solo i testi fissi approvati. Spento di base. Tabelle nuove `impostazioni` e `percorsi` (migrazione 0008).
+28. (31/12/2026) Sesto agente: Prima risposta ai clienti privati (§4.6), approvato da Mattia ("Procedi con tutto e pubblica"). Eccezione alla decisione 23: in automatico partono solo i testi fissi approvati (**tolta dalla decisione 29**). Spento di base. Tabelle nuove `impostazioni` e `percorsi` (migrazione 0008).
+29. (31/12/2026) La Prima risposta non parte più da sola: il CRM prepara il testo e lo invia una persona da WhatsApp ("Facciamo che prepari solo i testi e io invio", poi "Apro WhatsApp con il testo pronto"). Niente scelte da toccare e niente limite di 24 ore. Quattro colonne nuove in `percorsi` (migrazione 0009).
 
 ## 11. Domande aperte
 

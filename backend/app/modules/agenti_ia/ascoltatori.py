@@ -8,7 +8,6 @@ import uuid
 
 from sqlalchemy.orm import Session
 
-from app.core import events as core_events
 from app.core import service as core
 from app.modules.agenti_ia import (
     contatti_automatici,
@@ -96,10 +95,6 @@ def bozza_preventivo_richiesta(sessione: Session, dati: dict) -> None:
     prima_risposta.crea_bozza(sessione, _id(dati["percorso_id"]))
 
 
-def messaggio_aggiornato(sessione: Session, dati: dict) -> None:
-    prima_risposta.messaggio_aggiornato(sessione, dati)
-
-
 def percorsi_in_ritardo(sessione: Session) -> None:
     prima_risposta.controlla_in_ritardo(sessione)
 
@@ -122,7 +117,6 @@ core.eventi.ascolta(anagrafiche_events.TELEFONO_MODIFICATO, telefono_modificato)
 core.eventi.ascolta(anagrafiche_events.TELEFONO_MODIFICATO, numero_abbinato)
 core.eventi.ascolta(anagrafiche_events.CONTATTO_REGISTRATO, contatto_registrato)
 core.eventi.ascolta(anagrafiche_events.CONTATTO_REGISTRATO, prima_risposta_contatto)  # dopo: la scheda può essere appena nata
-core.eventi.ascolta(core_events.MESSAGGIO_AGGIORNATO, messaggio_aggiornato)
 core.eventi.ascolta(events.PERCORSO_DA_CONTROLLARE, percorso_da_controllare)
 core.eventi.ascolta(events.BOZZA_PREVENTIVO_RICHIESTA, bozza_preventivo_richiesta)
 core.eventi.ascolta(events.RICONTROLLO_RICHIESTO, ricontrollo_richiesto)

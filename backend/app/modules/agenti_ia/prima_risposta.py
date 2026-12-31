@@ -1,9 +1,10 @@
 """Agente Prima risposta (specifica 08, §4.6): accoglie i privati che scrivono per la prima volta su WhatsApp.
 
 Regole fisse:
-- in automatico partono solo i testi fissi di testi_prima_risposta.py; l'IA legge e basta, il passo lo decide `decidi`;
-- solo clienti privati e nuovi: nel dubbio non parte niente e la richiesta passa all'ufficio;
-- appena risponde una persona, il percorso si ferma;
+- non parte mai niente da solo: il testo resta pronto e lo invia una persona, che poi preme "Inviato";
+- i testi sono quelli fissi di testi_prima_risposta.py; l'IA legge e basta, il passo lo decide `decidi`;
+- solo clienti privati e nuovi: nel dubbio non si prepara niente e la richiesta passa all'ufficio;
+- se una persona risponde con altre parole, il percorso si ferma;
 - la bozza di preventivo la crea Preventivi, con i prezzi del Configuratore: il cliente non la vede.
 """
 
@@ -14,6 +15,7 @@ import time
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from difflib import SequenceMatcher
 from zoneinfo import ZoneInfo
 
 from pydantic import ValidationError
@@ -23,10 +25,8 @@ from app.core import service as core
 from app.core.config import impostazioni as configurazione
 from app.core.db import nuova_sessione
 from app.core.schemas import (
-    CanaleMessaggio,
     ErroreModelloIA,
     LivelloIA,
-    RichiestaMessaggio,
     UsoIA,
 )
 from app.modules.agenti_ia import events, repository
@@ -47,6 +47,7 @@ from app.modules.anagrafiche.schemas import (
     ContattoInfo,
     Direzione,
     FiltriTimeline,
+    NuovoContatto,
     RuoloSoggetto,
     SoggettoDettaglio,
     StatoSoggetto,
@@ -63,6 +64,8 @@ ATTESA_ERRORE = timedelta(minutes=10)
 MAX_TENTATIVI = 3
 NUOVO_DA = timedelta(hours=24)
 MAX_CARATTERI_CONTATTO = 1500
+SOMIGLIANZA_CORRETTA = 0.6  # sopra, il messaggio partito è la nostra bozza con qualche correzione
+ORDINE = [PassoPercorso.ATTESA, PassoPercorso.SALUTO, PassoPercorso.DOMANDE, PassoPercorso.MISURE, PassoPercorso.CONCLUSO]
 FUSO = ZoneInfo("Europe/Rome")
 ALLEGATI_LEGGIBILI = {"jpg", "jpeg", "png", "webp", "pdf"}
 
@@ -108,7 +111,7 @@ def _ufficio(motivo: str) -> Decisione:
 
 
 def decidi(passo: PassoPercorso, r: LetturaRichiestaIA, nome: str | None) -> Decisione:
-    """Il passo successivo e il testo fisso da mandare (tabella della specifica 08, §4.6)."""
+    """Il passo successivo e il testo fisso da preparare (tabella della specifica 08, §4.6)."""
     if r.basta_messaggi:
         return _ufficio("Ha chiesto di non ricevere altri messaggi")
     if r.cliente == "azienda":
@@ -170,7 +173,7 @@ def _entrate(contatti: list[ContattoInfo]) -> list[ContattoInfo]:
 
 
 def _e_nuovo(sessione: Session, c: ContattoInfo) -> bool:
-    """True se è un cliente nuovo a cui si può rispondere da soli."""
+    """True se è un cliente nuovo per cui preparare la prima risposta."""
     if c.soggetto_id is None:
         tutti = anagrafiche.coda_da_abbinare(sessione, 100, mittente=c.mittente)
         if any(x.suggerito_id for x in tutti):
@@ -282,10 +285,16 @@ def _controlla_tra(p: Percorso, attesa: timedelta) -> None:
         timer.start()
 
 
+def _togli_risposta(p: Percorso) -> None:
+    p.aia_per_risposta_testo = p.aia_per_risposta_passo = None
+    p.aia_per_risposta_canale = p.aia_per_risposta_preparata_il = None
+
+
 def passa_all_ufficio(p: Percorso, motivo: str, utente_id: uuid.UUID | None = None) -> None:
     p.aia_per_passo = PassoPercorso.UFFICIO.value
     p.aia_per_motivo = motivo
     p.aia_per_prossimo_controllo_il = None
+    _togli_risposta(p)
     if utente_id:
         p.aia_per_modificato_da = utente_id
 
@@ -297,8 +306,8 @@ def contatto_registrato(sessione: Session, contatto_id: uuid.UUID) -> None:
         return
     p = repository.percorso_per_numero(sessione, c.mittente, blocca=True)
     if c.direzione == Direzione.USCITA:
-        if p and p.aia_per_passo in PASSI_APERTI and c.testo not in {m["testo"] for m in p.aia_per_messaggi}:
-            passa_all_ufficio(p, "Ha risposto una persona")
+        if p is not None and c.testo not in {m["testo"] for m in p.aia_per_messaggi}:
+            _risposta_dal_telefono(p, c.testo or "")
         return
     if p is None:
         if not attiva(sessione) or not _e_nuovo(sessione, c):
@@ -317,6 +326,7 @@ def contatto_registrato(sessione: Session, contatto_id: uuid.UUID) -> None:
         sessione.add(p)
     elif p.aia_per_passo not in PASSI_APERTI:
         return
+    _togli_risposta(p)  # ha scritto ancora: il testo si rifà
     _controlla_tra(p, SILENZIO)
     sessione.flush()
 
@@ -343,11 +353,8 @@ def controlla(sessione: Session, percorso_id: uuid.UUID) -> None:
         return passa_all_ufficio(p, "Ha chiesto di non ricevere altri messaggi")
     contatti = _contatti(sessione, scheda, p.aia_per_numero)
     entrate = _entrate(contatti)
-    if not entrate or entrate[0].id == p.aia_per_ultimo_ana_con_id:
+    if not entrate:
         return None
-    finestre = anagrafiche.finestre_whatsapp(sessione, scheda, p.aia_per_numero)
-    if not finestre or not finestre[0].aperta:
-        return passa_all_ufficio(p, "Sono passate 24 ore dal suo messaggio")
 
     lettura = _leggi(sessione, p, contatti)
     if lettura is None:
@@ -367,15 +374,12 @@ def controlla(sessione: Session, percorso_id: uuid.UUID) -> None:
     if d.passo == PassoPercorso.UFFICIO:
         return passa_all_ufficio(p, d.motivo)
     if d.testo:
-        try:
-            invio = _invia(p, d)
-        except core.ServizioNonDisponibile:
-            return passa_all_ufficio(p, "WhatsApp non è collegato: messaggio non inviato")
-        p.aia_per_messaggi = [
-            *p.aia_per_messaggi,
-            {"passo": d.passo.value, "testo": d.testo, "invio_id": invio, "il": datetime.now(UTC).isoformat()},
-        ]
-    p.aia_per_passo = d.passo.value
+        p.aia_per_risposta_testo = d.testo
+        p.aia_per_risposta_passo = d.passo.value
+        p.aia_per_risposta_canale = Canale.WHATSAPP.value
+        p.aia_per_risposta_preparata_il = datetime.now(UTC)
+    if d.passo == PassoPercorso.CONCLUSO:  # gli altri passi avanzano quando la risposta è stata inviata
+        p.aia_per_passo = d.passo.value
     p.aia_per_motivo = d.motivo
     if d.bozza:
         chiedi_bozza(sessione, p)
@@ -383,28 +387,64 @@ def controlla(sessione: Session, percorso_id: uuid.UUID) -> None:
     return None
 
 
-def _invia(p: Percorso, d: Decisione) -> str:
-    # La chiave contiene il passo: se il controllo si ripete, lo stesso messaggio non parte due volte.
-    return core.messaggi().invia_messaggio(
-        RichiestaMessaggio(
-            canale=CanaleMessaggio.WHATSAPP,
-            destinatario=p.aia_per_numero,
-            testo=d.testo,
-            modulo_origine="agenti_ia",
-            riferimento_id=p.aia_per_id,
-            chiave_idempotenza=f"agenti_ia:percorso:{p.aia_per_id}:{d.passo.value}",
-            scelte=testi.LAVORI if d.passo == PassoPercorso.SALUTO else [],
-        )
+# ---------------------------------------------------------------------
+# Invio a mano
+# ---------------------------------------------------------------------
+
+
+def _segna_inviata(p: Percorso, passo: PassoPercorso, testo: str) -> None:
+    p.aia_per_messaggi = [
+        *p.aia_per_messaggi, {"passo": passo.value, "testo": testo, "il": datetime.now(UTC).isoformat()},
+    ]
+    era_pronta = p.aia_per_risposta_passo == passo
+    avanza = p.aia_per_passo in PASSI_APERTI and ORDINE.index(passo) > ORDINE.index(PassoPercorso(p.aia_per_passo))
+    if avanza:
+        p.aia_per_passo = passo.value
+    if era_pronta or avanza:
+        _togli_risposta(p)
+    if avanza and not era_pronta:  # il cliente ha scritto mentre si inviava: si rilegge dal passo nuovo
+        _controlla_tra(p, SILENZIO)
+
+
+def _risposta_dal_telefono(p: Percorso, testo: str) -> None:
+    """Un nostro messaggio non segnato con "Inviato": è la risposta pronta, magari corretta, o altro scritto da una persona."""
+    pronta = p.aia_per_risposta_testo
+    if pronta and SequenceMatcher(None, pronta, testo, autojunk=False).ratio() >= SOMIGLIANZA_CORRETTA:
+        _segna_inviata(p, PassoPercorso(p.aia_per_risposta_passo), testo)
+    elif p.aia_per_passo in PASSI_APERTI:
+        passa_all_ufficio(p, "Ha risposto una persona")
+    else:
+        _togli_risposta(p)
+
+
+def risposta_inviata(
+    sessione: Session, p: Percorso, passo: PassoPercorso, testo: str, utente_id: uuid.UUID | None
+) -> None:
+    """L'operatore ha inviato la risposta da WhatsApp: si registra nella conversazione e il percorso va avanti."""
+    if any(m["passo"] == passo for m in p.aia_per_messaggi):
+        return  # secondo clic, o messaggio già arrivato dal telefono
+    _segna_inviata(p, passo, testo)
+    p.aia_per_modificato_da = utente_id
+    anagrafiche.registra_contatto(
+        sessione,
+        NuovoContatto(
+            canale=Canale.WHATSAPP, direzione=Direzione.USCITA, data_ora=datetime.now(UTC),
+            soggetto_id=p.aia_per_ana_sog_id, operatore_id=utente_id, mittente=p.aia_per_numero, testo=testo,
+        ),
+        utente_id,
     )
 
 
-def messaggio_aggiornato(sessione: Session, dati: dict) -> None:
-    """Un nostro messaggio non è arrivato: ci pensa una persona."""
-    if dati.get("modulo_origine") != "agenti_ia" or dati.get("stato") != "errore" or not dati.get("riferimento_id"):
-        return
-    p = repository.percorso(sessione, uuid.UUID(str(dati["riferimento_id"])), blocca=True)
-    if p is not None and p.aia_per_passo != PassoPercorso.UFFICIO:
-        passa_all_ufficio(p, "Un messaggio automatico non è arrivato")
+def salta_risposta(p: Percorso, utente_id: uuid.UUID | None) -> None:
+    if p.aia_per_passo in PASSI_APERTI:
+        passa_all_ufficio(p, "Risposta saltata", utente_id)
+    else:
+        _togli_risposta(p)
+        p.aia_per_modificato_da = utente_id
+
+
+def si_puo_scrivere(s: SoggettoDettaglio | None) -> bool:
+    return s is None or (_privato(s) and s.messaggi_stop_il is None)
 
 
 def controlla_in_ritardo(sessione: Session) -> None:

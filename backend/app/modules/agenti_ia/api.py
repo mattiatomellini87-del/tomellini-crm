@@ -29,6 +29,7 @@ from app.modules.agenti_ia.schemas import (
     PercorsoInfo,
     ProposteDaConfermare,
     RichiestaBozza,
+    RispostaInviata,
     RichiestaRilancio,
     StimaRicontrollo,
     TempoRiferimentoInfo,
@@ -85,6 +86,21 @@ def percorsi(sessione: Sessione, _u: Operatore, numero: str | None = None):
         return service.percorsi(sessione)
     trovato = service.percorso_di(sessione, numero)
     return [trovato] if trovato else []
+
+
+@router.get("/risposte-pronte", response_model=list[PercorsoInfo])
+def risposte_pronte(sessione: Sessione, _u: Operatore):
+    return service.risposte_da_inviare(sessione)
+
+
+@router.post("/percorsi/{percorso_id}/inviata", response_model=PercorsoInfo)
+def risposta_inviata(percorso_id: uuid.UUID, dati: RispostaInviata, sessione: Sessione, utente: Operatore):
+    return _esegui(service.risposta_inviata, sessione, percorso_id, dati, utente.id)
+
+
+@router.post("/percorsi/{percorso_id}/salta", response_model=PercorsoInfo)
+def salta_risposta(percorso_id: uuid.UUID, sessione: Sessione, utente: Operatore):
+    return _esegui(service.salta_risposta, sessione, percorso_id, utente.id)
 
 
 @router.post("/percorsi/{percorso_id}/ferma", response_model=PercorsoInfo)
