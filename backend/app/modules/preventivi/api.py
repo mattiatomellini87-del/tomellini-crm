@@ -23,6 +23,7 @@ from app.modules.preventivi import allegati, foto, sequenza, service
 from app.modules.preventivi.schemas import (
     AllegatoCaricato,
     AnteprimaBlocco,
+    ControlloPdf,
     CorrezioneOreCantiere,
     DatiAccettazione,
     DatiReferentePreventivo,
@@ -34,9 +35,11 @@ from app.modules.preventivi.schemas import (
     DisegnoFinestra,
     EsitoAllineamento,
     FiltriPreventivi,
+    EsitoMessaggio,
     FermaMessaggi,
     FotoPreventivo,
     MessaggiPreventivo,
+    MessaggioPronto,
     MetodoFirma,
     ModificaPreventivo,
     ModificaTestoModello,
@@ -200,6 +203,16 @@ def elenco(sessione: Sessione, _u: Operatore, filtri: Annotated[FiltriPreventivi
 @router.post("", response_model=PreventivoDettaglio, status_code=status.HTTP_201_CREATED)
 def nuovo(dati: NuovoPreventivo, sessione: Sessione, utente: Operatore):
     return _senza_costi(_esegui(service.crea_preventivo, sessione, dati, utente.id), utente)
+
+
+@router.get("/da-inviare", response_model=list[MessaggioPronto])
+def messaggi_da_inviare(sessione: Sessione, _u: Operatore):
+    return sequenza.da_inviare(sessione)
+
+
+@router.post("/da-inviare/{versione_id}", status_code=status.HTTP_204_NO_CONTENT)
+def registra_messaggio(versione_id: uuid.UUID, esito: EsitoMessaggio, sessione: Sessione, utente: Operatore):
+    _esegui(sequenza.registra, sessione, versione_id, esito, utente.id)
 
 
 @router.get("/soggetti/{soggetto_id}", response_model=list[PreventivoInfo])
@@ -373,6 +386,12 @@ def anteprima_pdf(versione_id: uuid.UUID, sessione: Sessione, _u: Operatore) -> 
         media_type="application/pdf",
         headers={"Content-Disposition": 'inline; filename="anteprima.pdf"'},
     )
+
+
+@router.get("/versioni/{versione_id}/controllo-pdf", response_model=ControlloPdf)
+def controllo_pdf(versione_id: uuid.UUID, sessione: Sessione, _u: Operatore):
+    """Avvisi per l'ufficio e posizioni detraibili (§4.12)."""
+    return _esegui(service.controllo_pdf, sessione, versione_id)
 
 
 @router.get("/versioni/{versione_id}/stampa-interna")

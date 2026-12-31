@@ -69,6 +69,7 @@ export const STATI_INVIO: Record<string, string> = {
   consegnato: "consegnato",
   letto: "letto",
   errore: "errore",
+  saltato: "non inviato",
 };
 
 /** Testo decimale del backend -> numero (null se vuoto). */

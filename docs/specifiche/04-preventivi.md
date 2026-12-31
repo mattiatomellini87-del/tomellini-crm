@@ -56,7 +56,7 @@ Un **preventivo** è la pratica (numero, cliente, agente). Ha una o più **versi
 | `pre_pre_note_interne` | testo | non vanno nel PDF |
 | `pre_pre_variante_di_pre_pre_id` | uuid | facoltativo: preventivo originale di cui questo è una variante in corso d'opera |
 | `pre_pre_archiviato_il` | timestamptz | aggiunta 10/12/2026: quando il preventivo è stato messo in archivio; vuota se non è in archivio |
-| `pre_pre_messaggi_fermati_il` | timestamptz | aggiunta 31/12/2026: l'ufficio ha fermato i messaggi automatici di questo preventivo (§4.10) |
+| `pre_pre_messaggi_fermati_il` | timestamptz | aggiunta 31/12/2026: l'ufficio non vuole altri messaggi pronti per questo preventivo (§4.10) |
 | `pre_pre_rifiuto_motivo` | testo | aggiunta 31/12/2026: prezzo / tempi / altro_fornitore / lavoro_rimandato / altro |
 | `pre_pre_rifiuto_nota` | testo | aggiunta 31/12/2026: nota libera sul rifiuto |
 | `pre_pre_da_richiesta_il` | timestamptz | aggiunta 31/12/2026: bozza creata dal CRM dalle indicazioni del cliente (§4.11) |
@@ -78,12 +78,13 @@ Un **preventivo** è la pratica (numero, cliente, agente). Ha una o più **versi
 | `pre_ver_pagamento` | testo | condizioni di pagamento (es. acconto alla firma) |
 | `pre_ver_sconto_percentuale` | numerico | sconto sul totale, facoltativo |
 | `pre_ver_mostra_uw` | booleano | trasmittanza Uw delle posizioni nel PDF, di base no (18/12/2026) |
-| `pre_ver_layout` | testo | layout del PDF e dei messaggi: privato / azienda; vuoto = dal tipo di cliente in Anagrafiche, all'invio si salva quello usato (23/12/2026) |
+| `pre_ver_layout` | testo | layout del PDF e dei messaggi: privato / casa ("Privato - da convincere", §4.12) / azienda; vuoto = dal tipo di cliente in Anagrafiche, all'invio si salva quello usato (23/12/2026) |
 | `pre_ver_mostra_iva` | booleano | nel PDF anche IVA e totale IVA compresa; senza, solo imponibile con la nota "IVA esclusa" (14/12/2026) |
 | `pre_ver_schema_iva_agevolata` | booleano | IVA calcolata con lo schema dei beni significativi sul totale e schema nel PDF (14/12/2026) |
 | `pre_ver_quota_manodopera` | numerico(5,2) | quota di manodopera dello schema, % dell'imponibile, di partenza 20 (14/12/2026) |
 | `pre_ver_ore_cantiere` | jsonb | ore di cantiere corrette a mano, `{gruppo: {operatori, ore}}`; vuota = stima (29/12/2026, §4.2-decies) |
 | `pre_ver_base_prezzi` | testo | prezzo delle posizioni nuove: listino / consigliato; vuota = listino (29/12/2026, §4.2-terdecies) |
+| `pre_ver_detrazione_percentuale` | numerico(5,2) | detrazione fiscale da mostrare nel layout "Privato - da convincere": 50, 36 o vuota = non mostrare (31/12/2026, §4.12) |
 | `pre_ver_totale_imponibile` | numerico(12,2) | |
 | `pre_ver_totale_iva` | numerico(12,2) | |
 | `pre_ver_riepilogo_iva` | jsonb | imponibile e imposta per aliquota (22%, 10%), compresa la ripartizione dei beni significativi |
@@ -125,6 +126,7 @@ Un **preventivo** è la pratica (numero, cliente, agente). Ha una o più **versi
 
 | `pre_rig_base_prezzo` | testo | aggiunta 29/12/2026 (§4.2-terdecies): prezzo scelto per la posizione, listino / consigliato; vuota = listino |
 | `pre_rig_prezzo_consigliato` | numerico(12,2) | aggiunta 29/12/2026: consigliato per unità usato per la voce, con la quota di montaggio; vuota = la voce è a listino. Se il prezzo unitario è diverso, è stato scritto a mano |
+| `pre_rig_detraibile` | booleano | aggiunta 31/12/2026 (§4.12), sulla prima riga della posizione: contata nella detrazione; vuota = proposta del CRM |
 
 ### preventivi.invii — prefisso `pre_inv_`
 | Colonna | Tipo | Note |
@@ -136,7 +138,7 @@ Un **preventivo** è la pratica (numero, cliente, agente). Ha una o più **versi
 | `pre_inv_destinatario` | testo | email o numero E.164 |
 | `pre_inv_ana_rec_id` | uuid | recapito usato, facoltativo |
 | `pre_inv_messaggio` | testo | testo di accompagnamento |
-| `pre_inv_stato` | testo | in_coda / inviato / consegnato / letto / errore |
+| `pre_inv_stato` | testo | in_coda / inviato / consegnato / letto / errore / saltato (31/12/2026, §4.10) |
 | `pre_inv_data_ora` | timestamptz | |
 | `pre_inv_id_esterno` | testo | id restituito da `core.messaggi` |
 | `pre_inv_errore` | testo | |
@@ -315,7 +317,7 @@ qualsiasi stato non firmato ──▶ archiviato (cancellazione logica)
 - Un preventivo firmato non si modifica e non si archivia.
 - Validità standard: **30 giorni di calendario dalla data del preventivo** (data di emissione all'invio), modificabile sulla singola versione; in "Testi e condizioni" la data calcolata si vede già in bozza e, se non la si cambia, all'invio si calcola dalla data di emissione (decisione 18/12/2026, sostituisce i 30 giorni lavorativi del 07/12/2026).
 - Ogni notte un controllo segna come scadute le versioni oltre `pre_ver_valida_fino`.
-- **Promemoria al cliente:** 3 giorni prima della scadenza, se la versione è inviata e non ancora firmata o rifiutata, il cliente riceve un promemoria sugli stessi canali dell'invio (WhatsApp ed email). Si manda una sola volta (`pre_ver_promemoria_inviato_il`) e resta nello storico degli invii come `promemoria_scadenza`. Dal 31/12/2026 parte alle 10:00 nei giorni lavorativi, non più alle 02:00: se cade in un giorno festivo si anticipa. Ai privati va su un canale solo e non parte se il cliente ha già risposto (§4.10).
+- **Promemoria al cliente:** 3 giorni prima della scadenza, se la versione è inviata e non ancora firmata o rifiutata, il CRM prepara il testo in "Da inviare" e lo manda una persona, una sola volta (dal 31/12/2026, §4.10; prima partiva da solo).
 
 ### 4.4 PDF
 - Nelle righe prodotto il PDF mostra il disegno della finestra (vista interna, dal Configuratore con `disegno_configurazione`) accanto alla descrizione; nella scheda c'è la stessa anteprima, apribile in grande con vista interna ed esterna (decisione 07/12/2026).
@@ -328,6 +330,9 @@ qualsiasi stato non firmato ──▶ archiviato (cancellazione logica)
   - In comune: intestazione compatta (azienda, loghi e numero SOA, fascia con numero, oggetto, cantiere, pagamento, validità e cliente), posizioni, totali, note in un solo paragrafo, condizioni in allegato con la firma. Sostituisce l'intestazione del 14/12/2026.
   - Montserrat 7,5; condizioni 6,5; note 6,8; più grandi solo i titoli; interlinea più ampia nella fascia con i dati del preventivo e del cliente (sostituisce la dimensione 9 del 15/12/2026).
   - I testi stanno in `vendita.py`. Garanzie, tempi e percentuali si scrivono solo con una fonte certa. L'introduzione scritta nella versione sostituisce quella del layout.
+  - Dal 31/12/2026 c'è anche **"Privato - da convincere"** (§4.12). Nel layout Privato la posa si descrive come "in qualità certificata ISO 9001" e a montare sono "le nostre squadre" (sono tre).
+- **Schede tecniche** (Mattia, 31/12/2026): nei layout per i privati (Privato e "Privato - da convincere", mai Azienda) il PDF finisce con le schede tecniche dei materiali, dopo le condizioni generali, ognuna una volta sola. Arrivano da `configuratore.service.schede_tecniche` (spec 03, Allegato AF.4), chiamata una volta con tutte le configurazioni stampate, e si uniscono con pypdf. Una scheda che manca o non si legge non ferma il PDF: la scheda del preventivo dice quale.
+- **Peso del PDF** (31/12/2026): il CRM avvisa se le schede superano il limite degli allegati (email 20 MB, WhatsApp 50 MB) e in quel caso l'invio su quel canale si ferma prima di partire; "Consegnato a mano" resta possibile.
 - **Stampa "Interno"** (Mattia, 23-24/12/2026): terzo layout, solo per l'ufficio, dal pulsante "Stampa interna" (`GET /api/preventivi/versioni/{id}/stampa-interna`, solo Amministratore e Ufficio). Foglio in orizzontale (`pdf_interno.py`).
   - Ogni voce con un prezzo ha due righe con le stesse colonne, **Listino** (prezzo del preventivo) e **Consigliato** (prezzo di confronto del Configuratore, spec 03 P.13): costo materiale, ore officina, ore montaggio, manodopera, costi generali 10%, utile 20%, prezzo, totale, fonte.
   - Il listino Tomellini comprende già tutto e non si divide (Mattia, 29/12/2026): le sue colonne della composizione restano con il trattino.
@@ -397,25 +402,26 @@ Richiesta di Mattia: i tecnici vedono il preventivo firmato senza i prezzi ("Ved
 - **PDF "Scheda lavoro"** (`pdf_lavoro.py`): stesso stile della stampa, senza colonne Prezzo e Totale. Si genera al momento e non si salva. Può unire più versioni firmate, per esempio il preventivo e le sue varianti.
 - Solo versioni firmate. Nessun endpoint in Preventivi: il ruolo Cantiere continua a non avere accesso al modulo. I tecnici ci arrivano da Cantieri, tramite Commesse. Nessuna colonna nuova.
 
-### 4.10 Messaggi automatici ai clienti privati (31/12/2026)
-Approvati da Mattia con la proposta "Tunnel di vendita per i clienti privati". Codice in `sequenza.py`, testi in `vendita.py`.
+### 4.10 Messaggi al cliente dopo il preventivo (31/12/2026)
+Il CRM prepara i testi, li invia una persona. Mattia, 31/12/2026: "Facciamo che prepari solo i testi e io invio", poi sulla scheda ha scelto "Apro WhatsApp con il testo pronto". Sostituisce gli invii automatici approvati la notte prima. Codice in `sequenza.py`, testi in `vendita.py`.
 
-| Quando | Tipo di invio | Modello Meta |
+| Bozza pronta | Tipo di invio | A chi |
 |---|---|---|
-| giorno 4 dall'emissione | `sollecito` | `sollecito_preventivo` |
-| giorno 14 | `feedback` | `feedback_preventivo`, con i pulsanti "Ho una domanda", "Ci sto pensando", "Non mi interessa" |
-| 3 giorni prima della scadenza | `promemoria_scadenza` | `promemoria_scadenza` (c'era già) |
-| il cliente conferma | `grazie` | `grazie_conferma` |
+| dal giorno 4 al 13 dall'emissione | `sollecito` | privati |
+| dal giorno 14 al 20 | `feedback` | privati |
+| da 3 giorni prima della scadenza (prima, se cade in un giorno non lavorativo) | `promemoria_scadenza` | tutti |
+| nei 7 giorni dopo la conferma | `grazie` | privati |
 
-- **Solo ai privati:** tipo Privato, senza partita IVA né ragione sociale, layout non Azienda. Nel dubbio non parte niente e la scheda scrive "Controlla il tipo di cliente". Il promemoria di scadenza resta anche per le aziende.
-- **Orario:** lavoro `preventivi.messaggi` alle 10:00, solo nei giorni lavorativi. Il sollecito può slittare fino al giorno 10 e il feedback fino al giorno 20; dopo si saltano. Un messaggio al giorno per cliente.
-- **Canale:** uno solo, il primo con cui il preventivo è stato inviato. Senza PDF allegato.
-- **Si fermano** se il cliente scrive dopo l'invio (WhatsApp o email), se il preventivo è firmato, rifiutato, scaduto, in archivio o eliminato, se l'ufficio preme "Ferma i messaggi", o se in Anagrafiche il cliente non vuole messaggi. Una versione nuova li fa ripartire.
-- **Conferma:** all'evento `preventivi.preventivo_firmato` parte solo il grazie, una volta.
-- **Testi:** li firma "Lo staff di Tomellini Corporation". Niente telefonate, prezzi, soluzioni a confronto o frasi su come fermare i messaggi (Mattia). I testi del CRM devono restare uguali ai modelli registrati su Meta: `{{1}}` = nome, `{{2}}` = numero.
-- **Accensione:** variabile `PRE_MESSAGGI_DAL` su Railway con una data (AAAA-MM-GG). Vuota: sollecito, feedback e grazie non partono. Con la data partono solo per i preventivi emessi da quel giorno. Si accende quando Meta ha approvato i modelli.
+- **Non parte niente da solo**, nemmeno il promemoria di scadenza, che prima era automatico. Niente modelli Meta né variabile `PRE_MESSAGGI_DAL`. Senza scelte da toccare: il cliente risponde scrivendo.
+- **Dove:** pagina "Da inviare" nel menu e scheda del preventivo. Il testo si corregge, poi "Apri WhatsApp" (`wa.me`) o "Apri la posta" (`mailto:`) lo portano già scritto nell'altra app. "L'ho inviato" lo registra tra gli invii e nella conversazione del cliente; "Salta" lo toglie dall'elenco.
+- **Le bozze non si salvano:** si calcolano quando si apre la pagina. In `preventivi.invii` resta solo l'esito, `inviato` o `saltato`.
+- **Canale:** quello con cui il cliente ha scritto per ultimo (Mattia: "Se il cliente scrive mail prepara bozze mail se scrive whatapp prepara bozza whatapp"). Se non ha scritto, quello con cui è stato inviato il preventivo; poi cellulare o email della scheda. Senza PDF allegato.
+- **Privato** = tipo Privato, senza partita IVA né ragione sociale, layout non Azienda. Nel dubbio non si prepara niente e la scheda scrive "Controlla il tipo di cliente".
+- **Niente bozza** se il cliente scrive dopo l'invio, se il preventivo è firmato (solo il grazie), rifiutato, scaduto, in archivio o eliminato, se l'ufficio preme "Non preparare altri messaggi", o se in Anagrafiche il cliente non vuole messaggi. Una versione nuova li fa ripartire.
+- **Testi:** li firma "Lo staff di Tomellini Corporation". Niente telefonate, prezzi, soluzioni a confronto o frasi su come fermare i messaggi (Mattia).
+- **Quando il numero WhatsApp aziendale sarà collegato**, lo stesso messaggio potrà arrivare anche da Meta: da lì va evitato il doppione nella conversazione (Integrazioni).
 - **Rifiutato:** "Segna come rifiutato" su un preventivo inviato o scaduto, con motivo e nota. Pubblica `preventivi.preventivo_rifiutato`. Si riparte con una nuova versione.
-- **Endpoint:** `GET` e `PUT /api/preventivi/{id}/messaggi`, `POST /api/preventivi/{id}/rifiutato` (Amministratore, Ufficio, Agente).
+- **Endpoint:** `GET /api/preventivi/da-inviare`, `POST /api/preventivi/da-inviare/{versione_id}`, `GET` e `PUT /api/preventivi/{id}/messaggi`, `POST /api/preventivi/{id}/rifiutato` (Amministratore, Ufficio, Agente).
 
 ### 4.11 Bozza dalle indicazioni del cliente (31/12/2026)
 Mattia: "vorrei inoltre che tu facessi bozza preventivo dalle indicazioni del cliente".
@@ -425,6 +431,37 @@ Mattia: "vorrei inoltre che tu facessi bozza preventivo dalle indicazioni del cl
 - Ipotesi, scelte di base non chieste dal cliente e domande aperte vanno nelle note interne. La scheda mostra l'avviso "Da controllare" e l'elenco un'etichetta.
 - Se la lettura non riesce o non c'è nessun lavoro da preventivare, non si crea niente e chi chiama riceve l'errore.
 - Il cliente non riceve niente in automatico: controlla e invia l'ufficio. Mai forbici di prezzo.
+
+### 4.12 Layout "Privato - da convincere" (31/12/2026)
+Approvato da Mattia il 31/12/2026. Terzo layout per il cliente, valore interno `casa`, scelto a mano in "Testi, sconto e PDF": di partenza resta Privato. Il nome si vede solo nel gestionale, mai nel PDF, nel nome del file o nei messaggi.
+
+**Regole sui testi**
+- Parla e firma "lo staff Tomellini", al plurale. Le squadre di montaggio sono tre. I testi non dicono mai che chiamiamo o contattiamo il cliente, non danno forbici di prezzo e non propongono due soluzioni a confronto.
+- Sono frasi pronte in `vendita.py` e `articoli.py`, scelte in base alle voci del preventivo; nessuna IA. Una frase compare solo se quella scelta c'è davvero. Un articolo non riconosciuto entra con il suo nome, senza riquadro.
+- Restano fuori: consegna garantita, garanzia completa, protezione di pavimenti e mobili, isolamento acustico in dB. Per le finestre mai "posa certificata RINA": quel certificato è di una persona e vale per le chiusure tagliafuoco (UNI 11473-3).
+
+**Pagina 1**: foto del prodotto con l'importo più alto, nome e indirizzo del lavoro, validità, saluto che nomina articoli e luoghi (l'introduzione scritta nella versione lo sostituisce), fino a quattro riquadri "Cosa prevede la nostra proposta" a partire dagli importi più alti, sei riquadri "Perché affidarsi a noi", dati dell'azienda.
+
+**Pagina 2**: per ogni posizione disegno, locale (o "Posizione 1"…), descrizione, misure, vetro e maniglia scelti nel Configuratore, le altre voci stampate e l'importo. Smontaggio e smaltimento hanno una riga loro. Poi sconto, imponibile, IVA, totale IVA compresa (sempre), detrazione se scelta, "Già compreso nel prezzo" e "Non compreso". Le righe nascoste contano nel totale della posizione, come negli altri layout.
+
+**Pagina 3**: sei passi dopo la conferma e riquadro per la firma. Percentuale di anticipo e giorni lavorativi si leggono dal pagamento e dalle condizioni della versione; se non ci sono, il testo rimanda alle condizioni. Seguono condizioni generali e schede tecniche.
+
+| Voce | Quando è compresa |
+|---|---|
+| Smaltimento | se nel preventivo c'è `TOM_SMALTIMENTO` (o lo smontaggio con trasporto a demolizione); se è solo su alcune posizioni il testo le nomina; altrimenti "Non compreso" |
+| Smontaggio | se c'è la voce "Smontaggio serramenti esistenti" (`SMONT_SERRAMENT`); altrimenti "Non compreso" e il passo 4 ricorda di toglierli prima |
+| Posa, pulizia, controllo | sempre, tranne le posizioni "solo fornitura" |
+| Coprifili | solo serramenti, con la posa |
+| Ricambi per 10 anni | tutti gli articoli tranne ringhiere, inferriate, cancelli, recinzioni, scale e corrimano |
+| Pratica ENEA | a parte, 250 € più IVA, per serramenti, persiane e scuri; compresa se c'è una riga che la nomina |
+
+Smontaggio e smaltimento si citano solo per serramenti e persiane, o se la voce c'è.
+
+**Detrazione**: l'ufficio sceglie non mostrare (di partenza), 50% o 36% (`pre_ver_detrazione_percentuale`). Il CRM propone le posizioni detraibili (serramenti, persiane e scuri, inferriate) e l'ufficio può cambiarle dal Riepilogo (`pre_rig_detraibile`). Si calcola sulla spesa IVA compresa di quelle posizioni, al massimo 96.000 €, e si scrive "Detrazione fiscale possibile … fino a", mai "costo reale". Niente se il preventivo vale oltre il 31/12/2027: aliquote da aggiornare.
+
+**Rate con Compass**: tasso zero in 12 mesi, al massimo 30.000 € (oltre, il resto si paga direttamente), prima rata un mese dopo approvazione e firma del contratto Compass, ultima rata con gli arrotondamenti. Il riquadro "Bozza di rateazione" è scritto ma **spento** (`vendita.COMPASS_ATTIVO`): si accende solo quando Mattia conferma il TAEG della convenzione e Compass il testo (art. 123 TUB).
+
+**Avvisi per l'ufficio** (`GET /versioni/{id}/controllo-pdf`): schede tecniche mancanti, maniglia non scelta, nessun articolo riconosciuto, peso oltre il limite. Non bloccano.
 
 ## 5. Cosa NON fa questo modulo
 
@@ -550,12 +587,16 @@ Costanti in `core.events`, pubblicati da Integrazioni per conto del Core. Preven
 - 29/12/2026 — Listino o consigliato come prezzo per il cliente, per tutto il preventivo e per posizione; con il consigliato le ore di cantiere entrano già nel prezzo (§4.2-terdecies, Mattia).
 - 31/12/2026 — Messaggi automatici ai privati ai giorni 4 e 14, solo il grazie alla conferma, preventivo rifiutato con il motivo, promemoria di scadenza alle 10:00 (Mattia: "Procedi con tutto e pubblica"). Colonne `pre_pre_messaggi_fermati_il`, `pre_pre_rifiuto_motivo`, `pre_pre_rifiuto_nota` (migrazione 0016). Vedi §4.10.
 - 31/12/2026 — Bozza di preventivo creata dal CRM dalle indicazioni del cliente, da controllare e inviare a mano (Mattia). Colonna `pre_pre_da_richiesta_il` (migrazione 0016). Vedi §4.11.
+- 31/12/2026 — Nessun messaggio parte più da solo: il CRM prepara i testi e li invia una persona, aprendo WhatsApp o la posta con il testo pronto (Mattia: "Facciamo che prepari solo i testi e io invio"). Vale anche per il promemoria di scadenza. Canale: quello con cui ha scritto il cliente. Nessuna migrazione. Sostituisce la parte automatica della decisione sui messaggi ai privati. Vedi §4.10.
+- 31/12/2026 — Terzo layout per il cliente "Privato - da convincere" (Mattia, "Sì, procedi"), con testi secondo gli articoli, vetro e maniglia, compreso e non compreso secondo le voci, passi dopo la conferma e detrazione facoltativa. Colonne `pre_ver_detrazione_percentuale` e `pre_rig_detraibile` (migrazione 0017). Vedi §4.12.
+- 31/12/2026 — Schede tecniche dei materiali sempre in fondo ai preventivi per i privati, una volta sola ciascuna (Mattia). Vedi §4.4.
+- 31/12/2026 — Rate a tasso zero in 12 mesi con Compass, massimo 30.000 € (Mattia): testo pronto ma spento finché non sono confermati TAEG e testo. Vedi §4.12.
 
 ## 9. Domande aperte
 
 Nessuna.
 
 ### Punti da concordare con gli altri moduli (non si modificano da qui)
-- **Integrazioni (07):** modelli di messaggio WhatsApp approvati da Meta per invio del preventivo, promemoria di scadenza, sollecito, feedback e grazie (§4.10).
+- **Integrazioni (07):** modello di messaggio WhatsApp approvato da Meta per l'invio del preventivo; riconoscere i messaggi già segnati come inviati (§4.10) quando il numero aziendale sarà collegato.
 - **Agenti (02):** funzione che restituisce l'agente del cliente; ascolto di `preventivo_firmato` per le provvigioni.
 - **Commesse (05):** ascolto di `preventivo_firmato` e uso di `get_versione_firmata`; con `variante_di_pre_pre_id` pieno aggiunge un ricavo "variante" alla commessa esistente.

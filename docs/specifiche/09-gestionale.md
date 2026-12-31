@@ -127,6 +127,7 @@ Nessuno.
 13. (29/12/2026) Gli inserti del Calendario ricevono anche `Viste`: viste in più accanto a Mese, Settimana e Giorno. Coprono due settimane da lunedì. Il Calendario passa alla vista il primo giorno, gli appuntamenti già caricati e gli utenti. Il Core non sa nulla di squadre. La prima vista è "Squadre" di Cantieri, solo per Ufficio e Amministratore. Approvato da Mattia sulla bozza.
 14. (29/12/2026) Nel Calendario gli appuntamenti si trascinano su un altro giorno, in Mese e Settimana (orari uguali). Con Ctrl premuto, o con Ctrl+C e Ctrl+V, oppure con ⧉ e «Incolla», si copiano; nella vista Giorno si copia e si incolla. Valgono gli stessi permessi della modifica; copiare vuol dire creare. Gli appuntamenti di un modulo si spostano con l'inserto `spostaPerModulo` (per Cantieri: le uscite, solo Ufficio e Amministratore). Richiesta di Mattia.
 15. (29/12/2026) Vista per telefono sotto i 768 px (§4.5), in tappe: menu e cornice, Preventivi, Cantieri, poi il resto. Sul computer non cambia niente. Approvato da Mattia sulle anteprime.
+16. (31/12/2026) Voce di menu "Da inviare" (Amministratore, Ufficio, Agente): i messaggi preparati dal CRM, che una persona corregge e invia aprendo WhatsApp o la posta. La pagina è `core/DaInviare.tsx`, ogni modulo aggiunge i suoi in `App.tsx` con il riquadro comune `core/BozzaMessaggio.tsx`. Scelta di Mattia. Vedi specifica 04, §4.10.
 
 ## 9. Domande aperte
 
