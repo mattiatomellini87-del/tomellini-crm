@@ -155,6 +155,14 @@ class StatoMessaggio(StrEnum):
     ERRORE = "errore"
 
 
+class SceltaMessaggio(BaseModel):
+    """Risposta rapida offerta al cliente: pulsante o voce di elenco su WhatsApp, riga numerata per email."""
+
+    titolo: str = Field(min_length=1, max_length=24)
+    descrizione: str | None = Field(default=None, max_length=72)
+    id: str | None = None  # se manca si usa il titolo
+
+
 class RichiestaMessaggio(BaseModel):
     canale: CanaleMessaggio
     destinatario: str  # email, oppure cellulare in formato E.164
@@ -167,6 +175,8 @@ class RichiestaMessaggio(BaseModel):
     riferimento_id: uuid.UUID | None = None
     chiave_idempotenza: str | None = None  # la stessa chiave non genera un secondo invio
     operatore_id: uuid.UUID | None = None  # utente che ha premuto Invia, se il messaggio lo scrive una persona
+    scelte: list[SceltaMessaggio] = Field(default=[], max_length=10)
+    scelte_pulsante: str | None = Field(default=None, max_length=20)  # testo del tasto che apre l'elenco, di base "Scegli"
 
 
 class DocumentoPerBackup(BaseModel):
