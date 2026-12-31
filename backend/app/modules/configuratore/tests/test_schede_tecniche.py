@@ -11,7 +11,6 @@ from sqlalchemy import text
 from app.core.db import motore
 from app.core.schemas import Ruolo
 from app.core.service import documenti
-from app.main import crea_app
 from app.modules.configuratore import service
 from app.modules.configuratore.schemas import Anta, DatiScheda, NonServe, RifVoce
 from app.modules.configuratore.tests.test_aperture_disegno import _tom
@@ -27,7 +26,9 @@ SCELTE = {PROFILI: ["VEKA_SOFTLINE_76_MD"], "TOM_VETRI": ["VETRO_33_NOR_CC_TEST"
 
 @pytest.fixture(scope="module", autouse=True)
 def servizi_di_core():
-    crea_app()  # registra core.anteprima_documenti
+    from app.main import crea_app  # l'import registra i servizi: non prima dei test di core
+
+    crea_app()
 
 
 @pytest.fixture(autouse=True)
