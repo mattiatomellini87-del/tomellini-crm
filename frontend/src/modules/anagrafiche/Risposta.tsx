@@ -21,6 +21,8 @@ export interface InsertiRisposta {
   }>;
   /** Integrazioni: messaggi in attesa, consegnati o non riusciti. */
   Stato: ComponentType<{ numero: string }>;
+  /** Agenti IA: a che punto è la richiesta di un cliente nuovo. */
+  Richiesta: ComponentType<{ numero: string }>;
 }
 export const Inserti = createContext<InsertiRisposta | null>(null);
 
@@ -155,6 +157,7 @@ function Casella({ soggettoId, f, voci, destinatario }: { soggettoId: string | n
 
   return (
     <>
+      {inserti && <inserti.Richiesta numero={f.numero} />}
       {inserti && <inserti.Stato numero={f.numero} />}
       <Group gap={6} wrap="nowrap">
         {voci}
