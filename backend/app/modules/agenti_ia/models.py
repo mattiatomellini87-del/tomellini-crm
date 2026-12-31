@@ -22,6 +22,7 @@ from sqlalchemy import (
     Text,
     Uuid,
     func,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
@@ -144,3 +145,47 @@ class TempoRiferimento(Base):
     aia_tem_modificato_il: Mapped[datetime] = _modificato_il()
     aia_tem_creato_da: Mapped[uuid.UUID | None] = _utente()
     aia_tem_modificato_da: Mapped[uuid.UUID | None] = _utente()
+
+
+class Impostazione(Base):
+    """Interruttori del modulo: una riga sola. Senza riga è tutto spento."""
+
+    __tablename__ = "impostazioni"
+
+    aia_imp_id: Mapped[uuid.UUID] = _id()
+    aia_imp_prima_risposta_attiva: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=text("false")
+    )
+    aia_imp_creato_il: Mapped[datetime] = _creato_il()
+    aia_imp_modificato_il: Mapped[datetime] = _modificato_il()
+    aia_imp_creato_da: Mapped[uuid.UUID | None] = _utente()
+    aia_imp_modificato_da: Mapped[uuid.UUID | None] = _utente()
+
+
+class Percorso(Base):
+    """La richiesta di un cliente nuovo, dal primo messaggio alla bozza di preventivo (specifica 08, §4.6)."""
+
+    __tablename__ = "percorsi"
+    __table_args__ = (
+        Index("uq_agenti_ia_percorsi_numero", "aia_per_numero", unique=True),
+        Index("ix_agenti_ia_percorsi_prossimo_controllo", "aia_per_prossimo_controllo_il"),
+    )
+
+    aia_per_id: Mapped[uuid.UUID] = _id()
+    aia_per_numero: Mapped[str] = mapped_column(Text, nullable=False)
+    aia_per_ana_sog_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    aia_per_passo: Mapped[str] = mapped_column(Text, nullable=False)
+    aia_per_motivo: Mapped[str | None] = mapped_column(Text)
+    aia_per_lavoro: Mapped[str | None] = mapped_column(Text)
+    aia_per_riassunto: Mapped[str | None] = mapped_column(Text)
+    aia_per_messaggi: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
+    aia_per_ultimo_ana_con_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    aia_per_prossimo_controllo_il: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    aia_per_tentativi: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    aia_per_bozza_stato: Mapped[str | None] = mapped_column(Text)
+    aia_per_bozza_errore: Mapped[str | None] = mapped_column(Text)
+    aia_per_pre_pre_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    aia_per_creato_il: Mapped[datetime] = _creato_il()
+    aia_per_modificato_il: Mapped[datetime] = _modificato_il()
+    aia_per_creato_da: Mapped[uuid.UUID | None] = _utente()
+    aia_per_modificato_da: Mapped[uuid.UUID | None] = _utente()

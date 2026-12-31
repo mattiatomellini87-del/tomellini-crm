@@ -10,7 +10,7 @@
 Raccoglie gli agenti di intelligenza artificiale del CRM. Ogni agente lavora su un modulo ascoltando i suoi eventi e chiamando le sue funzioni pubbliche.
 Questo modulo è distinto da 02 Agenti, che riguarda gli agenti commerciali (zone, clienti, provvigioni).
 
-Agenti previsti: **Data Quality** sulle Anagrafiche (§4.1) **Controllo economico** delle Commesse (§4.2), **Tecnico** del Configuratore (§4.3) **Bozza di risposta** ai clienti (§4.4) e **Contatti automatici** (§4.5). Gli altri agenti si aggiungono come nuove sezioni di questa specifica (§4.2, §4.3…).
+Agenti previsti: **Data Quality** sulle Anagrafiche (§4.1) **Controllo economico** delle Commesse (§4.2), **Tecnico** del Configuratore (§4.3) **Bozza di risposta** ai clienti (§4.4), **Contatti automatici** (§4.5) e **Prima risposta** ai privati (§4.6). Gli altri agenti si aggiungono come nuove sezioni di questa specifica (§4.2, §4.3…).
 
 ## 2. Sottosezioni
 
@@ -21,6 +21,7 @@ Agenti previsti: **Data Quality** sulle Anagrafiche (§4.1) **Controllo economic
 5. Schermata delle proposte da confermare
 6. Agente Bozza di risposta
 7. Agente Contatti automatici
+8. Agente Prima risposta ai clienti privati
 
 ## 3. Dati
 
@@ -116,6 +117,32 @@ Tempi tipici di officina e di cantiere per tipo di prodotto, usati dall'agente d
 | `aia_tem_riferimento` | testo | da dove viene il valore (es. prezzario e voce) |
 | `aia_tem_campioni` | intero | commesse chiuse usate per correggere il valore |
 | `aia_tem_stato` | testo | attivo / archiviato |
+
+### agenti_ia.impostazioni — prefisso `aia_imp_`
+Una riga sola. Senza riga vale tutto spento.
+| Colonna | Tipo | Note |
+|---|---|---|
+| `aia_imp_id` | uuid | chiave primaria |
+| `aia_imp_prima_risposta_attiva` | booleano | accende la Prima risposta (§4.6), falso di base |
+
+### agenti_ia.percorsi — prefisso `aia_per_`
+La richiesta di un cliente nuovo, dal primo messaggio alla bozza di preventivo (§4.6). Una riga per numero.
+| Colonna | Tipo | Note |
+|---|---|---|
+| `aia_per_id` | uuid | chiave primaria |
+| `aia_per_numero` | testo | cellulare E.164, unico |
+| `aia_per_ana_sog_id` | uuid | soggetto, vuoto finché il numero non è abbinato |
+| `aia_per_passo` | testo | attesa / saluto / domande / misure / concluso / ufficio |
+| `aia_per_motivo` | testo | perché la richiesta è passata all'ufficio |
+| `aia_per_lavoro` | testo | finestre_porte / ringhiere / inferriate / scuri / altro |
+| `aia_per_riassunto` | testo | cosa chiede il cliente, in poche parole |
+| `aia_per_messaggi` | jsonb | testi fissi inviati (passo, testo, id dell'invio, data) |
+| `aia_per_ultimo_ana_con_id` | uuid | ultimo messaggio del cliente già letto |
+| `aia_per_prossimo_controllo_il` | timestamptz | quando leggere i messaggi arrivati |
+| `aia_per_tentativi` | intero | letture non riuscite di seguito |
+| `aia_per_bozza_stato` | testo | attesa_scheda / richiesta / creata / errore |
+| `aia_per_bozza_errore` | testo | perché la bozza di preventivo non è riuscita |
+| `aia_per_pre_pre_id` | uuid | preventivo in bozza creato |
 
 ## 4. Agenti
 
@@ -311,7 +338,57 @@ Esempio: materia 4.000 €, 30 h officina, 40 h cantiere → costo diretto 6.450
 
 **Risultato**: una riga in `esecuzioni` con esito `creato`, `completato`, `abbinato`, `suggerito` o `niente`, e i valori scritti in `modifiche` (stato `applicata`, fonte `ia`). I messaggi non si copiano: solo gli id. Il ruolo Cantiere non vede queste righe. Livello del modello: leggero.
 
+### 4.6 Prima risposta ai clienti privati (`prima_risposta`)
+
+**Scopo**: quando un cliente nuovo scrive su WhatsApp per un preventivo, il CRM lo saluta, gli fa le domande adatte al lavoro e, con le risposte, fa preparare a Preventivi una **bozza** da controllare. Approvato da Mattia il 31/12/2026 (proposta "Tunnel di vendita per i clienti privati", tappe 2 e 3).
+
+**Eccezione alla regola "l'invio è sempre di una persona"**: in automatico partono **solo i testi fissi** di `testi_prima_risposta.py`, approvati da Mattia. L'IA legge i messaggi e dice cosa c'è scritto; quale testo mandare lo decide il codice. Un testo scritto dall'IA non parte mai da solo.
+
+**Acceso o spento**: interruttore dell'Amministratore nella pagina Proposte IA, **spento di base**.
+
+**Quando parte**: `anagrafiche.contatto_registrato`, WhatsApp in entrata, se valgono tutte:
+- il numero non ha già un percorso;
+- tutti i contatti di quel numero e della scheda (note escluse) sono in entrata e delle ultime 24 ore;
+- la scheda, se c'è, è di un privato (tipo Privato, senza partita IVA né ragione sociale), non è già Cliente, non ha preventivi e non ha chiesto di fermare i messaggi.
+
+I messaggi si leggono dopo **un minuto di silenzio**, così più messaggi di seguito ricevono una risposta sola.
+
+**Passi**
+| Passo | Il cliente ha detto | Cosa parte |
+|---|---|---|
+| attesa | non si sa ancora il lavoro | saluto con le due domande: casa o azienda, e quale lavoro |
+| attesa | il lavoro | saluto e domanda adatta al lavoro |
+| saluto | il lavoro | domanda adatta al lavoro |
+| domande | mancano le misure | richiesta delle misure, una volta sola |
+| qualsiasi | lavoro e misure | "Grazie, le prepariamo il preventivo" e bozza |
+| misure | qualsiasi risposta | "Grazie, le prepariamo il preventivo" e bozza |
+| domande | lavoro "altro" | "Grazie, le prepariamo il preventivo", senza bozza: passa all'ufficio |
+
+Se non si sa ancora se è per casa o per un'azienda, la domanda si aggiunge al messaggio. Se il cliente non lo dice nemmeno dopo, passa all'ufficio.
+
+**Passa all'ufficio, senza mandare niente**: scrive per un'azienda; non chiede un preventivo; chiede di parlare con una persona o si lamenta; fa una domanda a cui i testi fissi non rispondono; chiede di non ricevere messaggi (si registra anche in Anagrafiche); il tipo di cliente non torna; una persona ha già risposto dal CRM o dal telefono; sono passate 24 ore; il messaggio non è partito; l'IA non risponde per tre volte. L'ufficio può anche fermare il percorso a mano. Se la domanda arriva insieme alle informazioni complete, la bozza si prepara lo stesso.
+
+**Regole dei testi**: firma "Lo staff di Tomellini Corporation", Lei, mai telefonate, mai prezzi o forbici, mai detrazioni.
+
+**Bozza di preventivo**
+- La crea `preventivi.service.bozza_da_richiesta` con i messaggi, le foto e i PDF del cliente. I prezzi li calcola il Configuratore. Il cliente non vede niente finché l'ufficio non invia.
+- Serve la scheda: se il numero non è abbinato la bozza aspetta (`attesa_scheda`) e parte quando l'ufficio lo abbina.
+- Una sola bozza per percorso: se il cliente aggiunge informazioni la bozza non si riscrive.
+- Se non riesce resta il motivo e l'ufficio può riprovare. L'ufficio può chiederla anche per un percorso passato a mano, se il cliente è privato.
+
+**Schema della risposta JSON del modello**
+```json
+{ "richiesta": "preventivo | altro | non_chiara", "cliente": "casa | azienda | non_detto",
+  "lavoro": "finestre_porte | ringhiere | inferriate | scuri | altro | non_detto", "misure": true,
+  "domanda": false, "persona": false, "basta_messaggi": false, "riassunto": "testo breve per l'ufficio" }
+```
+Il codice non crede a `misure` se nei messaggi del cliente non c'è nemmeno una cifra.
+
+**Risultato**: una riga in `percorsi`, e in `esecuzioni` una riga per ogni lettura (solo gli id dei messaggi, non i testi). Il ruolo Cantiere non vede né l'una né le altre. Livello del modello: leggero.
+
 ## 5. Schermate e funzionamento
+
+- **Prima risposta**: nella conversazione di Anagrafiche una riga dice a che punto è il percorso, con "Ferma" e, a bozza pronta, il collegamento al preventivo. Nella pagina Proposte IA ci sono l'interruttore e l'elenco delle ultime richieste.
 
 - **Proposte da confermare**: elenco delle modifiche `da_confermare` e dei duplicati `da_valutare`, con pulsanti Conferma / Rifiuta. Una conferma applica il valore tramite il `service` del modulo proprietario.
 - **Log nella scheda**: nella scheda del soggetto un riquadro mostra le esecuzioni dell'agente con il log leggibile.
@@ -343,6 +420,7 @@ Esempio: materia 4.000 €, 30 h officina, 40 h cantiere → costo diretto 6.450
 ### [04] Preventivi
 - `get_versione(pre_ver_id)` e `get_versione_firmata(pre_pre_id)` con righe, quantità, prezzi applicati e copia della configurazione.
 - Nel gestionale, sul preventivo, spazio per il riquadro "Margine previsto" (i dati arrivano dalle API di Agenti IA).
+- `bozza_da_richiesta(soggetto_id, testo, documenti_id)`: preventivo in bozza "Da controllare" dalle indicazioni del cliente (§4.6).
 
 ### [03] Configuratore
 - Distinta facoltativa per prodotto (decisa nella chat Configuratore) e `distinta_configurazione(cfg_cnf_id)`, usata dall'agente §4.2 al posto della stima IA.
@@ -364,6 +442,7 @@ Esempio: materia 4.000 €, 30 h officina, 40 h cantiere → costo diretto 6.450
 - `controlla_margine_preventivo(pre_ver_id)`, `ricalcola_margine_commessa(com_com_id)`
 - `analisi_di(com_com_id=None, pre_ver_id=None)` — analisi attuale e storico
 - `bozza_risposta(richiesta, utente)` — testo proposto per rispondere su WhatsApp (§4.4)
+- `imposta_prima_risposta(attiva, utente)`, `percorsi(limite)`, `percorso_di(numero)`, `ferma_percorso(id, utente)`, `chiedi_bozza(id, utente)` — prima risposta (§4.6)
 - `calcola_margine_commessa(prodotti, parametri)` — solo calcolo, senza IA né database
 
 ## 9. Eventi pubblicati e ascoltati
@@ -374,7 +453,8 @@ Pubblicati
 
 Ascoltati
 - `anagrafiche.soggetto_creato`, `anagrafiche.soggetto_modificato`, `anagrafiche.email_modificata`, `anagrafiche.telefono_modificato`
-- `anagrafiche.contatto_registrato` (§4.5)
+- `anagrafiche.contatto_registrato` (§4.5 e §4.6)
+- `core.messaggio_aggiornato` (§4.6, solo i propri messaggi non riusciti)
 - `commesse.commessa_creata`, `commesse.commessa_chiusa`
 - `configuratore.configurazione_salvata`
 
@@ -407,6 +487,7 @@ Ascoltati
 25. (25/12/2026) Stesso telefono e stessa email sono motivi di possibile doppione, mai certo: l'IA non può escluderli, li valuta l'operatore. Il controllo riparte anche quando si aggiunge o cambia un telefono.
 26. (25/12/2026) Tariffe di officina e cantiere portate da 35 a 30 €/h (Mattia: "porta tutto a 30"), come in Commesse; sostituisce il valore della decisione 9. L'agente continua a leggere la tariffa da `commesse.service.parametri_economici(...)`: il codice non cambia.
 27. (26/12/2026) Quinto agente: Contatti automatici (§4.5), approvato da Mattia ("Sì, con l'IA che legge i messaggi"). Eccezione alla decisione 2, solo per nome, ditta, cellulare ed email di chi scrive. Nessuna modifica al database di questo modulo.
+28. (31/12/2026) Sesto agente: Prima risposta ai clienti privati (§4.6), approvato da Mattia ("Procedi con tutto e pubblica"). Eccezione alla decisione 23: in automatico partono solo i testi fissi approvati. Spento di base. Tabelle nuove `impostazioni` e `percorsi` (migrazione 0008).
 
 ## 11. Domande aperte
 

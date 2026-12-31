@@ -1,6 +1,7 @@
 """Accesso al database del modulo Agenti IA (PRIVATO)."""
 
 import uuid
+from datetime import datetime
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -8,7 +9,9 @@ from sqlalchemy.orm import Session
 from app.modules.agenti_ia.models import (
     Duplicato,
     Esecuzione,
+    Impostazione,
     Modifica,
+    Percorso,
     TempoRiferimento,
 )
 
@@ -114,3 +117,25 @@ def tempi_riferimento(sessione: Session, categoria: str | None = None, solo_atti
         q = q.where(TempoRiferimento.aia_tem_stato == "attivo")
     q = q.order_by(TempoRiferimento.aia_tem_categoria, TempoRiferimento.aia_tem_creato_il, TempoRiferimento.aia_tem_descrizione)
     return list(sessione.scalars(q))
+
+
+def impostazioni(sessione: Session) -> Impostazione | None:
+    return sessione.scalars(select(Impostazione).order_by(Impostazione.aia_imp_creato_il).limit(1)).first()
+
+
+def percorso(sessione: Session, percorso_id: uuid.UUID, blocca: bool = False) -> Percorso | None:
+    q = select(Percorso).where(Percorso.aia_per_id == percorso_id)
+    return sessione.scalars(q.with_for_update().execution_options(populate_existing=True) if blocca else q).first()
+
+
+def percorso_per_numero(sessione: Session, numero: str, blocca: bool = False) -> Percorso | None:
+    q = select(Percorso).where(Percorso.aia_per_numero == numero)
+    return sessione.scalars(q.with_for_update().execution_options(populate_existing=True) if blocca else q).first()
+
+
+def percorsi(sessione: Session, limite: int = 50) -> list[Percorso]:
+    return list(sessione.scalars(select(Percorso).order_by(Percorso.aia_per_creato_il.desc()).limit(limite)))
+
+
+def percorsi_da_controllare(sessione: Session, adesso: datetime) -> list[uuid.UUID]:
+    return list(sessione.scalars(select(Percorso.aia_per_id).where(Percorso.aia_per_prossimo_controllo_il <= adesso)))

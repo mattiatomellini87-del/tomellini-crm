@@ -4,6 +4,7 @@ import uuid
 from datetime import datetime
 from decimal import Decimal
 from enum import StrEnum
+from typing import Literal
 
 from pydantic import BaseModel, Field
 
@@ -261,3 +262,82 @@ SCHEMA_CONTATTI_AUTOMATICI: dict = {
         "certezza_email": _CERTEZZA,
     },
 }
+
+
+# ---------- Prima risposta ai clienti privati (specifica 08, §4.6) ----------
+
+
+class Lavoro(StrEnum):
+    FINESTRE_PORTE = "finestre_porte"
+    RINGHIERE = "ringhiere"
+    INFERRIATE = "inferriate"
+    SCURI = "scuri"
+    ALTRO = "altro"
+
+
+class PassoPercorso(StrEnum):
+    ATTESA = "attesa"  # ha scritto, non abbiamo ancora risposto
+    SALUTO = "saluto"  # gli abbiamo chiesto casa o azienda e quale lavoro
+    DOMANDE = "domande"
+    MISURE = "misure"  # gli abbiamo chiesto le misure che mancavano
+    CONCLUSO = "concluso"
+    UFFICIO = "ufficio"  # ci pensa una persona
+
+
+PASSI_APERTI = {PassoPercorso.ATTESA, PassoPercorso.SALUTO, PassoPercorso.DOMANDE, PassoPercorso.MISURE}
+
+
+class StatoBozzaPreventivo(StrEnum):
+    ATTESA_SCHEDA = "attesa_scheda"  # il numero non è ancora abbinato a una scheda
+    RICHIESTA = "richiesta"
+    CREATA = "creata"
+    ERRORE = "errore"
+
+
+class LetturaRichiestaIA(BaseModel):
+    """Cosa c'è scritto nei messaggi del cliente. Cosa fare lo decide il codice."""
+
+    richiesta: Literal["preventivo", "altro", "non_chiara"]
+    cliente: Literal["casa", "azienda", "non_detto"]
+    lavoro: Lavoro | Literal["non_detto"]
+    misure: bool
+    domanda: bool
+    persona: bool
+    basta_messaggi: bool
+    riassunto: str
+
+
+SCHEMA_LETTURA_RICHIESTA: dict = {
+    "type": "object",
+    "additionalProperties": False,
+    "required": ["richiesta", "cliente", "lavoro", "misure", "domanda", "persona", "basta_messaggi", "riassunto"],
+    "properties": {
+        "richiesta": {"type": "string", "enum": ["preventivo", "altro", "non_chiara"]},
+        "cliente": {"type": "string", "enum": ["casa", "azienda", "non_detto"]},
+        "lavoro": {"type": "string", "enum": [*(x.value for x in Lavoro), "non_detto"]},
+        "misure": {"type": "boolean"},
+        "domanda": {"type": "boolean"},
+        "persona": {"type": "boolean"},
+        "basta_messaggi": {"type": "boolean"},
+        "riassunto": {"type": "string"},
+    },
+}
+
+
+class PercorsoInfo(BaseModel):
+    id: uuid.UUID
+    numero: str
+    soggetto_id: uuid.UUID | None = None
+    cliente: str | None = None  # nome della scheda
+    passo: PassoPercorso
+    motivo: str | None = None
+    lavoro: Lavoro | None = None
+    riassunto: str | None = None
+    bozza_stato: StatoBozzaPreventivo | None = None
+    bozza_errore: str | None = None
+    preventivo_id: uuid.UUID | None = None
+    creato_il: datetime
+
+
+class ImpostazioniAgenti(BaseModel):
+    prima_risposta_attiva: bool = False

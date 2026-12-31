@@ -179,6 +179,8 @@ Formato: `<mod>_<tab>_<nome>`, dove `<mod>` e `<tab>` sono codici di 3 lettere.
 | agenti_ia.duplicati | `dup` | `aia_dup_` |
 | agenti_ia.analisi_economiche | `ane` | `aia_ane_` |
 | agenti_ia.tempi_riferimento | `tem` | `aia_tem_` |
+| agenti_ia.impostazioni | `imp` | `aia_imp_` |
+| agenti_ia.percorsi | `per` | `aia_per_` |
 | configuratore.categorie | `cat` | `cfg_cat_` |
 | configuratore.prodotti | `prd` | `cfg_prd_` |
 | configuratore.opzioni | `opz` | `cfg_opz_` |

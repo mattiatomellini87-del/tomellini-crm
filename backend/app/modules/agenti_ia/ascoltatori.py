@@ -8,8 +8,15 @@ import uuid
 
 from sqlalchemy.orm import Session
 
+from app.core import events as core_events
 from app.core import service as core
-from app.modules.agenti_ia import contatti_automatici, data_quality, events, repository
+from app.modules.agenti_ia import (
+    contatti_automatici,
+    data_quality,
+    events,
+    prima_risposta,
+    repository,
+)
 from app.modules.agenti_ia.schemas import FonteModifica, StatoModifica
 from app.modules.anagrafiche import events as anagrafiche_events
 from app.modules.anagrafiche import service as anagrafiche
@@ -69,8 +76,24 @@ def telefono_modificato(sessione: Session, dati: dict) -> None:
     data_quality.esegui(sessione, _id(dati["soggetto_id"]), anagrafiche_events.TELEFONO_MODIFICATO)
 
 
+def numero_abbinato(sessione: Session, dati: dict) -> None:
+    prima_risposta.numero_abbinato(sessione, dati.get("dopo"), _id(dati["soggetto_id"]))
+
+
 def contatto_registrato(sessione: Session, dati: dict) -> None:
     contatti_automatici.esegui(sessione, _id(dati["contatto_id"]))
+
+
+def prima_risposta_contatto(sessione: Session, dati: dict) -> None:
+    prima_risposta.contatto_registrato(sessione, _id(dati["contatto_id"]))
+
+
+def percorso_da_controllare(sessione: Session, dati: dict) -> None:
+    prima_risposta.controlla(sessione, _id(dati["percorso_id"]))
+
+
+def bozza_preventivo_richiesta(sessione: Session, dati: dict) -> None:
+    prima_risposta.crea_bozza(sessione, _id(dati["percorso_id"]))
 
 
 def ricontrollo_richiesto(sessione: Session, dati: dict) -> None:
@@ -88,6 +111,14 @@ core.eventi.ascolta(anagrafiche_events.SOGGETTO_CREATO, soggetto_creato)
 core.eventi.ascolta(anagrafiche_events.SOGGETTO_MODIFICATO, soggetto_modificato)
 core.eventi.ascolta(anagrafiche_events.EMAIL_MODIFICATA, email_modificata)
 core.eventi.ascolta(anagrafiche_events.TELEFONO_MODIFICATO, telefono_modificato)
+core.eventi.ascolta(anagrafiche_events.TELEFONO_MODIFICATO, numero_abbinato)
 core.eventi.ascolta(anagrafiche_events.CONTATTO_REGISTRATO, contatto_registrato)
+core.eventi.ascolta(anagrafiche_events.CONTATTO_REGISTRATO, prima_risposta_contatto)  # dopo: la scheda può essere appena nata
+core.eventi.ascolta(core_events.MESSAGGIO_AGGIORNATO, prima_risposta.messaggio_aggiornato)
+core.eventi.ascolta(events.PERCORSO_DA_CONTROLLARE, percorso_da_controllare)
+core.eventi.ascolta(events.BOZZA_PREVENTIVO_RICHIESTA, bozza_preventivo_richiesta)
 core.eventi.ascolta(events.RICONTROLLO_RICHIESTO, ricontrollo_richiesto)
 core.lavori.pianifica(LAVORO_DATI_NON_OBBLIGATORI, ORARIO_DATI_NON_OBBLIGATORI, ricontrolla_dati_non_obbligatori)
+# I lavori del Core sono giornalieri: uno per ogni ora riprende i percorsi rimasti indietro.
+for _ora in range(24):
+    core.lavori.pianifica(f"agenti_ia.percorsi_{_ora:02d}", f"{_ora:02d}:20", prima_risposta.controlla_in_ritardo)

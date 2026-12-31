@@ -14,21 +14,34 @@ from sqlalchemy.orm import Session
 from app.core import service as core
 from app.core.schemas import AzioneAudit
 from app.modules.agenti_ia import bozza_risposta as bozza_risposta_agente
-from app.modules.agenti_ia import contatti_automatici, data_quality, events, repository
+from app.modules.agenti_ia import (
+    contatti_automatici,
+    data_quality,
+    events,
+    prima_risposta,
+    repository,
+)
 from app.modules.agenti_ia.models import (
     Duplicato,
     Esecuzione,
+    Impostazione,
     Modifica,
+    Percorso,
     TempoRiferimento,
 )
 from app.modules.agenti_ia.schemas import (
+    PASSI_APERTI,
     Agente,
     BozzaRispostaInfo,
     DuplicatoInfo,
     EsecuzioneInfo,
+    ImpostazioniAgenti,
     ModificaInfo,
+    PassoPercorso,
+    PercorsoInfo,
     ProposteDaConfermare,
     RichiestaBozza,
+    StatoBozzaPreventivo,
     StatoDuplicato,
     StatoModifica,
     StimaRicontrollo,
@@ -43,7 +56,7 @@ from app.modules.anagrafiche.schemas import (
 )
 
 MODULO = "agenti_ia"
-AGENTI_SUI_MESSAGGI = {bozza_risposta_agente.AGENTE, contatti_automatici.AGENTE}
+AGENTI_SUI_MESSAGGI = {bozza_risposta_agente.AGENTE, contatti_automatici.AGENTE, prima_risposta.AGENTE}
 COSTO_STIMATO_PER_SCHEDA = 0.01  # euro, stima prudente: il modello IA si chiama solo per i casi dubbi
 PAGINA = 500
 
@@ -161,6 +174,97 @@ def bozza_risposta(
 ) -> BozzaRispostaInfo:
     """Testo proposto per rispondere su WhatsApp. Lo invia sempre una persona, da Anagrafiche."""
     return bozza_risposta_agente.prepara(sessione, richiesta, utente_id)
+
+
+# ---------------------------------------------------------------------
+# Prima risposta ai clienti privati (§4.6)
+# ---------------------------------------------------------------------
+
+
+def impostazioni(sessione: Session) -> ImpostazioniAgenti:
+    return ImpostazioniAgenti(prima_risposta_attiva=prima_risposta.attiva(sessione))
+
+
+def imposta_prima_risposta(sessione: Session, attiva: bool, utente_id: uuid.UUID | None = None) -> ImpostazioniAgenti:
+    """Accende o spegne i messaggi automatici ai clienti nuovi."""
+    i = repository.impostazioni(sessione)
+    prima = _riga(i) if i else None
+    if i is None:
+        i = Impostazione(aia_imp_id=uuid.uuid4(), aia_imp_creato_da=utente_id)
+        sessione.add(i)
+    i.aia_imp_prima_risposta_attiva = attiva
+    i.aia_imp_modificato_da = utente_id
+    sessione.flush()
+    azione = AzioneAudit.MODIFICA if prima else AzioneAudit.CREA
+    core.audit.registra(sessione, MODULO, "impostazioni", i.aia_imp_id, azione, prima, _riga(i), utente_id)
+    return ImpostazioniAgenti(prima_risposta_attiva=attiva)
+
+
+def _info_percorso(sessione: Session, p: Percorso) -> PercorsoInfo:
+    s = anagrafiche.get_soggetto(sessione, p.aia_per_ana_sog_id) if p.aia_per_ana_sog_id else None
+    return PercorsoInfo(
+        id=p.aia_per_id,
+        numero=p.aia_per_numero,
+        soggetto_id=p.aia_per_ana_sog_id,
+        cliente=s.denominazione if s else None,
+        passo=p.aia_per_passo,
+        motivo=p.aia_per_motivo,
+        lavoro=p.aia_per_lavoro,
+        riassunto=p.aia_per_riassunto,
+        bozza_stato=p.aia_per_bozza_stato,
+        bozza_errore=p.aia_per_bozza_errore,
+        preventivo_id=p.aia_per_pre_pre_id,
+        creato_il=p.aia_per_creato_il,
+    )
+
+
+def percorsi(sessione: Session, limite: int = 50) -> list[PercorsoInfo]:
+    return [_info_percorso(sessione, p) for p in repository.percorsi(sessione, limite)]
+
+
+def percorso_di(sessione: Session, numero: str) -> PercorsoInfo | None:
+    p = repository.percorso_per_numero(sessione, numero)
+    return _info_percorso(sessione, p) if p else None
+
+
+def _percorso_o_errore(sessione: Session, percorso_id: uuid.UUID) -> Percorso:
+    p = repository.percorso(sessione, percorso_id, blocca=True)
+    if p is None:
+        raise NonTrovato("Richiesta non trovata")
+    return p
+
+
+def ferma_percorso(sessione: Session, percorso_id: uuid.UUID, utente_id: uuid.UUID | None = None) -> PercorsoInfo:
+    p = _percorso_o_errore(sessione, percorso_id)
+    if p.aia_per_passo not in PASSI_APERTI:
+        raise ErroreAgentiIA("I messaggi automatici sono già finiti")
+    prima = _riga(p)
+    prima_risposta.passa_all_ufficio(p, "Fermato dall'ufficio", utente_id)
+    sessione.flush()
+    core.audit.registra(sessione, MODULO, "percorsi", p.aia_per_id, AzioneAudit.MODIFICA, prima, _riga(p), utente_id)
+    return _info_percorso(sessione, p)
+
+
+def chiedi_bozza(sessione: Session, percorso_id: uuid.UUID, utente_id: uuid.UUID | None = None) -> PercorsoInfo:
+    """L'ufficio chiede la bozza di preventivo a mano, o riprova quella non riuscita."""
+    p = _percorso_o_errore(sessione, percorso_id)
+    if p.aia_per_pre_pre_id is not None:
+        raise ErroreAgentiIA("La bozza di preventivo c'è già")
+    if p.aia_per_bozza_stato == StatoBozzaPreventivo.RICHIESTA:
+        raise ErroreAgentiIA("La bozza di preventivo è già in preparazione")
+    if p.aia_per_ana_sog_id is None:
+        trovato = anagrafiche.trova_soggetto_da_telefono(sessione, p.aia_per_numero)
+        if trovato is None:
+            raise ErroreAgentiIA("Prima abbina il numero a una scheda")
+        p.aia_per_ana_sog_id = trovato.id
+    prima = _riga(p)
+    if PassoPercorso(p.aia_per_passo) in PASSI_APERTI:  # se ne occupa l'ufficio: niente altre domande automatiche
+        prima_risposta.passa_all_ufficio(p, "Bozza chiesta dall'ufficio", utente_id)
+    prima_risposta.chiedi_bozza(sessione, p)
+    p.aia_per_modificato_da = utente_id
+    sessione.flush()
+    core.audit.registra(sessione, MODULO, "percorsi", p.aia_per_id, AzioneAudit.MODIFICA, prima, _riga(p), utente_id)
+    return _info_percorso(sessione, p)
 
 
 # ---------------------------------------------------------------------

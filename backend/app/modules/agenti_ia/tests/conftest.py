@@ -14,7 +14,7 @@ from app.core.db import motore, nuova_sessione
 from app.core.schemas import ErroreModelloIA, EsitoPartitaIva, NuovoUtente, Ruolo
 
 TABELLE = (
-    "agenti_ia.duplicati, agenti_ia.modifiche, agenti_ia.esecuzioni, "
+    "agenti_ia.duplicati, agenti_ia.modifiche, agenti_ia.esecuzioni, agenti_ia.percorsi, agenti_ia.impostazioni, "
     "anagrafiche.contatti_documenti, anagrafiche.contatti, anagrafiche.recapiti, anagrafiche.indirizzi, "
     "anagrafiche.referenti, anagrafiche.soggetti, "
     "core.calendario, core.documenti, core.audit, core.eventi, core.utenti"
