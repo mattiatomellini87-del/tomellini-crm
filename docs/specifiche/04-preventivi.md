@@ -459,7 +459,7 @@ Smontaggio e smaltimento si citano solo per serramenti e persiane, o se la voce 
 
 **Detrazione**: l'ufficio sceglie non mostrare (di partenza), 50% o 36% (`pre_ver_detrazione_percentuale`). Il CRM propone le posizioni detraibili (serramenti, persiane e scuri, inferriate) e l'ufficio può cambiarle dal Riepilogo (`pre_rig_detraibile`). Si calcola sulla spesa IVA compresa di quelle posizioni, al massimo 96.000 €, e si scrive "Detrazione fiscale possibile … fino a", mai "costo reale". Niente se il preventivo vale oltre il 31/12/2027: aliquote da aggiornare.
 
-**Rate con Compass**: tasso zero in 12 mesi, al massimo 30.000 € (oltre, il resto si paga direttamente), prima rata un mese dopo approvazione e firma del contratto Compass, ultima rata con gli arrotondamenti. Il riquadro "Bozza di rateazione" è scritto ma **spento** (`vendita.COMPASS_ATTIVO`): si accende solo quando Mattia conferma il TAEG della convenzione e Compass il testo (art. 123 TUB).
+**Rate con Compass**: tasso zero in 12 mesi, al massimo 30.000 € (oltre, il resto si paga direttamente), prima rata un mese dopo approvazione e firma del contratto Compass, ultima rata con gli arrotondamenti. Nessun importo minimo. TAN e TAEG 0%. Il riquadro "Bozza di rateazione" è **acceso** dal 31/12/2026, dopo la conferma del TAEG e del testo; se la convenzione cambia si spegne con `vendita.COMPASS_ATTIVO` (art. 123 TUB). Solo in questo layout.
 
 **Avvisi per l'ufficio** (`GET /versioni/{id}/controllo-pdf`): schede tecniche mancanti, maniglia non scelta, nessun articolo riconosciuto. Non bloccano.
 
@@ -591,7 +591,7 @@ Costanti in `core.events`, pubblicati da Integrazioni per conto del Core. Preven
 - 31/12/2026 — Terzo layout per il cliente "Privato - da convincere" (Mattia, "Sì, procedi"), con testi secondo gli articoli, vetro e maniglia, compreso e non compreso secondo le voci, passi dopo la conferma e detrazione facoltativa. Colonne `pre_ver_detrazione_percentuale` e `pre_rig_detraibile` (migrazione 0017). Vedi §4.12.
 - 31/12/2026 — Schede tecniche dei materiali sempre in fondo ai preventivi per i privati, una volta sola ciascuna (Mattia). Vedi §4.4.
 - 31/12/2026 — Al posto delle schede tecniche intere: anteprima, pulsante "Clicca qui per vedere la scheda tecnica" e codice QR (Mattia, "Sì, procedi"). Vedi §4.4.
-- 31/12/2026 — Rate a tasso zero in 12 mesi con Compass, massimo 30.000 € (Mattia): testo pronto ma spento finché non sono confermati TAEG e testo. Vedi §4.12.
+- 31/12/2026 — Rate a tasso zero in 12 mesi con Compass, massimo 30.000 € (Mattia): TAEG 0%, nessun importo minimo e testo confermati da Mattia lo stesso giorno: riquadro acceso. Vedi §4.12.
 
 ## 9. Domande aperte
 

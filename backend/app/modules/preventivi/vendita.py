@@ -93,9 +93,9 @@ NOTA_DETRAZIONE_FINE = (
     "commercialista o CAF."
 )
 
-# Rate a tasso zero con Compass (Mattia, 31/12/2026). SPENTO: si accende solo quando Mattia conferma il TAEG della
-# convenzione e Compass il testo del riquadro (art. 123 TUB).
-COMPASS_ATTIVO = False
+# Rate a tasso zero con Compass: TAEG e testo confermati da Mattia il 31/12/2026. Se la convenzione cambia o finisce,
+# mettere False: il riquadro non si stampa più (art. 123 TUB).
+COMPASS_ATTIVO = True
 COMPASS_RATE = 12
 COMPASS_MASSIMO = 30000
 COMPASS_TAEG = "0%"

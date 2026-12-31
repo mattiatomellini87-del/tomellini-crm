@@ -63,7 +63,7 @@ def _pagine(sessione, v_id):
 def _controlla_regole(testo: str) -> None:
     basso = testo.lower()
     for vietato in ("convincere", "chiamiamo", "contattiamo", "la nostra squadra", "rina", "costo reale", "consigliato",
-                    "{", "intelligenza artificiale", "compass"):
+                    "{", "intelligenza artificiale"):
         assert vietato not in basso, vietato
     assert "lo staff Tomellini" in testo
 
@@ -85,6 +85,15 @@ def test_presentazione_in_una_pagina_anche_con_molti_testi(sessione, preventivo)
     righe = [r for x in locali for r in _finestra(sessione, x, TOM_ZANZARIERE_NEW=["ZANZ_VERT"])]
     pagine = _pagine(sessione, _casa(sessione, preventivo, righe))
     assert "SOA OS6" in pagine[0].extract_text() and "Cosa facciamo e quanto costa" in pagine[1].extract_text()
+
+
+def test_elenchi_mai_da_soli_in_una_pagina(sessione, preventivo):
+    locali = ("Cucina", "Soggiorno", "Camera", "Cameretta", "Bagno")
+    for quante in range(3, 6):
+        righe = [r for x in locali[:quante] for r in _finestra(sessione, x, **SMALTIMENTO)]
+        pagine = [p.extract_text() for p in _pagine(sessione, _casa(sessione, preventivo, righe, detrazione_percentuale=50))]
+        assert len(pagine) == 4
+        assert any("Già compreso" in p and ("quanto costa" in p or "passo per passo" in p) for p in pagine)
 
 
 def test_smaltimento_e_smontaggio_solo_se_nel_preventivo(sessione, preventivo):
@@ -164,10 +173,14 @@ def test_scelte_copiate_nella_nuova_versione(sessione, preventivo, senza_servizi
 
 def test_rateazione_solo_se_accesa(sessione, preventivo, monkeypatch):
     v_id = _casa(sessione, preventivo, [riga(40000, RegimeIva.RIDOTTA_10)])
-    assert "tasso zero" not in _testo(sessione, v_id).lower()
-    monkeypatch.setattr(vendita, "COMPASS_ATTIVO", True)
     testo = _testo(sessione, v_id)
     assert "tasso zero in 12 mesi" in testo and "2.500,00 €" in testo and "14.000,00 €" in testo
+    assert "0% · 0%" in testo and "contratto Compass" in testo
+    service.modifica_versione(sessione, v_id, ModificaVersione(layout="privato"))
+    assert "compass" not in _testo(sessione, v_id).lower()
+    service.modifica_versione(sessione, v_id, ModificaVersione(layout="casa"))
+    monkeypatch.setattr(vendita, "COMPASS_ATTIVO", False)
+    assert "compass" not in _testo(sessione, v_id).lower()
 
 
 @pytest.mark.parametrize("totale", [D("8384.04"), D("1000"), D("30000.01")])
