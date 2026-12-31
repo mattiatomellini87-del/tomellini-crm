@@ -44,5 +44,5 @@ Colonne: vedi la specifica, sezione 3.
 - `riepilogo_economico(com_com_id)`, `parametri_economici(com_com_id=None)`, `storico_commesse_chiuse(filtri)`
 
 ## Eventi
-- Pubblicati: `commesse.commessa_creata`, `commesse.commessa_stato_cambiato`, `commesse.commessa_chiusa`
+- Pubblicati: `commesse.commessa_creata`, `commesse.commessa_stato_cambiato`, `commesse.commessa_chiusa`, `commesse.commessa_pronta`
 - Ascoltati: `preventivi.preventivo_firmato`, `cantieri.ore_registrate`, `cantieri.scontrino_registrato` (in `ascoltatori.py`)

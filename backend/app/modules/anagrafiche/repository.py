@@ -422,3 +422,19 @@ def nomi_soggetti(sessione: Session) -> list[tuple[uuid.UUID, str | None, str | 
     """(id, ragione sociale, nome, cognome) di tutti i soggetti, per il confronto dei nomi."""
     q = select(Soggetto.ana_sog_id, Soggetto.ana_sog_ragione_sociale, Soggetto.ana_sog_nome, Soggetto.ana_sog_cognome)
     return [tuple(r) for r in sessione.execute(q)]
+
+
+def ha_scritto_dal(sessione: Session, soggetto_id: uuid.UUID, dal, canali: list[str]) -> bool:
+    return (
+        sessione.scalar(
+            select(Contatto.ana_con_id)
+            .where(
+                Contatto.ana_con_ana_sog_id == soggetto_id,
+                Contatto.ana_con_direzione == "entrata",
+                Contatto.ana_con_canale.in_(canali),
+                Contatto.ana_con_data_ora >= dal,
+            )
+            .limit(1)
+        )
+        is not None
+    )

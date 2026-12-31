@@ -1,11 +1,12 @@
 import { useState } from "react";
-import { Anchor, Badge, Button, Group, Modal, Select, Stack, Text, TextInput, Title } from "@mantine/core";
+import { Anchor, Badge, Button, Checkbox, Group, Modal, Select, Stack, Text, TextInput, Title } from "@mantine/core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { formattaDataOra } from "../../core/formati";
 import { avvisaErrore, avvisaOk } from "../../core/notifiche";
 import {
   archiviaSoggetto,
+  impostaMessaggi,
   impostaValidazione,
   modificaSoggetto,
   possibiliDuplicati,
@@ -128,6 +129,38 @@ function Validazione({ s, modificabile, barra }: { s: SoggettoDettaglio; modific
   );
 }
 
+/** Consenso e stop ai messaggi automatici, solo per i privati (spec 01 §5.9). */
+function Messaggi({ s, modificabile }: { s: SoggettoDettaglio; modificabile: boolean }) {
+  const qc = useQueryClient();
+  const salva = useMutation({
+    mutationFn: (d: { consenso?: boolean; stop?: boolean }) => impostaMessaggi(s.id, d),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["anagrafiche"] }),
+    onError: avvisaErrore,
+  });
+  if (s.tipo !== "privato" || s.partita_iva || s.ragione_sociale) return null;
+  const data = (v: string | null) => (v ? ` (${formattaDataOra(v)})` : "");
+  return (
+    <div className={classi.riquadro}>
+      <Title order={4}>Messaggi automatici</Title>
+      <Checkbox
+        size="xs"
+        label={`Ha dato il consenso${data(s.messaggi_consenso_il)}`}
+        checked={!!s.messaggi_consenso_il}
+        disabled={!modificabile || salva.isPending}
+        onChange={(e) => salva.mutate({ consenso: e.currentTarget.checked })}
+      />
+      <Checkbox
+        size="xs"
+        mt={6}
+        label={`Non vuole altri messaggi${data(s.messaggi_stop_il)}`}
+        checked={!!s.messaggi_stop_il}
+        disabled={!modificabile || salva.isPending}
+        onChange={(e) => salva.mutate({ stop: e.currentTarget.checked })}
+      />
+    </div>
+  );
+}
+
 /** Scheda del soggetto: la colonna a destra della conversazione, con i pulsanti in alto (spec 01 §4). */
 export function Scheda({ s, modificabile }: { s: SoggettoDettaglio; modificabile: boolean }) {
   const { id } = s;
@@ -198,6 +231,7 @@ export function Scheda({ s, modificabile }: { s: SoggettoDettaglio; modificabile
           ))}
           {!compilati.length && <Vuoto testo="Nessun dato inserito." nome="Inserisci dati" onInserisci={apriModifica} />}
         </div>
+        <Messaggi s={s} modificabile={modificabile} />
         <FotoVideo soggettoId={s.id} />
         <Documenti soggettoId={s.id} />
         <Validazione key={`${s.stato_validazione}-${s.validato_il}`} s={s} modificabile={modificabile} barra={barra} />

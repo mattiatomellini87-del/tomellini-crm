@@ -107,6 +107,8 @@ class SoggettoInfo(DatiSoggetto):
     validazione_nota: str | None = None
     validato_il: datetime | None = None
     duplicato_di_id: uuid.UUID | None = None
+    messaggi_consenso_il: datetime | None = None
+    messaggi_stop_il: datetime | None = None
     creato_il: datetime
     modificato_il: datetime
 
@@ -235,6 +237,13 @@ class DatiValidazione(BaseModel):
     stato: StatoValidazione
     nota: str | None = None
     duplicato_di_id: uuid.UUID | None = None  # obbligatorio con stato duplicato_rilevato
+
+
+class DatiMessaggi(BaseModel):
+    """Messaggi automatici ai privati: True segna ora, False toglie, None lascia com'è."""
+
+    consenso: bool | None = None
+    stop: bool | None = None
 
 
 class PossibileDuplicato(BaseModel):
