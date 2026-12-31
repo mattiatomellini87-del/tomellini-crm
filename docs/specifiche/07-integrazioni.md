@@ -219,6 +219,17 @@ Riscritto il 21/12/2026 (decisione 24). Impianto: centralino **Yeastar S20 V4** 
 - Id esterno: il Message-ID dell'email.
 - Le email inviate dal CRM partono da `commerciale@tomellini.com` (es. invio del preventivo con PDF allegato) e vengono salvate anche nella cartella "Inviata" della casella.
 - Gli allegati si salvano tramite `core.documenti`. I DWG/DXF vengono poi convertiti come da 4.5, su richiesta di `core.documenti`.
+- **Prima implementazione (31/12/2026, decisione 32):**
+  - La casella si apre **in sola lettura**: il CRM non segna niente come letto e non sposta né cancella email. Si guardano le email degli ultimi 3 giorni (`INT_EMAIL_GIORNI`); per quelle già salvate si legge solo il Message-ID, senza scaricarle di nuovo. Alla prima accensione entrano quindi le email degli ultimi 3 giorni.
+  - La cartella della posta inviata si trova da sola (segno `\Sent` di IMAP, altrimenti i nomi più comuni); si può indicare con `INT_EMAIL_CARTELLA_INVIATA`.
+  - L'email originale (.eml) si salva in `core.documenti` e il suo id in `int_ric_dati`; gli allegati si salvano a parte e vanno nella timeline. Oltre 50 MB si tengono intestazioni e testo, e gli allegati restano nella casella.
+  - Le email in arrivo scritte dalla casella stessa si saltano: si registrano dalla posta inviata.
+  - Ogni email inviata dal CRM ha un Message-ID fisso per invio (`<crm-<int_inv_id>@tomellini.com>`): se si riprova, il cliente non la riceve due volte, e la copia letta da "Inviata" non crea un secondo contatto.
+  - **Spedizione:** con SMTP di Aruba (`smtps.aruba.it`, porta 465). Railway permette l'SMTP **solo dal piano Pro**; sugli altri piani l'invio resta in coda e si riprova. Il modo di spedire è separato dal resto: se il titolare sceglie un servizio esterno di invio, cambia solo quello. La copia in "Inviata" si fa comunque con IMAP.
+- **Richieste dal modulo del sito** ("Richiedi preventivo"): l'email che manda il sito si riconosce con `INT_EMAIL_SITO_MITTENTI` (indirizzi da cui arriva) o `INT_EMAIL_SITO_OGGETTO` (testo dell'oggetto). Se nessuna delle due è impostata, si riconosce da sola: oggetto con "preventivo", "contatt", "modulo" o "richiesta" e, scritti come campi, almeno il nome e un'email o un telefono.
+  - Si leggono i campi scritti come "Etichetta: valore" (anche in una tabella HTML): nome, cognome, ditta, email, telefono, comune, provincia, CAP, indirizzo, prodotto, messaggio. Si salvano in `int_ric_dati` (chiave `richiesta_sito`).
+  - Nella timeline il contatto va **a nome del cliente** (email e nome scritti nel modulo), con oggetto "Richiesta dal sito". Se l'email del cliente non c'è, finisce in "da abbinare".
+  - Integrazioni pubblica `integrazioni.richiesta_sito_ricevuta`. Creare la scheda o rispondere al cliente spetta ad altri moduli (Anagrafiche, Agenti IA).
 
 ### 4.5 Conversione DWG/DXF → PDF
 - Programma: **LibreDWG** (gratuito, open source) per leggere i DWG e trasformarli in DXF, poi **ezdxf** (libreria Python gratuita) per disegnare il DXF in PDF. I DXF passano direttamente a ezdxf.
@@ -246,7 +257,7 @@ Il cliente accetta con una **email scritta da lui** o inviando un **PDF firmato 
 Nomi indicativi, i valori non vanno mai nel repository:
 - `INT_YEASTAR_TOKEN_PONTE` (token con cui il ponte del centralino si presenta al CRM). Indirizzo, utente e password API del centralino stanno solo sul PC del ponte, non su Railway (21/12/2026).
 - `INT_WA_TOKEN` (token permanente di un utente di sistema Meta), `INT_WA_NUMERO_ID`, `INT_WA_APP_SECRET`, `INT_WA_VERIFY_TOKEN`, facoltativo `INT_WA_VERSIONE_API` (versione della Graph API); per la pagina "Collega WhatsApp" `INT_WA_APP_ID` e `INT_WA_CONFIG_ID` (id dell'app Meta e della configurazione di collegamento). WhatsApp si attiva solo se ci sono token e numero.
-- `INT_EMAIL_IMAP_HOST`, `INT_EMAIL_SMTP_HOST` (server Aruba), `INT_EMAIL_UTENTE`, `INT_EMAIL_PASSWORD`
+- `INT_EMAIL_IMAP_HOST` (`imaps.aruba.it`), `INT_EMAIL_UTENTE`, `INT_EMAIL_PASSWORD`: senza questi tre la posta è spenta. `INT_EMAIL_SMTP_HOST` (`smtps.aruba.it`): senza, si legge ma non si invia. Facoltative: `INT_EMAIL_IMAP_PORTA` (993), `INT_EMAIL_SMTP_PORTA` (465), `INT_EMAIL_INDIRIZZO` (di base l'utente), `INT_EMAIL_NOME_MITTENTE` (di base "Tomellini Corporation"), `INT_EMAIL_CARTELLA_INVIATA`, `INT_EMAIL_GIORNI` (3), `INT_EMAIL_SITO_MITTENTI`, `INT_EMAIL_SITO_OGGETTO`.
 - `INT_IA_CHIAVE`, `INT_IA_MODELLO` (livello standard, di base Claude Sonnet 5.5), `INT_IA_MODELLO_LEGGERO` (livello leggero, di base Claude Haiku 5.5)
 - `INT_MAPPE_CHIAVE` (chiave di Geoapify). Senza chiave la ricerca degli indirizzi è spenta.
 
@@ -335,6 +346,8 @@ I nomi e i dati degli eventi sono definiti nel Core (`app/core/events.py`); Inte
 |---|---|
 | `core.messaggio_aggiornato` | ogni cambio di stato di un invio: inviato, consegnato, letto, errore (dopo l'ultimo tentativo). Dati: {invio_id, id_esterno, canale, stato, data_ora, errore, modulo_origine, riferimento_id} |
 
+Pubblicato da `integrazioni/events.py` (31/12/2026): `integrazioni.richiesta_sito_ricevuta` — {ricezione_id, contatto_id, soggetto_id, e i campi letti: nome, cognome, ditta, email, telefono, comune, provincia, cap, indirizzo, prodotto, messaggio (solo quelli presenti)}; quando arriva una richiesta dal modulo "Richiedi preventivo" del sito (punto 4.4).
+
 Pubblicato da `integrazioni/events.py` (21/12/2026): `integrazioni.chiamata_trascritta` — {ricezione_id, ana_con_id, numero, data_ora}, **senza il testo**; quando il ponte ha mandato la trascrizione di una chiamata in entrata.
 
 ### Ascoltati
@@ -387,6 +400,9 @@ Il 25/12/2026:
 Il 26/12/2026:
 28. Ricerca degli indirizzi sulla mappa (Mattia): servizio Geoapify, piano gratuito. Google escluso perché obbliga a cancellare le coordinate dopo 30 giorni; il servizio pubblico di OpenStreetMap perché chiede di non inviare dati personali. Il servizio resta spento finché non ci sono contratto sul trattamento dei dati e informativa. Vedi 4.12.
 29. Il nome del profilo WhatsApp si passa ad Anagrafiche, per i contatti automatici (Mattia). Nessuna colonna nuova. Vedi 4.3.
+
+Il 31/12/2026:
+32. Posta (Mattia, "procedi con tutto", tunnel di vendita ai privati): lettura della casella Aruba in sola lettura ogni 2 minuti, richieste dal modulo del sito a nome del cliente con l'evento `integrazioni.richiesta_sito_ricevuta`, invio con SMTP di Aruba e copia in "Inviata". L'invio richiede il piano Pro di Railway oppure un servizio esterno: lo sceglie il titolare. Nessuna colonna nuova. Vedi 4.4.
 
 ## 9. Domande aperte
 
