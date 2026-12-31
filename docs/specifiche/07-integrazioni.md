@@ -213,8 +213,8 @@ Riscritto il 21/12/2026 (decisione 24). Impianto: centralino **Yeastar S20 V4** 
 - **Indirizzo per Meta (webhook):** `https://<indirizzo del CRM>/api/integrazioni/whatsapp/webhook`. La verifica iniziale usa `INT_WA_VERIFY_TOKEN`; ogni chiamata deve avere la firma `X-Hub-Signature-256` calcolata con `INT_WA_APP_SECRET`, altrimenti si rifiuta.
 
 ### 4.4 Email (casella condivisa)
-- Una sola casella: `commerciale@tomellini.com`, su **posta Aruba** (non Microsoft 365).
-- **Collegamento:** IMAP di Aruba per leggere e SMTP di Aruba per inviare. Se in futuro la casella passasse a un altro fornitore, cambia solo il collegamento, non le tabelle.
+- Una sola casella: `commerciale@tomellini.com`, su **Zimbra in cloud di Dorella** (Tecnica Informatica), webmail `zimbra.dorella.com`. Fino a dicembre 2026 era su posta Aruba (decisione 33).
+- **Collegamento:** IMAP di Zimbra (`zimbra.dorella.com`) per leggere; per inviare le API di Brevo (decisione 33) o, in alternativa, SMTP. Se in futuro la casella passasse a un altro fornitore, cambia solo il collegamento, non le tabelle.
 - Si leggono la posta in arrivo e la posta inviata, così si registrano anche le email scritte dal programma di posta e non dal CRM. Il controllo avviene ogni 2 minuti.
 - Id esterno: il Message-ID dell'email.
 - Le email inviate dal CRM partono da `commerciale@tomellini.com` (es. invio del preventivo con PDF allegato) e vengono salvate anche nella cartella "Inviata" della casella.
@@ -225,7 +225,8 @@ Riscritto il 21/12/2026 (decisione 24). Impianto: centralino **Yeastar S20 V4** 
   - L'email originale (.eml) si salva in `core.documenti` e il suo id in `int_ric_dati`; gli allegati si salvano a parte e vanno nella timeline. Oltre 50 MB si tengono intestazioni e testo, e gli allegati restano nella casella.
   - Le email in arrivo scritte dalla casella stessa si saltano: si registrano dalla posta inviata.
   - Ogni email inviata dal CRM ha un Message-ID fisso per invio (`<crm-<int_inv_id>@tomellini.com>`): se si riprova, il cliente non la riceve due volte, e la copia letta da "Inviata" non crea un secondo contatto.
-  - **Spedizione:** con SMTP di Aruba (`smtps.aruba.it`, porta 465). Railway permette l'SMTP **solo dal piano Pro**; sugli altri piani l'invio resta in coda e si riprova. Il modo di spedire è separato dal resto: se il titolare sceglie un servizio esterno di invio, cambia solo quello. La copia in "Inviata" si fa comunque con IMAP.
+  - **Spedizione:** con le **API di Brevo** (HTTPS) se c'è `INT_EMAIL_BREVO_CHIAVE`: funziona con il piano Hobby di Railway, che blocca l'SMTP. Senza chiave si usa SMTP (`INT_EMAIL_SMTP_HOST`, porta 465), che Railway permette solo dal piano Pro. In entrambi i casi la copia in "Inviata" si fa con IMAP. Brevo richiede il dominio `tomellini.com` verificato (record DNS nel pannello Aruba del dominio).
+  - **Accesso rifiutato:** se la casella rifiuta utente o password, i controlli si fermano fino al riavvio del CRM (Railway lo riavvia quando cambiano le variabili), per non far bloccare la casella dal server.
 - **Richieste dal modulo del sito** ("Richiedi preventivo"): l'email che manda il sito si riconosce con `INT_EMAIL_SITO_MITTENTI` (indirizzi da cui arriva) o `INT_EMAIL_SITO_OGGETTO` (testo dell'oggetto). Se nessuna delle due è impostata, si riconosce da sola: oggetto con "preventivo", "contatt", "modulo" o "richiesta" e, scritti come campi, almeno il nome e un'email o un telefono.
   - Si leggono i campi scritti come "Etichetta: valore" (anche in una tabella HTML): nome, cognome, ditta, email, telefono, comune, provincia, CAP, indirizzo, prodotto, messaggio. Si salvano in `int_ric_dati` (chiave `richiesta_sito`).
   - Nella timeline il contatto va **a nome del cliente** (email e nome scritti nel modulo), con oggetto "Richiesta dal sito". Se l'email del cliente non c'è, finisce in "da abbinare".
@@ -251,13 +252,13 @@ Il cliente accetta con una **email scritta da lui** o inviando un **PDF firmato 
 ### 4.7 Calendario esterno
 - Il calendario e il collegamento tra appuntamenti ed eventi esterni stanno solo in `core.calendario` (decisione del 03/12/2026).
 - Integrazioni si limita a leggere e scrivere gli eventi sul calendario esterno per conto del core, tramite l'interfaccia `core.calendario_esterno`, e passa le modifiche ricevute a `core.calendario.registra_da_esterno(...)`.
-- La casella è posta Aruba, quindi non c'è un calendario Microsoft 365 da collegare con Microsoft Graph. Quale calendario esterno sincronizzare e con quale canale tecnico (es. CalDAV) lo decide la specifica del Core; Integrazioni implementerà quello che verrà scelto.
+- La casella non è Microsoft 365 (prima Aruba, ora Zimbra), quindi non c'è un calendario Microsoft 365 da collegare con Microsoft Graph. Quale calendario esterno sincronizzare e con quale canale tecnico (es. CalDAV) lo decide la specifica del Core; Integrazioni implementerà quello che verrà scelto.
 
 ### 4.8 Variabili d'ambiente (Railway)
 Nomi indicativi, i valori non vanno mai nel repository:
 - `INT_YEASTAR_TOKEN_PONTE` (token con cui il ponte del centralino si presenta al CRM). Indirizzo, utente e password API del centralino stanno solo sul PC del ponte, non su Railway (21/12/2026).
 - `INT_WA_TOKEN` (token permanente di un utente di sistema Meta), `INT_WA_NUMERO_ID`, `INT_WA_APP_SECRET`, `INT_WA_VERIFY_TOKEN`, facoltativo `INT_WA_VERSIONE_API` (versione della Graph API); per la pagina "Collega WhatsApp" `INT_WA_APP_ID` e `INT_WA_CONFIG_ID` (id dell'app Meta e della configurazione di collegamento). WhatsApp si attiva solo se ci sono token e numero.
-- `INT_EMAIL_IMAP_HOST` (`imaps.aruba.it`), `INT_EMAIL_UTENTE`, `INT_EMAIL_PASSWORD`: senza questi tre la posta è spenta. `INT_EMAIL_SMTP_HOST` (`smtps.aruba.it`): senza, si legge ma non si invia. Facoltative: `INT_EMAIL_IMAP_PORTA` (993), `INT_EMAIL_SMTP_PORTA` (465), `INT_EMAIL_INDIRIZZO` (di base l'utente), `INT_EMAIL_NOME_MITTENTE` (di base "Tomellini Corporation"), `INT_EMAIL_CARTELLA_INVIATA`, `INT_EMAIL_GIORNI` (3), `INT_EMAIL_SITO_MITTENTI`, `INT_EMAIL_SITO_OGGETTO`.
+- `INT_EMAIL_IMAP_HOST` (`zimbra.dorella.com`), `INT_EMAIL_UTENTE`, `INT_EMAIL_PASSWORD`: senza questi tre la posta è spenta. `INT_EMAIL_BREVO_CHIAVE` (chiave API di Brevo) oppure `INT_EMAIL_SMTP_HOST`: senza nessuna delle due si legge ma non si invia. Facoltative: `INT_EMAIL_IMAP_PORTA` (993), `INT_EMAIL_SMTP_PORTA` (465), `INT_EMAIL_INDIRIZZO` (di base l'utente), `INT_EMAIL_NOME_MITTENTE` (di base "Tomellini Corporation"), `INT_EMAIL_CARTELLA_INVIATA`, `INT_EMAIL_GIORNI` (3), `INT_EMAIL_SITO_MITTENTI`, `INT_EMAIL_SITO_OGGETTO`.
 - `INT_IA_CHIAVE`, `INT_IA_MODELLO` (livello standard, di base Claude Sonnet 5.5), `INT_IA_MODELLO_LEGGERO` (livello leggero, di base Claude Haiku 5.5)
 - `INT_MAPPE_CHIAVE` (chiave di Geoapify). Senza chiave la ricerca degli indirizzi è spenta.
 
@@ -403,6 +404,8 @@ Il 26/12/2026:
 
 Il 31/12/2026:
 32. Posta (Mattia, "procedi con tutto", tunnel di vendita ai privati): lettura della casella Aruba in sola lettura ogni 2 minuti, richieste dal modulo del sito a nome del cliente con l'evento `integrazioni.richiesta_sito_ricevuta`, invio con SMTP di Aruba e copia in "Inviata". L'invio richiede il piano Pro di Railway oppure un servizio esterno: lo sceglie il titolare. Nessuna colonna nuova. Vedi 4.4.
+
+33. (31/12/2026, Mattia) La posta è passata da Aruba a Zimbra in cloud di Dorella. Railway resta sul piano Hobby e l'invio delle email passa dal servizio esterno **Brevo** (azienda francese, dati in UE, gratis fino a 300 email al giorno), con il dominio `tomellini.com` verificato. Se la casella rifiuta la password, i controlli si fermano. Nessuna colonna nuova. Vedi 4.4.
 
 ## 9. Domande aperte
 

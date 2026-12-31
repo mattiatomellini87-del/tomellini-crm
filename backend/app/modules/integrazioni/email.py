@@ -1,4 +1,4 @@
-"""Posta aziendale (specifica 07, §4.4): casella commerciale@tomellini.com su Aruba.
+"""Posta aziendale (specifica 07, §4.4): casella commerciale@tomellini.com su Zimbra (Dorella).
 
 - **Lettura (IMAP):** ogni 2 minuti si guardano Posta in arrivo e Posta inviata degli ultimi giorni.
   La casella si apre in sola lettura: il CRM non segna niente come letto e non sposta né cancella email.
@@ -9,17 +9,21 @@
   se ne leggono i campi (nome, email, telefono, comune, messaggio...) e va nella timeline a nome del
   cliente, non del sito. Integrazioni pubblica `integrazioni.richiesta_sito_ricevuta`: cosa farne
   (scheda, prima risposta) lo decidono gli altri moduli.
-- **Invio:** con SMTP di Aruba (serve il piano Pro di Railway, che sugli altri piani blocca l'SMTP).
-  Dopo l'invio si mette una copia nella cartella "Inviata" della casella. Il modo di spedire sta in una
-  classe a parte: se si sceglie un servizio esterno cambia solo quella.
+- **Invio:** con le API di Brevo se c'è INT_EMAIL_BREVO_CHIAVE (funziona con il piano Hobby di Railway),
+  altrimenti con SMTP (solo dal piano Pro, che non blocca l'SMTP). Dopo l'invio si mette una copia nella
+  cartella "Inviata" della casella.
+- **Accesso rifiutato:** se la casella rifiuta utente o password i controlli si fermano, per non farla
+  bloccare dal server.
 
 Variabili su Railway: INT_EMAIL_IMAP_HOST, INT_EMAIL_UTENTE, INT_EMAIL_PASSWORD (lettura),
-INT_EMAIL_SMTP_HOST (invio). Facoltative: INT_EMAIL_IMAP_PORTA (993), INT_EMAIL_SMTP_PORTA (465),
+INT_EMAIL_BREVO_CHIAVE o INT_EMAIL_SMTP_HOST (invio). Facoltative: INT_EMAIL_IMAP_PORTA (993), INT_EMAIL_SMTP_PORTA (465),
 INT_EMAIL_INDIRIZZO (di base l'utente), INT_EMAIL_NOME_MITTENTE, INT_EMAIL_CARTELLA_INVIATA,
 INT_EMAIL_GIORNI (3), INT_EMAIL_SITO_MITTENTI, INT_EMAIL_SITO_OGGETTO.
 """
 
+import base64
 import hashlib
+import html
 import imaplib
 import logging
 import os
@@ -37,6 +41,7 @@ from email.utils import format_datetime, getaddresses, parseaddr, parsedate_to_d
 from html.parser import HTMLParser
 from typing import Callable, Protocol
 
+import httpx
 from sqlalchemy.orm import Session
 
 from app.core import service as core
@@ -58,9 +63,10 @@ RICHIESTA_SITO_RICEVUTA = "integrazioni.richiesta_sito_ricevuta"
 
 
 class ErroreEmail(Exception):
-    def __init__(self, messaggio: str, da_riprovare: bool = True):
+    def __init__(self, messaggio: str, da_riprovare: bool = True, accesso_rifiutato: bool = False):
         super().__init__(messaggio)
         self.da_riprovare = da_riprovare
+        self.accesso_rifiutato = accesso_rifiutato
 
 
 # =====================================================================
@@ -86,6 +92,7 @@ class ConfigurazioneEmail:
     giorni: int = 3
     sito_mittenti: tuple[str, ...] = ()
     sito_oggetto: str | None = None
+    brevo_chiave: str | None = field(default=None, repr=False)
 
     @property
     def mittente(self) -> str:
@@ -110,6 +117,7 @@ class ConfigurazioneEmail:
             giorni=int(os.environ.get("INT_EMAIL_GIORNI") or 3),
             sito_mittenti=_lista(os.environ.get("INT_EMAIL_SITO_MITTENTI")),
             sito_oggetto=(os.environ.get("INT_EMAIL_SITO_OGGETTO") or "").strip().lower() or None,
+            brevo_chiave=os.environ.get("INT_EMAIL_BREVO_CHIAVE") or None,
         )
 
 
@@ -146,6 +154,51 @@ class SpedizioneSmtp:
             raise ErroreEmail(f"invio non riuscito: {type(e).__name__}") from e
 
 
+URL_BREVO = "https://api.brevo.com/v3/smtp/email"
+
+
+class SpedizioneBrevo:
+    """Invio con le API di Brevo (HTTPS): funziona anche sui piani di Railway che bloccano l'SMTP."""
+
+    def __init__(self, cfg: ConfigurazioneEmail, http: httpx.Client | None = None):
+        if not cfg.brevo_chiave:
+            raise ValueError("INT_EMAIL_BREVO_CHIAVE mancante")
+        self.cfg = cfg
+        self._http = http or httpx.Client(timeout=60)
+
+    def spedisci(self, messaggio: EmailMessage) -> None:
+        corpo = messaggio.get_body(preferencelist=("plain",))
+        testo = corpo.get_content() if corpo is not None else ""
+        _, mittente = parseaddr(str(messaggio["From"]))
+        dati = {
+            "sender": {"email": mittente, "name": self.cfg.nome_mittente},
+            "to": [{"email": a} for _, a in getaddresses([str(messaggio["To"])]) if a],
+            "subject": str(messaggio["Subject"] or "") or " ",
+            "textContent": testo or " ",
+            "htmlContent": "<p>" + html.escape(testo or " ").replace("\n", "<br>") + "</p>",
+            "headers": {"Idempotencykey": str(messaggio["Message-ID"])},
+        }
+        allegati = [
+            {"name": p.get_filename() or "allegato", "content": base64.b64encode(p.get_payload(decode=True) or b"").decode()}
+            for p in messaggio.iter_attachments()
+        ]
+        if allegati:
+            dati["attachment"] = allegati
+        try:
+            r = self._http.post(URL_BREVO, json=dati, headers={"api-key": self.cfg.brevo_chiave, "accept": "application/json"})
+        except httpx.HTTPError as e:
+            raise ErroreEmail(f"Brevo non raggiungibile: {type(e).__name__}") from e
+        if r.status_code in (200, 201, 202):
+            return
+        dettaglio = ""
+        try:
+            dettaglio = (r.json() or {}).get("message") or ""
+        except ValueError:
+            pass
+        definitivo = r.status_code == 400
+        raise ErroreEmail(f"Brevo {r.status_code}: {dettaglio}"[:500], da_riprovare=not definitivo)
+
+
 _UID = re.compile(rb"UID (\d+)")
 
 
@@ -164,7 +217,7 @@ class CasellaImap:
         try:
             imap.login(self.cfg.utente, self.cfg.password)
         except imaplib.IMAP4.error as e:
-            raise ErroreEmail("utente o password della posta non accettati (IMAP)") from e
+            raise ErroreEmail("utente o password della posta non accettati (IMAP)", accesso_rifiutato=True) from e
         return imap
 
     @staticmethod
@@ -271,7 +324,13 @@ class Posta:
 
     @classmethod
     def da_configurazione(cls, cfg: ConfigurazioneEmail) -> "Posta":
-        return cls(cfg, CasellaImap(cfg), SpedizioneSmtp(cfg) if cfg.smtp_host else None)
+        if cfg.brevo_chiave:
+            spedizione: Spedizione | None = SpedizioneBrevo(cfg)
+        elif cfg.smtp_host:
+            spedizione = SpedizioneSmtp(cfg)
+        else:
+            spedizione = None
+        return cls(cfg, CasellaImap(cfg), spedizione)
 
 
 # =====================================================================
@@ -550,7 +609,7 @@ def prepara_email(sessione: Session, cfg: ConfigurazioneEmail, i: Invio) -> Emai
 def invia_email(sessione: Session, i: Invio, posta: Posta | None) -> str:
     """Spedisce l'email e ne mette una copia in "Inviata". Restituisce il Message-ID."""
     if posta is None or posta.spedizione is None:
-        raise ErroreEmail("invio email non configurato (manca INT_EMAIL_SMTP_HOST)")
+        raise ErroreEmail("invio email non configurato (manca INT_EMAIL_BREVO_CHIAVE o INT_EMAIL_SMTP_HOST)")
     if "@" not in (i.int_inv_destinatario or ""):
         raise ErroreEmail(f"indirizzo email non valido: {i.int_inv_destinatario}", da_riprovare=False)
     msg = prepara_email(sessione, posta.cfg, i)
