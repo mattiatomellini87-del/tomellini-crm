@@ -8,6 +8,7 @@ import { Pagina, Scorre } from "../../core/Pagina";
 import { elencoPresenze, elencoSquadre, elencoUscite, useUtenti, type Uscita } from "./api";
 import { GrigliaSquadre, SchedaUscita, righeSquadre } from "./RigheSquadre";
 import { useTrascinaUscite } from "./TrascinaUscite";
+import { DaGestire } from "./GiornoMontaggio";
 import { DialogoPianifica } from "./DialogoPianifica";
 import { GIORNI, giorno } from "./etichette";
 import classi from "./cantieri.module.css";
@@ -121,6 +122,7 @@ export function Pianificazione() {
         </Group>
       </Group>
 
+      <DaGestire />
       <Scorre>
         {telefono ? (
           giorni.map((d) => {
