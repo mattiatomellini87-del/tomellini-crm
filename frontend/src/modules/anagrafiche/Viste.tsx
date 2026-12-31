@@ -1,3 +1,4 @@
+import { createContext, useContext, type ComponentType } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Text, UnstyledButton } from "@mantine/core";
 import { Link } from "react-router-dom";
@@ -22,6 +23,14 @@ const ruolo = (r: RuoloSoggetto, etichetta: string): Vista => ({
 });
 
 export const DA_ABBINARE = "da-abbinare";
+export const DA_INVIARE = "da-inviare";
+
+/** Messaggi preparati dal CRM, da inviare a mano: li passa App.tsx perché sono di altri moduli (spec 09 §4.7). */
+export interface MessaggiDaInviare {
+  Elenco: ComponentType;
+  Numero: ComponentType;
+}
+export const DaInviare = createContext<MessaggiDaInviare | null>(null);
 
 const GRUPPI: { titolo: string; viste: Vista[] }[] = [
   {
@@ -29,6 +38,7 @@ const GRUPPI: { titolo: string; viste: Vista[] }[] = [
     viste: [
       { chiave: "tutte", etichetta: "Tutte", filtri: {} },
       { chiave: "da-rispondere", etichetta: "Da rispondere", filtri: { da_rispondere: true } },
+      { chiave: DA_INVIARE, etichetta: "Da inviare", filtri: {} },
       { chiave: DA_ABBINARE, etichetta: "Da abbinare", filtri: {} },
     ],
   },
@@ -50,10 +60,11 @@ const TUTTE = GRUPPI.flatMap((g) => g.viste);
 export const trovaVista = (chiave: string | null): Vista => TUTTE.find((v) => v.chiave === chiave) ?? TUTTE[0];
 
 export const percorsoVista = (chiave: string) =>
-  chiave === DA_ABBINARE ? "/anagrafiche/da-abbinare" : chiave === "tutte" ? "/anagrafiche" : `/anagrafiche?vista=${chiave}`;
+  chiave === DA_ABBINARE || chiave === DA_INVIARE ? `/anagrafiche/${chiave}` : chiave === "tutte" ? "/anagrafiche" : `/anagrafiche?vista=${chiave}`;
 
 /** Colonna di sinistra: le viste con il numero di elementi (spec 01 §4). */
 export function Viste({ attiva }: { attiva: string }) {
+  const daInviare = useContext(DaInviare);
   const { data: n } = useQuery({ queryKey: ["anagrafiche", "viste"], queryFn: conteggiViste, refetchInterval: OGNI });
   const numeri: Record<string, number> = n
     ? {
@@ -89,7 +100,7 @@ export function Viste({ attiva }: { attiva: string }) {
                   </Text>
                 )}
                 <span style={{ flex: 1 }}>{v.etichetta}</span>
-                <span className={classi.numero}>{numeri[v.chiave] ?? ""}</span>
+                <span className={classi.numero}>{v.chiave === DA_INVIARE ? daInviare && <daInviare.Numero /> : (numeri[v.chiave] ?? "")}</span>
               </UnstyledButton>
             );
           })}

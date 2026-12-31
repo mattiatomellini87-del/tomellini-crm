@@ -123,13 +123,14 @@ Collega un contatto ai suoi allegati (un contatto può averne molti).
 
 Disposizione a colonne come un programma di messaggistica (approvata il 23/12/2026, decisione 13). Da sinistra a destra:
 
-1. **Viste**, con il numero di elementi: Tutte, Da rispondere, Da abbinare; WhatsApp, Email, Telefonate, Note; tutti i contatti, Clienti, Potenziali, Fornitori, Progettisti, Archiviati.
+1. **Viste**, con il numero di elementi: Tutte, Da rispondere, Da inviare, Da abbinare; WhatsApp, Email, Telefonate, Note; tutti i contatti, Clienti, Potenziali, Fornitori, Progettisti, Archiviati.
 2. **Elenco delle conversazioni**: un elemento per soggetto con il suo ultimo contatto; in cima chi ha scritto o chiamato per ultimo. La ricerca trova anche i soggetti senza contatti.
 3. **Conversazione**: tutte le comunicazioni del soggetto in ordine cronologico, **la più recente in basso**. Il cliente a sinistra, noi a destra, le note in giallo al centro, con icona del canale e allegati scaricabili; le foto si vedono in piccolo. Un clic apre PDF e foto in una nuova scheda, qui e nel riquadro Documenti, con ⤓ per scaricarli; gli altri file si scaricano. "Filtri" contiene canale, direzione, operatore, periodo e il pulsante per invertire l'ordine. Sotto si scrive una nota o si registra una telefonata.
 4. **Scheda del soggetto**: recapiti, referenti, indirizzi, dati, foto e video (sezione 5.6), documenti, validazione. In alto Modifica, Aggiungi (recapito, indirizzo, referente, file), Validazione, Archivia. Ogni riga modificabile ha la matita ✎; nei riquadri vuoti la matita apre l'inserimento. Niente matita su foto e documenti, né per chi ha la sola lettura.
 
 - Le viste dei contatti mostrano al posto delle colonne 2, 3 e 4 una **tabella**: nome, ruoli, telefono, email, comune, ultimo contatto, validazione. Un clic apre la conversazione.
 - **Da rispondere** (pallino rosso): l'ultimo contatto, escluse le note, è un messaggio in entrata o una chiamata persa in entrata. Si calcola dai contatti, non si salva. Una telefonata con risposta non conta.
+- **Da inviare** (31/12/2026): i messaggi preparati dal CRM, da correggere e inviare a mano. Sono di Agenti IA (spec 08 §4.6) e di Preventivi (spec 04 §4.10); elenco e numero arrivano da `App.tsx`. Non c'è per il ruolo Cantiere.
 - **Da abbinare**: i contatti sconosciuti sono raggruppati per mittente e si aprono come una conversazione, con il pulsante "Abbina". Accanto al numero c'è il nome del profilo WhatsApp; se la persona potrebbe essere già in anagrafica si vede la scheda suggerita, con "Sì, abbina".
 - Un soggetto archiviato non compare nelle conversazioni, ma ritorna se scrive o chiama dopo l'archiviazione.
 - Tasti in alto e niente scorrimento della pagina su un monitor 1920 × 1080 (specifica 09 §4.5): scorrono solo le colonne. Sotto i 1200 px si vede una colonna alla volta.
@@ -290,6 +291,7 @@ Richiesta dal modulo Agenti IA (agente "Data Quality", specifica 08), approvata 
 19. (26/12/2026) Contatti automatici da WhatsApp (sezione 5.8), con controllo di chi è già in anagrafica: approvati da Mattia. Due colonne nuove su `contatti`.
 20. (29/12/2026) Matita ✎ su tutti i campi modificabili della scheda, anche nei riquadri vuoti (sezione 4). Richiesta e ok di Mattia sulla bozza.
 21. (31/12/2026) Consenso e stop ai messaggi automatici, solo per i privati (sezione 5.9): colonne `ana_sog_messaggi_consenso_il` e `ana_sog_messaggi_stop_il`. Tappa 1 del tunnel di vendita, ok di Mattia ("Procedi con tutto e pubblica").
+22. (31/12/2026) "Da inviare" sta tra le viste di Anagrafiche e non più nel menu (sezione 4). Idea e ok di Mattia.
 
 ## 13. Domande aperte
 

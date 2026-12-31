@@ -128,6 +128,7 @@ Nessuno.
 14. (29/12/2026) Nel Calendario gli appuntamenti si trascinano su un altro giorno, in Mese e Settimana (orari uguali). Con Ctrl premuto, o con Ctrl+C e Ctrl+V, oppure con ⧉ e «Incolla», si copiano; nella vista Giorno si copia e si incolla. Valgono gli stessi permessi della modifica; copiare vuol dire creare. Gli appuntamenti di un modulo si spostano con l'inserto `spostaPerModulo` (per Cantieri: le uscite, solo Ufficio e Amministratore). Richiesta di Mattia.
 15. (29/12/2026) Vista per telefono sotto i 768 px (§4.5), in tappe: menu e cornice, Preventivi, Cantieri, poi il resto. Sul computer non cambia niente. Approvato da Mattia sulle anteprime.
 16. (31/12/2026) Voce di menu "Da inviare" (Amministratore, Ufficio, Agente): i messaggi preparati dal CRM, che una persona corregge e invia aprendo WhatsApp o la posta. La pagina è `core/DaInviare.tsx`, ogni modulo aggiunge i suoi in `App.tsx` con il riquadro comune `core/BozzaMessaggio.tsx`. Scelta di Mattia. Vedi specifica 04, §4.10.
+17. (31/12/2026) "Da inviare" si sposta dal menu alle viste di Anagrafiche, `/anagrafiche/da-inviare`; `/da-inviare` ci porta. `App.tsx` passa ad Anagrafiche l'elenco e il numero dei messaggi; `core/DaInviare.tsx` non serve più. Ok di Mattia. Vedi specifica 01, §4.
 
 ## 9. Domande aperte
 
