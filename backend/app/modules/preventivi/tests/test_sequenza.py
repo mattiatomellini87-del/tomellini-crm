@@ -183,3 +183,16 @@ def test_bozza_non_si_rifiuta(sessione, preventivo):
 def test_lavoro_e_ascoltatore_registrati():
     assert core._lavori["preventivi.messaggi"] == ("10:00", ascoltatori.invia_messaggi)
     assert ascoltatori.preventivo_firmato in core._ascoltatori[events.PREVENTIVO_FIRMATO]
+
+
+def test_errore_nel_ringraziamento_non_blocca_gli_altri_ascoltatori(sessione, monkeypatch):
+    from app.core import service as core
+    from app.modules.preventivi import ascoltatori, events
+
+    sentiti = []
+    monkeypatch.setitem(core._ascoltatori, events.PREVENTIVO_FIRMATO, [
+        ascoltatori.preventivo_firmato, lambda s, dati: sentiti.append(dati),
+    ])
+    core.eventi.pubblica(sessione, events.PREVENTIVO_FIRMATO, {"titolo": "senza versione"})
+    core.eventi.elabora(sessione)
+    assert len(sentiti) == 1

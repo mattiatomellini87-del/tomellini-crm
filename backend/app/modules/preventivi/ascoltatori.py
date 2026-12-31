@@ -4,11 +4,15 @@ Si importa da events.py, che app/main.py carica all'avvio. Le funzioni qui sotto
 solo quando arriva l'evento: service importa events, quindi qui il service può essere ancora a metà caricamento.
 """
 
+import logging
+
 from sqlalchemy.orm import Session
 
 from app.core import events as core_events
 from app.core import service as core
 from app.modules.preventivi import events, foto, sequenza, service
+
+log = logging.getLogger("crm.preventivi.ascoltatori")
 
 FOTO_SALVATA = "cantieri.foto_salvata"  # solo il nome: Preventivi non può importare Cantieri
 LAVORO_SCADENZE = "preventivi.scadenze"
@@ -34,7 +38,12 @@ def invia_messaggi(sessione: Session) -> None:
 
 
 def preventivo_firmato(sessione: Session, dati: dict) -> None:
-    sequenza.ringrazia(sessione, dati)
+    """Un errore qui annullerebbe anche la nascita della commessa, che ascolta lo stesso evento: resta nel log."""
+    try:
+        with sessione.begin_nested():
+            sequenza.ringrazia(sessione, dati)
+    except Exception:  # noqa: BLE001
+        log.exception("Ringraziamento non inviato")
 
 
 core.eventi.ascolta(core_events.MESSAGGIO_AGGIORNATO, messaggio_aggiornato)
