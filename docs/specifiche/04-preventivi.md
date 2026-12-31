@@ -331,8 +331,8 @@ qualsiasi stato non firmato ──▶ archiviato (cancellazione logica)
   - Montserrat 7,5; condizioni 6,5; note 6,8; più grandi solo i titoli; interlinea più ampia nella fascia con i dati del preventivo e del cliente (sostituisce la dimensione 9 del 15/12/2026).
   - I testi stanno in `vendita.py`. Garanzie, tempi e percentuali si scrivono solo con una fonte certa. L'introduzione scritta nella versione sostituisce quella del layout.
   - Dal 31/12/2026 c'è anche **"Privato - da convincere"** (§4.12). Nel layout Privato la posa si descrive come "in qualità certificata ISO 9001" e a montare sono "le nostre squadre" (sono tre).
-- **Schede tecniche** (Mattia, 31/12/2026): nei layout per i privati (Privato e "Privato - da convincere", mai Azienda) il PDF finisce con le schede tecniche dei materiali, dopo le condizioni generali, ognuna una volta sola. Arrivano da `configuratore.service.schede_tecniche` (spec 03, Allegato AF.4), chiamata una volta con tutte le configurazioni stampate, e si uniscono con pypdf. Una scheda che manca o non si legge non ferma il PDF: la scheda del preventivo dice quale.
-- **Peso del PDF** (31/12/2026): il CRM avvisa se le schede superano il limite degli allegati (email 20 MB, WhatsApp 50 MB) e in quel caso l'invio su quel canale si ferma prima di partire; "Consegnato a mano" resta possibile.
+- **Schede tecniche** (Mattia, 31/12/2026): nei layout per i privati (Privato e "Privato - da convincere", mai Azienda) il PDF finisce, dopo le condizioni generali, con la pagina "Schede tecniche" (`pdf_schede.py`): per ogni materiale, una volta sola, anteprima della prima pagina, pulsante "Clicca qui per vedere la scheda tecnica" e codice QR per chi legge su carta. Sostituisce le schede intere in fondo al PDF, quindi non serve più il controllo del peso. Arrivano da `configuratore.service.schede_tecniche` (spec 03, Allegato AF.4), chiamata una volta con tutte le configurazioni stampate. Se manca una scheda il PDF si fa lo stesso e la scheda del preventivo dice quale.
+- **Link delle schede** (31/12/2026): `GET /api/preventivi/schede/{codice}` si apre senza accesso, perché il cliente non ne ha uno. Il codice contiene l'id del documento firmato con la chiave segreta del CRM: non si indovina e apre solo quella scheda, mai altri documenti, prezzi o dati del cliente. Non scade; se la scheda viene sostituita, i preventivi già inviati aprono ancora quella di allora. L'indirizzo è quello del CRM, modificabile con la variabile `PRE_INDIRIZZO_CRM`. Cambiando indirizzo va tenuto attivo anche il vecchio, e cambiando `CRM_CHIAVE_SEGRETA` i link già inviati smettono di funzionare.
 - **Stampa "Interno"** (Mattia, 23-24/12/2026): terzo layout, solo per l'ufficio, dal pulsante "Stampa interna" (`GET /api/preventivi/versioni/{id}/stampa-interna`, solo Amministratore e Ufficio). Foglio in orizzontale (`pdf_interno.py`).
   - Ogni voce con un prezzo ha due righe con le stesse colonne, **Listino** (prezzo del preventivo) e **Consigliato** (prezzo di confronto del Configuratore, spec 03 P.13): costo materiale, ore officina, ore montaggio, manodopera, costi generali 10%, utile 20%, prezzo, totale, fonte.
   - Il listino Tomellini comprende già tutto e non si divide (Mattia, 29/12/2026): le sue colonne della composizione restano con il trattino.
@@ -461,7 +461,7 @@ Smontaggio e smaltimento si citano solo per serramenti e persiane, o se la voce 
 
 **Rate con Compass**: tasso zero in 12 mesi, al massimo 30.000 € (oltre, il resto si paga direttamente), prima rata un mese dopo approvazione e firma del contratto Compass, ultima rata con gli arrotondamenti. Il riquadro "Bozza di rateazione" è scritto ma **spento** (`vendita.COMPASS_ATTIVO`): si accende solo quando Mattia conferma il TAEG della convenzione e Compass il testo (art. 123 TUB).
 
-**Avvisi per l'ufficio** (`GET /versioni/{id}/controllo-pdf`): schede tecniche mancanti, maniglia non scelta, nessun articolo riconosciuto, peso oltre il limite. Non bloccano.
+**Avvisi per l'ufficio** (`GET /versioni/{id}/controllo-pdf`): schede tecniche mancanti, maniglia non scelta, nessun articolo riconosciuto. Non bloccano.
 
 ## 5. Cosa NON fa questo modulo
 
@@ -590,6 +590,7 @@ Costanti in `core.events`, pubblicati da Integrazioni per conto del Core. Preven
 - 31/12/2026 — Nessun messaggio parte più da solo: il CRM prepara i testi e li invia una persona, aprendo WhatsApp o la posta con il testo pronto (Mattia: "Facciamo che prepari solo i testi e io invio"). Vale anche per il promemoria di scadenza. Canale: quello con cui ha scritto il cliente. Nessuna migrazione. Sostituisce la parte automatica della decisione sui messaggi ai privati. Vedi §4.10.
 - 31/12/2026 — Terzo layout per il cliente "Privato - da convincere" (Mattia, "Sì, procedi"), con testi secondo gli articoli, vetro e maniglia, compreso e non compreso secondo le voci, passi dopo la conferma e detrazione facoltativa. Colonne `pre_ver_detrazione_percentuale` e `pre_rig_detraibile` (migrazione 0017). Vedi §4.12.
 - 31/12/2026 — Schede tecniche dei materiali sempre in fondo ai preventivi per i privati, una volta sola ciascuna (Mattia). Vedi §4.4.
+- 31/12/2026 — Al posto delle schede tecniche intere: anteprima, pulsante "Clicca qui per vedere la scheda tecnica" e codice QR (Mattia, "Sì, procedi"). Vedi §4.4.
 - 31/12/2026 — Rate a tasso zero in 12 mesi con Compass, massimo 30.000 € (Mattia): testo pronto ma spento finché non sono confermati TAEG e testo. Vedi §4.12.
 
 ## 9. Domande aperte

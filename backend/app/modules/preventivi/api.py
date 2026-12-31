@@ -11,6 +11,7 @@ I PDF salvati (versione inviata, file del cliente) si scaricano da /api/core/doc
 
 import uuid
 from typing import Annotated
+from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Response, UploadFile, status
 from sqlalchemy.orm import Session
@@ -385,6 +386,23 @@ def anteprima_pdf(versione_id: uuid.UUID, sessione: Sessione, _u: Operatore) -> 
         content=contenuto,
         media_type="application/pdf",
         headers={"Content-Disposition": 'inline; filename="anteprima.pdf"'},
+    )
+
+
+@router.get("/schede/{codice}")
+def scheda_tecnica(codice: str, sessione: Sessione) -> Response:
+    """Scheda tecnica aperta dal cliente con il link del preventivo: senza accesso, solo quel PDF (§4.4)."""
+    trovata = service.scheda_pubblica(sessione, codice)
+    if trovata is None:
+        raise HTTPException(status_code=404, detail="Scheda non trovata")
+    nome, contenuto = trovata
+    return Response(
+        content=contenuto,
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": f"inline; filename*=UTF-8''{quote(nome)}", "X-Robots-Tag": "noindex",
+            "X-Content-Type-Options": "nosniff", "Cache-Control": "private, max-age=86400",
+        },
     )
 
 

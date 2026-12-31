@@ -679,6 +679,7 @@ def genera(dati: pdf.DatiPdf) -> bytes:
                                      _elenco("Non compreso", no, False, stili)]], [LARGHEZZA / 2] * 2)]),
         *_dopo_la_conferma(dati, l, stili),
         *(pdf._condizioni(dati, stili) if dati.condizioni else []),
+        *dati.allegati,
     ]
     documento.build(parti, canvasmaker=pdf._CanvasNumerato)
     return buffer.getvalue()

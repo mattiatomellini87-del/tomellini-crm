@@ -11,7 +11,7 @@ Il PDF di una versione bloccata non si rigenera: si genera una volta, al primo i
 """
 
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal
 from functools import lru_cache
@@ -123,6 +123,7 @@ class DatiPdf:
     layout: str = vendita.PRIVATO
     nome: str = ""  # come si saluta il cliente
     detrazione_percentuale: Decimal | None = None
+    allegati: list = field(default_factory=list)  # pagine in fondo già impaginate (pdf_schede)
 
 
 DISEGNO_LARGHEZZA = 24 * mm
@@ -632,6 +633,6 @@ def genera(dati: DatiPdf) -> bytes:
     if privato:
         parti += _passi(stili)
     parti += _note(dati, stili)
-    parti += _condizioni(dati, stili)
+    parti += _condizioni(dati, stili) + dati.allegati
     documento.build(parti, canvasmaker=_CanvasNumerato)
     return buffer.getvalue()
