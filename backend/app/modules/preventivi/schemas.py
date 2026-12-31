@@ -190,7 +190,7 @@ class ControlloPdf(BaseModel):
     """Avvisi per l'ufficio sul PDF per il cliente (§4.12) e posizioni contate nella detrazione."""
 
     avvisi: list[str] = []
-    schede: list[str] = []  # titoli delle schede tecniche allegate
+    schede: list[str] = []  # titoli delle schede tecniche nel PDF
     detraibili: list[uuid.UUID] = []  # prima riga di ogni posizione detraibile, per scelta o per proposta
 
 

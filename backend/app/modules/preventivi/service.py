@@ -16,20 +16,22 @@ Regole principali:
 """
 
 import base64
+import hashlib
+import hmac
 import logging
+import os
 import re
 import time
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from decimal import Decimal
-from io import BytesIO
 from zoneinfo import ZoneInfo
 
-from pypdf import PdfReader, PdfWriter
 from sqlalchemy.orm import Session
 
 from app.core import service as core
+from app.core.config import impostazioni
 from app.core.schemas import AzioneAudit, CanaleMessaggio, RichiestaMessaggio, StatoMessaggio
 from app.modules.anagrafiche import service as anagrafiche
 from app.modules.anagrafiche.schemas import (
@@ -57,6 +59,7 @@ from app.modules.configuratore.schemas import (
     TipoOpzione,
 )
 from app.modules.preventivi import (
+    articoli,
     base_prezzi,
     calcoli,
     descrizioni,
@@ -66,6 +69,7 @@ from app.modules.preventivi import (
     pdf_casa,
     pdf_interno,
     pdf_lavoro,
+    pdf_schede,
     repository,
     stime,
     vendita,
@@ -133,9 +137,8 @@ from app.modules.preventivi.schemas import (
 log = logging.getLogger("crm.preventivi")
 
 MODULO = "preventivi"
-# Allegati (§4.4, 31/12/2026): oltre, molte caselle email rifiutano il messaggio; per WhatsApp vale il limite del CRM.
-PESO_MASSIMO_MB = {CanaleInvio.EMAIL: 20, CanaleInvio.WHATSAPP: 50}
-NOME_CANALE = {CanaleInvio.EMAIL: "l'email", CanaleInvio.WHATSAPP: "WhatsApp"}
+# Indirizzo del CRM nei link delle schede tecniche: i preventivi già inviati usano quello di quando sono partiti.
+INDIRIZZO_CRM = "https://backend-production-89931af2.up.railway.app"
 FUSO_ITALIA = ZoneInfo("Europe/Rome")
 MODELLI_META = {
     TipoInvio.PREVENTIVO: "invio_preventivo",
@@ -2333,24 +2336,45 @@ def _schede_tecniche(sessione: Session, righe: list[Riga]) -> SchedeTecniche:
     return configuratore.schede_tecniche(sessione, list(configurazioni))
 
 
-def _con_schede_tecniche(sessione: Session, contenuto: bytes, righe: list[Riga]) -> bytes:
-    """Il PDF con le schede tecniche in fondo. Una scheda che non si legge si salta: non ferma il preventivo."""
-    allegate = []
-    for scheda in _schede_tecniche(sessione, righe).schede:
+def _firma_scheda(codice: str) -> str:
+    chiave = impostazioni().chiave_segreta.encode()
+    return _codifica(hmac.new(chiave, f"scheda-tecnica:{codice}".encode(), hashlib.sha256).digest()[:16])
+
+
+def _codifica(byte: bytes) -> str:
+    return base64.urlsafe_b64encode(byte).decode().rstrip("=")
+
+
+def codice_scheda(documento_id: uuid.UUID) -> str:
+    """Codice del link pubblico (§4.4): senza la firma del CRM non si apre nessun documento."""
+    codice = _codifica(documento_id.bytes)
+    return codice + _firma_scheda(codice)
+
+
+def scheda_pubblica(sessione: Session, codice: str) -> tuple[str, bytes] | None:
+    """Nome e contenuto della scheda tecnica di un link; None se il codice non è del CRM."""
+    documento, firma = codice[:22], codice[22:]
+    if not codice.isascii() or not hmac.compare_digest(firma, _firma_scheda(documento)):
+        return None
+    documento_id = uuid.UUID(bytes=base64.urlsafe_b64decode(documento + "=="))
+    info = core.documenti.get(sessione, documento_id)
+    return (info.nome_originale, core.documenti.leggi(sessione, documento_id)) if info else None
+
+
+def _pagina_schede(sessione: Session, righe: list[Riga]) -> list:
+    """Anteprime e link delle schede tecniche. Se l'anteprima non riesce resta il link: il preventivo non si ferma."""
+    indirizzo = os.environ.get("PRE_INDIRIZZO_CRM") or INDIRIZZO_CRM
+    schede = []
+    for s in _schede_tecniche(sessione, righe).schede:
         try:
-            lettore = PdfReader(BytesIO(core.documenti.leggi(sessione, scheda.documento_id)))
-            allegate.append([*lettore.pages])
+            anteprima = core.anteprima_documenti().pagina_come_immagine(core.documenti.leggi(sessione, s.documento_id), 1, 90)
         except Exception:  # noqa: BLE001
-            log.warning("Scheda tecnica %s non leggibile: PDF senza", scheda.documento_id)
-    if not allegate:
-        return contenuto
-    unito = PdfWriter(clone_from=BytesIO(contenuto))
-    for pagine in allegate:
-        for pagina in pagine:
-            unito.add_page(pagina)
-    uscita = BytesIO()
-    unito.write(uscita)
-    return uscita.getvalue()
+            log.warning("Anteprima della scheda tecnica %s non riuscita", s.documento_id)
+            anteprima = None
+        schede.append(pdf_schede.SchedaPdf(
+            s.titolo, f"{indirizzo.rstrip('/')}/api/preventivi/schede/{codice_scheda(s.documento_id)}", anteprima,
+            [articoli.in_minuscolo(articoli.pulisci(v)) for v in s.voci]))
+    return pdf_schede.pagina(schede)
 
 
 def controllo_pdf(sessione: Session, versione_id: uuid.UUID) -> ControlloPdf:
@@ -2372,28 +2396,7 @@ def controllo_pdf(sessione: Session, versione_id: uuid.UUID) -> ControlloPdf:
         ]
     if schede.mancanti:
         esito.avvisi.append("Schede tecniche mancanti: " + ", ".join(m.nome for m in schede.mancanti))
-    peso = 0
-    for s in schede.schede:
-        documento = core.documenti.get(sessione, s.documento_id)
-        peso += documento.dimensione if documento else 0
-    for canale, limite in PESO_MASSIMO_MB.items():
-        if peso > limite * 1024 * 1024:
-            esito.avvisi.append(f"Le schede tecniche pesano {_mb(peso)} MB: troppo per {NOME_CANALE[canale]} (massimo {limite} MB)")
     return esito
-
-
-def _mb(byte: int) -> str:
-    return f"{byte / 1024 / 1024:.1f}".replace(".", ",")
-
-
-def _controlla_peso(sessione: Session, v: Versione, canali: set[CanaleInvio]) -> None:
-    documento = core.documenti.get(sessione, v.pre_ver_cor_doc_id) if v.pre_ver_cor_doc_id else None
-    for canale in canali & PESO_MASSIMO_MB.keys():
-        if documento and documento.dimensione > PESO_MASSIMO_MB[canale] * 1024 * 1024:
-            raise ErrorePreventivi(
-                f"Il PDF con le schede tecniche pesa {_mb(documento.dimensione)} MB, troppo per {NOME_CANALE[canale]} "
-                f"(massimo {PESO_MASSIMO_MB[canale]} MB): togli o alleggerisci una scheda, oppure consegnalo a mano"
-            )
 
 
 def _righe_pdf(sessione: Session, v: Versione, righe: list[Riga], layout: Layout, disegni: bool = True) -> list[pdf.RigaPdf]:
@@ -2456,9 +2459,9 @@ def _genera_pdf(sessione: Session, p: Preventivo, v: Versione, snapshot: dict) -
         quota_manodopera=v.pre_ver_quota_manodopera,
         nome=valori["nome"],
         detrazione_percentuale=v.pre_ver_detrazione_percentuale,
+        allegati=[] if layout == Layout.AZIENDA else _pagina_schede(sessione, righe),
     )
-    contenuto = pdf_casa.genera(dati) if layout == Layout.CASA else pdf.genera(dati)
-    return contenuto if layout == Layout.AZIENDA else _con_schede_tecniche(sessione, contenuto, righe)
+    return pdf_casa.genera(dati) if layout == Layout.CASA else pdf.genera(dati)
 
 
 def anteprima_pdf(sessione: Session, versione_id: uuid.UUID) -> bytes:
@@ -2807,7 +2810,6 @@ def invia(
     if v.pre_ver_bloccata_il is None:
         _blocca(sessione, p, v, utente_id)
         p.pre_pre_messaggi_fermati_il = None  # una versione nuova fa ripartire i messaggi
-    _controlla_peso(sessione, v, {c for c, _, _ in destinatari})
     for canale, destinatario, recapito_id in destinatari:
         _spedisci(sessione, p, v, TipoInvio.PREVENTIVO, canale, destinatario, recapito_id, richiesta.messaggio, utente_id)
 

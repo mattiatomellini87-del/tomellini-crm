@@ -7,13 +7,14 @@ from io import BytesIO
 
 import pytest
 from pypdf import PdfReader
+from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfgen import canvas
 
 from app.core import service as core
 from app.core.schemas import Ruolo
 from app.modules.configuratore import service as configuratore
 from app.modules.configuratore.schemas import Anta, DatiConfigurazione, SchedaDaStampare, SchedeTecniche, VoceListino
-from app.modules.preventivi import pdf_casa, service, vendita
+from app.modules.preventivi import pdf_casa, pdf_schede, service, vendita
 from app.modules.preventivi.schemas import CanaleInvio, Destinatario, Layout, ModificaVersione, RegimeIva, RichiestaInvio
 from app.modules.preventivi.tests.conftest import riga
 
@@ -210,15 +211,40 @@ def schede(sessione, monkeypatch):
     return chiamate
 
 
+def _link(sessione, v_id) -> list[str]:
+    return [a.get_object()["/A"]["/URI"] for p in _pagine(sessione, v_id) for a in p.get("/Annots") or []
+            if "/schede/" in a.get_object().get("/A", {}).get("/URI", "")]
+
+
 @pytest.mark.parametrize("layout, attese", [("casa", 2), ("privato", 2), ("azienda", 0)])
-def test_schede_in_fondo_solo_ai_privati(sessione, preventivo, schede, layout, attese):
+def test_schede_con_anteprima_e_link_solo_ai_privati(sessione, preventivo, schede, layout, attese):
     v_id = _casa(sessione, preventivo, _finestra(sessione) + _finestra(sessione, "Bagno"))
     service.modifica_versione(sessione, v_id, ModificaVersione(layout=layout))
-    testi = [p.extract_text() for p in _pagine(sessione, v_id)]
-    assert sum("Scheda finta profilo" in t for t in testi) == attese
-    assert all("Scheda finta profilo" in t for t in testi[len(testi) - attese:])
+    ultima = _pagine(sessione, v_id)[-1].extract_text()
+    assert ultima.count("Clicca qui per vedere") == attese
+    assert ("Scheda finta profilo" in ultima) == bool(attese)
     if attese:
         assert len(schede) == 1 and len(schede[0]) == 2  # una chiamata con tutte le configurazioni
+        assert len(set(_link(sessione, v_id))) == attese
+        assert "Scheda rotta" in ultima  # senza anteprima, con il link
+
+
+def test_link_apre_solo_quella_scheda_senza_accesso(sessione, preventivo, schede, client):
+    v_id = _casa(sessione, preventivo, _finestra(sessione))
+    altro = core.documenti.salva(sessione, BytesIO(b"%PDF-1.4 riservato"), "preventivi", "riservato.pdf")
+    sessione.commit()
+    percorso = "/api/preventivi" + _link(sessione, v_id)[0].split("/api/preventivi")[1]
+    r = client.get(percorso)
+    assert r.status_code == 200 and r.content.startswith(b"%PDF") and r.headers["content-type"] == "application/pdf"
+    codice = percorso.rpartition("/")[2]
+    contraffatto = service.codice_scheda(altro)[:22] + codice[22:]
+    for errato in (codice[:-1], codice[:22], contraffatto, str(altro), "è" * 44, "x"):
+        assert client.get(f"/api/preventivi/schede/{errato}").status_code == 404
+
+
+def test_pagina_delle_schede_come_primo_pdf_dopo_l_avvio(monkeypatch):
+    monkeypatch.setattr(pdfmetrics, "_fonts", {})  # caratteri non ancora caricati
+    assert pdf_schede.pagina([pdf_schede.SchedaPdf("Profilo", "https://esempio.test/x")])
 
 
 def test_controllo_pdf_dalla_api(sessione, preventivo, schede, client, token_di):
@@ -230,13 +256,3 @@ def test_controllo_pdf_dalla_api(sessione, preventivo, schede, client, token_di)
     assert "Cucina: maniglia non scelta, nel PDF non compare" in avvisi
     assert "Schede tecniche mancanti: Vetro finto" in avvisi
     assert len(r.json()["detraibili"]) == 1
-
-
-def test_peso_massimo_per_canale(sessione, preventivo, schede, messaggi, monkeypatch):
-    v_id = _casa(sessione, preventivo, _finestra(sessione))
-    monkeypatch.setattr(service, "PESO_MASSIMO_MB", {CanaleInvio.EMAIL: 0, CanaleInvio.WHATSAPP: 50})
-    assert any("troppo per" in a for a in service.controllo_pdf(sessione, v_id).avvisi)
-    with pytest.raises(service.ErrorePreventivi, match="troppo per"):
-        service.invia(sessione, v_id, RichiestaInvio(
-            destinatari=[Destinatario(canale=CanaleInvio.EMAIL, destinatario="cliente@esempio.test")]))
-    assert not messaggi.inviati
