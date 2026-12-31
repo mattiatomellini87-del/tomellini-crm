@@ -13,7 +13,7 @@ from fastapi.testclient import TestClient
 from app.core import events as core_events
 from app.core import service as core
 from app.core.db import nuova_sessione
-from app.core.schemas import CanaleMessaggio, NuovoUtente, RichiestaMessaggio, Ruolo
+from app.core.schemas import CanaleMessaggio, NuovoUtente, RichiestaMessaggio, Ruolo, SceltaMessaggio
 from app.modules.anagrafiche import service as anagrafiche
 from app.modules.anagrafiche.schemas import DatiSoggetto
 from app.modules.integrazioni import coda
@@ -322,6 +322,41 @@ def test_invio_modello_con_pdf_in_intestazione(meta):
     intestazione, corpo = modello["components"]
     assert intestazione["parameters"][0]["document"] == {"id": "media-caricato", "filename": "preventivo.pdf"}
     assert [p["text"] for p in corpo["parameters"]] == ["P-1", "1", "31/12/2026"]
+
+
+def test_invio_con_pulsanti(meta):
+    coda.MessaggiIntegrazioni().invia_messaggio(_richiesta(
+        testo="Le va bene il sopralluogo?",
+        scelte=[SceltaMessaggio(titolo="Sì", id="si"), SceltaMessaggio(titolo="No")],
+    ))
+    _elabora()
+    [inviato] = meta.inviati()
+    interattivo = inviato["interactive"]
+    assert interattivo["type"] == "button" and interattivo["body"]["text"] == "Le va bene il sopralluogo?"
+    assert [b["reply"] for b in interattivo["action"]["buttons"]] == [{"id": "si", "title": "Sì"}, {"id": "No", "title": "No"}]
+    [invio] = _righe(Invio)
+    assert invio.int_inv_stato == "inviato"
+
+
+def test_invio_con_elenco(meta):
+    voci = [SceltaMessaggio(titolo=f"Giorno {n}", descrizione="mattina") for n in range(1, 5)]
+    coda.MessaggiIntegrazioni().invia_messaggio(_richiesta(testo="Quando passiamo?", scelte=voci))
+    _elabora()
+    [inviato] = meta.inviati()
+    interattivo = inviato["interactive"]
+    assert interattivo["type"] == "list" and interattivo["action"]["button"] == "Scegli"
+    righe = interattivo["action"]["sections"][0]["rows"]
+    assert righe[0] == {"id": "Giorno 1", "title": "Giorno 1", "description": "mattina"} and len(righe) == 4
+
+
+def test_scelte_ignorate_con_modello(meta):
+    coda.MessaggiIntegrazioni().invia_messaggio(_richiesta(
+        modello_meta="invio_preventivo", parametri_modello=["P-1"], scelte=[SceltaMessaggio(titolo="Sì")],
+    ))
+    _elabora()
+    [inviato] = meta.inviati()
+    assert inviato["type"] == "template"
+    assert _righe(Invio)[0].int_inv_scelte is None
 
 
 def test_errore_definitivo_di_meta(meta, eventi):

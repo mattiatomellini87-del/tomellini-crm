@@ -118,6 +118,7 @@ class Invio(Base):
     int_inv_id_esterno: Mapped[str | None] = mapped_column(Text)
     int_inv_inviato_il: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     int_inv_ana_con_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    int_inv_scelte: Mapped[dict | None] = mapped_column(JSONB)  # {"pulsante": str | None, "voci": [{titolo, descrizione, id}]}
     int_inv_creato_il: Mapped[datetime] = _creato_il()
     int_inv_modificato_il: Mapped[datetime] = _modificato_il()
     int_inv_creato_da: Mapped[uuid.UUID | None] = mapped_column(Uuid)

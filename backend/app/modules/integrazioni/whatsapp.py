@@ -16,6 +16,11 @@ VERSIONE_API_PREDEFINITA = "v23.0"
 URL_GRAPH = "https://graph.facebook.com"
 TIMEOUT_SECONDI = 60
 LINGUA_MODELLI = "it"
+PULSANTE_ELENCO = "Scegli"
+MAX_PULSANTI = 3
+MAX_TITOLO_PULSANTE = 20
+MAX_TESTO_PULSANTI = 1024
+MAX_TESTO_ELENCO = 4096
 
 
 class ErroreWhatsApp(Exception):
@@ -106,6 +111,26 @@ class ClientWhatsApp:
 
     def invia_testo(self, destinatario: str, testo: str) -> str:
         return self._invia(destinatario, {"type": "text", "text": {"body": testo, "preview_url": True}})
+
+    def invia_scelte(self, destinatario: str, testo: str, voci: list[dict], pulsante: str | None = None) -> str:
+        """Fino a 3 voci con titolo di al massimo 20 caratteri: pulsanti di risposta; altrimenti elenco."""
+        if len(voci) <= MAX_PULSANTI and all(len(v["titolo"]) <= MAX_TITOLO_PULSANTE for v in voci):
+            if len(testo) > MAX_TESTO_PULSANTI:
+                raise ErroreWhatsApp("testo troppo lungo per i pulsanti", da_riprovare=False)
+            azione = {"buttons": [{"type": "reply", "reply": {"id": v.get("id") or v["titolo"], "title": v["titolo"]}} for v in voci]}
+            interattivo = {"type": "button", "body": {"text": testo}, "action": azione}
+        else:
+            if len(testo) > MAX_TESTO_ELENCO:
+                raise ErroreWhatsApp("testo troppo lungo per l'elenco", da_riprovare=False)
+            righe = []
+            for v in voci:
+                riga = {"id": v.get("id") or v["titolo"], "title": v["titolo"]}
+                if v.get("descrizione"):
+                    riga["description"] = v["descrizione"]
+                righe.append(riga)
+            azione = {"button": pulsante or PULSANTE_ELENCO, "sections": [{"rows": righe}]}
+            interattivo = {"type": "list", "body": {"text": testo}, "action": azione}
+        return self._invia(destinatario, {"type": "interactive", "interactive": interattivo})
 
     def invia_documento(self, destinatario: str, media_id: str, nome_file: str) -> str:
         return self._invia(destinatario, {"type": "document", "document": {"id": media_id, "filename": nome_file}})

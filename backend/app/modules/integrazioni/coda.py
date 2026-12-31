@@ -272,7 +272,15 @@ def _elabora_invio(sessione: Session, i: Invio, client: ClientWhatsApp | None) -
     else:
         if not i.int_inv_testo and not file_meta:
             raise ErroreWhatsApp("messaggio vuoto", da_riprovare=False)
-        id_esterno = client.invia_testo(destinatario, i.int_inv_testo) if i.int_inv_testo else None
+        voci = (i.int_inv_scelte or {}).get("voci") or []
+        if voci and not i.int_inv_testo:
+            raise ErroreWhatsApp("le scelte richiedono un testo", da_riprovare=False)
+        if voci:
+            id_esterno = client.invia_scelte(destinatario, i.int_inv_testo, voci, i.int_inv_scelte.get("pulsante"))
+        elif i.int_inv_testo:
+            id_esterno = client.invia_testo(destinatario, i.int_inv_testo)
+        else:
+            id_esterno = None
         restanti = file_meta
     for media_id, nome in restanti:
         id_file = client.invia_documento(destinatario, media_id, nome)
@@ -288,6 +296,8 @@ def _elabora_invio(sessione: Session, i: Invio, client: ClientWhatsApp | None) -
     if i.int_inv_modello:
         parametri = ", ".join(i.int_inv_modello_parametri or [])
         testo = f"[modello {i.int_inv_modello}" + (f": {parametri}]" if parametri else "]")
+    elif i.int_inv_scelte and i.int_inv_scelte.get("voci"):
+        testo = "\n".join([testo or ""] + [f"{n}. {v['titolo']}" for n, v in enumerate(i.int_inv_scelte["voci"], 1)])
     contatto = anagrafiche.registra_contatto(
         sessione,
         NuovoContatto(
@@ -349,6 +359,12 @@ def riprova_invio(sessione: Session, invio_id: uuid.UUID, utente_id: uuid.UUID |
 _client: ClientWhatsApp | None = None
 
 
+def _scelte(richiesta: RichiestaMessaggio) -> dict | None:
+    if not richiesta.scelte or richiesta.modello_meta:
+        return None
+    return {"pulsante": richiesta.scelte_pulsante, "voci": [s.model_dump() for s in richiesta.scelte]}
+
+
 def imposta_client(client: ClientWhatsApp | None) -> None:
     global _client
     _client = client
@@ -380,6 +396,7 @@ class MessaggiIntegrazioni:
                 int_inv_allegati_cor_doc_id=list(richiesta.allegati) or None,
                 int_inv_modulo_origine=richiesta.modulo_origine,
                 int_inv_riferimento_id=richiesta.riferimento_id,
+                int_inv_scelte=_scelte(richiesta),
                 int_inv_chiave_idempotenza=chiave,
                 int_inv_stato="in_coda",
                 int_inv_tentativi=0,

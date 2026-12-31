@@ -84,6 +84,7 @@ Email e messaggi WhatsApp in uscita, chiesti dagli altri moduli tramite `core.me
 | `int_inv_id_esterno` | testo | id restituito da Meta o Message-ID dell'email |
 | `int_inv_inviato_il` | timestamptz | |
 | `int_inv_ana_con_id` | uuid | contatto registrato nella timeline di Anagrafiche |
+| `int_inv_scelte` | jsonb | risposte rapide offerte al cliente (`scelte` e `scelte_pulsante` di `RichiestaMessaggio`), dal 31/12/2026 |
 
 Indice unico su `int_inv_chiave_idempotenza`.
 
@@ -208,6 +209,7 @@ Riscritto il 21/12/2026 (decisione 24). Impianto: centralino **Yeastar S20 V4** 
 - **Messaggi scritti dall'app:** arrivano al CRM come "echi" (campo webhook `smb_message_echoes`) e si registrano nella timeline come "in uscita". Meta li consegna "al meglio": la timeline non è garantita completa per i messaggi scritti dall'app.
 - **Invio dal CRM:** testo libero solo dentro la finestra di 24 ore; fuori finestra serve un modello approvato (`modello_meta` + `parametri_modello` di `RichiestaMessaggio`). Gli allegati (`cor_doc_id`) partono come documenti: con un modello, il primo allegato va nell'intestazione del modello; senza modello, ogni allegato è un messaggio a sé dopo il testo.
 - **Risposte con pulsanti ed elenchi** (31/12/2026): quando il cliente preme un pulsante di risposta (di un modello o di un messaggio interattivo) o sceglie una voce da un elenco, nella timeline va il testo del pulsante o della voce scelta, come un messaggio normale (tipi Meta `button` e `interactive`).
+- **Invio con pulsanti ed elenchi** (31/12/2026): se `RichiestaMessaggio.scelte` non è vuota, il testo parte come messaggio interattivo. Fino a 3 scelte con titoli di al massimo 20 caratteri diventano pulsanti di risposta; altrimenti un elenco (al massimo 10 voci, con descrizione) che si apre con il tasto `scelte_pulsante`, di base "Scegli". L'id di ogni scelta è il suo `id`, oppure il titolo. Vale solo per il testo libero dentro le 24 ore: con `modello_meta` le scelte si ignorano. Serve un testo (al massimo 1024 caratteri con i pulsanti, 4096 con l'elenco). Gli allegati partono dopo, come messaggi a sé. Nella timeline il testo è seguito dalle scelte numerate. Per email le scelte diventeranno un elenco numerato in fondo al testo, quando l'email sarà attiva.
 - **Nome del profilo** (26/12/2026): Meta manda con ogni messaggio il nome del profilo WhatsApp di chi scrive; Integrazioni lo passa ad Anagrafiche con il messaggio (`nome_mittente`).
 - **Risposte dal CRM** (23/12/2026): il testo lo scrive e lo invia una persona dalla conversazione in Anagrafiche. Integrazioni salva chi ha inviato in `int_inv_creato_da`, lo riporta nella timeline e mostra nel gestionale i messaggi in attesa, consegnati, letti o non riusciti, con "Riprova" (`GET /api/integrazioni/whatsapp/risposte`, `POST .../{id}/riprova`; Amministratore, Ufficio, Agente). Si riprova entro 24 ore dalla scrittura.
 - **Costi (listino Meta, aggiornato il 23/12/2026):** dal 1° ottobre 2026 Meta fa pagare anche le risposte entro 24 ore; i primi 1.000 messaggi al mese del numero sono gratis, poi circa 0,025 € l'uno in Italia (da ricontrollare sul listino). Senza metodo di pagamento, oltre i 1.000 i messaggi non partono. Per i messaggi scritti a mano dall'app non risulta un costo; circa 0,025 € per i modelli di servizio e di autenticazione e circa 0,066 € per quelli promozionali, solo se inviati fuori finestra.
@@ -390,7 +392,8 @@ Il 26/12/2026:
 29. Il nome del profilo WhatsApp si passa ad Anagrafiche, per i contatti automatici (Mattia). Nessuna colonna nuova. Vedi 4.3.
 
 Il 31/12/2026:
-28. Tunnel di vendita ai privati (Mattia, "procedi con tutto"): le risposte con pulsanti ed elenchi di WhatsApp entrano nella timeline con il testo scelto. Vedi 4.3.
+30. Tunnel di vendita ai privati (Mattia, "procedi con tutto"): le risposte con pulsanti ed elenchi di WhatsApp entrano nella timeline con il testo scelto. Vedi 4.3.
+31. Invio di pulsanti ed elenchi (Mattia, "procedi con tutto"; campi del Core, spec 00 decisione 25): nuova colonna `int_inv_scelte`, pulsanti fino a 3 scelte brevi, altrimenti elenco; solo testo libero. Vedi 4.3.
 
 ## 9. Domande aperte
 
