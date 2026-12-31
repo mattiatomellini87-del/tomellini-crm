@@ -5,6 +5,7 @@ Permessi:
 - bozza di risposta: Amministratore, Ufficio e Agente;
 - proposte, doppioni e rilancio: Amministratore, Ufficio e Agente (chi può modificare le anagrafiche);
 - ricontrollo una tantum di tutte le schede: solo Amministratore;
+- prima risposta: la vedono e la fermano Amministratore, Ufficio e Agente; la accende solo l'Amministratore;
 - tempi di riferimento: Amministratore e Ufficio, in sola lettura.
 """
 
@@ -23,7 +24,9 @@ from app.modules.agenti_ia.schemas import (
     BozzaRispostaInfo,
     DuplicatoInfo,
     EsecuzioneInfo,
+    ImpostazioniAgenti,
     ModificaInfo,
+    PercorsoInfo,
     ProposteDaConfermare,
     RichiestaBozza,
     RichiestaRilancio,
@@ -63,6 +66,35 @@ def esecuzioni(modulo: str, riferimento_id: uuid.UUID, sessione: Sessione, utent
 def bozza_risposta(richiesta: RichiestaBozza, sessione: Sessione, utente: Operatore):
     """Bozza per rispondere a un cliente su WhatsApp. Non invia niente."""
     return _esegui(service.bozza_risposta, sessione, richiesta, utente.id)
+
+
+@router.get("/impostazioni", response_model=ImpostazioniAgenti)
+def impostazioni(sessione: Sessione, _u: Operatore):
+    return service.impostazioni(sessione)
+
+
+@router.put("/impostazioni", response_model=ImpostazioniAgenti)
+def imposta(dati: ImpostazioniAgenti, sessione: Sessione, utente: Amministratore):
+    return _esegui(service.imposta_prima_risposta, sessione, dati.prima_risposta_attiva, utente.id)
+
+
+@router.get("/percorsi", response_model=list[PercorsoInfo])
+def percorsi(sessione: Sessione, _u: Operatore, numero: str | None = None):
+    """Richieste dei clienti nuovi, dalla più recente; con `numero` solo quella di chi ha scritto da lì."""
+    if numero is None:
+        return service.percorsi(sessione)
+    trovato = service.percorso_di(sessione, numero)
+    return [trovato] if trovato else []
+
+
+@router.post("/percorsi/{percorso_id}/ferma", response_model=PercorsoInfo)
+def ferma_percorso(percorso_id: uuid.UUID, sessione: Sessione, utente: Operatore):
+    return _esegui(service.ferma_percorso, sessione, percorso_id, utente.id)
+
+
+@router.post("/percorsi/{percorso_id}/bozza", response_model=PercorsoInfo)
+def chiedi_bozza(percorso_id: uuid.UUID, sessione: Sessione, utente: Operatore):
+    return _esegui(service.chiedi_bozza, sessione, percorso_id, utente.id)
 
 
 @router.get("/proposte", response_model=ProposteDaConfermare)

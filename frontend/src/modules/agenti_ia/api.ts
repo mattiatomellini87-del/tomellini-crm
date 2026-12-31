@@ -17,3 +17,28 @@ export const chiediBozza = (d: {
   istruzioni?: string | null;
   bozza_attuale?: string | null;
 }) => chiamaApi<BozzaRisposta>("/api/agenti-ia/bozze-risposta", { corpo: d });
+
+export interface Percorso {
+  id: string;
+  numero: string;
+  soggetto_id: string | null;
+  cliente: string | null;
+  passo: "attesa" | "saluto" | "domande" | "misure" | "concluso" | "ufficio";
+  motivo: string | null;
+  lavoro: "finestre_porte" | "ringhiere" | "inferriate" | "scuri" | "altro" | null;
+  riassunto: string | null;
+  bozza_stato: "attesa_scheda" | "richiesta" | "creata" | "errore" | null;
+  bozza_errore: string | null;
+  preventivo_id: string | null;
+  creato_il: string;
+}
+
+export interface Impostazioni {
+  prima_risposta_attiva: boolean;
+}
+
+export const impostazioni = () => chiamaApi<Impostazioni>("/api/agenti-ia/impostazioni");
+export const salvaImpostazioni = (d: Impostazioni) => chiamaApi<Impostazioni>("/api/agenti-ia/impostazioni", { metodo: "PUT", corpo: d });
+export const percorsi = (numero?: string) => chiamaApi<Percorso[]>("/api/agenti-ia/percorsi", { parametri: { numero } });
+export const fermaPercorso = (id: string) => chiamaApi<Percorso>(`/api/agenti-ia/percorsi/${id}/ferma`, { metodo: "POST" });
+export const preparaBozza = (id: string) => chiamaApi<Percorso>(`/api/agenti-ia/percorsi/${id}/bozza`, { metodo: "POST" });
