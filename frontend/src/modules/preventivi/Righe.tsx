@@ -86,6 +86,7 @@ export async function conProdotto(righe: DatiRiga[], c: Configurazione): Promise
     regime_iva: prima.regime_iva ?? n.regime_iva,
     sconto_percentuale: prima.sconto_percentuale,
     locale: n.tipo === "prodotto_configurato" ? (prima.locale ?? null) : null,
+    detraibile: n.tipo === "prodotto_configurato" ? (prima.detraibile ?? null) : null,
     disegno_documento_id: n.tipo === "prodotto_configurato" ? (prima.disegno_documento_id ?? null) : null,
     nascondi_pdf: prima.nascondi_pdf ?? n.nascondi_pdf,
     base_prezzo: prima.base_prezzo,
@@ -336,6 +337,7 @@ export const datiDi = (r: DatiRiga & { descrizione_essenziale?: string | null; c
   ore_montaggio: numero(r.ore_montaggio ?? null),
   costi_stimati: r.costi_stimati ?? false,
   locale: r.locale ?? null,
+  detraibile: r.detraibile ?? null,
   nascondi_pdf: r.nascondi_pdf ?? false,
   disegno_documento_id: r.disegno_documento_id ?? null,
   base_prezzo: r.base_prezzo ?? null,
@@ -485,6 +487,7 @@ export function Righe({ versione, modificabile, barra }: { versione: Versione; m
         regime_iva: righe[i].regime_iva ?? v.regime_iva,
         base_prezzo: righe[i].base_prezzo,
         locale: v.tipo === "prodotto_configurato" ? (righe[i].locale ?? null) : null,
+        detraibile: v.tipo === "prodotto_configurato" ? (righe[i].detraibile ?? null) : null,
         disegno_documento_id: v.tipo === "prodotto_configurato" ? (righe[i].disegno_documento_id ?? null) : null,
         compresa_chiave: righe[i].compresa_chiave ?? null,
       }));

@@ -9,6 +9,7 @@ import uuid
 from datetime import date, datetime
 from decimal import Decimal
 from enum import StrEnum
+from typing import Literal
 
 from pydantic import BaseModel, Field
 
@@ -85,6 +86,7 @@ class Layout(StrEnum):
     """Layout del PDF e dei messaggi (23/12/2026): privato con presentazione, azienda senza testi di marketing."""
 
     PRIVATO = "privato"
+    CASA = "casa"  # "Privato - da convincere" (§4.12, 31/12/2026): nome solo per il gestionale
     AZIENDA = "azienda"
 
 
@@ -181,6 +183,15 @@ class ModificaVersione(BaseModel):
     mostra_uw: bool | None = None  # trasmittanza Uw delle posizioni nel PDF (18/12/2026)
     schema_iva_agevolata: bool | None = None  # schema IVA agevolata nel PDF e nei calcoli (14/12/2026)
     quota_manodopera: Decimal | None = Field(default=None, ge=0, le=100)
+    detrazione_percentuale: Literal[36, 50] | None = None  # vuota = non mostrare (31/12/2026)
+
+
+class ControlloPdf(BaseModel):
+    """Avvisi per l'ufficio sul PDF per il cliente (§4.12) e posizioni contate nella detrazione."""
+
+    avvisi: list[str] = []
+    schede: list[str] = []  # titoli delle schede tecniche allegate
+    detraibili: list[uuid.UUID] = []  # prima riga di ogni posizione detraibile, per scelta o per proposta
 
 
 class BasePrezzo(StrEnum):
@@ -223,6 +234,7 @@ class DatiRiga(BaseModel):
     # riconoscere un prezzo scritto a mano, il valore lo ricalcola sempre il backend.
     base_prezzo: BasePrezzo | None = None
     prezzo_consigliato: Decimal | None = Field(default=None, ge=0)
+    detraibile: bool | None = None  # detrazione fiscale (§4.12), sulla prima riga della posizione; vuota = proposta
 
 
 # ---------- Preventivo da allegati (§4.8, 17/12/2026) ----------
@@ -483,6 +495,7 @@ class VersioneInfo(BaseModel):
     layout: Layout = Layout.PRIVATO
     schema_iva_agevolata: bool = False
     quota_manodopera: Decimal = Decimal("20")
+    detrazione_percentuale: Decimal | None = None
     righe: list[RigaInfo] = []
     invii: list[InvioInfo] = []
     firme: list[FirmaInfo] = []
