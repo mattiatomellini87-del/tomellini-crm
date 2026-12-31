@@ -199,6 +199,35 @@ def test_messaggio_in_entrata_va_nella_timeline(meta):
     assert contatto.id_esterno == "wamid.1"
 
 
+def _testo_ricevuto() -> str | None:
+    [r] = _righe(Ricezione)
+    s = nuova_sessione()
+    try:
+        return anagrafiche.get_contatto(s, r.int_ric_ana_con_id).testo
+    finally:
+        s.close()
+
+
+def test_pulsante_di_modello_va_nella_timeline(meta):
+    _salva(_payload_messaggio("wamid.b", "button", text="Ci sto pensando", payload="pensando"))
+    _elabora()
+    assert _testo_ricevuto() == "Ci sto pensando"
+
+
+def test_scelta_da_elenco_va_nella_timeline(meta):
+    _salva(_payload_messaggio("wamid.l", "interactive", type="list_reply",
+                              list_reply={"id": "finestre", "title": "Finestre e porte"}))
+    _elabora()
+    assert _testo_ricevuto() == "Finestre e porte"
+
+
+def test_pulsante_interattivo_va_nella_timeline(meta):
+    _salva(_payload_messaggio("wamid.i", "interactive", type="button_reply",
+                              button_reply={"id": "g1", "title": "Lunedì 12"}))
+    _elabora()
+    assert _testo_ricevuto() == "Lunedì 12"
+
+
 def test_foto_ricevuta_salvata_nei_documenti(meta):
     _salva(_payload_messaggio("wamid.2", "image", id="media-ricevuto", caption="Il vecchio infisso", mime_type="image/jpeg"))
     _elabora()

@@ -182,6 +182,13 @@ def _registra_messaggio(sessione: Session, r: Ricezione, client: ClientWhatsApp 
                 )
             except core.FileTroppoGrande:
                 righe.append(f"[allegato troppo grande: {nome}, {len(dati) // (1024 * 1024)} MB]")
+    elif tipo == "button":
+        pulsante = m.get("button") or {}
+        righe.append(pulsante.get("text") or pulsante.get("payload") or "")
+    elif tipo == "interactive":
+        interattivo = m.get("interactive") or {}
+        scelta = interattivo.get(interattivo.get("type") or "") or {}
+        righe.append(scelta.get("title") or "")
     elif tipo == "location":
         posizione = m.get("location") or {}
         righe.append(f"[posizione: {posizione.get('latitude')}, {posizione.get('longitude')}]")
