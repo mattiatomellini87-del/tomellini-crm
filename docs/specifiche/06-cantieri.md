@@ -60,6 +60,14 @@ Nomi delle colonne secondo CLAUDE.md, sezione 5-bis. Ogni tabella ha anche le 4 
 | `can_can_chiuso_il` | timestamptz | |
 | `can_can_istruzioni_accesso` | testo | cancello, chiavi, orari, referente sul posto |
 | `can_can_note` | testo | |
+| `can_can_posa_pronta_il` | timestamptz | (31/12/2026) lavoro pronto: bozza della richiesta del giorno di montaggio preparata |
+| `can_can_posa_giorni_proposti` | jsonb | i due giorni proposti al cliente: `[{giorno, can_squ_id}]` |
+| `can_can_posa_chiesta_il` | timestamptz | richiesta inviata al cliente (con l'ok dell'ufficio) |
+| `can_can_posa_promemoria_il` | timestamptz | promemoria inviato (uno solo) |
+| `can_can_posa_risposta` | testo | `AAAA-MM-GG` giorno scelto, `altro` altro giorno, `da_leggere` risposta da leggere in Anagrafiche |
+| `can_can_posa_risposta_il` | timestamptz | |
+| `can_can_posa_confermata_il` | timestamptz | giorno confermato, uscita creata e conferma inviata |
+| `can_can_posa_can_pia_id` | uuid | l'uscita creata alla conferma |
 
 ### cantieri.squadre — prefisso `can_squ_`
 | Colonna | Tipo | Note |
@@ -228,6 +236,19 @@ Sotto i 768 px (specifica 09, §4.5); da computer non cambia niente.
 - **Pianificazione:** una settimana, un giorno sotto l'altro, con le uscite e le squadre libere. Un'uscita si sposta aprendola: trascinare e copiare restano da computer.
 - **Ore e Scontrini:** una scheda per riga. Le ore si confermano una alla volta; la conferma di più righe insieme resta da computer.
 
+### 4.1-quinquies Giorno di montaggio (31/12/2026, tunnel privati tappa 5)
+Mattia: "Procedi con tutto e pubblica" sulla proposta del tunnel di vendita; il montaggio "sempre come bozza, la inviamo solo con nostro ok".
+- **Lavoro pronto:** nella commessa l'ufficio preme "Lavoro pronto" (Commesse segna `com_com_pronta_il` e pubblica `commesse.commessa_pronta`).
+- **Bozza:** Cantieri cerca i primi due giorni lavorativi (lun-ven, da domani) in cui almeno una squadra attiva non ha uscite e nessun suo membro è pianificato. Prepara il messaggio e lo lascia in bozza nella commessa: l'ufficio può cambiare giorni, squadra e testo. **Nessun messaggio parte senza un clic dell'ufficio**: richiesta, promemoria e conferma.
+- **Solo privati:** tipo Privato, senza partita IVA né ragione sociale. Se i dati non tornano compare "Controlla il tipo di cliente"; per le aziende non si prepara nulla e il giorno si fissa come prima. Il layout Azienda del preventivo non si controlla: Cantieri non può leggere Preventivi (CLAUDE.md, 4.5).
+- **Invio:** WhatsApp al cellulare del cliente. Entro 24 ore dal suo ultimo messaggio parte il testo; dopo, il modello Meta (`richiesta_giorno_montaggio`, `promemoria_giorno_montaggio`, `conferma_giorno_montaggio`), finché Meta non lo approva l'invio fuori finestra non arriva. Senza cellulare si usa l'email, attiva con la tappa 4.
+- **Risposta:** se il cliente scrive esattamente uno dei due giorni o "Altro giorno" (i pulsanti, quando Integrazioni li gestirà), la scelta si registra da sola; ogni altra risposta compare come "Il cliente ha risposto: leggi la conversazione", e l'ufficio segna la scelta con un clic.
+- **Promemoria:** dopo due giorni lavorativi senza risposta compare la bozza del promemoria (uno solo); dopo altri due giorni la commessa è "In attesa del cliente".
+- **Altro giorno:** l'ufficio sceglie altri due giorni tra quelli liberi e invia di nuovo.
+- **Conferma:** l'ufficio sceglie squadra e orari e preme "Conferma e avvisa": nasce l'uscita in Pianificazione (e nel Calendario) e parte la conferma con giorno, ora e indirizzo.
+- **Pianificazione:** in alto "Giorni di montaggio da gestire" elenca le commesse che aspettano un clic dell'ufficio.
+- Testi: quelli della proposta, firmati "Lo staff di Tomellini Corporation", con il Lei, senza telefonate promesse.
+
 ### 4.2 App ragazzi cantiere (PWA)
 - I ragazzi usano il **proprio telefono personale** (Android o iPhone): l'app si installa dal browser, non chiede accesso a contatti, file o altro, solo fotocamera e posizione al momento dell'uso.
 - Login con l'utente di `core` (ruolo "cantiere"); la sessione resta attiva sul telefono.
@@ -297,6 +318,8 @@ Sotto i 768 px (specifica 09, §4.5); da computer non cambia niente.
 **Ascoltati**
 - `commesse.commessa_creata` — propone all'ufficio di creare il cantiere (non lo crea da solo)
 - `commesse.commessa_chiusa` — avvisa se ci sono cantieri ancora aperti
+- `commesse.commessa_pronta` (31/12/2026) — `{com_com_id, ana_sog_id, pronta_il}`: prepara la bozza della richiesta del giorno di montaggio (§4.1-quinquies)
+- `anagrafiche.contatto_registrato` (31/12/2026) — messaggio del cliente in arrivo: registra la risposta alla richiesta del giorno
 - `cantieri.scontrino_caricato` — lettura automatica dello scontrino
 
 **Usati da altri moduli**
@@ -338,6 +361,7 @@ Sotto i 768 px (specifica 09, §4.5); da computer non cambia niente.
   - La pagina della commessa ha le schede Riepilogo (dati della commessa, cosa manca, cantiere e mappa), Pianificazione, Ore, Scontrini, Documenti e disegni, Foto e diario, Note da fare ed Economia. L'Economia legge le API di Commesse; i tecnici non la vedono.
 - 29/12/2026 — Pianificazione con squadre e tecnici a sinistra (Mattia, "Sì, tutto" sulla bozza in /mnt/project-files/cantieri/squadre-calendario/). Tutte le squadre attive e i tecnici fuori squadra hanno una riga anche senza lavori, con "libero" nei giorni feriali vuoti. Ogni riga ha un colore calmo, mai rosso. Ufficio e Amministratore spostano un'uscita trascinandola su un altro giorno (la durata resta la stessa) o su un'altra riga (cambia la squadra o il tecnico). Il Calendario si aggiorna come per ogni modifica. Nel Calendario la stessa griglia è la vista "Squadre" (inserto `Viste`). Gli appuntamenti normali sono in grigio: quelli di un tecnico vanno sulla riga della sua squadra, con il suo nome; quelli di ufficio e agenti vanno nella sezione "Ufficio e agenti", con una riga per persona solo se ha appuntamenti; quelli senza persona vanno nella riga "Altri". Il ruolo Cantiere non ha la vista Squadre e continua a vedere solo le uscite.
 - 29/12/2026 — Trascina e copia-incolla (Mattia, "Sì, così"). Ufficio e Amministratore spostano un'uscita trascinandola, nella Pianificazione (Squadre e Calendario) e nel Calendario. Con Ctrl premuto, o con Ctrl+C e Ctrl+V, oppure con ⧉ e «Incolla», la copiano. La copia è un'uscita nuova: porta cantiere, squadra o tecnici, orari e nota; ore, foto e presenze no. I tecnici non spostano e non copiano nulla.
+- 31/12/2026 — Giorno di montaggio dopo "Lavoro pronto", solo per i privati e sempre con l'ok dell'ufficio (§4.1-quinquies). Migrazione 0005, solo colonne nuove su `cantieri.cantieri`.
 - 29/12/2026 — Vista da telefono di Commesse, commessa, Pianificazione, Ore e Scontrini (Mattia, approvata sulle anteprime). Vedi §4.1-quater.
 
 ## 9. Domande aperte
