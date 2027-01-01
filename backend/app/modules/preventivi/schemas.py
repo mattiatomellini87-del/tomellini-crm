@@ -380,6 +380,7 @@ class Destinatario(BaseModel):
 class RichiestaInvio(BaseModel):
     destinatari: list[Destinatario] = Field(min_length=1)
     messaggio: str | None = None  # se vuoto: testo modello predefinito, altrimenti quello del layout
+    data_emissione: date | None = None  # vuota: oggi al primo invio, la data che c'è già nei reinvii
 
 
 class DatiAccettazione(BaseModel):
@@ -489,6 +490,7 @@ class VersioneInfo(BaseModel):
     riepilogo_iva: list[VoceIva]
     totale: Decimal
     documento_id: uuid.UUID | None  # PDF della versione
+    documento_nome: str | None = None
     bloccata_il: datetime | None
     promemoria_inviato_il: datetime | None
     mostra_iva: bool = False

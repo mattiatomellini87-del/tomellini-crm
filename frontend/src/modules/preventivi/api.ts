@@ -153,6 +153,7 @@ export interface Versione {
   riepilogo_iva: { aliquota: string; imponibile: string; imposta: string }[];
   totale: string;
   documento_id: string | null;
+  documento_nome: string | null;
   bloccata_il: string | null;
   da_allineare: boolean; // posizioni cambiate nel Configuratore o in comune con un altro preventivo (§4.2-undecies)
   righe: Riga[];
@@ -341,7 +342,7 @@ export const prezzoAMano = (r: DatiRiga) => {
 
 // Listino e consigliati con composizione e fonte: solo Amministratore e Ufficio (come vedeCosti).
 export const stampaInterna = (id: string) => `${B}/versioni/${id}/stampa-interna`;
-export const inviaVersione = (id: string, d: { destinatari: Destinatario[]; messaggio: string | null }) =>
+export const inviaVersione = (id: string, d: { destinatari: Destinatario[]; messaggio: string | null; data_emissione: string | null }) =>
   chiamaApi<Versione>(`${B}/versioni/${id}/invia`, { corpo: d });
 export const registraAccettazione = (
   id: string,
