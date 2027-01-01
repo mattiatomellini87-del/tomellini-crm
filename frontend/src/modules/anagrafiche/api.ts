@@ -280,6 +280,11 @@ export const finestreWhatsApp = (di: { soggetto_id?: string; numero?: string | n
 export const rispondiWhatsApp = (d: { numero: string; soggetto_id: string | null; testo: string; chiave: string }, file: File | null) =>
   inviaModulo<{ invio_id: string }>(`${B}/whatsapp/risposte`, d, file);
 
+export const scriviEmail = (d: { soggetto_id: string; destinatario: string; oggetto: string; testo: string; chiave: string }, file: File | null) =>
+  inviaModulo<{ invio_id: string }>(`${B}/email`, d, file);
+export const whatsappDaApp = (soggettoId: string, d: { numero: string; testo: string; chiave: string }) =>
+  chiamaApi<Contatto>(`${B}/soggetti/${soggettoId}/whatsapp-da-app`, { corpo: d });
+
 export const documentiSoggetto = (soggettoId: string) => chiamaApi<Documento[]>(`${B}/soggetti/${soggettoId}/documenti`);
 export const caricaDocumento = (soggettoId: string, file: File) =>
   inviaFile<Documento>(`${B}/soggetti/${soggettoId}/documenti`, file);

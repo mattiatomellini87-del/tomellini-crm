@@ -63,6 +63,7 @@ class Direzione(StrEnum):
 
 ESITO_APPUNTAMENTO_FISSATO = "appuntamento fissato"
 ESITO_PERSA = "persa"
+ESITO_DA_APP = "inviato dall'app WhatsApp"
 
 
 # ---------- Soggetti ----------
@@ -382,6 +383,24 @@ class NuovaRisposta(BaseModel):
     testo: str = ""
     soggetto_id: uuid.UUID | None = None
     chiave: str = Field(min_length=8, max_length=100)  # la stessa chiave non invia due volte (doppio clic)
+
+
+class NuovaEmail(BaseModel):
+    """Email scritta in Anagrafiche e inviata dal CRM (sezione 5.10)."""
+
+    soggetto_id: uuid.UUID
+    destinatario: str
+    oggetto: str = ""
+    testo: str = ""
+    chiave: str = Field(min_length=8, max_length=100)
+
+
+class WhatsAppDaApp(BaseModel):
+    """WhatsApp scritto nel CRM e mandato dall'app del telefono (sezione 5.10)."""
+
+    numero: str
+    testo: str = Field(min_length=1)
+    chiave: str = Field(min_length=8, max_length=100)
 
 
 class FiltriTimeline(BaseModel):

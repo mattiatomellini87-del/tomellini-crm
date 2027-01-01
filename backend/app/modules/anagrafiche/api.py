@@ -38,6 +38,7 @@ from app.modules.anagrafiche.schemas import (
     FinestraWhatsApp,
     IndirizzoInfo,
     ModificaSoggetto,
+    NuovaEmail,
     NuovaRisposta,
     NuovoContatto,
     PossibileDuplicato,
@@ -48,6 +49,7 @@ from app.modules.anagrafiche.schemas import (
     SoggettoCantiereDettaglio,
     SoggettoDettaglio,
     SoggettoInfo,
+    WhatsAppDaApp,
 )
 
 router = APIRouter(prefix="/api/anagrafiche", tags=["anagrafiche"])
@@ -257,6 +259,32 @@ def rispondi(
     )
     sessione.commit()  # l'allegato deve essere già salvato quando parte la coda
     return {"invio_id": _esegui(service.invia_risposta, richiesta)}
+
+
+@router.post("/email", status_code=status.HTTP_202_ACCEPTED)
+def scrivi_email(
+    sessione: Sessione,
+    utente: Scrittura,
+    soggetto_id: Annotated[uuid.UUID, Form()],
+    destinatario: Annotated[str, Form()],
+    chiave: Annotated[str, Form(min_length=8, max_length=100)],
+    oggetto: Annotated[str, Form()] = "",
+    testo: Annotated[str, Form()] = "",
+    file: Annotated[UploadFile | None, File()] = None,
+) -> dict:
+    """Email al cliente scritta da chi preme Invia; parte dal CRM e resta nella conversazione."""
+    dati = NuovaEmail(soggetto_id=soggetto_id, destinatario=destinatario, oggetto=oggetto, testo=testo, chiave=chiave)
+    richiesta = _esegui(
+        service.prepara_email, sessione, dati, utente.id, file.file if file else None, file.filename if file else None
+    )
+    sessione.commit()
+    return {"invio_id": _esegui(service.invia_risposta, richiesta)}
+
+
+@router.post("/soggetti/{soggetto_id}/whatsapp-da-app", response_model=ContattoInfo, status_code=status.HTTP_201_CREATED)
+def whatsapp_da_app(soggetto_id: uuid.UUID, dati: WhatsAppDaApp, sessione: Sessione, utente: Scrittura):
+    """Salva un WhatsApp mandato dall'app del telefono (fuori dalle 24 ore)."""
+    return _esegui(service.registra_whatsapp_da_app, sessione, soggetto_id, dati, utente.id)
 
 
 # ---------- Documenti del soggetto ----------
