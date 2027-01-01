@@ -37,9 +37,15 @@ from app.modules.preventivi.schemas import (
     TipoInvio,
 )
 
-# Primo e ultimo giorno utile dall'emissione: dopo l'ultimo il testo non avrebbe più senso e la bozza sparisce.
+# Primo e ultimo giorno utile dal primo invio: dopo l'ultimo il testo non avrebbe più senso e la bozza sparisce.
 FINESTRE = {TipoInvio.SOLLECITO: (4, 13), TipoInvio.FEEDBACK: (14, 20)}
 GIORNI_GRAZIE = 7
+
+
+def _primo_invio(v: Versione) -> date:
+    """Il giorno vero del primo invio: la data scritta sul preventivo può essere un'altra."""
+    return v.pre_ver_bloccata_il.astimezone(service.FUSO_ITALIA).date()
+
 
 def _non_privato(s: SoggettoDettaglio | None, v: Versione) -> str | None:
     """Perché il cliente non riceve i messaggi per i privati; None se è un privato. Nel dubbio non si prepara niente."""
@@ -111,9 +117,9 @@ def _tipo_pronto(sessione: Session, p: Preventivo, v: Versione, s: SoggettoDetta
         return None
     if v.pre_ver_promemoria_inviato_il is None and v.pre_ver_valida_fino and oggi <= v.pre_ver_valida_fino <= _entro_promemoria(oggi):
         return TipoInvio.PROMEMORIA_SCADENZA
-    if non_privato or v.pre_ver_data_emissione is None or (v.pre_ver_valida_fino and v.pre_ver_valida_fino < oggi):
+    if non_privato or v.pre_ver_bloccata_il is None or (v.pre_ver_valida_fino and v.pre_ver_valida_fino < oggi):
         return None
-    giorni = (oggi - v.pre_ver_data_emissione).days
+    giorni = (oggi - _primo_invio(v)).days
     return next((t for t, (a, b) in FINESTRE.items() if a <= giorni <= b and t not in gestiti), None)
 
 
@@ -204,9 +210,9 @@ def stato(sessione: Session, preventivo_id: uuid.UUID) -> MessaggiPreventivo:
         return MessaggiPreventivo(visibile=True, motivo=motivo, fermati_il=fermati_il)
     gestiti = _gestiti(sessione, v)
     previsti = [
-        (t, v.pre_ver_data_emissione + timedelta(days=a))
+        (t, _primo_invio(v) + timedelta(days=a))
         for t, (a, b) in FINESTRE.items()
-        if t.value not in gestiti and v.pre_ver_data_emissione + timedelta(days=b) >= oggi
+        if t.value not in gestiti and _primo_invio(v) + timedelta(days=b) >= oggi
     ]
     if v.pre_ver_promemoria_inviato_il is None and v.pre_ver_valida_fino:
         previsti.append((TipoInvio.PROMEMORIA_SCADENZA, v.pre_ver_valida_fino - timedelta(days=GIORNI_PROMEMORIA)))

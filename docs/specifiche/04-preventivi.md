@@ -313,7 +313,7 @@ bozza ──invio──▶ inviato ──firma──▶ firmato
                    └──modifica──▶ nuova versione in bozza (la precedente diventa "superata")
 qualsiasi stato non firmato ──▶ archiviato (cancellazione logica)
 ```
-- Una versione inviata non si modifica più. "Modifica" crea la versione successiva copiando le righe.
+- Una versione inviata non si modifica più, tranne la data in un reinvio (§4.5). "Modifica" crea la versione successiva copiando le righe.
 - Un preventivo firmato non si modifica e non si archivia.
 - Validità standard: **30 giorni di calendario dalla data del preventivo** (data di emissione all'invio), modificabile sulla singola versione; in "Testi e condizioni" la data calcolata si vede già in bozza e, se non la si cambia, all'invio si calcola dalla data di emissione (decisione 18/12/2026, sostituisce i 30 giorni lavorativi del 07/12/2026).
 - Ogni notte un controllo segna come scadute le versioni oltre `pre_ver_valida_fino`.
@@ -354,6 +354,9 @@ qualsiasi stato non firmato ──▶ archiviato (cancellazione logica)
 - WhatsApp: messaggio con il PDF in allegato. Meta richiede un **modello di messaggio approvato** per scrivere a chi non ci ha scritto nelle ultime 24 ore: il modello va registrato da Integrazioni.
 - Ogni invio resta nello storico con il suo stato (in coda, inviato, consegnato, letto, errore).
 - **Testi dei messaggi** (23/12/2026): vale il messaggio scritto a mano, poi il testo modello predefinito, poi quello del layout (`vendita.py`, privato o azienda, per invio e promemoria). In tutti, e nell'introduzione del PDF, il CRM riempie `{nome}`, `{cliente}`, `{numero}`, `{revisione}`, `{scadenza}`, `{oggetto}`. Il modello Meta `invio_preventivo` e i suoi tre parametri non cambiano.
+- **Data del preventivo** (01/01/2027): nella finestra di invio, di base è oggi e si può cambiare. La scadenza è a 30 giorni da quella data, salvo che sia stata messa a mano. Una data che farebbe nascere il preventivo già scaduto viene rifiutata.
+- **Invia di nuovo** (01/01/2027): sulla versione corrente inviata e non scaduta. Di base parte lo stesso PDF, con la stessa revisione, data e scadenza; canale e recapito si scelgono ogni volta e ogni invio resta nello storico. Se si cambia la data nasce un PDF nuovo con gli stessi prezzi e quello di prima resta tra i documenti. Se un invio è ancora in coda, la finestra avvisa che il cliente potrebbe riceverlo due volte. Un preventivo scaduto richiede una nuova versione.
+- **Nome del PDF** (01/01/2027): numero, cliente, cantiere e data del preventivo, es. `2027-0001 - Rossi Mario - Via Roma 1, Verona - 01-01-2027.pdf`; dalla seconda revisione `rev 2` dopo il numero; senza cantiere quella parte si salta. Lo stesso nome vale per l'allegato, per il file salvato nel CRM e per "Scarica PDF" nella scheda. I PDF già salvati tengono il loro nome.
 - "Consegnato a mano": si registra l'invio senza spedire nulla (es. preventivo stampato).
 
 ### 4.6 Accettazione del cliente
@@ -407,7 +410,7 @@ Il CRM prepara i testi, li invia una persona. Mattia, 31/12/2026: "Facciamo che 
 
 | Bozza pronta | Tipo di invio | A chi |
 |---|---|---|
-| dal giorno 4 al 13 dall'emissione | `sollecito` | privati |
+| dal giorno 4 al 13 dal primo invio (non dalla data scritta, 01/01/2027) | `sollecito` | privati |
 | dal giorno 14 al 20 | `feedback` | privati |
 | da 3 giorni prima della scadenza (prima, se cade in un giorno non lavorativo) | `promemoria_scadenza` | tutti |
 | nei 7 giorni dopo la conferma | `grazie` | privati |
@@ -592,6 +595,7 @@ Costanti in `core.events`, pubblicati da Integrazioni per conto del Core. Preven
 - 31/12/2026 — Schede tecniche dei materiali sempre in fondo ai preventivi per i privati, una volta sola ciascuna (Mattia). Vedi §4.4.
 - 31/12/2026 — Al posto delle schede tecniche intere: anteprima, pulsante "Clicca qui per vedere la scheda tecnica" e codice QR (Mattia, "Sì, procedi"). Vedi §4.4.
 - 31/12/2026 — Rate a tasso zero in 12 mesi con Compass, massimo 30.000 € (Mattia): TAEG 0%, nessun importo minimo e testo confermati da Mattia lo stesso giorno: riquadro acceso. Vedi §4.12.
+- 01/01/2027 — Invio dello stesso preventivo più volte, con la stessa data e lo stesso PDF salvo che si cambi la data; data del preventivo modificabile all'invio; nome del PDF con numero, cliente, cantiere e data (Mattia). Nessuna migrazione. Vedi §4.5.
 
 ## 9. Domande aperte
 

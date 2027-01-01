@@ -5,8 +5,9 @@ cerca_preventivi, elenca_preventivi_soggetto, bozza_da_richiesta. Le altre funzi
 gli ascoltatori degli eventi e il lavoro notturno.
 
 Regole principali:
-- una versione inviata si blocca (bloccata_il) e non si modifica più: si crea la versione successiva;
-- il PDF di una versione bloccata e i file di accettazione del cliente non si sostituiscono mai;
+- una versione inviata si blocca (bloccata_il) e non si modifica più (solo la data, in un reinvio): si crea la
+  versione successiva;
+- i PDF delle versioni bloccate (con la data cambiata se ne aggiunge uno) e i file di accettazione del cliente non si sostituiscono mai;
 - sconto massimo 20% rispetto al prezzo del Configuratore; oltre, solo l'Amministratore (deroga in audit);
 - i prodotti configurati arrivano da configuratore.service con il prezzo di listino; al primo invio
   le configurazioni si segnano "in uso" (segna_in_uso);
@@ -449,6 +450,7 @@ def _layout(sessione: Session, v: Versione) -> Layout:
 
 
 def _info_versione(sessione: Session, v: Versione, completa: bool = True) -> VersioneInfo:
+    documento = core.documenti.get(sessione, v.pre_ver_cor_doc_id) if completa and v.pre_ver_cor_doc_id else None
     return VersioneInfo(
         id=v.pre_ver_id,
         preventivo_id=v.pre_ver_pre_pre_id,
@@ -466,6 +468,7 @@ def _info_versione(sessione: Session, v: Versione, completa: bool = True) -> Ver
         riepilogo_iva=[VoceIva(**voce) for voce in v.pre_ver_riepilogo_iva or []],
         totale=v.pre_ver_totale or ZERO,
         documento_id=v.pre_ver_cor_doc_id,
+        documento_nome=documento.nome_originale if documento else None,
         bloccata_il=v.pre_ver_bloccata_il,
         promemoria_inviato_il=v.pre_ver_promemoria_inviato_il,
         mostra_iva=v.pre_ver_mostra_iva,
@@ -2643,7 +2646,35 @@ def scheda_lavoro_pdf(
 
 
 def _nome_file(p: Preventivo, v: Versione) -> str:
-    return f"Preventivo {p.pre_pre_numero.replace('/', '-')} rev {v.pre_ver_numero}.pdf"
+    """Numero, cliente, cantiere e data del preventivo (Mattia, 01/01/2027)."""
+    cliente = v.pre_ver_cliente_snapshot or {}
+    # "Via Roma 1, 37100 Verona, VR" -> "Via Roma 1, Verona"
+    cantiere = re.sub(r", [A-Z]{2}$", "", re.sub(r"\b\d{5} ", "", cliente.get("indirizzo_lavoro") or ""))
+    parti = [
+        p.pre_pre_numero + (f" rev {v.pre_ver_numero}" if v.pre_ver_numero > 1 else ""),
+        cliente.get("denominazione") or "",
+        cantiere,
+        f"{v.pre_ver_data_emissione:%d-%m-%Y}",
+    ]
+    puliti = (" ".join(re.sub(r'[\\/:*?"<>|\x00-\x1f]', "-", x).split())[:60].strip(" .,") for x in parti)
+    return " - ".join(x for x in puliti if x) + ".pdf"
+
+
+def _scadenza_con(v: Versione, data: date) -> date:
+    """Scadenza se il preventivo porta questa data: 30 giorni, oppure quella messa a mano."""
+    scadenza = v.pre_ver_valida_fino
+    if scadenza is None or (
+        v.pre_ver_data_emissione and scadenza == calcoli.scadenza_validita(v.pre_ver_data_emissione, VALIDITA_GIORNI)
+    ):
+        scadenza = calcoli.scadenza_validita(data, VALIDITA_GIORNI)
+    return scadenza
+
+
+def _salva_pdf(sessione: Session, p: Preventivo, v: Versione, utente_id) -> None:
+    v.pre_ver_cor_doc_id = core.documenti.salva(
+        sessione, _genera_pdf(sessione, p, v, v.pre_ver_cliente_snapshot), MODULO, _nome_file(p, v),
+        riferimento_id=v.pre_ver_id, utente_id=utente_id, mime="application/pdf",
+    )
 
 
 def _segna_configurazioni_in_uso(sessione: Session, v: Versione, utente_id) -> None:
@@ -2657,7 +2688,7 @@ def _segna_configurazioni_in_uso(sessione: Session, v: Versione, utente_id) -> N
             raise ErrorePreventivi(f"Riga {r.pre_rig_ordine} ({r.pre_rig_codice or 'prodotto'}): {e}") from e
 
 
-def _blocca(sessione: Session, p: Preventivo, v: Versione, utente_id) -> None:
+def _blocca(sessione: Session, p: Preventivo, v: Versione, utente_id, data: date | None = None) -> None:
     """Primo invio: copia del cliente, date, PDF definitivo della versione, blocco."""
     if not any(r.pre_rig_tipo in calcoli.TIPI_CON_IMPORTO for r in repository.righe_di(sessione, v.pre_ver_id)):
         raise ErrorePreventivi("Il preventivo non ha righe con un importo")
@@ -2665,19 +2696,28 @@ def _blocca(sessione: Session, p: Preventivo, v: Versione, utente_id) -> None:
         raise ErrorePreventivi("Ci sono posizioni ancora da completare: completale o toglile prima di inviare")
     _segna_configurazioni_in_uso(sessione, v, utente_id)
     prima = _valori(v)
-    oggi = _oggi()
-    v.pre_ver_data_emissione = oggi
-    if v.pre_ver_valida_fino is None:
-        v.pre_ver_valida_fino = calcoli.scadenza_validita(oggi, VALIDITA_GIORNI)
+    data = data or _oggi()
+    v.pre_ver_valida_fino = _scadenza_con(v, data)
+    v.pre_ver_data_emissione = data
     v.pre_ver_cliente_snapshot = _snapshot_cliente(sessione, p)
     v.pre_ver_layout = _layout(sessione, v).value  # da qui non segue più il tipo di cliente
-    contenuto = _genera_pdf(sessione, p, v, v.pre_ver_cliente_snapshot)
-    v.pre_ver_cor_doc_id = core.documenti.salva(
-        sessione, contenuto, MODULO, _nome_file(p, v), riferimento_id=v.pre_ver_id, utente_id=utente_id,
-        mime="application/pdf",
-    )
+    _salva_pdf(sessione, p, v, utente_id)
     v.pre_ver_bloccata_il = _adesso()
     v.pre_ver_stato = StatoVersione.INVIATA.value
+    v.pre_ver_modificato_da = utente_id
+    sessione.flush()
+    _audit(sessione, "versioni", v.pre_ver_id, AzioneAudit.MODIFICA, prima, _valori(v), utente_id)
+
+
+def _cambia_data(sessione: Session, p: Preventivo, v: Versione, data: date, utente_id) -> None:
+    """Reinvio con un'altra data: PDF nuovo con gli stessi prezzi, quello di prima resta tra i documenti."""
+    prima = _valori(v)
+    scadenza = _scadenza_con(v, data)
+    if scadenza != v.pre_ver_valida_fino:
+        v.pre_ver_promemoria_inviato_il = None  # la scadenza nuova ha il suo promemoria
+    v.pre_ver_valida_fino = scadenza
+    v.pre_ver_data_emissione = data
+    _salva_pdf(sessione, p, v, utente_id)
     v.pre_ver_modificato_da = utente_id
     sessione.flush()
     _audit(sessione, "versioni", v.pre_ver_id, AzioneAudit.MODIFICA, prima, _valori(v), utente_id)
@@ -2777,7 +2817,8 @@ def _spedisci(
 def invia(
     sessione: Session, versione_id: uuid.UUID, richiesta: RichiestaInvio, utente_id: uuid.UUID | None = None
 ) -> VersioneInfo:
-    """Invia la versione corrente per email, WhatsApp o "a mano". Il primo invio blocca la versione e crea il PDF."""
+    """Invia la versione corrente per email, WhatsApp o "a mano". Il primo invio blocca la versione e crea il PDF;
+    i successivi rimandano lo stesso PDF, salvo che si cambi la data."""
     v, p = _versione_e_preventivo(sessione, versione_id)
     _controlla_modificabile(p)
     if v.pre_ver_id != p.pre_pre_corrente_pre_ver_id:
@@ -2786,6 +2827,12 @@ def invia(
         raise ErrorePreventivi("Questa versione non si può più inviare: crea una nuova versione")
     if v.pre_ver_valida_fino and v.pre_ver_valida_fino < _oggi():
         raise ErrorePreventivi("La versione è scaduta: crea una nuova versione")
+    if richiesta.data_emissione:
+        scadenza = _scadenza_con(v, richiesta.data_emissione)
+        if scadenza < max(richiesta.data_emissione, _oggi()):
+            raise ErrorePreventivi(
+                f"Con questa data il preventivo scadrebbe il {scadenza:%d/%m/%Y}: cambia la data o la scadenza"
+            )
 
     destinatari = [
         (d.canale, _destinatario_normalizzato(d.canale, d.destinatario), d.recapito_id)
@@ -2796,8 +2843,10 @@ def invia(
         core.messaggi()
 
     if v.pre_ver_bloccata_il is None:
-        _blocca(sessione, p, v, utente_id)
+        _blocca(sessione, p, v, utente_id, richiesta.data_emissione)
         p.pre_pre_messaggi_fermati_il = None  # una versione nuova fa ripartire i messaggi
+    elif richiesta.data_emissione and richiesta.data_emissione != v.pre_ver_data_emissione:
+        _cambia_data(sessione, p, v, richiesta.data_emissione, utente_id)
     for canale, destinatario, recapito_id in destinatari:
         _spedisci(sessione, p, v, TipoInvio.PREVENTIVO, canale, destinatario, recapito_id, richiesta.messaggio, utente_id)
 

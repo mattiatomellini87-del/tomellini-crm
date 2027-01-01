@@ -26,7 +26,7 @@ import { notifications } from "@mantine/notifications";
 import dayjs from "dayjs";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { apriDocumento, apriFile } from "../../core/api";
+import { apriDocumento, apriFile, scaricaDocumento } from "../../core/api";
 import { useTelefono } from "../../core/Telefono";
 import { useUtente } from "../../core/autenticazione";
 import { adessoInItalia, formattaData, formattaDataOra, formattaEuro } from "../../core/formati";
@@ -668,6 +668,7 @@ export function Scheda() {
   // Eliminato (stato archiviato) o in archivio: niente modifiche finché non si ripristina.
   const aperto = p.stato !== "archiviato" && !p.archiviato_il;
   const inBozza = corrente && v?.stato === "bozza" && aperto;
+  const reinviabile = lavora && corrente && v?.stato === "inviata" && aperto && cliente;
   const indirizzo = cliente?.indirizzi.find((i) => i.id === p.indirizzo_id);
   const copia = v?.cliente_snapshot;
   // Dopo l'invio valgono i referenti stampati nel PDF (nelle versioni vecchie c'è solo il nome).
@@ -701,6 +702,8 @@ export function Scheda() {
         principale={
           lavora && inBozza && cliente ? (
             <Button color="green" onClick={() => setInvio(true)}>Invia</Button>
+          ) : reinviabile ? (
+            <Button variant="default" onClick={() => setInvio(true)}>Invia di nuovo</Button>
           ) : firmato ? (
             <Button variant="light" component={Link} to={`/commesse?preventivo=${p.id}`}>Commessa</Button>
           ) : null
@@ -768,12 +771,18 @@ export function Scheda() {
                   {v.documento_id ? "PDF" : "Anteprima PDF"}
                 </Button>
               )}
+              {v?.documento_id && v.documento_nome && (
+                <Button variant="default" onClick={() => scaricaDocumento(v.documento_id!, v.documento_nome!).catch(avvisaErrore)}>
+                  Scarica PDF
+                </Button>
+              )}
               {v && vedeCosti(utente.ruolo) && (
                 <Button variant="default" onClick={() => apriFile(stampaInterna(v.id)).catch(avvisaErrore)}>
                   Stampa interna
                 </Button>
               )}
               {lavora && inBozza && cliente && <Button visibleFrom="sm" color="green" onClick={() => setInvio(true)}>Invia</Button>}
+              {reinviabile && <Button visibleFrom="sm" variant="default" onClick={() => setInvio(true)}>Invia di nuovo</Button>}
               {lavora && corrente && v && v.stato !== "bozza" && !firmato && aperto && (
                 <Button variant="default" onClick={() => setAccettazione(true)}>
                   Registra accettazione

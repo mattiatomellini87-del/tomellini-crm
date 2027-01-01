@@ -95,6 +95,45 @@ def test_invio_blocca_la_versione(sessione, pubblicati, preventivo, messaggi):
     assert _eventi(pubblicati, events.PREVENTIVO_INVIATO)
 
 
+def test_reinvio_stesso_pdf(sessione, preventivo, messaggi):
+    a = service.invia(sessione, preventivo.versione_corrente_id, INVIO_WHATSAPP)
+    b = service.invia(sessione, a.id, INVIO_EMAIL)
+    assert (b.numero, b.documento_id, b.data_emissione, b.valida_fino, b.bloccata_il) == (
+        a.numero, a.documento_id, a.data_emissione, a.valida_fino, a.bloccata_il)
+    assert len(b.invii) == 2 and [m.allegati for m in messaggi.inviati] == [[a.documento_id]] * 2
+
+
+def test_data_scelta_e_nome_del_pdf(sessione, preventivo, messaggi):
+    data = service._oggi() - timedelta(days=5)
+    v = service.invia(sessione, preventivo.versione_corrente_id, INVIO_EMAIL.model_copy(update={"data_emissione": data}))
+    assert v.data_emissione == data and v.valida_fino == data + timedelta(days=30)
+    nome = core.documenti.get(sessione, v.documento_id).nome_originale
+    assert nome == f"{preventivo.numero.replace('/', '-')} - {v.cliente_snapshot['denominazione']} - Via Finta 1, Verona - {data:%d-%m-%Y}.pdf"
+    assert v.documento_nome == nome
+
+    service.nuova_versione(sessione, preventivo.id)
+    rev2 = service.invia(sessione, service.get_preventivo(sessione, preventivo.id).versione_corrente_id, INVIO_EMAIL)
+    assert rev2.documento_nome.startswith(f"{preventivo.numero.replace('/', '-')} rev 2 - ")
+
+
+def test_reinvio_con_altra_data(sessione, preventivo, messaggi):
+    a = service.invia(sessione, preventivo.versione_corrente_id, INVIO_EMAIL)
+    data = a.data_emissione + timedelta(days=3)
+    b = service.invia(sessione, a.id, INVIO_EMAIL.model_copy(update={"data_emissione": data}))
+    assert b.data_emissione == data and b.valida_fino == data + timedelta(days=30)
+    assert b.documento_id != a.documento_id and messaggi.inviati[-1].allegati == [b.documento_id]
+    assert core.documenti.leggi(sessione, a.documento_id) and b.totale == a.totale and b.bloccata_il == a.bloccata_il
+
+
+def test_data_e_scadenza_a_mano(sessione, preventivo, messaggi):
+    v_id, oggi = preventivo.versione_corrente_id, service._oggi()
+    with pytest.raises(service.ErrorePreventivi, match="scadrebbe"):
+        service.invia(sessione, v_id, INVIO_EMAIL.model_copy(update={"data_emissione": oggi - timedelta(days=31)}))
+    service.modifica_versione(sessione, v_id, ModificaVersione(valida_fino=oggi + timedelta(days=10)))
+    v = service.invia(sessione, v_id, INVIO_EMAIL.model_copy(update={"data_emissione": oggi + timedelta(days=1)}))
+    assert v.valida_fino == oggi + timedelta(days=10)
+
+
 def test_invio_senza_servizi_non_blocca(sessione, preventivo, senza_servizi):
     with pytest.raises(core.ServizioNonDisponibile):
         service.invia(sessione, preventivo.versione_corrente_id, INVIO_EMAIL)

@@ -91,6 +91,13 @@ def test_prepara_e_non_invia(sessione, inviato, cliente, messaggi, oggi):
     assert _tipi(sessione, oggi, 21) == []
 
 
+def test_giorni_dal_primo_invio_non_dalla_data_scritta(sessione, preventivo, messaggi, oggi):
+    service.invia(sessione, preventivo.versione_corrente_id,
+                  RichiestaInvio(destinatari=[EMAIL], data_emissione=date(2027, 1, 25)))
+    assert _tipi(sessione, oggi, 3) == []
+    assert _tipi(sessione, oggi, 4) == ["sollecito"]
+
+
 def test_salta(sessione, inviato, cliente, oggi):
     (m,) = _pronti(sessione, oggi, 4)
     _registra(sessione, m, inviato=False)

@@ -29,7 +29,7 @@ Ogni nuova tabella va aggiunta al registro in CLAUDE.md generale, previa approva
 - `core`, `anagrafiche`, `configuratore`, `agenti`
 
 ## Regole specifiche
-- Un preventivo inviato non si modifica: si crea una nuova versione.
+- Un preventivo inviato non si modifica: si crea una nuova versione. Unica eccezione la data, in un reinvio: nasce un PDF nuovo con gli stessi prezzi e quello di prima resta (Mattia, 01/01/2027).
 - Il PDF firmato è un documento definitivo e non si sostituisce mai.
 - Il cliente accetta in due modi, tutti e due validi: email scritta dal cliente o PDF firmato dal cliente. Li registra l'ufficio. La firma con codice WhatsApp non esiste più (Mattia, 23 e 25/12/2026); il preventivo si può sempre inviare via WhatsApp.
 - Le righe conservano una copia (snapshot) della configurazione e dei prezzi ricevuti dal Configuratore: un preventivo inviato non cambia se cambia il listino.
