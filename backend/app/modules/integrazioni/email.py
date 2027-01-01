@@ -46,7 +46,7 @@ from sqlalchemy.orm import Session
 
 from app.core import service as core
 from app.modules.anagrafiche import service as anagrafiche
-from app.modules.anagrafiche.schemas import Canale, Direzione, NuovoContatto
+from app.modules.anagrafiche.schemas import ESITO_AUTOMATICA, Canale, Direzione, NuovoContatto
 from app.modules.integrazioni import repository
 from app.modules.integrazioni.models import Invio, Ricezione
 
@@ -412,7 +412,30 @@ def controlla_casella(sessione: Session, posta: Posta, adesso: datetime | None =
 
 
 def _intestazioni(msg: EmailMessage) -> dict:
-    return {nome: str(msg.get(nome)) for nome in ("From", "Reply-To", "To", "Cc", "Subject", "Date", "Message-ID") if msg.get(nome)}
+    nomi = ("From", "Reply-To", "To", "Cc", "Subject", "Date", "Message-ID",
+            "List-Unsubscribe", "List-Id", "Auto-Submitted", "Precedence")
+    return {nome: str(msg.get(nome)) for nome in nomi if msg.get(nome)}
+
+
+_MITTENTI_AUTOMATICI = re.compile(
+    r"^(?:no[-_.]?reply|do[-_.]?not[-_.]?reply|non[-_.]?rispondere|newsletter|mailer-daemon|postmaster|bounces?|"
+    r"notifications?|notifich?[ea])(?:[-_.+\d][^@]*)?@",
+    re.IGNORECASE,
+)
+
+
+def email_automatica(msg_o_intestazioni, indirizzo: str) -> bool:
+    """Newsletter, avvisi e risposte automatiche: da qui non nasce nessuna scheda in anagrafica."""
+    def valore(nome: str) -> str:
+        return str(msg_o_intestazioni.get(nome) or "").strip().lower()
+
+    return bool(
+        _MITTENTI_AUTOMATICI.match(indirizzo or "")
+        or valore("List-Unsubscribe")
+        or valore("List-Id")
+        or valore("Auto-Submitted") not in ("", "no")
+        or valore("Precedence") in ("bulk", "list", "junk")
+    )
 
 
 def _data(msg_o_intestazioni) -> datetime:
@@ -516,6 +539,7 @@ def registra_email(sessione: Session, r: Ricezione, posta: Posta | None) -> None
         nome = " ".join(v for v in (richiesta.get("nome"), richiesta.get("cognome")) if v)
         r.int_ric_dati = {**dati, "richiesta_sito": richiesta}
 
+    automatica = not uscita and richiesta is None and email_automatica(msg, indirizzo)
     contatto = anagrafiche.registra_contatto(
         sessione,
         NuovoContatto(
@@ -526,6 +550,7 @@ def registra_email(sessione: Session, r: Ricezione, posta: Posta | None) -> None
             nome_mittente=nome or None,
             oggetto=("Richiesta dal sito" + (f": {oggetto}" if oggetto else "")) if richiesta is not None else oggetto,
             testo=testo[:MAX_TESTO] or None,
+            esito=ESITO_AUTOMATICA if automatica else None,
             id_esterno=r.int_ric_id_esterno,
             allegati=allegati,
         ),

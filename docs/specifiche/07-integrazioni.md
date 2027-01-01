@@ -228,6 +228,7 @@ Riscritto il 21/12/2026 (decisione 24). Impianto: centralino **Yeastar S20 V4** 
   - **Spedizione:** con le **API di Brevo** (HTTPS) se c'è `INT_EMAIL_BREVO_CHIAVE`: funziona con il piano Hobby di Railway, che blocca l'SMTP. Senza chiave si usa SMTP (`INT_EMAIL_SMTP_HOST`, porta 465), che Railway permette solo dal piano Pro. In entrambi i casi la copia in "Inviata" si fa con IMAP. Brevo richiede il dominio `tomellini.com` verificato (record DNS nel pannello Aruba del dominio).
   - **Firma:** in fondo a ogni email parte la firma aziendale fissa (Tomellini Corporation Srl, logo, sede, telefono, P.IVA, REA, SDI, PEC, Tomellini.com), in versione testo e HTML. Il logo è l'immagine `logo-tomellini.png` del gestionale (`INT_EMAIL_LOGO_URL` per cambiarne l'indirizzo). Nella timeline resta solo il testo scritto, senza firma (decisione 34).
   - **Accesso rifiutato:** se la casella rifiuta utente o password, i controlli si fermano fino al riavvio del CRM (Railway lo riavvia quando cambiano le variabili), per non far bloccare la casella dal server.
+- **Email automatiche** (decisione 35): mittente "noreply", "newsletter" e simili, oppure intestazioni `List-Unsubscribe`, `List-Id`, `Auto-Submitted` o `Precedence: bulk`. Vanno nella timeline con esito "email automatica", così non creano schede. Le richieste dal sito non lo sono mai.
 - **Richieste dal modulo del sito** ("Richiedi preventivo"): l'email che manda il sito si riconosce con `INT_EMAIL_SITO_MITTENTI` (indirizzi da cui arriva) o `INT_EMAIL_SITO_OGGETTO` (testo dell'oggetto). Se nessuna delle due è impostata, si riconosce da sola: oggetto con "preventivo", "contatt", "modulo" o "richiesta" e, scritti come campi, almeno il nome e un'email o un telefono.
   - Si leggono i campi scritti come "Etichetta: valore" (anche in una tabella HTML): nome, cognome, ditta, email, telefono, comune, provincia, CAP, indirizzo, prodotto, messaggio. Si salvano in `int_ric_dati` (chiave `richiesta_sito`).
   - Nella timeline il contatto va **a nome del cliente** (email e nome scritti nel modulo), con oggetto "Richiesta dal sito". Se l'email del cliente non c'è, finisce in "da abbinare".
@@ -408,6 +409,7 @@ Il 31/12/2026:
 
 33. (31/12/2026, Mattia) La posta è passata da Aruba a Zimbra in cloud di Dorella. Railway resta sul piano Hobby e l'invio delle email passa dal servizio esterno **Brevo** (azienda francese, dati in UE, gratis fino a 300 email al giorno), con il dominio `tomellini.com` verificato. Se la casella rifiuta la password, i controlli si fermano. Nessuna colonna nuova. Vedi 4.4.
 34. (01/01/2027, Mattia) Ogni email inviata dal CRM porta la firma aziendale di Tomellini Corporation con il logo sotto il nome dell'azienda. Nessuna colonna nuova. Vedi 4.4.
+35. (01/01/2027, Mattia) Le email automatiche si segnano, perché le schede nascono anche dalle email (specifica 01 §5.8). Nessuna colonna nuova. Vedi 4.4.
 
 ## 9. Domande aperte
 
