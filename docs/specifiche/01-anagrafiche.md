@@ -211,6 +211,13 @@ Per il tunnel di vendita ai privati (specifica 04): Anagrafiche registra solo il
 - `ha_scritto_dal(soggetto_id, dal)`: vero se il soggetto ha scritto su WhatsApp o per email (contatti in entrata) da `dal` in poi. Telefonate e note non contano.
 - Nella scheda del privato, riquadro **Messaggi automatici** con due caselle: "Ha dato il consenso" e "Non vuole altri messaggi", con la data.
 
+### 5.10 Scrivi al cliente (01/01/2027)
+Nella conversazione c'è sempre la voce **Scrivi**, accanto a Nota e Telefonata, anche se il cliente non ha mai scritto. Si sceglie Email o WhatsApp e il destinatario tra i recapiti del soggetto e dei referenti (per l'email anche la PEC). Invia sempre una persona; il ruolo Cantiere non la vede.
+
+- **Email:** parte dal CRM tramite `core.messaggi` (Integrazioni), con allegato facoltativo; resta nella conversazione da sola. Solo verso un'email del soggetto; senza oggetto si usa "Tomellini Corporation".
+- **WhatsApp entro 24 ore** dall'ultimo messaggio del cliente su quel numero: parte dal CRM, come le risposte della sezione 5.2.
+- **WhatsApp negli altri casi:** Meta non permette testi liberi. Si apre l'app WhatsApp con il testo pronto; dopo l'invio, "L'ho inviato" lo salva nella conversazione (WhatsApp in uscita, esito "inviato dall'app WhatsApp"). Solo verso un telefono del soggetto; la stessa chiave non lo salva due volte.
+
 ## 6. Documenti
 
 - Tutti gli allegati vengono salvati sul volume Railway tramite `core.documenti` (vedi CLAUDE.md, sezione 6).
@@ -231,6 +238,7 @@ Per il tunnel di vendita ai privati (specifica 04): Anagrafiche registra solo il
 - `cerca_possibili_duplicati(soggetto_id)`, `compila_campi_vuoti(soggetto_id, campi, autore)`, `imposta_stato_validazione(soggetto_id, stato, nota, autore)` (sezione 11-bis)
 - `cerca_schede_esistenti(dati)`, `inserisci_mittente(contatto_id, dati, autore)` (sezione 5.8)
 - `imposta_messaggi(soggetto_id, consenso, stop, utente)`, `ha_scritto_dal(soggetto_id, dal)` (sezione 5.9)
+- `prepara_email(dati, utente, file)`, `registra_whatsapp_da_app(soggetto_id, dati, utente)` (sezione 5.10)
 
 ## 9. Eventi pubblicati
 
@@ -291,6 +299,7 @@ Richiesta dal modulo Agenti IA (agente "Data Quality", specifica 08), approvata 
 19. (26/12/2026) Contatti automatici da WhatsApp (sezione 5.8), con controllo di chi è già in anagrafica: approvati da Mattia. Due colonne nuove su `contatti`.
 20. (29/12/2026) Matita ✎ su tutti i campi modificabili della scheda, anche nei riquadri vuoti (sezione 4). Richiesta e ok di Mattia sulla bozza.
 21. (31/12/2026) Consenso e stop ai messaggi automatici, solo per i privati (sezione 5.9): colonne `ana_sog_messaggi_consenso_il` e `ana_sog_messaggi_stop_il`. Tappa 1 del tunnel di vendita, ok di Mattia ("Procedi con tutto e pubblica").
+22. (01/01/2027) Voce "Scrivi al cliente" nella conversazione (sezione 5.10): email dal CRM, WhatsApp dal CRM entro 24 ore e dall'app negli altri casi. Nessuna modifica al database. Richiesta e ok di Mattia.
 22. (31/12/2026) "Da inviare" sta tra le viste di Anagrafiche e non più nel menu (sezione 4). Idea e ok di Mattia.
 
 ## 13. Domande aperte

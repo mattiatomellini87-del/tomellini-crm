@@ -31,6 +31,7 @@ from app.modules.anagrafiche import events, repository
 from app.modules.anagrafiche.models import Contatto, ContattoDocumento, Indirizzo, Recapito, Referente, Soggetto
 from app.modules.anagrafiche.schemas import (
     ESITO_APPUNTAMENTO_FISSATO,
+    ESITO_DA_APP,
     Abbinamento,
     AllegatoInfo,
     Canale,
@@ -55,6 +56,7 @@ from app.modules.anagrafiche.schemas import (
     FinestraWhatsApp,
     IndirizzoInfo,
     ModificaSoggetto,
+    NuovaEmail,
     NuovaRisposta,
     NuovoContatto,
     OriginePosizione,
@@ -76,6 +78,7 @@ from app.modules.anagrafiche.schemas import (
     TipoRecapito,
     TipoSoggetto,
     UltimoContatto,
+    WhatsAppDaApp,
 )
 
 MODULO = "anagrafiche"
@@ -1437,6 +1440,74 @@ def prepara_risposta(
 def invia_risposta(richiesta: RichiestaMessaggio) -> uuid.UUID:
     """Consegna la risposta a Integrazioni, che la invia e la registra nella conversazione."""
     return uuid.UUID(messaggi().invia_messaggio(richiesta))
+
+
+def _recapito_del_soggetto(sessione: Session, soggetto_id: uuid.UUID, valore: str, tipi: set[str]) -> Recapito | None:
+    return next(
+        (r for r in repository.recapiti_di(sessione, soggetto_id) if r.ana_rec_tipo in tipi and r.ana_rec_valore == valore),
+        None,
+    )
+
+
+def prepara_email(
+    sessione: Session,
+    dati: NuovaEmail,
+    utente_id: uuid.UUID,
+    file: bytes | BinaryIO | None = None,
+    nome_file: str | None = None,
+) -> RichiestaMessaggio:
+    """Controlla l'email scritta al cliente e salva l'allegato. L'invio si fa con `invia_risposta`, dopo il commit."""
+    s = _soggetto_o_errore(sessione, dati.soggetto_id)
+    testo = dati.testo.strip()
+    if not testo:
+        raise ErroreAnagrafiche("Scrivi il testo dell'email")
+    if spazio := _DA_COMPLETARE.search(testo):
+        raise ErroreAnagrafiche(f"Completa la parte tra parentesi quadre prima di inviare: {spazio[0]}")
+    destinatario = normalizza_email(dati.destinatario)
+    pec = normalizza_email(s.ana_sog_pec) if s.ana_sog_pec else None
+    if destinatario != pec and not _recapito_del_soggetto(sessione, s.ana_sog_id, destinatario, {TipoRecapito.EMAIL.value}):
+        raise ErroreAnagrafiche("L'indirizzo non è tra le email del cliente: aggiungilo prima nei recapiti")
+    allegati = []
+    if file is not None:
+        allegati = [documenti.salva(sessione, file, MODULO, nome_file or "file", s.ana_sog_id, utente_id)]
+    return RichiestaMessaggio(
+        canale=CanaleMessaggio.EMAIL,
+        destinatario=destinatario,
+        oggetto=dati.oggetto.strip() or "Tomellini Corporation",
+        testo=testo,
+        allegati=allegati,
+        modulo_origine=MODULO,
+        riferimento_id=s.ana_sog_id,
+        chiave_idempotenza=f"anagrafiche:{utente_id}:{dati.chiave}",
+        operatore_id=utente_id,
+    )
+
+
+def registra_whatsapp_da_app(
+    sessione: Session, soggetto_id: uuid.UUID, dati: WhatsAppDaApp, utente_id: uuid.UUID
+) -> ContattoInfo:
+    """Salva nella conversazione un WhatsApp che una persona ha mandato dall'app del telefono."""
+    _soggetto_o_errore(sessione, soggetto_id)
+    numero = normalizza_telefono(dati.numero)
+    r = _recapito_del_soggetto(sessione, soggetto_id, numero, {TipoRecapito.CELLULARE.value, TipoRecapito.TELEFONO.value})
+    if r is None:
+        raise ErroreAnagrafiche("Il numero non è tra i telefoni del cliente")
+    return registra_contatto(
+        sessione,
+        NuovoContatto(
+            canale=Canale.WHATSAPP,
+            direzione=Direzione.USCITA,
+            data_ora=datetime.now(UTC),
+            soggetto_id=soggetto_id,
+            referente_id=r.ana_rec_ana_ref_id,
+            operatore_id=utente_id,
+            mittente=numero,
+            testo=dati.testo.strip(),
+            esito=ESITO_DA_APP,
+            id_esterno=f"da_app:{utente_id}:{dati.chiave}",
+        ),
+        utente_id,
+    )
 
 
 def abbina_contatto(
