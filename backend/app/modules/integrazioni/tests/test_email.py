@@ -47,6 +47,7 @@ class ImapFinto:
         self.scaricate = 0
         self.attuale: str | None = None
         self.sola_lettura: list[bool] = []
+        self.uid_in_fondo = False
 
     def __call__(self):
         return self
@@ -76,7 +77,11 @@ class ImapFinto:
             contenuto = email[int(u) - 1]
             if "HEADER.FIELDS" in richiesta:
                 mid = re.search(rb"Message-ID: [^\r\n]+", contenuto)
-                righe += [(b"%s (UID %s BODY[HEADER.FIELDS (MESSAGE-ID)] {1}" % (u, u), (mid.group(0) if mid else b"") + b"\r\n\r\n"), b")"]
+                intestazione = (mid.group(0) if mid else b"") + b"\r\n\r\n"
+                if self.uid_in_fondo:
+                    righe += [(b"%s (BODY[HEADER.FIELDS (MESSAGE-ID)] {1}" % u, intestazione), b" UID %s)" % u]
+                else:
+                    righe += [(b"%s (UID %s BODY[HEADER.FIELDS (MESSAGE-ID)] {1}" % (u, u), intestazione), b")"]
             else:
                 self.scaricate += 1
                 righe += [(b"%s (UID %s BODY[] {1}" % (u, u), contenuto), b")"]
@@ -174,6 +179,18 @@ def test_email_in_arrivo_nella_timeline_una_volta_sola(casella):
     assert c.mittente == "cliente@example.org" and c.oggetto == "Finestre cucina"
     assert "allego le misure" in c.testo
     assert [a.nome_originale for a in c.allegati] == ["misure.pdf"]
+
+
+def test_zimbra_con_uid_dopo_i_dati(casella):
+    imap, _ = casella
+    imap.uid_in_fondo = True
+    imap.cartelle["INBOX"].append(
+        _email("PMI Salute <noreply@example.org>", CASELLA, "Promemoria", "Spett.le azienda", "<z1@example.org>")
+    )
+    _giro()
+    [r] = _righe(Ricezione)
+    assert r.int_ric_stato == "elaborata" and r.int_ric_id_esterno == "<z1@example.org>"
+    assert _contatto(r).mittente == "noreply@example.org"
 
 
 def test_posta_inviata_dal_programma_di_posta_va_in_uscita(casella):
