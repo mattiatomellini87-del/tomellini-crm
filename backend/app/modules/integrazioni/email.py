@@ -18,7 +18,7 @@
 Variabili su Railway: INT_EMAIL_IMAP_HOST, INT_EMAIL_UTENTE, INT_EMAIL_PASSWORD (lettura),
 INT_EMAIL_BREVO_CHIAVE o INT_EMAIL_SMTP_HOST (invio). Facoltative: INT_EMAIL_IMAP_PORTA (993), INT_EMAIL_SMTP_PORTA (465),
 INT_EMAIL_INDIRIZZO (di base l'utente), INT_EMAIL_NOME_MITTENTE, INT_EMAIL_CARTELLA_INVIATA,
-INT_EMAIL_GIORNI (3), INT_EMAIL_SITO_MITTENTI, INT_EMAIL_SITO_OGGETTO.
+INT_EMAIL_GIORNI (3), INT_EMAIL_SITO_MITTENTI, INT_EMAIL_SITO_OGGETTO, INT_EMAIL_LOGO_URL.
 """
 
 import base64
@@ -60,6 +60,19 @@ NOMI_CARTELLA_INVIATA = ("Sent", "INBOX.Sent", "Inviata", "Posta inviata", "INBO
 INTERVALLO_CONTROLLO = timedelta(minutes=2)
 MAX_TESTO = 50_000
 RICHIESTA_SITO_RICEVUTA = "integrazioni.richiesta_sito_ricevuta"
+LOGO_URL = "https://backend-production-89931af2.up.railway.app/logo-tomellini.png"
+SITO_URL = "https://www.tomellini.com"
+DITTA = "Tomellini Corporation Srl"
+DATI_FIRMA = (
+    "Sede legale e operativa:",
+    "Via dei Castagni 23 - 37141 - Verona",
+    "TEL: 045 8840606",
+    "P.IVA / C.F. : 04906740230",
+    "REA: VR-455129",
+    "SDI: USAL8PV",
+    "PEC: tomellinicorporation@legalmail.it",
+)
+FIRMA_TESTO = "\n".join((DITTA, "", *DATI_FIRMA, "", "Tomellini.com"))
 
 
 class ErroreEmail(Exception):
@@ -93,6 +106,7 @@ class ConfigurazioneEmail:
     sito_mittenti: tuple[str, ...] = ()
     sito_oggetto: str | None = None
     brevo_chiave: str | None = field(default=None, repr=False)
+    logo_url: str | None = LOGO_URL
 
     @property
     def mittente(self) -> str:
@@ -118,6 +132,7 @@ class ConfigurazioneEmail:
             sito_mittenti=_lista(os.environ.get("INT_EMAIL_SITO_MITTENTI")),
             sito_oggetto=(os.environ.get("INT_EMAIL_SITO_OGGETTO") or "").strip().lower() or None,
             brevo_chiave=os.environ.get("INT_EMAIL_BREVO_CHIAVE") or None,
+            logo_url=os.environ.get("INT_EMAIL_LOGO_URL") or LOGO_URL,
         )
 
 
@@ -169,13 +184,14 @@ class SpedizioneBrevo:
     def spedisci(self, messaggio: EmailMessage) -> None:
         corpo = messaggio.get_body(preferencelist=("plain",))
         testo = corpo.get_content() if corpo is not None else ""
+        corpo_html = messaggio.get_body(preferencelist=("html",))
         _, mittente = parseaddr(str(messaggio["From"]))
         dati = {
             "sender": {"email": mittente, "name": self.cfg.nome_mittente},
             "to": [{"email": a} for _, a in getaddresses([str(messaggio["To"])]) if a],
             "subject": str(messaggio["Subject"] or "") or " ",
             "textContent": testo or " ",
-            "htmlContent": "<p>" + html.escape(testo or " ").replace("\n", "<br>") + "</p>",
+            "htmlContent": corpo_html.get_content() if corpo_html is not None else _paragrafi(testo or " "),
             "headers": {"Idempotencykey": str(messaggio["Message-ID"])},
         }
         allegati = [
@@ -585,6 +601,23 @@ def richiesta_dal_sito(cfg: ConfigurazioneEmail | None, mittente: str, oggetto: 
 # =====================================================================
 
 
+def _paragrafi(testo: str) -> str:
+    return "<p>" + html.escape(testo).replace("\n", "<br>") + "</p>"
+
+
+def firma_html(logo_url: str | None) -> str:
+    logo = (
+        f'<img src="{html.escape(logo_url)}" alt="Tomellini" width="173" height="48" style="display:block;margin:6px 0">'
+        if logo_url else ""
+    )
+    dati = "<br>".join(html.escape(r) for r in DATI_FIRMA)
+    return (
+        '<div style="font-family:Arial,sans-serif;font-size:12px;color:#444;margin-top:24px">'
+        f"<strong>{html.escape(DITTA)}</strong>{logo}<p style=\"margin:8px 0\">{dati}</p>"
+        f'<a href="{SITO_URL}">Tomellini.com</a></div>'
+    )
+
+
 def prepara_email(sessione: Session, cfg: ConfigurazioneEmail, i: Invio) -> EmailMessage:
     msg = EmailMessage()
     dominio = cfg.mittente.partition("@")[2]
@@ -593,7 +626,13 @@ def prepara_email(sessione: Session, cfg: ConfigurazioneEmail, i: Invio) -> Emai
     msg["Subject"] = i.int_inv_oggetto or ""
     msg["Date"] = format_datetime(datetime.now(UTC))
     msg["Message-ID"] = f"<crm-{i.int_inv_id}@{dominio or 'crm'}>"
-    msg.set_content(i.int_inv_testo or "")
+    testo = (i.int_inv_testo or "").rstrip()
+    msg.set_content(f"{testo}\n\n-- \n{FIRMA_TESTO}\n")
+    msg.add_alternative(
+        f'<html><body><div style="font-family:Arial,sans-serif;font-size:14px">{_paragrafi(testo)}</div>'
+        f"{firma_html(cfg.logo_url)}</body></html>",
+        subtype="html",
+    )
     for documento_id in i.int_inv_allegati_cor_doc_id or []:
         info = core.documenti.get(sessione, documento_id)
         if info is None:

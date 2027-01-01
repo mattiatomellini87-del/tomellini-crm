@@ -245,6 +245,11 @@ def test_invio_email_copia_in_inviata_e_timeline(casella):
     assert m["To"] == "cliente@example.org" and m["Subject"] == "Preventivo n. 1"
     assert m["Message-ID"] == f"<crm-{invio_id}@example.com>"
     assert [p.get_filename() for p in m.iter_attachments()] == ["preventivo.pdf"]
+    testo = m.get_body(preferencelist=("plain",)).get_content()
+    assert testo.startswith("Buongiorno, ecco il preventivo.") and "Tomellini Corporation Srl" in testo and "SDI: USAL8PV" in testo
+    pagina = m.get_body(preferencelist=("html",)).get_content()
+    assert "logo-tomellini.png" in pagina and "PEC: tomellinicorporation@legalmail.it" in pagina
+    assert pagina.index("Tomellini Corporation Srl") < pagina.index("logo-tomellini.png") < pagina.index("Sede legale")
     assert [nome for nome, _ in imap.aggiunte] == ["INBOX.Sent"]
     [i] = _righe(Invio)
     assert i.int_inv_stato == "inviato" and i.int_inv_id_esterno == m["Message-ID"]
@@ -326,6 +331,8 @@ def test_invio_con_brevo(casella):
     dati = json.loads(r.content)
     assert dati["to"] == [{"email": "cliente@example.org"}] and dati["subject"] == "Preventivo n. 1"
     assert dati["sender"]["email"] == CASELLA and "ecco il preventivo" in dati["textContent"]
+    assert "REA: VR-455129" in dati["textContent"]
+    assert "ecco il preventivo" in dati["htmlContent"] and "logo-tomellini.png" in dati["htmlContent"]
     assert [a["name"] for a in dati["attachment"]] == ["preventivo.pdf"]
     assert smtp.inviate == [] and [nome for nome, _ in imap.aggiunte] == ["INBOX.Sent"]
     [i] = _righe(Invio)
