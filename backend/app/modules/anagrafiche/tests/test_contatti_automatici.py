@@ -5,7 +5,7 @@ from datetime import UTC, datetime
 
 import pytest
 
-from app.modules.anagrafiche import service
+from app.modules.anagrafiche import ascoltatori, service
 from app.modules.anagrafiche.schemas import (
     DatiMittente,
     DatiRecapito,
@@ -89,3 +89,21 @@ def test_numero_aggiunto_nel_frattempo_si_collega(sessione):
 def test_senza_cognome_non_si_crea(sessione):
     with pytest.raises(service.ErroreAnagrafiche):
         service.inserisci_mittente(sessione, _messaggio(sessione).id, DatiMittente(nome="Mario"))
+
+
+@pytest.mark.parametrize(
+    ("prima", "dopo"),
+    [([], ["cliente"]), (["potenziale"], ["cliente"]), (["fornitore", "potenziale"], ["cliente", "fornitore"])],
+)
+def test_con_la_commessa_diventa_cliente(sessione, prima, dopo):
+    s = service.crea_soggetto(sessione, DatiSoggetto(tipo="privato", nome="Luca", cognome="Rossi", ruoli=prima))
+    for _ in range(2):
+        ascoltatori.commessa_creata(sessione, {"ana_sog_id": str(s.id)})
+        assert service.get_soggetto(sessione, s.id).ruoli == dopo
+
+
+def test_ruolo_gia_scelto_non_si_tocca(sessione):
+    s = service.crea_soggetto(sessione, DatiSoggetto(tipo="privato", nome="Luca", cognome="Rossi"))
+    assert service.assegna_ruolo_se_manca(sessione, s.id, "fornitore")
+    assert not service.assegna_ruolo_se_manca(sessione, s.id, "altro")
+    assert service.get_soggetto(sessione, s.id).ruoli == ["fornitore"]

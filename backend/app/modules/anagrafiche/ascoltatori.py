@@ -16,6 +16,8 @@ from app.modules.anagrafiche import events, service
 CANTIERE_APERTO = "cantieri.cantiere_aperto"
 CANTIERE_CHIUSO = "cantieri.cantiere_chiuso"
 FOTO_SALVATA = "cantieri.foto_salvata"
+# Evento di Commesse: {"com_com_id", "numero", "pre_pre_id", "pre_ver_id", "ana_sog_id"}
+COMMESSA_CREATA = "commesse.commessa_creata"
 
 
 def cantiere_aperto(sessione: Session, dati: dict) -> None:
@@ -30,6 +32,11 @@ def foto_salvata(sessione: Session, dati: dict) -> None:
     service.collega_foto_cantiere(sessione, dati)
 
 
+def commessa_creata(sessione: Session, dati: dict) -> None:
+    service.segna_cliente(sessione, service._uuid(dati.get("ana_sog_id")))
+
+
+eventi.ascolta(COMMESSA_CREATA, commessa_creata)
 eventi.ascolta(CANTIERE_APERTO, cantiere_aperto)
 eventi.ascolta(CANTIERE_CHIUSO, cantiere_chiuso)
 eventi.ascolta(FOTO_SALVATA, foto_salvata)

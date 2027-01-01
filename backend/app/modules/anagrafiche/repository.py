@@ -424,6 +424,25 @@ def nomi_soggetti(sessione: Session) -> list[tuple[uuid.UUID, str | None, str | 
     return [tuple(r) for r in sessione.execute(q)]
 
 
+def soggetti_senza_ruolo(sessione: Session, canali: list[str]) -> list[uuid.UUID]:
+    """Soggetti attivi senza nessun ruolo che hanno scritto almeno una volta su uno dei canali."""
+    ha_scritto = (
+        select(Contatto.ana_con_id)
+        .where(
+            Contatto.ana_con_ana_sog_id == Soggetto.ana_sog_id,
+            Contatto.ana_con_direzione == "entrata",
+            Contatto.ana_con_canale.in_(canali),
+        )
+        .exists()
+    )
+    q = (
+        select(Soggetto.ana_sog_id)
+        .where(Soggetto.ana_sog_stato == "attivo", func.cardinality(Soggetto.ana_sog_ruoli) == 0, ha_scritto)
+        .order_by(Soggetto.ana_sog_creato_il, Soggetto.ana_sog_id)
+    )
+    return list(sessione.scalars(q))
+
+
 def ha_scritto_dal(sessione: Session, soggetto_id: uuid.UUID, dal, canali: list[str]) -> bool:
     return (
         sessione.scalar(

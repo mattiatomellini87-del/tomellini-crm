@@ -64,6 +64,7 @@ class Direzione(StrEnum):
 ESITO_APPUNTAMENTO_FISSATO = "appuntamento fissato"
 ESITO_PERSA = "persa"
 ESITO_DA_APP = "inviato dall'app WhatsApp"
+ESITO_AUTOMATICA = "email automatica"  # newsletter, avvisi e risposte automatiche
 
 
 # ---------- Soggetti ----------
@@ -427,6 +428,8 @@ class DatiMittente(BaseModel):
     cognome: str | None = None
     ditta: str | None = None
     email: str | None = None
+    telefono: str | None = None
+    ruolo: RuoloSoggetto | None = None
 
 
 class EsitoInserimento(BaseModel):
