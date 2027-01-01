@@ -245,13 +245,19 @@ class RispostaContattiIA(BaseModel):
     certezza_ditta: int = Field(ge=0, le=100)
     email: str
     certezza_email: int = Field(ge=0, le=100)
+    telefono: str
+    certezza_telefono: int = Field(ge=0, le=100)
+    ruolo: Literal["", "potenziale", "fornitore", "progettista", "altro"]
+    certezza_ruolo: int = Field(ge=0, le=100)
+    automatico: bool
 
 
 _CERTEZZA = {"type": "integer", "minimum": 0, "maximum": 100}
 SCHEMA_CONTATTI_AUTOMATICI: dict = {
     "type": "object",
     "additionalProperties": False,
-    "required": ["nome", "cognome", "certezza_nome", "ditta", "certezza_ditta", "email", "certezza_email"],
+    "required": ["nome", "cognome", "certezza_nome", "ditta", "certezza_ditta", "email", "certezza_email",
+                 "telefono", "certezza_telefono", "ruolo", "certezza_ruolo", "automatico"],
     "properties": {
         "nome": {"type": "string"},
         "cognome": {"type": "string"},
@@ -260,6 +266,11 @@ SCHEMA_CONTATTI_AUTOMATICI: dict = {
         "certezza_ditta": _CERTEZZA,
         "email": {"type": "string"},
         "certezza_email": _CERTEZZA,
+        "telefono": {"type": "string"},
+        "certezza_telefono": _CERTEZZA,
+        "ruolo": {"type": "string", "enum": ["", "potenziale", "fornitore", "progettista", "altro"]},
+        "certezza_ruolo": _CERTEZZA,
+        "automatico": {"type": "boolean"},
     },
 }
 

@@ -9,7 +9,7 @@
 - Agente Controllo economico sulle Commesse (stima di materia prima e ore, margine contro l'obiettivo del 20%)
 - Agente Tecnico sul Configuratore (compatibilità, distinta valorizzata, prezzo consigliato; solo codici materiale del catalogo)
 - Agente Bozza di risposta: scrive la bozza per rispondere ai clienti su WhatsApp; la invia sempre una persona, da Anagrafiche
-- Agente Contatti automatici: inserisce in anagrafica chi scrive su WhatsApp, dopo aver controllato se c'è già
+- Agente Contatti automatici: inserisce in anagrafica chi scrive su WhatsApp o per email, dopo aver controllato se c'è già, e sceglie il ruolo delle schede che non ne hanno
 - Agente Prima risposta: per i privati che scrivono per la prima volta prepara i testi approvati, che invia una persona, e fa preparare la bozza di preventivo
 - Log delle esecuzioni, proposte di modifica, possibili duplicati
 
@@ -37,7 +37,7 @@ Esecuzioni, modifiche e duplicati sono comuni a tutti gli agenti. Una tabella nu
 
 ## Regole specifiche
 - Un agente nuovo si aggiunge prima come sezione della specifica 08, poi nel codice.
-- L'IA non scrive mai da sola: propone, e solo con certezza superiore all'80%. L'operatore conferma. **Unica eccezione** (Mattia, 26/12/2026): Contatti automatici scrive da solo nome, ditta, cellulare ed email di chi ha scritto, sopra l'80%, solo in schede nuove o campi vuoti; il codice ricontrolla che siano scritti nei messaggi o nel profilo.
+- L'IA non scrive mai da sola: propone, e solo con certezza superiore all'80%. L'operatore conferma. **Unica eccezione** (Mattia, 26/12/2026 e 01/01/2027): Contatti automatici scrive da solo nome, ditta, telefono, email e ruolo (mai Cliente) di chi ha scritto, sopra l'80%, solo in schede nuove o campi vuoti; il codice ricontrolla che siano scritti nei messaggi o nel profilo (il ruolo è una scelta del modello).
 - La bozza di risposta non inventa prezzi, date o orari: li lascia tra parentesi quadre. Lo ricontrolla il codice, non solo le istruzioni. L'agente non chiama mai `core.messaggi`.
 - **Nessun agente invia messaggi** (Mattia, 31/12/2026: "prepari solo i testi e io invio"). La Prima risposta prepara i testi fissi di `testi_prima_risposta.py`, mai scritti dall'IA: solo privati, mai prezzi, mai telefonate. Un testo nuovo o cambiato va approvato da Mattia.
 - Mai inventare dati fiscali (P.IVA, codice fiscale, SDI, PEC).
