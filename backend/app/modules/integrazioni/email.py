@@ -218,6 +218,21 @@ class SpedizioneBrevo:
 _UID = re.compile(rb"UID (\d+)")
 
 
+def _uid_e_dati(righe) -> list[tuple[bytes, bytes]]:
+    """(uid, dati) da una risposta FETCH. Il numero UID può stare prima dei dati o dopo (Zimbra: ' UID 5)')."""
+    risultato: list[tuple[bytes, bytes]] = []
+    righe = list(righe or [])
+    for n, riga in enumerate(righe):
+        if not isinstance(riga, tuple):
+            continue
+        m = _UID.search(riga[0])
+        if m is None and n + 1 < len(righe) and isinstance(righe[n + 1], bytes):
+            m = _UID.search(righe[n + 1])
+        if m:
+            risultato.append((m.group(1), riga[1]))
+    return risultato
+
+
 class CasellaImap:
     """La casella aperta sempre in sola lettura, con BODY.PEEK: niente diventa "letto"."""
 
@@ -282,12 +297,7 @@ class CasellaImap:
                 for gruppo in range(0, len(uids), 200):
                     pezzo = b",".join(uids[gruppo:gruppo + 200])
                     stato, righe = imap.uid("FETCH", pezzo, "(BODY.PEEK[HEADER.FIELDS (MESSAGE-ID)])")
-                    for riga in righe or []:
-                        if not isinstance(riga, tuple):
-                            continue
-                        m = _UID.search(riga[0])
-                        if m:
-                            risultato.append((cartella, m.group(1), _message_id(riga[1])))
+                    risultato += [(cartella, u, _message_id(i)) for u, i in _uid_e_dati(righe)]
             return risultato
         finally:
             _chiudi(imap)
@@ -337,6 +347,7 @@ class Posta:
     cfg: ConfigurazioneEmail
     casella: CasellaImap
     spedizione: Spedizione | None
+    controllata: bool = False
 
     @classmethod
     def da_configurazione(cls, cfg: ConfigurazioneEmail) -> "Posta":
@@ -394,6 +405,9 @@ def controlla_casella(sessione: Session, posta: Posta, adesso: datetime | None =
             r.int_ric_dati = {**r.int_ric_dati, "testo": _testo_email(msg)[:MAX_TESTO], "troppo_grande": len(contenuto)}
         nuove += 1
     sessione.flush()
+    if nuove or not posta.controllata:
+        log.warning("Posta: %d email degli ultimi %d giorni, %d nuove", len(elenco), posta.cfg.giorni, nuove)
+        posta.controllata = True
     return nuove
 
 
