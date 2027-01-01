@@ -245,6 +245,11 @@ def test_invio_email_copia_in_inviata_e_timeline(casella):
     assert m["To"] == "cliente@example.org" and m["Subject"] == "Preventivo n. 1"
     assert m["Message-ID"] == f"<crm-{invio_id}@example.com>"
     assert [p.get_filename() for p in m.iter_attachments()] == ["preventivo.pdf"]
+    testo = m.get_body(preferencelist=("plain",)).get_content()
+    assert testo.startswith("Buongiorno, ecco il preventivo.") and "Tomellini Corporation Srl" in testo and "SDI: USAL8PV" in testo
+    pagina = m.get_body(preferencelist=("html",)).get_content()
+    assert "logo-tomellini.png" in pagina and "PEC: tomellinicorporation@legalmail.it" in pagina
+    assert pagina.index("Tomellini Corporation Srl") < pagina.index("logo-tomellini.png") < pagina.index("Sede legale")
     assert [nome for nome, _ in imap.aggiunte] == ["INBOX.Sent"]
     [i] = _righe(Invio)
     assert i.int_inv_stato == "inviato" and i.int_inv_id_esterno == m["Message-ID"]
@@ -295,3 +300,80 @@ def test_indirizzo_non_valido_non_si_riprova(casella):
     _giro()
     [i] = _righe(Invio)
     assert i.int_inv_stato == "errore" and smtp.inviate == []
+
+
+def test_invio_con_brevo(casella):
+    import json
+
+    import httpx
+
+    from app.modules.integrazioni.email import SpedizioneBrevo
+
+    imap, smtp = casella
+    richieste: list[httpx.Request] = []
+
+    def brevo(r: httpx.Request) -> httpx.Response:
+        richieste.append(r)
+        return httpx.Response(201, json={"messageId": "<brevo-1@smtp-relay.example>"})
+
+    cfg = ConfigurazioneEmail(imap_host="h", utente=CASELLA, password="p", brevo_chiave="chiave-prova")
+    coda.imposta_posta(Posta(cfg, CasellaImap(cfg, imap), SpedizioneBrevo(cfg, httpx.Client(transport=httpx.MockTransport(brevo)))))
+    s = nuova_sessione()
+    try:
+        pdf = core.documenti.salva(s, b"%PDF-1.4 preventivo", "preventivi", "preventivo.pdf", mime="application/pdf")
+        s.commit()
+    finally:
+        s.close()
+    invio_id = _invia(allegati=[pdf])
+    _giro()
+    [r] = richieste
+    assert r.headers["api-key"] == "chiave-prova"
+    dati = json.loads(r.content)
+    assert dati["to"] == [{"email": "cliente@example.org"}] and dati["subject"] == "Preventivo n. 1"
+    assert dati["sender"]["email"] == CASELLA and "ecco il preventivo" in dati["textContent"]
+    assert "REA: VR-455129" in dati["textContent"]
+    assert "ecco il preventivo" in dati["htmlContent"] and "logo-tomellini.png" in dati["htmlContent"]
+    assert [a["name"] for a in dati["attachment"]] == ["preventivo.pdf"]
+    assert smtp.inviate == [] and [nome for nome, _ in imap.aggiunte] == ["INBOX.Sent"]
+    [i] = _righe(Invio)
+    assert i.int_inv_stato == "inviato" and i.int_inv_id_esterno == f"<crm-{invio_id}@example.com>"
+
+
+def test_brevo_richiesta_sbagliata_non_si_riprova(casella):
+    import httpx
+
+    from app.modules.integrazioni.email import SpedizioneBrevo
+
+    imap, _ = casella
+    cfg = ConfigurazioneEmail(imap_host="h", utente=CASELLA, password="p", brevo_chiave="k")
+    http = httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(400, json={"message": "mittente non valido"})))
+    coda.imposta_posta(Posta(cfg, CasellaImap(cfg, imap), SpedizioneBrevo(cfg, http)))
+    _invia()
+    _giro()
+    [i] = _righe(Invio)
+    assert i.int_inv_stato == "errore" and "mittente non valido" in i.int_inv_errore
+
+
+def test_password_rifiutata_ferma_i_controlli(monkeypatch):
+    import imaplib
+    import threading
+
+    from app.modules.integrazioni import events
+
+    class ImapRifiuta(ImapFinto):
+        def login(self, utente, password):
+            raise imaplib.IMAP4.error("AUTHENTICATIONFAILED")
+
+    imap = ImapRifiuta({"INBOX": []})
+    coda.imposta_posta(Posta(CFG, CasellaImap(CFG, imap), None))
+    tentativi = []
+    originale = coda.controlla_posta
+    monkeypatch.setattr(coda, "controlla_posta", lambda: tentativi.append(1) or originale())
+    monkeypatch.setattr(events, "INTERVALLO_CONTROLLO", type("I", (), {"total_seconds": lambda self: 0.01})())
+    try:
+        filo = threading.Thread(target=events._controlla_posta_sempre, args=(threading.Event(),))
+        filo.start()
+        filo.join(timeout=5)
+        assert not filo.is_alive() and len(tentativi) == 1
+    finally:
+        coda.imposta_posta(None)

@@ -9,9 +9,11 @@ All'avvio (l'app importa events.py) registra nel Core le proprie implementazioni
 - core.modello_ia: Claude di Anthropic, solo se su Railway c'è la variabile INT_IA_CHIAVE;
 - core.mappe: Geoapify, solo se su Railway c'è INT_MAPPE_CHIAVE;
 - core.messaggi: WhatsApp se su Railway ci sono INT_WA_TOKEN e INT_WA_NUMERO_ID; email se ci sono
-  INT_EMAIL_IMAP_HOST, INT_EMAIL_UTENTE, INT_EMAIL_PASSWORD (lettura) e INT_EMAIL_SMTP_HOST (invio).
+  INT_EMAIL_IMAP_HOST, INT_EMAIL_UTENTE, INT_EMAIL_PASSWORD (lettura) e INT_EMAIL_BREVO_CHIAVE o
+  INT_EMAIL_SMTP_HOST (invio).
 La coda si elabora a ogni nuovo arrivo o invio e comunque ogni ora (lavori a orario del Core).
-La casella email si controlla ogni 2 minuti, in sottofondo.
+La casella email si controlla ogni 2 minuti, in sottofondo; se utente o password sono rifiutati i controlli
+si fermano fino al riavvio (che Railway fa quando cambiano le variabili).
 
 Evento pubblico:
 - RICHIESTA_SITO_RICEVUTA: {ricezione_id, contatto_id, soggetto_id, nome, cognome, ditta, email, telefono,
@@ -72,6 +74,9 @@ def _controlla_posta_sempre(stop: threading.Event) -> None:
             coda.controlla_posta()
         except Exception as errore:  # noqa: BLE001 - si riprova al giro dopo
             log.warning("Posta: controllo della casella non riuscito (%s: %s)", type(errore).__name__, errore)
+            if getattr(errore, "accesso_rifiutato", False):
+                log.warning("Posta: controlli fermati per non bloccare la casella. Correggi utente o password su Railway.")
+                return
 
 
 _stop_posta = threading.Event()
