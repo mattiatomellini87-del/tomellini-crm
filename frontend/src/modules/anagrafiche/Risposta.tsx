@@ -23,6 +23,8 @@ export interface InsertiRisposta {
   Stato: ComponentType<{ numero: string }>;
   /** Agenti IA: a che punto è la richiesta di un cliente nuovo. */
   Richiesta: ComponentType<{ numero: string }>;
+  /** Agenti IA: scheda già compilata di chi ha scritto, in "da abbinare". */
+  Scheda: ComponentType<{ mittente: string; suggerito: boolean }>;
 }
 export const Inserti = createContext<InsertiRisposta | null>(null);
 

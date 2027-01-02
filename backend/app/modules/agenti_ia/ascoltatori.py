@@ -25,6 +25,8 @@ CAMPI_DA_CONTROLLARE = {"partita_iva", "codice_fiscale", "ragione_sociale"}
 
 LAVORO_DATI_NON_OBBLIGATORI = "agenti_ia.dati_non_obbligatori"
 ORARIO_DATI_NON_OBBLIGATORI = "03:00"
+LAVORO_CATALOGA = "agenti_ia.cataloga_anagrafiche"
+ORARIO_CATALOGA = "03:30"
 
 
 def _id(valore) -> uuid.UUID:
@@ -102,6 +104,15 @@ def percorsi_in_ritardo(sessione: Session) -> None:
 def ricontrollo_richiesto(sessione: Session, dati: dict) -> None:
     if dati.get("agente") == data_quality.AGENTE:
         data_quality.esegui(sessione, _id(dati["riferimento_id"]), dati.get("origine") or "ricontrollo")
+    elif dati.get("agente") == contatti_automatici.AGENTE:
+        if dati.get("origine") == contatti_automatici.DA_ABBINARE:
+            contatti_automatici.esegui(sessione, _id(dati["riferimento_id"]))
+        else:
+            contatti_automatici.cataloga(sessione, _id(dati["riferimento_id"]))
+
+
+def cataloga_anagrafiche(sessione: Session) -> None:
+    contatti_automatici.cataloga_esistenti(sessione)
 
 
 def ricontrolla_dati_non_obbligatori(sessione: Session) -> None:
@@ -121,6 +132,7 @@ core.eventi.ascolta(events.PERCORSO_DA_CONTROLLARE, percorso_da_controllare)
 core.eventi.ascolta(events.BOZZA_PREVENTIVO_RICHIESTA, bozza_preventivo_richiesta)
 core.eventi.ascolta(events.RICONTROLLO_RICHIESTO, ricontrollo_richiesto)
 core.lavori.pianifica(LAVORO_DATI_NON_OBBLIGATORI, ORARIO_DATI_NON_OBBLIGATORI, ricontrolla_dati_non_obbligatori)
+core.lavori.pianifica(LAVORO_CATALOGA, ORARIO_CATALOGA, cataloga_anagrafiche)
 # I lavori del Core sono giornalieri: uno per ogni ora riprende i percorsi rimasti indietro.
 for _ora in range(24):
     core.lavori.pianifica(f"agenti_ia.percorsi_{_ora:02d}", f"{_ora:02d}:20", percorsi_in_ritardo)

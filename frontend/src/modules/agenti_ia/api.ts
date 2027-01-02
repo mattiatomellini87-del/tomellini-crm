@@ -54,3 +54,24 @@ export const risposteProntePercorsi = () => chiamaApi<Percorso[]>("/api/agenti-i
 export const rispostaInviata = (id: string, d: { passo: Percorso["passo"]; testo: string }) =>
   chiamaApi<Percorso>(`/api/agenti-ia/percorsi/${id}/inviata`, { corpo: d });
 export const saltaRisposta = (id: string) => chiamaApi<Percorso>(`/api/agenti-ia/percorsi/${id}/salta`, { metodo: "POST" });
+
+export interface DatiScheda {
+  nome: string | null;
+  cognome: string | null;
+  ditta: string | null;
+  email: string | null;
+  telefono: string | null;
+  ruolo: string | null;
+}
+
+export interface SchedaProposta {
+  esecuzione_id: string;
+  dati: DatiScheda;
+  da_controllare: string[];
+}
+
+export const schedaProposta = (mittente: string) =>
+  chiamaApi<SchedaProposta | null>("/api/agenti-ia/schede-proposte", { parametri: { mittente } });
+export const confermaScheda = (id: string, d: DatiScheda & { persona_nuova: boolean }) =>
+  chiamaApi<{ soggetto_id: string | null; simile: string | null }>(`/api/agenti-ia/schede-proposte/${id}/conferma`, { corpo: d });
+export const rifiutaScheda = (id: string) => chiamaApi<void>(`/api/agenti-ia/schede-proposte/${id}/rifiuta`, { metodo: "POST" });

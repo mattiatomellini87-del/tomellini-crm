@@ -5,6 +5,7 @@ import { Struttura } from "./core/Struttura";
 import { BozzaRisposta } from "./modules/agenti_ia/BozzaRisposta";
 import { PrimaRisposta, StatoRichiesta } from "./modules/agenti_ia/PrimaRisposta";
 import { RispostePronte, usaRispostePronte } from "./modules/agenti_ia/RispostePronte";
+import { SchedaProposta } from "./modules/agenti_ia/SchedaProposta";
 import { Anagrafiche } from "./modules/anagrafiche/Conversazioni";
 import { Importa as ImportaAnagrafiche } from "./modules/anagrafiche/Importa";
 import { Accesso } from "./modules/core/Accesso";
@@ -24,7 +25,7 @@ import { Utenti } from "./modules/core/Utenti";
 import { Cantieri } from "./modules/cantieri/Cantieri";
 
 // Parti di altri moduli nella casella di risposta di Anagrafiche: un modulo non importa da un altro (spec 09 §4.7).
-const insertiRisposta = { Bozza: BozzaRisposta, Stato: StatoRisposte, Richiesta: StatoRichiesta };
+const insertiRisposta = { Bozza: BozzaRisposta, Stato: StatoRisposte, Richiesta: StatoRichiesta, Scheda: SchedaProposta };
 
 // Messaggi preparati dal CRM, da inviare a mano: stanno in Anagrafiche (Mattia, 31/12/2026).
 const daInviare = {

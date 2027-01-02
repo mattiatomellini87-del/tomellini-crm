@@ -9,6 +9,7 @@ from app.core import service as core
 from app.core.db import nuova_sessione
 from app.core.schemas import CanaleMessaggio, RichiestaMessaggio
 from app.modules.anagrafiche import service as anagrafiche
+from app.modules.anagrafiche.schemas import ESITO_AUTOMATICA
 from app.modules.integrazioni import coda
 from app.modules.integrazioni.email import (
     RICHIESTA_SITO_RICEVUTA,
@@ -16,6 +17,7 @@ from app.modules.integrazioni.email import (
     ConfigurazioneEmail,
     Posta,
     SpedizioneSmtp,
+    email_automatica,
     html_in_testo,
     leggi_campi,
     richiesta_dal_sito,
@@ -394,3 +396,32 @@ def test_password_rifiutata_ferma_i_controlli(monkeypatch):
         assert not filo.is_alive() and len(tentativi) == 1
     finally:
         coda.imposta_posta(None)
+
+
+@pytest.mark.parametrize(
+    ("intestazioni", "mittente", "atteso"),
+    [
+        ({}, "mario@example.com", False),
+        ({"Auto-Submitted": "no"}, "nora@example.com", False),
+        ({}, "notificazioni.rossi@example.com", False),
+        ({}, "no-reply@example.com", True),
+        ({}, "noreply-ordini@example.com", True),
+        ({"List-Unsubscribe": "<https://example.com/via>"}, "offerte@example.com", True),
+        ({"Auto-Submitted": "auto-replied"}, "mario@example.com", True),
+        ({"Precedence": "bulk"}, "mario@example.com", True),
+    ],
+)
+def test_email_automatica(intestazioni, mittente, atteso):
+    assert email_automatica(intestazioni, mittente) is atteso
+
+
+def test_email_automatica_segnata_nella_timeline(casella):
+    imap, _ = casella
+    imap.cartelle["INBOX"] += [
+        _email("Negozio <noreply@example.com>", CASELLA, "Novità", "Sconti", "<auto-1@example.com>"),
+        _email("Mario <mario@example.com>", CASELLA, "Ciao", "Buongiorno", "<auto-2@example.com>"),
+    ]
+    _giro()
+    assert {c.mittente: c.esito for c in map(_contatto, _righe(Ricezione))} == {
+        "noreply@example.com": ESITO_AUTOMATICA, "mario@example.com": None,
+    }

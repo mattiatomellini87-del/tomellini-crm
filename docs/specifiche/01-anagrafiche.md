@@ -101,7 +101,7 @@ Email e cellulare del referente stanno nella tabella `recapiti`, collegati con `
 | `ana_con_oggetto` | testo | |
 | `ana_con_testo` | testo | |
 | `ana_con_durata_sec` | intero | solo telefonate |
-| `ana_con_esito` | testo | es. "appuntamento fissato", "persa" (chiamata in entrata senza risposta) |
+| `ana_con_esito` | testo | es. "appuntamento fissato", "persa" (chiamata in entrata senza risposta), "email automatica" |
 | `ana_con_id_esterno` | testo | id nel sistema di origine: evita doppioni |
 | `ana_con_mittente` | testo | numero (E.164) o email di provenienza: serve per la coda "da abbinare" |
 | `ana_con_cor_cal_id` | uuid | appuntamento creato nel calendario, se c'è |
@@ -189,19 +189,24 @@ Scelta di Mattia: Geoapify, tramite `core.mappe` (implementata da Integrazioni).
 - Nella scheda, sotto l'indirizzo: "Posizione trovata", "Posizione inserita a mano" o "Posizione non trovata"; con un punto automatico compare la scritta "Powered by Geoapify · © OpenStreetMap".
 
 ### 5.8 Contatti automatici (26/12/2026)
-Chi scrive su WhatsApp si inserisce da solo in anagrafica. I messaggi li legge l'agente "Contatti automatici" (specifica 08 §4.5); qui stanno il controllo di chi c'è già e la scrittura.
+Chi scrive su WhatsApp o per email (dal 01/01/2027) si inserisce da solo in anagrafica. I messaggi li legge l'agente "Contatti automatici" (specifica 08 §4.5); qui stanno il controllo di chi c'è già e la scrittura.
 
 | Caso | Cosa succede |
 |---|---|
 | Il numero è già in anagrafica | nessuna scheda nuova; si aggiungono solo il nome o l'email che mancano |
-| Numero nuovo, nome trovato, nessuna scheda simile | si crea la scheda con nome, cellulare ed eventuale email, e tutti i messaggi di quel numero passano lì |
-| Numero nuovo, ma email o nome (uguale o simile, anche di un referente) già presenti | non si crea e non si collega: resta in "da abbinare" con la scheda suggerita |
-| Nessun nome sicuro | resta in "da abbinare"; si riprova al messaggio successivo |
+| Numero nuovo, nome trovato, nessuna scheda simile | si crea la scheda con nome, recapito da cui scrive ed eventuale email o telefono, e tutti i messaggi di quel mittente passano lì |
+| Mittente nuovo, ma email, telefono, dominio email dell'azienda o nome (uguale o simile, anche di un referente) già presenti | non si crea e non si collega: resta in "da abbinare" con la scheda suggerita |
+| Nome poco sicuro o incompleto | resta in "da abbinare" con una **scheda proposta** già compilata: Crea scheda, Correggi o No |
+| Nessun nome | resta in "da abbinare"; si riprova al messaggio successivo |
+| Email da un'azienda già in anagrafica (01/01/2027), riconosciuta dal dominio: è quello di un'altra sua email o è uguale al suo nome, es. marco.rossi@ferramentaveneta.com e Ferramenta Veneta | nessuna scheda nuova: chi scrive diventa un suo **referente**, con email e telefono. Senza nome (info@) l'email va all'azienda. Con più aziende possibili resta il suggerimento |
 
 - Per creare la scheda servono **nome e cognome**, oppure la **ditta**. Con la ditta nasce un'azienda, e la persona è un suo referente.
-- Le schede nuove hanno il ruolo **potenziale**. L'autore è l'utente tecnico "Agente IA" e tutto va nell'audit.
+- **Ruolo** (01/01/2027): potenziale, fornitore, progettista o altro, scelto dall'agente sopra l'80%. Se non è sicuro resta **potenziale** per chi scrive su WhatsApp e vuoto per chi scrive per email.
+- **Cliente** lo mette solo il CRM quando nasce una commessa (`commesse.commessa_creata`): aggiunge Cliente e toglie Potenziale, gli altri ruoli restano.
+- Le schede già presenti **senza ruolo** lo ricevono una volta sola dall'agente, di notte; un ruolo già scelto non si cambia mai.
+- L'autore è l'utente tecnico "Agente IA" e tutto va nell'audit.
 - Mai partita IVA, codice fiscale, SDI, PEC o note; mai un valore già scritto.
-- Vale solo per i WhatsApp in entrata. Email (quando la posta sarà collegata) e telefonate restano fuori.
+- Le email automatiche (newsletter, avvisi, "noreply") si registrano con esito "email automatica" e non creano schede. Le telefonate restano fuori.
 
 ### 5.9 Messaggi automatici ai privati (31/12/2026)
 Per il tunnel di vendita ai privati (specifica 04): Anagrafiche registra solo il consenso e lo stop; i messaggi li manda Preventivi.
@@ -301,6 +306,8 @@ Richiesta dal modulo Agenti IA (agente "Data Quality", specifica 08), approvata 
 21. (31/12/2026) Consenso e stop ai messaggi automatici, solo per i privati (sezione 5.9): colonne `ana_sog_messaggi_consenso_il` e `ana_sog_messaggi_stop_il`. Tappa 1 del tunnel di vendita, ok di Mattia ("Procedi con tutto e pubblica").
 22. (01/01/2027) Voce "Scrivi al cliente" nella conversazione (sezione 5.10): email dal CRM, WhatsApp dal CRM entro 24 ore e dall'app negli altri casi. Nessuna modifica al database. Richiesta e ok di Mattia.
 22. (31/12/2026) "Da inviare" sta tra le viste di Anagrafiche e non più nel menu (sezione 4). Idea e ok di Mattia.
+23. (01/01/2027) Le schede nascono anche dalle email e il ruolo lo sceglie il CRM, per le schede nuove e per quelle già presenti senza ruolo (sezione 5.8). Chi scrive dal dominio di un'azienda già presente diventa un suo referente. Ok di Mattia ("Sì, nuove e già presenti"; referenti: "tu lo butti dentro"). Nessuna modifica al database.
+24. (02/01/2027) Le schede dubbie si propongono già compilate e le conferma una persona (sezione 5.8); con una scheda simile si può scegliere "No, è una persona nuova". Scelta di Mattia ("Solo quelle dubbie", "Ok, procedi"). Nessuna modifica al database.
 
 ## 13. Domande aperte
 

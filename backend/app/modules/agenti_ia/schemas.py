@@ -8,6 +8,8 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from app.modules.anagrafiche.schemas import DatiMittente
+
 
 class Agente(StrEnum):
     DATA_QUALITY_ANAGRAFICHE = "data_quality_anagrafiche"
@@ -234,7 +236,29 @@ class EsitoContatti(StrEnum):
     COMPLETATO = "completato"  # aggiunti dati mancanti a una scheda esistente
     ABBINATO = "abbinato"
     SUGGERITO = "suggerito"  # forse è già in anagrafica: decide l'operatore
+    PROPOSTO = "proposto"  # dati non sicuri: scheda già compilata, da confermare
     NIENTE = "niente"
+
+
+class SchedaProposta(BaseModel):
+    """Scheda già compilata di chi ha scritto, da confermare. `da_controllare`: i campi poco sicuri."""
+
+    esecuzione_id: uuid.UUID
+    dati: DatiMittente
+    da_controllare: list[str] = []
+
+
+class ConfermaScheda(DatiMittente):
+    """I dati visti e corretti dall'operatore. `persona_nuova`: crea anche se c'è una scheda simile."""
+
+    persona_nuova: bool = False
+
+
+class EsitoScheda(BaseModel):
+    """`soggetto_id` vuoto: c'è una scheda simile, `simile` è il suo nome."""
+
+    soggetto_id: uuid.UUID | None = None
+    simile: str | None = None
 
 
 class RispostaContattiIA(BaseModel):
@@ -245,13 +269,19 @@ class RispostaContattiIA(BaseModel):
     certezza_ditta: int = Field(ge=0, le=100)
     email: str
     certezza_email: int = Field(ge=0, le=100)
+    telefono: str
+    certezza_telefono: int = Field(ge=0, le=100)
+    ruolo: Literal["", "potenziale", "fornitore", "progettista", "altro"]
+    certezza_ruolo: int = Field(ge=0, le=100)
+    automatico: bool
 
 
 _CERTEZZA = {"type": "integer", "minimum": 0, "maximum": 100}
 SCHEMA_CONTATTI_AUTOMATICI: dict = {
     "type": "object",
     "additionalProperties": False,
-    "required": ["nome", "cognome", "certezza_nome", "ditta", "certezza_ditta", "email", "certezza_email"],
+    "required": ["nome", "cognome", "certezza_nome", "ditta", "certezza_ditta", "email", "certezza_email",
+                 "telefono", "certezza_telefono", "ruolo", "certezza_ruolo", "automatico"],
     "properties": {
         "nome": {"type": "string"},
         "cognome": {"type": "string"},
@@ -260,6 +290,11 @@ SCHEMA_CONTATTI_AUTOMATICI: dict = {
         "certezza_ditta": _CERTEZZA,
         "email": {"type": "string"},
         "certezza_email": _CERTEZZA,
+        "telefono": {"type": "string"},
+        "certezza_telefono": _CERTEZZA,
+        "ruolo": {"type": "string", "enum": ["", "potenziale", "fornitore", "progettista", "altro"]},
+        "certezza_ruolo": _CERTEZZA,
+        "automatico": {"type": "boolean"},
     },
 }
 

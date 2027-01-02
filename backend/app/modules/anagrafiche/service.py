@@ -1568,7 +1568,7 @@ def abbina_contatto(
 
 def cerca_schede_esistenti(sessione: Session, dati: DatiMittente, limite: int = 5) -> list[PossibileDuplicato]:
     """Schede che potrebbero già essere di chi ha scritto: stessa email o PEC, nome uguale o simile
-    (anche tra i referenti). Il numero di telefono lo controlla già `registra_contatto`."""
+    (anche tra i referenti), stesso telefono o stesso dominio email. Il mittente lo controlla già `registra_contatto`."""
     trovate: dict[uuid.UUID, tuple[float, str]] = {}
 
     def aggiungi(soggetto_id: uuid.UUID, motivo: str, punteggio: float) -> None:
@@ -1581,6 +1581,12 @@ def cerca_schede_esistenti(sessione: Session, dati: DatiMittente, limite: int = 
             aggiungi(r.ana_rec_ana_sog_id, "stessa email", 0.95)
         for s in repository.soggetti_con_pec(sessione, email):
             aggiungi(s.ana_sog_id, "stessa email", 0.95)
+        if dominio := _dominio(email):
+            for soggetto_id, _ in repository.soggetti_con_dominio_email(sessione, [dominio]):
+                aggiungi(soggetto_id, f"stesso dominio email ({dominio})", 0.6)
+    if dati.telefono:
+        for r in repository.recapiti_con_valore(sessione, [normalizza_telefono(dati.telefono)]):
+            aggiungi(r.ana_rec_ana_sog_id, "stesso telefono", 0.95)
 
     cercati = {
         n
@@ -1603,19 +1609,94 @@ def cerca_schede_esistenti(sessione: Session, dati: DatiMittente, limite: int = 
     ]
 
 
-def inserisci_mittente(
+def _azienda_del_dominio(sessione: Session, email: str) -> Soggetto | None:
+    """L'unica azienda attiva con quel dominio: in un'altra sua email, oppure uguale al suo nome
+    (ferramentaveneta.com → Ferramenta Veneta Srl). Con più aziende possibili non sceglie."""
+    dominio = _dominio(email)
+    if not dominio:
+        return None
+    trovate = {i for i, _ in repository.soggetti_con_dominio_email(sessione, [dominio])}
+    etichetta = re.sub(r"[^a-z0-9]", "", dominio.split(".")[-2]) if "." in dominio else ""
+    if len(etichetta) >= 5:
+        trovate |= {
+            i
+            for i, ragione_sociale, *_ in repository.nomi_soggetti(sessione)
+            if ragione_sociale and _nome_confrontabile(ragione_sociale, None, None).replace(" ", "") == etichetta
+        }
+    schede = [s for i in trovate if (s := repository.soggetto(sessione, i)).ana_sog_stato == StatoSoggetto.ATTIVO]
+    return schede[0] if len(schede) == 1 and schede[0].ana_sog_tipo == TipoSoggetto.AZIENDA else None
+
+
+def collega_ad_azienda(
     sessione: Session, contatto_id: uuid.UUID, dati: DatiMittente, autore: uuid.UUID | None = None
+) -> SoggettoInfo | None:
+    """Chi scrive dall'email di un'azienda già in anagrafica diventa un suo referente, con email e telefono.
+
+    Senza nome (es. info@) l'email va all'azienda. None se l'azienda non si riconosce o il contatto è già abbinato.
+    """
+    c = _contatto_o_errore(sessione, contatto_id)
+    if c.ana_con_canale != Canale.EMAIL or not c.ana_con_mittente:
+        return None
+    repository.blocca_mittente(sessione, c.ana_con_mittente)
+    sessione.refresh(c, with_for_update=True)
+    if c.ana_con_ana_sog_id or _trova_da_mittente(sessione, Canale.EMAIL, c.ana_con_mittente)[0]:
+        return None
+    s = _azienda_del_dominio(sessione, c.ana_con_mittente)
+    if s is None:
+        return None
+    referente_id = None
+    if nome := _nome_confrontabile(None, dati.nome, dati.cognome):
+        referente_id = next(
+            (
+                r.ana_ref_id
+                for r in repository.referenti_di(sessione, s.ana_sog_id)
+                if _nome_confrontabile(None, r.ana_ref_nome, r.ana_ref_cognome) == nome
+            ),
+            None,
+        ) or aggiungi_referente(sessione, s.ana_sog_id, DatiReferente(nome=dati.nome, cognome=dati.cognome), autore).id
+    if referente_id and dati.telefono:
+        numero = normalizza_telefono(dati.telefono)
+        if not repository.recapiti_con_valore(sessione, [numero]):
+            _aggiungi_telefono(sessione, s.ana_sog_id, numero, referente_id, autore)
+    abbina_contatto(
+        sessione,
+        contatto_id,
+        Abbinamento(soggetto_id=s.ana_sog_id, referente_id=referente_id, salva_recapito=True),
+        autore,
+    )
+    return _info_soggetto(s)
+
+
+def _aggiungi_telefono(
+    sessione: Session, soggetto_id: uuid.UUID, numero: str, referente_id: uuid.UUID | None, autore: uuid.UUID | None
+) -> None:
+    tipo = TipoRecapito.CELLULARE if numero.startswith("+393") else TipoRecapito.TELEFONO
+    aggiungi_recapito(sessione, soggetto_id, DatiRecapito(tipo=tipo, valore=numero, referente_id=referente_id), autore)
+
+
+def inserisci_mittente(
+    sessione: Session,
+    contatto_id: uuid.UUID,
+    dati: DatiMittente,
+    autore: uuid.UUID | None = None,
+    *,
+    confermato: bool = False,
+    persona_nuova: bool = False,
 ) -> EsitoInserimento:
     """Crea la scheda di chi ha scritto e le collega tutti i suoi contatti da abbinare.
 
     Prima controlla chi c'è già: con lo stesso numero collega a quella scheda; con email o nome già presenti
     non crea e non collega, ma lascia il suggerimento in "da abbinare".
+    Con `confermato` (lo ha deciso una persona) basta un solo nome; con `persona_nuova` le schede simili non fermano.
     """
     c = _contatto_o_errore(sessione, contatto_id)
     if not c.ana_con_mittente:
         raise ErroreAnagrafiche("Il contatto non ha un mittente")
-    if not (_testo(dati.ditta) or (_testo(dati.nome) and _testo(dati.cognome))):
-        raise ErroreAnagrafiche("Servono nome e cognome, oppure la ditta")
+    nomi = [_testo(dati.nome), _testo(dati.cognome)]
+    if not (_testo(dati.ditta) or (any(nomi) if confermato else all(nomi))):
+        raise ErroreAnagrafiche(
+            "Serve almeno il nome o la ditta" if confermato else "Servono nome e cognome, oppure la ditta"
+        )
     repository.blocca_mittente(sessione, c.ana_con_mittente)
     sessione.refresh(c, with_for_update=True)
     if c.ana_con_ana_sog_id is not None:  # abbinato nel frattempo
@@ -1624,7 +1705,9 @@ def inserisci_mittente(
     soggetto_id, referente_id = _trova_da_mittente(sessione, Canale(c.ana_con_canale), c.ana_con_mittente)
     creato = soggetto_id is None
     if creato:
-        simili = cerca_schede_esistenti(sessione, dati)
+        if c.ana_con_canale == Canale.EMAIL:
+            dati = dati.model_copy(update={"email": c.ana_con_mittente})
+        simili = [] if persona_nuova else cerca_schede_esistenti(sessione, dati)
         if simili:
             prima = {"ana_con_suggerito_ana_sog_id": c.ana_con_suggerito_ana_sog_id}
             c.ana_con_suggerito_ana_sog_id = simili[0].soggetto.id
@@ -1636,7 +1719,8 @@ def inserisci_mittente(
             )
             return EsitoInserimento(simili=simili)
         ditta = _testo(dati.ditta)
-        ruoli = [RuoloSoggetto.POTENZIALE]
+        ruolo = dati.ruolo or (RuoloSoggetto.POTENZIALE if c.ana_con_canale == Canale.WHATSAPP else None)
+        ruoli = [ruolo] if ruolo else []
         if ditta:
             soggetto_id = crea_soggetto(
                 sessione, DatiSoggetto(tipo=TipoSoggetto.AZIENDA, ruoli=ruoli, ragione_sociale=ditta), autore
@@ -1658,6 +1742,8 @@ def inserisci_mittente(
                 DatiRecapito(tipo=TipoRecapito.EMAIL, valore=dati.email, referente_id=referente_id),
                 autore,
             )
+        if dati.telefono:
+            _aggiungi_telefono(sessione, soggetto_id, normalizza_telefono(dati.telefono), referente_id, autore)
     abbina_contatto(
         sessione,
         contatto_id,
@@ -1665,6 +1751,31 @@ def inserisci_mittente(
         autore,
     )
     return EsitoInserimento(soggetto_id=soggetto_id, creato=creato)
+
+
+def schede_senza_ruolo(sessione: Session) -> list[uuid.UUID]:
+    """Soggetti attivi senza ruolo che ci hanno scritto su WhatsApp o per email."""
+    return repository.soggetti_senza_ruolo(sessione, [Canale.WHATSAPP.value, Canale.EMAIL.value])
+
+
+def assegna_ruolo_se_manca(
+    sessione: Session, soggetto_id: uuid.UUID, ruolo: RuoloSoggetto, autore: uuid.UUID | None = None
+) -> bool:
+    """Dà il ruolo solo a una scheda che non ne ha nessuno: un ruolo già scelto non si tocca."""
+    s = _soggetto_o_errore(sessione, soggetto_id)
+    sessione.refresh(s, with_for_update=True)
+    if s.ana_sog_ruoli:
+        return False
+    modifica_soggetto(sessione, soggetto_id, ModificaSoggetto(ruoli=[ruolo]), autore)
+    return True
+
+
+def segna_cliente(sessione: Session, soggetto_id: uuid.UUID, autore: uuid.UUID | None = None) -> None:
+    """Alla nascita di una commessa: aggiunge Cliente e toglie Potenziale. Gli altri ruoli restano."""
+    s = _soggetto_o_errore(sessione, soggetto_id)
+    sessione.refresh(s, with_for_update=True)
+    ruoli = {RuoloSoggetto(r) for r in s.ana_sog_ruoli or []} - {RuoloSoggetto.POTENZIALE} | {RuoloSoggetto.CLIENTE}
+    modifica_soggetto(sessione, soggetto_id, ModificaSoggetto(ruoli=sorted(ruoli)), autore)
 
 
 def fissa_appuntamento(
