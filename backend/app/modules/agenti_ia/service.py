@@ -33,8 +33,10 @@ from app.modules.agenti_ia.schemas import (
     PASSI_APERTI,
     Agente,
     BozzaRispostaInfo,
+    ConfermaScheda,
     DuplicatoInfo,
     EsecuzioneInfo,
+    EsitoScheda,
     ImpostazioniAgenti,
     ModificaInfo,
     PassoPercorso,
@@ -43,6 +45,7 @@ from app.modules.agenti_ia.schemas import (
     RichiestaBozza,
     RispostaInviata,
     RispostaPronta,
+    SchedaProposta,
     StatoBozzaPreventivo,
     StatoDuplicato,
     StatoModifica,
@@ -51,6 +54,7 @@ from app.modules.agenti_ia.schemas import (
 )
 from app.modules.anagrafiche import service as anagrafiche
 from app.modules.anagrafiche.schemas import (
+    DatiMittente,
     FiltriSoggetti,
     ModificaSoggetto,
     SoggettoInfo,
@@ -164,6 +168,65 @@ def proposte_da_confermare(sessione: Session, modulo: str | None = None, limite:
         if modulo is None or e.aia_ese_modulo == modulo:
             duplicati.append(_info_duplicato(d))
     return ProposteDaConfermare(modifiche=modifiche, duplicati=duplicati)
+
+
+# ---------------------------------------------------------------------
+# Schede proposte dai messaggi (§4.5)
+# ---------------------------------------------------------------------
+
+
+def scheda_proposta(sessione: Session, mittente: str) -> SchedaProposta | None:
+    """La scheda già compilata di un mittente ancora da abbinare, se c'è e non è stata rifiutata."""
+    contatti = anagrafiche.coda_da_abbinare(sessione, 100, mittente=mittente)
+    e = repository.ultima_lettura(sessione, contatti_automatici.AGENTE, [c.id for c in contatti])
+    uscita = (e.aia_ese_uscita or {}) if e else {}
+    if not uscita.get("proposta") or uscita.get("proposta_stato"):
+        return None
+    dati = dict(uscita["proposta"])
+    controllare = dati.pop("da_controllare", [])
+    return SchedaProposta(esecuzione_id=e.aia_ese_id, dati=DatiMittente(**dati), da_controllare=controllare)
+
+
+def _proposta_da_decidere(sessione: Session, esecuzione_id: uuid.UUID) -> Esecuzione:
+    e = repository.esecuzione(sessione, esecuzione_id)
+    if e is None or e.aia_ese_agente != contatti_automatici.AGENTE or not (e.aia_ese_uscita or {}).get("proposta"):
+        raise NonTrovato("Proposta non trovata")
+    sessione.refresh(e, with_for_update=True)
+    if e.aia_ese_uscita.get("proposta_stato"):
+        raise ErroreAgentiIA("La proposta è già stata decisa")
+    return e
+
+
+def _decidi_scheda(sessione: Session, e: Esecuzione, stato: StatoModifica, utente_id: uuid.UUID | None) -> None:
+    prima = _riga(e)
+    e.aia_ese_uscita = {**e.aia_ese_uscita, "proposta_stato": stato.value}
+    e.aia_ese_modificato_da = utente_id
+    sessione.flush()
+    core.audit.registra(sessione, MODULO, "esecuzioni", e.aia_ese_id, AzioneAudit.MODIFICA, prima, _riga(e), utente_id)
+
+
+def conferma_scheda(
+    sessione: Session, esecuzione_id: uuid.UUID, dati: ConfermaScheda, utente_id: uuid.UUID | None = None
+) -> EsitoScheda:
+    """Crea la scheda con i dati visti dall'operatore. Se c'è una scheda simile si ferma, salvo `persona_nuova`."""
+    e = _proposta_da_decidere(sessione, esecuzione_id)
+    esito = anagrafiche.inserisci_mittente(
+        sessione,
+        e.aia_ese_riferimento_id,
+        DatiMittente(**dati.model_dump(exclude={"persona_nuova"})),
+        utente_id,
+        confermato=True,
+        persona_nuova=dati.persona_nuova,
+    )
+    if esito.soggetto_id is None:
+        return EsitoScheda(simile=esito.simili[0].soggetto.denominazione)
+    _decidi_scheda(sessione, e, StatoModifica.CONFERMATA, utente_id)
+    return EsitoScheda(soggetto_id=esito.soggetto_id)
+
+
+def rifiuta_scheda(sessione: Session, esecuzione_id: uuid.UUID, utente_id: uuid.UUID | None = None) -> None:
+    """La proposta sparisce e il contatto resta da abbinare; se la persona scrive ancora si rilegge."""
+    _decidi_scheda(sessione, _proposta_da_decidere(sessione, esecuzione_id), StatoModifica.RIFIUTATA, utente_id)
 
 
 # ---------------------------------------------------------------------

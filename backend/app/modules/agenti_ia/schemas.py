@@ -8,6 +8,8 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from app.modules.anagrafiche.schemas import DatiMittente
+
 
 class Agente(StrEnum):
     DATA_QUALITY_ANAGRAFICHE = "data_quality_anagrafiche"
@@ -234,7 +236,29 @@ class EsitoContatti(StrEnum):
     COMPLETATO = "completato"  # aggiunti dati mancanti a una scheda esistente
     ABBINATO = "abbinato"
     SUGGERITO = "suggerito"  # forse è già in anagrafica: decide l'operatore
+    PROPOSTO = "proposto"  # dati non sicuri: scheda già compilata, da confermare
     NIENTE = "niente"
+
+
+class SchedaProposta(BaseModel):
+    """Scheda già compilata di chi ha scritto, da confermare. `da_controllare`: i campi poco sicuri."""
+
+    esecuzione_id: uuid.UUID
+    dati: DatiMittente
+    da_controllare: list[str] = []
+
+
+class ConfermaScheda(DatiMittente):
+    """I dati visti e corretti dall'operatore. `persona_nuova`: crea anche se c'è una scheda simile."""
+
+    persona_nuova: bool = False
+
+
+class EsitoScheda(BaseModel):
+    """`soggetto_id` vuoto: c'è una scheda simile, `simile` è il suo nome."""
+
+    soggetto_id: uuid.UUID | None = None
+    simile: str | None = None
 
 
 class RispostaContattiIA(BaseModel):

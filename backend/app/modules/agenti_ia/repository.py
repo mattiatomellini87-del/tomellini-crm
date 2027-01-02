@@ -69,6 +69,20 @@ def ultima_esecuzione_completata(
     return sessione.scalars(q).first()
 
 
+def ultima_lettura(sessione: Session, agente: str, riferimenti: list[uuid.UUID]) -> Esecuzione | None:
+    q = (
+        select(Esecuzione)
+        .where(
+            Esecuzione.aia_ese_agente == agente,
+            Esecuzione.aia_ese_riferimento_id.in_(riferimenti),
+            Esecuzione.aia_ese_stato == "completata",
+        )
+        .order_by(Esecuzione.aia_ese_creato_il.desc())
+        .limit(1)
+    )
+    return sessione.scalars(q).first()
+
+
 def riferimenti_catalogati(sessione: Session, agente: str) -> set[uuid.UUID]:
     """Schede e contatti per cui l'agente ha già scelto (o non trovato) il ruolo."""
     q = select(Esecuzione.aia_ese_riferimento_id).where(

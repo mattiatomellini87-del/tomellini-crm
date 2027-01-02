@@ -8,7 +8,8 @@ from sqlalchemy import text
 
 from app.core import service as core
 from app.core.schemas import ErroreModelloIA, LivelloIA, Ruolo
-from app.modules.agenti_ia import contatti_automatici, repository
+from app.modules.agenti_ia import contatti_automatici, repository, service
+from app.modules.agenti_ia.schemas import ConfermaScheda
 from app.modules.anagrafiche import service as anagrafiche
 from app.modules.anagrafiche.schemas import (
     ESITO_AUTOMATICA,
@@ -104,7 +105,7 @@ def test_nome_non_sicuro_resta_da_abbinare(sessione, ia, risposta):
     ia.risposta |= risposta
     _messaggio(sessione, "Sono Carlo Nostro dell'ufficio", 5, direzione="uscita")
     ese = contatti_automatici.esegui(sessione, _messaggio(sessione, "Sono Mario Finto").id)
-    assert ese.aia_ese_esito == "niente"
+    assert ese.aia_ese_esito in ("niente", "proposto")
     assert _schede(sessione) == [] and len(anagrafiche.coda_da_abbinare(sessione)) == 2
 
 
@@ -322,3 +323,56 @@ def test_due_aziende_o_dominio_generico_non_si_collega(sessione, ia):
     anagrafiche.crea_soggetto(sessione, DatiSoggetto(tipo="azienda", ragione_sociale="Gmail"))
     ese = contatti_automatici.esegui(sessione, _email(sessione, "Salve", "marco.rossi@gmail.com").id)
     assert ese.aia_ese_esito == "creato"
+
+
+# ---------- Schede proposte (decisione 31) ----------
+
+
+def test_scheda_proposta_e_confermata(client, token_di, sessione, ia):
+    ia.risposta |= {"nome": "Mario", "cognome": "Inventato", "certezza_nome": 60}
+    c = _messaggio(sessione, "Sono Mario", 2)
+    assert contatti_automatici.esegui(sessione, c.id).aia_ese_esito == "proposto"
+    sessione.commit()
+    utente = token_di(client, Ruolo.UFFICIO, "ufficio@esempio.test")
+    leggi = lambda h: client.get("/api/agenti-ia/schede-proposte", params={"mittente": NUMERO}, headers=h)  # noqa: E731
+    p = leggi(utente).json()
+    assert (p["dati"]["nome"], p["dati"]["cognome"], p["dati"]["ruolo"]) == ("Mario", None, "potenziale")
+    assert p["da_controllare"] == ["nome", "cognome"]
+    assert leggi(token_di(client, Ruolo.CANTIERE, "cantiere@esempio.test")).status_code == 403
+    url = f"/api/agenti-ia/schede-proposte/{p['esecuzione_id']}"
+    assert client.post(f"{url}/conferma", json={}, headers=utente).status_code == 400
+    r = client.post(f"{url}/conferma", json=p["dati"] | {"cognome": "Finto"}, headers=utente).json()
+    sessione.expire_all()
+    s = anagrafiche.get_soggetto(sessione, uuid.UUID(r["soggetto_id"]))
+    assert (s.denominazione, s.ruoli, [x.valore for x in s.recapiti]) == ("Mario Finto", ["potenziale"], [NUMERO])
+    assert leggi(utente).json() is None
+    assert client.post(f"{url}/rifiuta", headers=utente).status_code == 400
+
+
+def test_scheda_rifiutata_torna_se_riscrive(sessione, ia):
+    ia.risposta |= {"nome": "Mario", "cognome": "Finto", "certezza_nome": 60}
+    contatti_automatici.esegui(sessione, _messaggio(sessione, "Sono Mario Finto", 2).id)
+    service.rifiuta_scheda(sessione, service.scheda_proposta(sessione, NUMERO).esecuzione_id)
+    assert service.scheda_proposta(sessione, NUMERO) is None
+    contatti_automatici.esegui(sessione, _messaggio(sessione, "Ci siete?", 1).id)
+    assert service.scheda_proposta(sessione, NUMERO) is not None
+
+
+def test_scheda_simile_e_persona_nuova(sessione, ia):
+    anagrafiche.crea_soggetto(sessione, DatiSoggetto(tipo="privato", nome="Mario", cognome="Finto"))
+    ia.risposta |= {"nome": "Mario", "cognome": "Finto", "certezza_nome": 60}
+    contatti_automatici.esegui(sessione, _messaggio(sessione, "Sono Mario Finto").id)
+    p = service.scheda_proposta(sessione, NUMERO)
+    esito = service.conferma_scheda(sessione, p.esecuzione_id, ConfermaScheda(**p.dati.model_dump()))
+    assert (esito.soggetto_id, esito.simile) == (None, "Mario Finto")
+    assert anagrafiche.coda_da_abbinare(sessione)[0].suggerito_id
+    dati = ConfermaScheda(**p.dati.model_dump(), persona_nuova=True)
+    assert service.conferma_scheda(sessione, p.esecuzione_id, dati).soggetto_id
+    assert len(_schede(sessione)) == 2 and anagrafiche.coda_da_abbinare(sessione) == []
+
+
+@pytest.mark.parametrize("dati", [{"certezza_nome": 49}, {"certezza_nome": 99, "automatico": True}, {"nome": "Ugo", "cognome": "No", "certezza_nome": 60}])
+def test_niente_da_proporre(sessione, ia, dati):
+    ia.risposta |= {"nome": "Mario", "cognome": "Finto"} | dati
+    assert contatti_automatici.esegui(sessione, _messaggio(sessione, "Sono Mario Finto").id).aia_ese_esito == "niente"
+    assert service.scheda_proposta(sessione, NUMERO) is None

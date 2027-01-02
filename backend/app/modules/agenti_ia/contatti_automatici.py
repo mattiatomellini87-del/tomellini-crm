@@ -53,6 +53,7 @@ log = logging.getLogger("crm.agenti_ia")
 AGENTE = "contatti_automatici"
 MODULO = "anagrafiche"
 SOGLIA = 80  # si scrive solo sopra
+SOGLIA_PROPOSTA = 49  # sopra si propone, e decide una persona
 MAX_CONTATTI = 20
 MAX_CARATTERI_CONTATTO = 1500
 MAX_FIRMA = 800  # la firma sta in fondo all'email
@@ -118,21 +119,23 @@ def _numero(valore: str) -> str | None:
         return None
 
 
-def _ruolo(r: RispostaContattiIA) -> RuoloSoggetto | None:
-    return RuoloSoggetto(r.ruolo) if r.ruolo and r.certezza_ruolo > SOGLIA else None
+def _ruolo(r: RispostaContattiIA, soglia: int = SOGLIA) -> RuoloSoggetto | None:
+    return RuoloSoggetto(r.ruolo) if r.ruolo and r.certezza_ruolo > soglia else None
 
 
-def _verifica(r: RispostaContattiIA, testi: list[str], profilo: str | None, mittente: str | None) -> DatiMittente:
+def _verifica(
+    r: RispostaContattiIA, testi: list[str], profilo: str | None, mittente: str | None, soglia: int = SOGLIA
+) -> DatiMittente:
     """Tiene solo i dati sicuri e scritti davvero dal cliente. Nome e cognome devono stare nello stesso messaggio."""
     fonti = [*testi, profilo or "", mittente or ""]  # anche marco.rossi@ dice un nome e cognome
     dati = DatiMittente()
     nome, cognome, ditta, email = r.nome.strip(), r.cognome.strip(), r.ditta.strip(), r.email.strip().lower()
-    if nome and cognome and r.certezza_nome > SOGLIA and any(_scritto(nome, f) and _scritto(cognome, f) for f in fonti):
+    if nome and cognome and r.certezza_nome > soglia and any(_scritto(nome, f) and _scritto(cognome, f) for f in fonti):
         dati.nome, dati.cognome = nome, cognome
-    if ditta and r.certezza_ditta > SOGLIA and any(_scritto(ditta, f) for f in fonti):
+    if ditta and r.certezza_ditta > soglia and any(_scritto(ditta, f) for f in fonti):
         dati.ditta = ditta
     if (
-        r.certezza_email > SOGLIA
+        r.certezza_email > soglia
         and any(email in _EMAIL.findall(t.lower()) for t in testi)
         and not _EMAIL_ESCLUSE.search(email)
     ):
@@ -141,11 +144,11 @@ def _verifica(r: RispostaContattiIA, testi: list[str], profilo: str | None, mitt
     if (
         telefono
         and telefono != TELEFONO_NOSTRO
-        and r.certezza_telefono > SOGLIA
+        and r.certezza_telefono > soglia
         and any(telefono == _numero(t) for testo in testi for t in _TELEFONO.findall(testo))
     ):
         dati.telefono = telefono
-    dati.ruolo = _ruolo(r)
+    dati.ruolo = _ruolo(r, soglia)
     return dati
 
 
@@ -230,11 +233,42 @@ def esegui(sessione: Session, contatto_id: uuid.UUID) -> Esecuzione | None:
             return EsitoContatti.NIENTE, {}, "Pubblicità o messaggio automatico: nessuna scheda creata."
         dati = _verifica(risposta, [t for x in entrate if (t := _scritto_da(x))], profilo, c.mittente)
         if soggetto is None:
-            return _inserisci(sessione, ese, c, dati, autore)
+            risultato = _inserisci(sessione, ese, c, dati, autore)
+            if risultato[0] in (EsitoContatti.NIENTE, EsitoContatti.SUGGERITO):
+                proposta = _proposta(risposta, [_scritto_da(x) for x in entrate], profilo, c)
+                if proposta:
+                    ese.aia_ese_uscita = {"proposta": proposta}
+                    if risultato[0] == EsitoContatti.NIENTE:
+                        return EsitoContatti.PROPOSTO, {}, "Dati non sicuri: scheda proposta, da confermare."
+            return risultato
         return _completa(sessione, soggetto, c.referente_id, dati, autore)
 
     nome = f"{profilo or ''} <{c.mittente}>".strip() if c.canale == Canale.EMAIL else profilo
     return _leggi(sessione, c.soggetto_id or c.id, contatti, nome, scrivi)
+
+
+def _proposta(
+    r: RispostaContattiIA, testi: list[str], profilo: str | None, c: ContattoInfo
+) -> dict[str, str | list[str] | None] | None:
+    """Scheda da confermare: anche dati meno sicuri o incompleti, ma sempre scritti da chi ha scritto."""
+    dati = _verifica(r, testi, profilo, c.mittente, SOGLIA_PROPOSTA)
+    incompleto = not (dati.nome and dati.cognome)
+    if incompleto and r.certezza_nome > SOGLIA_PROPOSTA:
+        fonti = [*testi, profilo or "", c.mittente or ""]
+        dati.nome, dati.cognome = (
+            v if any(_scritto(v, f) for f in fonti) else None for v in (r.nome.strip(), r.cognome.strip())
+        )
+    if not (dati.nome or dati.cognome or dati.ditta):
+        return None
+    certezze = {"nome": r.certezza_nome, "cognome": r.certezza_nome, "ditta": r.certezza_ditta,
+                "email": r.certezza_email, "telefono": r.certezza_telefono, "ruolo": r.certezza_ruolo}
+    valori = dati.model_dump(mode="json")
+    controllare = [k for k, v in valori.items() if v and certezze[k] <= SOGLIA]
+    if incompleto:
+        controllare += [k for k in ("nome", "cognome") if k not in controllare and (valori[k] or not valori["ditta"])]
+    if not dati.ruolo and c.canale == Canale.WHATSAPP:
+        valori["ruolo"] = RuoloSoggetto.POTENZIALE.value
+    return {**valori, "da_controllare": controllare}
 
 
 def cataloga(sessione: Session, soggetto_id: uuid.UUID) -> Esecuzione | None:
@@ -343,6 +377,7 @@ def _leggi(
         ese.aia_ese_log = nota
         costi = [u.costo_stimato for u in uso if u.costo_stimato is not None]
         ese.aia_ese_uscita = {
+            **(ese.aia_ese_uscita or {}),
             "campi": sorted(scritti), "ruolo": scritti.get("ruoli"), **({"costo_usd": str(sum(costi))} if costi else {}),
         }
     ese.aia_ese_modello = uso[-1].modello if uso else None

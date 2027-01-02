@@ -3,7 +3,7 @@
 Permessi:
 - log delle esecuzioni: tutti i ruoli (come la scheda del soggetto); il ruolo Cantiere non vede quelle nate dai messaggi dei clienti;
 - bozza di risposta: Amministratore, Ufficio e Agente;
-- proposte, doppioni e rilancio: Amministratore, Ufficio e Agente (chi può modificare le anagrafiche);
+- proposte, schede proposte, doppioni e rilancio: Amministratore, Ufficio e Agente (chi può modificare le anagrafiche);
 - ricontrollo una tantum di tutte le schede: solo Amministratore;
 - prima risposta: la vedono e la fermano Amministratore, Ufficio e Agente; la accende solo l'Amministratore;
 - tempi di riferimento: Amministratore e Ufficio, in sola lettura.
@@ -22,8 +22,10 @@ from app.modules.agenti_ia import service
 from app.modules.agenti_ia.schemas import (
     Agente,
     BozzaRispostaInfo,
+    ConfermaScheda,
     DuplicatoInfo,
     EsecuzioneInfo,
+    EsitoScheda,
     ImpostazioniAgenti,
     ModificaInfo,
     PercorsoInfo,
@@ -31,6 +33,7 @@ from app.modules.agenti_ia.schemas import (
     RichiestaBozza,
     RispostaInviata,
     RichiestaRilancio,
+    SchedaProposta,
     StimaRicontrollo,
     TempoRiferimentoInfo,
 )
@@ -126,6 +129,21 @@ def conferma(modifica_id: uuid.UUID, sessione: Sessione, utente: Operatore):
 @router.post("/proposte/{modifica_id}/rifiuta", response_model=ModificaInfo)
 def rifiuta(modifica_id: uuid.UUID, sessione: Sessione, utente: Operatore):
     return _esegui(service.rifiuta_proposta, sessione, modifica_id, utente.id)
+
+
+@router.get("/schede-proposte", response_model=SchedaProposta | None)
+def scheda_proposta(sessione: Sessione, _u: Operatore, mittente: str):
+    return service.scheda_proposta(sessione, mittente)
+
+
+@router.post("/schede-proposte/{esecuzione_id}/conferma", response_model=EsitoScheda)
+def conferma_scheda(esecuzione_id: uuid.UUID, dati: ConfermaScheda, sessione: Sessione, utente: Operatore):
+    return _esegui(service.conferma_scheda, sessione, esecuzione_id, dati, utente.id)
+
+
+@router.post("/schede-proposte/{esecuzione_id}/rifiuta", status_code=status.HTTP_204_NO_CONTENT)
+def rifiuta_scheda(esecuzione_id: uuid.UUID, sessione: Sessione, utente: Operatore):
+    _esegui(service.rifiuta_scheda, sessione, esecuzione_id, utente.id)
 
 
 @router.post("/duplicati/{duplicato_id}/conferma", response_model=DuplicatoInfo)
