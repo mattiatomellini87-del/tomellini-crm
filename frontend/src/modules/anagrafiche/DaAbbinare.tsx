@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useContext, useState } from "react";
 import { Anchor, Button, Checkbox, Group, Modal, Select, Stack, Text, Title, UnstyledButton } from "@mantine/core";
 import { useDebouncedValue, useMediaQuery } from "@mantine/hooks";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -9,7 +9,7 @@ import { avvisaErrore, avvisaOk } from "../../core/notifiche";
 import { abbinaContatto, cercaSoggetti, contattiDaAbbinare, leggiSoggetto, puoModificare, type Contatto } from "./api";
 import { anteprima, Icona, Iniziali, quando } from "./Conversazioni";
 import { OGNI } from "./etichette";
-import { Risposta, usaFinestre } from "./Risposta";
+import { Inserti, Risposta, usaFinestre } from "./Risposta";
 import { Messaggi } from "./Timeline";
 import classi from "./anagrafiche.module.css";
 
@@ -17,6 +17,7 @@ import classi from "./anagrafiche.module.css";
 export function DaAbbinare() {
   const utente = useUtente();
   const qc = useQueryClient();
+  const inserti = useContext(Inserti);
   const { data: contatti = [], isLoading, error } = useQuery({
     queryKey: ["anagrafiche", "da-abbinare"],
     queryFn: contattiDaAbbinare,
@@ -150,6 +151,9 @@ export function DaAbbinare() {
                   </Button>
                 )}
               </div>
+            )}
+            {inserti && modificabile && messaggi[0].mittente && (
+              <inserti.Scheda key={`scheda-${attivo}`} mittente={messaggi[0].mittente} suggerito={Boolean(suggerito)} />
             )}
             <Messaggi key={attivo} contatti={messaggi} chi={(c) => (c.direzione === "uscita" ? "Noi" : nome(c))} />
             {finestre.length > 0 && (

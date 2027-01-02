@@ -1675,18 +1675,28 @@ def _aggiungi_telefono(
 
 
 def inserisci_mittente(
-    sessione: Session, contatto_id: uuid.UUID, dati: DatiMittente, autore: uuid.UUID | None = None
+    sessione: Session,
+    contatto_id: uuid.UUID,
+    dati: DatiMittente,
+    autore: uuid.UUID | None = None,
+    *,
+    confermato: bool = False,
+    persona_nuova: bool = False,
 ) -> EsitoInserimento:
     """Crea la scheda di chi ha scritto e le collega tutti i suoi contatti da abbinare.
 
     Prima controlla chi c'è già: con lo stesso numero collega a quella scheda; con email o nome già presenti
     non crea e non collega, ma lascia il suggerimento in "da abbinare".
+    Con `confermato` (lo ha deciso una persona) basta un solo nome; con `persona_nuova` le schede simili non fermano.
     """
     c = _contatto_o_errore(sessione, contatto_id)
     if not c.ana_con_mittente:
         raise ErroreAnagrafiche("Il contatto non ha un mittente")
-    if not (_testo(dati.ditta) or (_testo(dati.nome) and _testo(dati.cognome))):
-        raise ErroreAnagrafiche("Servono nome e cognome, oppure la ditta")
+    nomi = [_testo(dati.nome), _testo(dati.cognome)]
+    if not (_testo(dati.ditta) or (any(nomi) if confermato else all(nomi))):
+        raise ErroreAnagrafiche(
+            "Serve almeno il nome o la ditta" if confermato else "Servono nome e cognome, oppure la ditta"
+        )
     repository.blocca_mittente(sessione, c.ana_con_mittente)
     sessione.refresh(c, with_for_update=True)
     if c.ana_con_ana_sog_id is not None:  # abbinato nel frattempo
@@ -1697,7 +1707,7 @@ def inserisci_mittente(
     if creato:
         if c.ana_con_canale == Canale.EMAIL:
             dati = dati.model_copy(update={"email": c.ana_con_mittente})
-        simili = cerca_schede_esistenti(sessione, dati)
+        simili = [] if persona_nuova else cerca_schede_esistenti(sessione, dati)
         if simili:
             prima = {"ana_con_suggerito_ana_sog_id": c.ana_con_suggerito_ana_sog_id}
             c.ana_con_suggerito_ana_sog_id = simili[0].soggetto.id

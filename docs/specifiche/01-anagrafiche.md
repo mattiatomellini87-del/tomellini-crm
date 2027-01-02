@@ -196,7 +196,8 @@ Chi scrive su WhatsApp o per email (dal 01/01/2027) si inserisce da solo in anag
 | Il numero è già in anagrafica | nessuna scheda nuova; si aggiungono solo il nome o l'email che mancano |
 | Numero nuovo, nome trovato, nessuna scheda simile | si crea la scheda con nome, recapito da cui scrive ed eventuale email o telefono, e tutti i messaggi di quel mittente passano lì |
 | Mittente nuovo, ma email, telefono, dominio email dell'azienda o nome (uguale o simile, anche di un referente) già presenti | non si crea e non si collega: resta in "da abbinare" con la scheda suggerita |
-| Nessun nome sicuro | resta in "da abbinare"; si riprova al messaggio successivo |
+| Nome poco sicuro o incompleto | resta in "da abbinare" con una **scheda proposta** già compilata: Crea scheda, Correggi o No |
+| Nessun nome | resta in "da abbinare"; si riprova al messaggio successivo |
 | Email da un'azienda già in anagrafica (01/01/2027), riconosciuta dal dominio: è quello di un'altra sua email o è uguale al suo nome, es. marco.rossi@ferramentaveneta.com e Ferramenta Veneta | nessuna scheda nuova: chi scrive diventa un suo **referente**, con email e telefono. Senza nome (info@) l'email va all'azienda. Con più aziende possibili resta il suggerimento |
 
 - Per creare la scheda servono **nome e cognome**, oppure la **ditta**. Con la ditta nasce un'azienda, e la persona è un suo referente.
@@ -306,6 +307,7 @@ Richiesta dal modulo Agenti IA (agente "Data Quality", specifica 08), approvata 
 22. (01/01/2027) Voce "Scrivi al cliente" nella conversazione (sezione 5.10): email dal CRM, WhatsApp dal CRM entro 24 ore e dall'app negli altri casi. Nessuna modifica al database. Richiesta e ok di Mattia.
 22. (31/12/2026) "Da inviare" sta tra le viste di Anagrafiche e non più nel menu (sezione 4). Idea e ok di Mattia.
 23. (01/01/2027) Le schede nascono anche dalle email e il ruolo lo sceglie il CRM, per le schede nuove e per quelle già presenti senza ruolo (sezione 5.8). Chi scrive dal dominio di un'azienda già presente diventa un suo referente. Ok di Mattia ("Sì, nuove e già presenti"; referenti: "tu lo butti dentro"). Nessuna modifica al database.
+24. (02/01/2027) Le schede dubbie si propongono già compilate e le conferma una persona (sezione 5.8); con una scheda simile si può scegliere "No, è una persona nuova". Scelta di Mattia ("Solo quelle dubbie", "Ok, procedi"). Nessuna modifica al database.
 
 ## 13. Domande aperte
 
